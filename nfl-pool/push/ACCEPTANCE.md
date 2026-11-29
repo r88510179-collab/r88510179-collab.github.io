@@ -55,6 +55,14 @@ This is what `release.mjs activate` requires. Everything but the phone is automa
 The same is available without the dashboard: Actions → Pool Alerts maintenance → `devices`, `check-*`, `checks`,
 `confirm-pass`/`confirm-fail`.
 
+**Automatic (one press, both phones at once):** in step 3, mark each phone's code once as **This is my Android phone** or
+**This is my iPhone**, then press **Run acceptance**. It sends Test, Release, Repeat and Correction to every marked phone,
+waits for each phone's own receipt, asks you to tap each notification, records each result as your verdict (note `auto:`)
+and gives a PASS/FAIL report (Markdown and JSON). A check counts only on a phone you marked, with the platform the phone
+reported, accepted, received, opened and (for Repeat) recognised as a repeat; a computer, an unmarked code or a simulated
+run never counts. Tap only a notification that reads as expected: one you do not tap fails. The same run works from any
+computer without the dashboard (smokke-dashboard `scripts/pool-alerts-acceptance.mjs`). This app needs no change for it.
+
 ## D. Sign-off
 
 - [ ] All lines above pass on at least one Android phone and one iPhone.
