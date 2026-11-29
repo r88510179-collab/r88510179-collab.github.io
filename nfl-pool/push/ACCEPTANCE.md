@@ -55,13 +55,17 @@ This is what `release.mjs activate` requires. Everything but the phone is automa
 The same is available without the dashboard: Actions → Pool Alerts maintenance → `devices`, `check-*`, `checks`,
 `confirm-pass`/`confirm-fail`.
 
-**Automatic (one press, both phones at once):** in step 3, mark each phone's code once as **This is my Android phone** or
-**This is my iPhone**, then press **Run acceptance**. It sends Test, Release, Repeat and Correction to every marked phone,
-waits for each phone's own receipt, asks you to tap each notification, records each result as your verdict (note `auto:`)
-and gives a PASS/FAIL report (Markdown and JSON). A check counts only on a phone you marked, with the platform the phone
-reported, accepted, received, opened and (for Repeat) recognised as a repeat; a computer, an unmarked code or a simulated
-run never counts. Tap only a notification that reads as expected: one you do not tap fails. The same run works from any
-computer without the dashboard (smokke-dashboard `scripts/pool-alerts-acceptance.mjs`). This app needs no change for it.
+**Automatic (one press, both phones at once):** in step 3, for each phone tick **I am holding this phone** next to its code
+and mark it once as **This is my Android phone** or **This is my iPhone**, then press **Run acceptance** (production: type
+`acceptance-production` first). It sends Test, Release, Repeat and Correction to every marked phone, waits for each phone's
+own receipt, asks you to tap each notification and gives a PASS/FAIL report (Markdown and JSON). At the end it records the
+results as your verdicts (note `auto:`): passes only if the whole run passed, fails always, nothing for a run you stopped,
+and never over a verdict you recorded by hand. A check counts only on a phone you marked as in your hand, with the platform
+the phone reported, accepted, received, opened and (for Repeat) recognised as a repeat; a computer, an unmarked code or a
+simulated run never counts (a desktop browser imitating a phone cannot be told apart by any server: your tick is what
+excludes it). Tap only a notification that reads as expected: one you do not tap fails. The same run works from any
+computer without the dashboard (smokke-dashboard `scripts/pool-alerts-acceptance.mjs run … --attest-physical-phones`, and
+`--confirm acceptance-production` for production). This app needs no change for it.
 
 ## D. Sign-off
 
