@@ -3,7 +3,7 @@
 // summary, the markup of both forms, and the page part on a small stand-in document. Presentation only: nothing here grades
 // or ranks; the numbers are the snapshot's.
 import assert from 'node:assert/strict';
-import {SWING_PREVIEW,LABEL_GAP,rankMove,moveText,insightsModel,insightsSummary,insightsHtml,fieldLineModel,fieldLineHtml} from './insights.js';
+import {SWING_PREVIEW,LABEL_GAP,labelWidth,rankMove,moveText,insightsModel,insightsSummary,insightsHtml,fieldLineModel,fieldLineHtml} from './insights.js';
 
 const failures=[];
 const check=async(name,fn)=>{try{await fn()}catch(error){failures.push(`${name}: [${error?.code||error?.name}] ${error?.message||error}`)}};
@@ -84,7 +84,9 @@ await check('open games are listed by how far they move the tracked entries’ f
 });
 await check('the collapsed line: the field lead, the favorites’ record once a game is final, and the split games still open',()=>{
   assert.equal(insightsSummary(insightsModel(snapshot())),'20 entries at 2 wins · favorites 1–1 · 3 split games open');
-  assert.equal(insightsSummary(insightsModel(snapshot({leaders:{wins:1,count:1},favorites:{won:0,lost:0},agreement:{total:6,split:4,splitOpen:1}}))),'1 entry at 1 win · 1 split game open');
+  // "Entries at N wins" is the ladder's own count. The snapshot counts first place, which a final tiebreak narrows to one
+  // entry while five are still on the best win total.
+  assert.equal(insightsSummary(insightsModel(snapshot({spread:[{wins:1,count:5},{wins:0,count:82}],leaders:{wins:1,count:1},favorites:{won:0,lost:0},agreement:{total:6,split:4,splitOpen:1}}))),'5 entries at 1 win · 1 split game open');
   assert.equal(insightsSummary(insightsModel(snapshot({agreement:{total:6,split:4,splitOpen:0}}))),'20 entries at 2 wins · favorites 1–1');
 });
 await check('the full report: context, three facts, the ladder, the table and the projections, the busiest games first and the rest folded',()=>{
@@ -117,7 +119,17 @@ await check('projections pause in words when the field is not verified, and say 
   const settled=insightsHtml(insightsModel(snapshot({games:snapshot().games.map(g=>({...g,kind:'final',winner:g.away,swing:null})),agreement:{total:6,split:4,splitOpen:0}})));
   assert.match(settled,/Every game is resolved: the ranks above are this week’s\./);assert.match(settled,/through 6 finals\./);
   assert.equal(insightsHtml(insightsModel(snapshot({fieldSize:null}))),'<div class="fr-off fr-nofield"><p>Full-pool picks were not published with this week’s sheet, so there is no field report.</p></div>');
-  assert.match(insightsHtml(insightsModel(snapshot({favorites:{won:0,lost:0}}))),/<span>Favorites<\/span><b>—<\/b><small>no game is final yet<\/small>/);
+  // With finals on the board but none that had a favorite and a winner (a tie, an even split), it does not say no game is final.
+  assert.match(insightsHtml(insightsModel(snapshot({favorites:{won:0,lost:0}}))),/<span>Favorites<\/span><b>—<\/b><small>no final with a favorite and a winner yet<\/small>/);
+  const noFinals=snapshot({favorites:{won:0,lost:0},games:snapshot().games.map(g=>g.kind==='final'?{...g,kind:'upcoming',status:'Sun 1:00 PM',winner:null}:g)});
+  assert.match(insightsHtml(insightsModel(noFinals)),/<span>Favorites<\/span><b>—<\/b><small>no game is final yet<\/small>/);
+  // A game on hold is not resolved: with every other game final the report does not call the ranks this week's.
+  const held=insightsModel(snapshot({verified:false,games:snapshot().games.map(g=>g.kind==='final'?g:{...g,kind:g.index===2?'hold':'final',status:g.index===2?'HOLD':'FINAL',winner:g.index===2?null:g.home,swing:null})}));
+  assert.equal(held.open,1,'the held game is still open');
+  assert.match(insightsHtml(held),/<p class="fr-dek fr-paused">Projections pause until the scores, the rulings and the publication are all verified\./);assert.doesNotMatch(insightsHtml(held),/Every game is resolved/);
+  // Nothing left to play but not verified: the ranks are not called this week's either.
+  const unverified=insightsModel(snapshot({verified:false,games:snapshot().games.map(g=>g.kind==='final'?g:{...g,kind:'final',status:'FINAL',winner:g.home,swing:null})}));
+  assert.equal(unverified.open,0);assert.match(insightsHtml(unverified),/<p class="fr-dek fr-paused">No game is still to be played, but the ranks above are not verified yet/);assert.doesNotMatch(insightsHtml(unverified),/Every game is resolved/);
   assert.match(insightsHtml(insightsModel(snapshot({entries:snapshot().entries.map((e,i)=>i===1?{...e,noPicks:true,chalk:null,contrarian:[]}:e)}))),/<tr><th scope="row">JC<\/th><td colspan="3" class="fr-none">No picks submitted<\/td><\/tr>/);
 });
 await check('names, teams and statuses reach the page as text, never as markup',()=>{
@@ -134,7 +146,21 @@ await check('the field line: every tracked entry on one line from first place to
   assert.deepEqual(line.groups.map(g=>[g.entries.map(e=>e.mark).join('+'),g.label,g.left,g.width,g.lead]),
     [['TH','T-1',0,22.1,true],['DC','T-3',2.3,10.5,false],['JC','T-12',12.8,33.7,false],['DJS','T-36',40.7,24.4,false]]);
   // A label that would sit on the one before it drops to the second row; near an end it is set from that end.
-  assert.deepEqual(line.groups.map(g=>[g.row,g.anchor]),[[0,'start'],[1,'start'],[0,'middle'],[0,'middle']]);assert.equal(LABEL_GAP,15);
+  // A label is placed by its own width: above the line, then below it, then a second row above. Near an end it is set from that end.
+  assert.deepEqual(line.groups.map(g=>[g.row,g.anchor]),[[0,'start'],[1,'start'],[2,'middle'],[0,'middle']]);assert.equal(LABEL_GAP,2);assert.equal(line.rows,3);
+  // No two labels on a row touch, and none runs off the line, on the narrowest line the page draws; these are standings
+  // whose labels used to print over each other.
+  const apart=model=>{
+    for(const g of model.groups){assert(g.from>=0&&g.to<=100,`${g.label} stays on the line`);assert.equal(Math.round((g.to-g.from)*10)/10,labelWidth(g))}
+    for(const a of model.groups)for(const b of model.groups)if(a!==b&&a.row===b.row)assert(a.to+LABEL_GAP<=b.from||b.to+LABEL_GAP<=a.from,`${a.label} and ${b.label} share row ${a.row} and overlap`);
+    assert.equal(model.rows,Math.max(...model.groups.map(g=>g.row))+1);
+    return model.groups.map(g=>g.row);
+  };
+  const crowded=ranks=>fieldLineModel(insightsModel(snapshot({fieldSize:265,spread:[{wins:9,count:265}],leaders:{wins:9,count:1},entries:snapshot().entries.map((e,i)=>({...e,...place(ranks[i][0],ranks[i][1])}))})));
+  apart(line);
+  assert.deepEqual(apart(crowded([[1,3],[6,10],[26,20],[66,30]])),[0,1,2,3],'four places in the first quarter of the field take four rows');
+  assert.deepEqual(apart(crowded([[12,5],[20,8],[33,6],[41,9]])),[0,1,2,3]);
+  assert(Math.max(...apart(crowded([[1,1],[90,4],[180,6],[265,1]])))<=1,'places spread along the line need no more than the rows beside it');
   assert.equal(line.text,'Where the tracked entries stand among 87 stored entries: D.C. T-3; JC T-12; DJS T-36; Thaddeus T-1.');
   // Entries level with each other share one mark on the line; an entry without picks is named under it, not placed.
   const level=fieldLineModel(insightsModel(snapshot({entries:snapshot().entries.map((e,i)=>i<2?{...e,...place(5,9)}:i===2?{...e,noPicks:true,chalk:null,contrarian:[]}:e)})));
@@ -148,6 +174,7 @@ await check('the field line: every tracked entry on one line from first place to
   assert.match(html,/^<figure class="fl" role="img" aria-label="Where the tracked entries stand among 87 stored entries: D\.C\. T-3; JC T-12; DJS T-36; Thaddeus T-1\."><figcaption class="fl-cap" aria-hidden="true"><span>The field<\/span><span>87 entries<\/span><\/figcaption>/);
   assert.match(html,/<span class="fl-span is-lead" style="left:0%;width:22\.1%"><\/span><span class="fl-mark fl-row0 fl-start is-lead" style="left:0%"><b>TH<\/b><small>T-1<\/small><\/span>/);
   assert.match(html,/<span class="fl-span" style="left:2\.3%;width:10\.5%"><\/span><span class="fl-mark fl-row1 fl-start" style="left:2\.3%"><b>DC<\/b><small>T-3<\/small><\/span>/);
+  assert.match(html,/<span class="fl-mark fl-row2 fl-middle" style="left:12\.8%"><b>JC<\/b><small>T-12<\/small><\/span>/);assert.match(html,/<div class="fl-plot" data-rows="3" aria-hidden="true">/,'the plot makes room for the rows in use');
   assert.equal(html.split('class="fl-tick"').length-1,5,'ticks at first, the quarters and last');assert.match(html,/<span>1st<\/span><span>Top 25%<\/span><span>Middle<\/span><span><\/span><span>87th<\/span>/);
   assert.match(fieldLineHtml(level),/<p class="fl-none">No picks: DJS<\/p><\/figure>$/);assert.match(fieldLineHtml(level),/<b>DC · JC<\/b><small>T-5<\/small>/);
   const evil=fieldLineHtml(fieldLineModel(insightsModel(snapshot({entries:snapshot().entries.map((e,i)=>i?e:{...e,name:'<img src=x>',label:'<b>T-3</b>'})}))));
@@ -175,6 +202,44 @@ await check('boot fills each container in its own form, writes the collapsed lin
     assert.equal(line.textContent,'Loading…');assert.match(full.innerHTML,/^<div class="fr-off fr-loading">/);assert.deepEqual([field.hidden,field.innerHTML],[true,''],'without a report the line’s place is empty');
     globalThis.document={querySelectorAll:()=>[]};assert.equal(boot(),null,'a page without the report boots nothing');
   }finally{globalThis.setInterval=realSetInterval;delete globalThis.document}
+});
+await check('a refresh that changes nothing writes nothing; a changed report keeps the opened list and the keyboard’s place; the full report is worked out only while it is on the page',async()=>{
+  const listeners={},writes={brief:0,full:0,field:0};
+  const node=(mode,key)=>{let html='';const n={dataset:{insights:mode},rects:1,more:null,querySelector(sel){return sel==='.fr-more'?this.more:null},getClientRects(){return new Array(this.rects)}};
+    Object.defineProperty(n,'innerHTML',{get:()=>html,set:v=>{html=String(v);writes[key]++}});return n};
+  const brief=node('brief','brief'),full=node('full','full'),line={textContent:''};
+  let fieldHtml='';const field={hidden:true};Object.defineProperty(field,'innerHTML',{get:()=>fieldHtml,set:v=>{fieldHtml=String(v);writes.field++}});
+  // The snapshot counts how often a game's projection is read: that is the costly part of it.
+  let reads=0;
+  const counted=()=>{const s=snapshot();s.games=s.games.map(g=>{if(!g.swing)return g;const swing=g.swing,copy={...g};Object.defineProperty(copy,'swing',{enumerable:true,get(){reads++;return swing}});return copy});return s};
+  let answer=counted();
+  const fold={open:false,matches:sel=>sel==='[data-insights-fold]',scrollIntoView(){}};
+  globalThis.document={activeElement:null,querySelectorAll:sel=>sel==='[data-insights]'?[brief,full]:sel==='[data-insights-summary]'?[line]:sel==='[data-field-line]'?[field]:sel==='[data-insights-fold]'?[fold]:[],
+    addEventListener:(type,fn)=>{(listeners[type]||=[]).push(fn)},dispatchEvent:event=>{for(const fn of listeners[event.type]||[])fn(event);return true}};
+  document.addEventListener('poolcenter:insights',event=>{if(event.detail.contest==='pickem')event.detail.snapshot=answer});
+  const update=()=>document.dispatchEvent({type:'poolcenter:update',detail:{contest:'pickem'}});
+  try{
+    full.rects=0; // the fold is shut
+    await import('./insights.js?page=2');
+    assert.deepEqual([writes.brief,writes.full,writes.field,reads],[1,0,1,0],'the folded report is not drawn and no projection is read');
+    update();update();
+    assert.deepEqual([writes.brief,writes.full,writes.field,reads],[1,0,1,0],'the same answer again writes nothing');
+    // The fold opens: the report is drawn, and only now are the projections read.
+    full.rects=1;fold.open=true;document.dispatchEvent({type:'toggle',target:fold});
+    assert.equal(writes.full,1);assert(reads>0);assert.match(full.innerHTML,/fr-outcomes/);
+    update();assert.equal(writes.full,1,'and it is not written again while nothing changes');
+    // A changed report: the opened list stays open and its control keeps the focus.
+    let focused=0;const summary={focus(){focused++}};full.more={open:true,querySelector:sel=>sel==='summary'?summary:null};document.activeElement=summary;
+    answer=counted();answer.leaders={wins:3,count:4};answer.spread=[{wins:3,count:4},{wins:1,count:61},{wins:0,count:22}];update();
+    assert.deepEqual([writes.full,full.more.open,focused],[2,true,1]);
+    // Folded away again: it holds nothing, so nothing stale is there when it is next opened.
+    full.rects=0;update();assert.deepEqual([full.innerHTML,writes.full],['',3]);update();assert.equal(writes.full,3);
+    // "Full report" on Home opens the fold, and the report is drawn.
+    fold.open=false;full.rects=1;
+    document.dispatchEvent({type:'click',target:{closest:sel=>sel==='[data-insights-open]'?{}:null}});
+    assert.deepEqual([fold.open,writes.full],[true,4]);
+    document.dispatchEvent({type:'click',target:{closest:()=>null}});assert.equal(writes.full,4,'any other click does nothing');
+  }finally{delete globalThis.document}
 });
 
 assert.equal(failures.length,0,`Field Report regressions failed (${failures.length}):\n  ${failures.join('\n  ')}\n`);

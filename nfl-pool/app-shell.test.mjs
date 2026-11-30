@@ -105,6 +105,10 @@ await check('boot marks the page’s state, shows the line only when there is so
     assert.deepEqual([text.className,button.className,button.type],['pc-status-text','pc-status-action','button']);
     seasonAnswer={ready:true};pickemAnswer={ready:true,feed:{failed:false}};update();
     assert.deepEqual([doc.body.dataset.poolState,node.hidden,text.textContent,button.hidden],['ready',true,'',true],'a normal week shows no line');
+    // The line is a live region: a refresh that changes nothing writes nothing, so nothing is announced again.
+    {let writes=0,value=text.textContent;Object.defineProperty(text,'textContent',{configurable:true,get:()=>value,set:v=>{value=v;writes++}});
+      pickemAnswer={ready:true,feed:{failed:true}};update();update();update();assert.deepEqual([writes,value.startsWith('Live scores are not reaching this page.')],[1,true],'three refreshes with the same outage say it once');
+      pickemAnswer={ready:true,feed:{failed:false}};update();update();assert.deepEqual([writes,value],[2,'']);Object.defineProperty(text,'textContent',{configurable:true,writable:true,value})}
     assert.equal(lead.dataset.fit,'short','one name is a headline');assert.equal(doc.body.dataset.groupLevel,'false');
     pickemAnswer={ready:true,feed:{failed:false},entries:[{name:'D.C.',leader:true},{name:'JC',leader:true}]};update();assert.equal(doc.body.dataset.groupLevel,'true','a level group has no leader to mark in red');
     pickemAnswer={ready:true,feed:{failed:false},entries:[{name:'D.C.',leader:true},{name:'JC',leader:false}]};update();assert.equal(doc.body.dataset.groupLevel,'false');
@@ -135,14 +139,14 @@ await check('a table that scrolls sideways can be reached and scrolled from a ke
   const box=(scrollWidth,clientWidth,labelledby)=>({scrollWidth,clientWidth,attrs:new Map(),setAttribute(k,v){this.attrs.set(k,String(v))},removeAttribute(k){this.attrs.delete(k)},
     closest:selector=>selector==='section[aria-labelledby]'&&labelledby?{getAttribute:name=>name==='aria-labelledby'?labelledby:null}:null});
   const wide=box(640,358,'stand-title'),fits=box(358,358,'picks-title'),orphan=box(900,358,null);
-  const doc={querySelectorAll:selector=>selector==='.table-wrap,.scroll'?[wide,fits,orphan]:[]};
+  const doc={querySelectorAll:selector=>selector==='.table-wrap,.scroll,.fr-scroll,.sb-scroll'?[wide,fits,orphan]:[]};
   markScrollRegions(doc);
-  assert.deepEqual([...wide.attrs],[['tabindex','0'],['role','region'],['aria-labelledby','stand-title']]);
+  assert.deepEqual([...wide.attrs],[['tabindex','0'],['role','group'],['aria-labelledby','stand-title']],'a group, so the section it sits in stays the one landmark of that name');
   assert.deepEqual([...fits.attrs],[],'a table that fits is left alone');
-  assert.deepEqual([...orphan.attrs],[['tabindex','0'],['role','region']],'without a section heading it is still reachable');
+  assert.deepEqual([...orphan.attrs],[['tabindex','0'],['role','group']],'without a section heading it is still reachable');
   // The window widens: the table fits again and the tab stop goes.
   wide.clientWidth=700;markScrollRegions(doc);
-  assert.equal(wide.attrs.has('tabindex'),false);
+  assert.deepEqual([...wide.attrs],[],'the tab stop, the role and the name all go, so nothing is left announcing a group that does not scroll');
   assert.doesNotThrow(()=>markScrollRegions({}),'a document without the method is not an error');
   // The page's two scrolling tables are the ones the helper looks for, and each sits in a section with a heading.
   for(const [cls,heading] of [['table-wrap','stand-title'],['scroll','picks-title']]){
@@ -208,8 +212,17 @@ await check('the colour contract: red fills only what is in progress and the lea
   // On a phone the Share Studio is a full-width sheet like the other two: its fixed width applies only above the sheet rule's breakpoint.
   assert.match(css,/@media\(max-width:560px\)\{\n  \.dash-panel,\.share-dialog,\.pm-dialog\{width:100%;max-width:100%;margin:auto 0 0;/);
   assert.match(css,/\n@media\(min-width:561px\)\{\.share-dialog\{width:min\(460px,calc\(100vw - 24px\)\)\}\}\n/);assert.doesNotMatch(css,/\n\.share-dialog\{width:/,'no unscoped width may override the phone sheet');
+  // A title that only repeats its tab is kept for assistive technology on a phone; one that holds a control keeps the control on the page.
+  assert.match(css,/\n  \.page-title:not\(\.survivor-title\),\.survivor-title>div,\.games>\.head h2\{position:absolute;width:1px;height:1px;/);
+  assert.doesNotMatch(css,/[\n,]\s*\.page-title\{position:absolute/,'no rule may clip a whole page title, the Survivor week selector with it');
+  assert.match(page,/<section class="page-title survivor-title"><div>[\s\S]*?<\/div><select id="survivorWeekSelect"/,'the selector is a sibling of the copy that is clipped, not inside it');
   // A week that did not load shows its one line, not an empty week beside it.
-  assert.match(css,/\nbody\[data-pool-state="failed"\] :is\(\.week-strip,\.dash-share-menu,\.share-btn\)\{display:none\}\n/);
+  // The week selector is the way out when only the newest week is broken, so it goes only when it has nothing to choose;
+  // the Survivor card does not depend on the Pick'em week, so only the Pick'em cards go.
+  assert.match(css,/\nbody\[data-pool-state="failed"\] \.week-strip:not\(:has\(option\+option\)\)\{display:none\}\n/);
+  assert.doesNotMatch(css,/data-pool-state="failed"\][^{]*\.week-strip[,{)]/,'the week band is never hidden outright');
+  assert.match(css,/\nbody\[data-pool-state="failed"\] :is\(\.share-btn,\.dash-share-popover button\):is\(\[data-share-card="pickem"\],\[data-share-card="results"\],\[data-share-card="swings"\],\[data-share-card="dashboard"\]\)\{display:none\}\n/);
+  assert.doesNotMatch(css,/data-pool-state="failed"\][^{]*data-share-card="survivor"/,'the Survivor card stays reachable');
   assert.match(css,/\nbody\[data-pool-state="failed"\] \.dash-section:is\(\[data-dash-section="overview"\],\[data-dash-section="standings"\],\[data-dash-section="games"\],\[data-dash-section="scenarios"\],\[data-dash-section="pulse"\],\[data-dash-section="insights"\]\)\{display:none\}\n/);
   assert.match(css,/\n\.home-game-preview:empty::after\{content:"Games appear here once the week is on screen\.";/);
   // The nameplate: the mark, then a thick rule over a thin one.
@@ -239,7 +252,9 @@ await check('the page loads the design system last, preloads its typefaces, appl
   assert.match(page,/<div class="pc-status" id="appStatus" role="status" aria-live="polite" hidden><\/div>/);
   const choices=[...page.matchAll(/<button type="button" data-theme-choice="(\w+)" aria-pressed="(true|false)">(\w+)<\/button>/g)].map(m=>[m[1],m[2],m[3]]);
   assert.deepEqual(choices,[['system','true','Auto'],['light','false','Light'],['dark','false','Dark']]);assert.match(page,/<div class="pc-theme" role="group" aria-labelledby="pcThemeLabel">/);
-  assert.deepEqual([...page.matchAll(/<nav class="bottom-nav" aria-label="Primary">([\s\S]*?)<\/nav>/g)].length,1,'one navigation');
+  assert.deepEqual([...page.matchAll(/<nav class="bottom-nav" id="tabs" tabindex="-1" aria-label="Primary">([\s\S]*?)<\/nav>/g)].length,1,'one navigation');
+  // On a desktop the tabs are drawn at the top but come last in the page, so a second skip link reaches them at once.
+  assert.match(page,/<a class="pc-skip" href="#main">Skip to content<\/a>\n<a class="pc-skip" href="#tabs">Skip to the tabs<\/a>\n/);
   assert.deepEqual([...page.matchAll(/<button type="button" data-view-target="(\w+)"(?: aria-current="page")?><span class="nav-icon">/g)].map(m=>m[1]),['home','standings','games','picks','survivor']);
   assert.equal(/league-shield|hero-nfl-shield|teamlogos\/leagues/.test(page),false,'the page no longer requests a league mark');
   for(const module of ['theme.js?v=1','app-status.js?v=1','insights.js?v=1','swing-board.js?v=1'])assert.equal(page.split(`<script type="module" src="${module}"></script>`).length,2,module);

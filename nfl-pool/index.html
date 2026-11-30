@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#13110E" media="(prefers-color-scheme: dark)">
 <meta name="application-name" content="Pool Center">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Pool Center">
 <title>Pool Center</title>
 <link rel="manifest" href="manifest.webmanifest">
@@ -43,6 +43,7 @@ body[data-survivor-archived="true"] #svFeed{display:none!important}
 </head>
 <body data-survivor-archived="true" data-pool-state="loading">
 <a class="pc-skip" href="#main">Skip to content</a>
+<a class="pc-skip" href="#tabs">Skip to the tabs</a>
 <div class="stadium-glow" aria-hidden="true"></div>
 <main class="app-shell">
   <header class="app-header">
@@ -178,7 +179,7 @@ body[data-survivor-archived="true"] #svFeed{display:none!important}
         <section class="card dash-section is-collapsed" data-dash-section="insights" aria-labelledby="dash-insights-title">
           <div class="dash-head">
             <button type="button" class="dash-toggle" data-dash-toggle="insights" aria-expanded="false" aria-controls="dash-insights-body"><span class="dash-chevron" aria-hidden="true"></span><span class="dash-toggle-copy"><span class="section-kicker">Advanced · optional</span><span class="dash-title" id="dash-insights-title">Field Report</span></span><span class="dash-summary" data-insights-summary></span></button>
-            <div class="dash-head-tools"><button class="text-action" type="button" data-view-target="standings">Full report</button></div>
+            <div class="dash-head-tools"><button class="text-action" type="button" data-view-target="standings" data-insights-open>Full report</button></div>
           </div>
           <div class="dash-body" id="dash-insights-body" hidden><div class="field-report" data-insights="brief"><div class="empty">Loading the field report…</div></div></div>
         </section>
@@ -289,7 +290,7 @@ body[data-survivor-archived="true"] #svFeed{display:none!important}
   <footer class="foot"><span id="footerRule">Final NFL outcomes only · NFL ties = 1 loss for both picks.</span><span>Pool Center · ESPN live scoreboard</span></footer>
 </main>
 
-<nav class="bottom-nav" aria-label="Primary">
+<nav class="bottom-nav" id="tabs" tabindex="-1" aria-label="Primary">
   <button type="button" data-view-target="home" aria-current="page"><span class="nav-icon">⌂</span><span>Home</span></button>
   <button type="button" data-view-target="standings"><span class="nav-icon">▥</span><span>Standings</span></button>
   <button type="button" data-view-target="games"><span class="nav-icon">◫</span><span>Games</span></button>

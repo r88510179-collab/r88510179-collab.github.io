@@ -564,7 +564,9 @@ td.void .pick-result,td.hold .pick-result{font-size:11px;font-weight:700}
 @media(max-width:760px){
   .week-strip .eyebrow{display:none}
   .week{margin-top:0}
-  .page-title,.games>.head h2{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+  .page-title:not(.survivor-title),.survivor-title>div,.games>.head h2{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+  /* The Survivor title holds that view's week selector, which is a control and stays on the page. */
+  .survivor-title{padding:10px 0 4px}
   .view-panel>.page-title+.card{border-top:0}
   .games>.head{padding:6px 0 4px;align-items:center}
   .dash-tools>[data-dash-customize]{display:none}
@@ -737,6 +739,16 @@ td.fr-num{font:800 15px/1.3 var(--pc-text)}
 .fl-mark small{color:var(--pc-ink-2);font:700 11px/1 var(--pc-text);font-variant-numeric:tabular-nums}
 .fl-mark::after{content:"";position:absolute;left:50%;top:22px;width:1px;height:8px;background:var(--pc-ink)}
 .fl-mark.fl-row1::after{top:-8px}
+/* Places crowded together: a second row above the line and a second below, each tied to its place by a longer rule that
+   passes behind the labels of the row nearer the line. The plot makes room only when those rows are used. */
+.fl-mark.fl-row0,.fl-mark.fl-row1{z-index:1}
+.fl-mark.fl-row2{top:-25px}
+.fl-mark.fl-row3{top:67px}
+.fl-mark.fl-row2::after{top:22px;height:33px}
+.fl-mark.fl-row3::after{top:-33px;height:33px}
+.fl-mark small{padding:3px 0;background:var(--pc-bg)}
+.fl-plot[data-rows="3"],.fl-plot[data-rows="4"]{margin-top:31px}
+.fl-plot[data-rows="4"]{margin-bottom:32px}
 .fl-mark.fl-start::after{left:1px}
 .fl-mark.fl-end::after{left:auto;right:1px}
 .fl-scale span{flex:1 1 0;text-align:center}
@@ -775,7 +787,7 @@ td.fr-num{font:800 15px/1.3 var(--pc-text)}
 .sb-cell.is-against b{text-decoration:underline dashed;text-decoration-thickness:2px;text-underline-offset:3px;text-decoration-color:var(--pc-warn)}
 .sb-cell.is-against small,.sb-pct.is-against{color:var(--pc-warn)}
 .sb-cell.is-none{color:var(--pc-ink-3)}
-.sb-key{margin:8px 0 0;color:var(--pc-ink-2);font-size:12px;line-height:1.4}
+.sb-key,.sb-note{margin:8px 0 0;color:var(--pc-ink-2);font-size:12px;line-height:1.4}
 .sb-key span{color:var(--pc-warn);font-weight:700}
 .sb-jump{display:flex;align-items:center;min-height:44px;margin:0 0 2px;padding:0 0 0 10px;border-left:3px solid var(--pc-accent);color:var(--pc-ink);font:700 12.5px/1.3 var(--pc-text);letter-spacing:.02em;text-decoration:none}
 .sb-jump:hover{text-decoration:underline}
@@ -875,9 +887,13 @@ body[data-pool-state="loading"] .record,body[data-pool-state="failed"] .record{m
 body[data-pool-state="loading"] :is(.metric b,.pulse-box b),body[data-pool-state="failed"] :is(.metric b,.pulse-box b){width:2.2em}
 @media(prefers-reduced-motion:no-preference){body[data-pool-state="loading"] :is(.leader-name,.record,.metric b,.pulse-box b){animation:pc-wait 1.4s ease-in-out infinite alternate}}
 @keyframes pc-wait{from{opacity:.55}to{opacity:1}}
-/* The week did not load: the line above says why, once. The week band, Share and the sections that would hold the week
-   are not shown empty beside it; what does not depend on the week (alerts, Survivor) stays. */
-body[data-pool-state="failed"] :is(.week-strip,.dash-share-menu,.share-btn){display:none}
+/* The week did not load: the line above says why, once. The sections that would hold the week are not shown empty beside
+   it, and neither are the Pick'em cards; what does not depend on the week (alerts, Survivor and its card) stays. The week
+   band stays whenever it lists a week to choose, which is the way out when only the newest week is broken; with nothing
+   to choose it goes, and its "loading" line goes either way. */
+body[data-pool-state="failed"] .week-strip:not(:has(option+option)){display:none}
+body[data-pool-state="failed"] .week-copy{visibility:hidden}
+body[data-pool-state="failed"] :is(.share-btn,.dash-share-popover button):is([data-share-card="pickem"],[data-share-card="results"],[data-share-card="swings"],[data-share-card="dashboard"]){display:none}
 body[data-pool-state="failed"] .dash-section:is([data-dash-section="overview"],[data-dash-section="standings"],[data-dash-section="games"],[data-dash-section="scenarios"],[data-dash-section="pulse"],[data-dash-section="insights"]){display:none}
 body[data-pool-state="failed"] .pc-status{margin:18px 0 6px;padding:12px 0 12px 14px;font-size:16px;line-height:1.5}
 /* A games list with nothing in it yet says so instead of leaving its heading over a blank. */

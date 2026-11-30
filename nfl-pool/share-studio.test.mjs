@@ -5,10 +5,11 @@
 // names, long statuses, the most rows, more Swing Games than a card lists). The cards' own models, statuses and privacy are
 // checked in share-card.test.mjs; the Studio's page part on a fake DOM is checked there too.
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {buildCard,MAX_ROWS} from './share-card.js';
 import {buildSwingCard} from './swing-card.js';
 import {buildResultsCard} from './results-card.js';
-import {drawStudioCard,FORMATS,LOOKS,FONT_FACES,CARD_KINDS,SWING_ROWS,MARGIN,MIN_TYPE} from './share-render.js';
+import {drawStudioCard,FORMATS,LOOKS,FONT_FACES,CARD_KINDS,SWING_ROWS,MARGIN,MIN_TYPE,isFormat,isLook,altFor} from './share-render.js';
 
 const failures=[];
 const check=async(name,fn)=>{try{await fn()}catch(error){failures.push(`${name}: [${error?.code||error?.name}] ${error?.message||error}`)}};
@@ -216,8 +217,24 @@ await check('Swing Games: who is on each side as the entries’ marks under each
   for(const [format,limit] of Object.entries(SWING_ROWS)){
     const d=draw(buildSwingCard(swings(manySwings(10)),OPTS),{format,look:'paper'});assertSound(d.layout,`swings ${format}`);
     assert.equal(roles(d.layout,'team').length,limit*2,format);assert.deepEqual(roles(d.layout,'more'),[`+ ${10-limit} MORE SWING GAMES AT POOL CENTER`],format);
-    assert.deepEqual(roles(d.layout,'headline'),['10 STILL TO PLAY']);
+    assert.deepEqual(roles(d.layout,'headline'),['10 STILL OPEN'],'a game in progress is still open, not still to play');
   }
+  // A state that is not cleanly live or final is said on this card as on the others, with every flag; a clean one says what
+  // the card shows, and promises the field's split only when the field was published.
+  const clean=draw(buildSwingCard(swings([swing(14,'DEN','KC',31)]),OPTS),{format:'post',look:'paper'}).layout;
+  assert.equal(roles(clean,'dek').join(' '),'The games the tracked entries disagree on, with the published field’s split.');
+  const bare=draw(buildSwingCard(swings([swing(14,'DEN','KC',null)]),OPTS),{format:'post',look:'paper'}).layout;
+  assert.equal(roles(bare,'dek').join(' '),'The games the tracked entries disagree on. The field’s picks were not published this week.');
+  const staleCard=buildSwingCard({...swings([swing(14,'DEN','KC',31)]),publishedStale:true,rulingsStale:true},OPTS),stale=draw(staleCard,{format:'post',look:'paper'}).layout;
+  assert.equal(staleCard.ok,true);assert.deepEqual([staleCard.status.label,...(staleCard.status.flags||[])].sort(),['PUBLISHED DATA STALE','RULINGS STALE']);
+  assert.match(roles(stale,'dek').join(' · '),/RULINGS STALE|PUBLISHED DATA STALE/,'the state the stamp cannot hold rides along under the headline');
+  assert.match(roles(stale,'dek').join(' · '),/not verified|not refreshed/i,'and the reason is spelled out');
+  assert.equal(roles(stale,'dek').join(' ').includes('The games the tracked entries disagree on'),false);
+  // The Studio's description of this picture says what the picture shows.
+  assert.equal(altFor(buildSwingCard(swings([swing(14,'DEN','KC',31)]),OPTS)).endsWith('Game matchups, tracked picks and the field’s split shown.'),true);
+  assert.equal(altFor(buildSwingCard(swings([swing(14,'DEN','KC',null)]),OPTS)).endsWith('Game matchups and tracked picks shown.'),true);
+  assert.equal(altFor(buildSwingCard(swings([]),OPTS)).endsWith('No swing games remain.'),true);
+  assert.equal(altFor(buildCard('pickem',pickem(),OPTS)),buildCard('pickem',pickem(),OPTS).alt,'every other card keeps its own description');
   const few=draw(buildSwingCard(swings(manySwings(6)),OPTS),{format:'post',look:'paper'}).layout;
   assert.deepEqual(roles(few,'more'),['+ 1 MORE SWING GAME AT POOL CENTER']);
   const d=draw(buildSwingCard(swings([swing(14,'DEN','KC',31),swing(15,'NYJ','NE',null,{status:'3rd 7:41',live:true,awayScore:14,homeScore:10})]),OPTS),{format:'post',look:'paper'}),L=d.layout;
@@ -242,6 +259,17 @@ await check('only a built card is drawn; an unknown format or look is the Post o
   assert.equal(r.texts.length+r.rects.length,0,'nothing is drawn for a card that was not made');
   const d=draw(cards.pickem(),{format:'poster',look:'neon'});assert.deepEqual([d.layout.format,d.layout.look,d.layout.height],['post','paper',1350]);
   const plain=draw(cards.pickem());assert.deepEqual([plain.layout.format,plain.layout.look],['post','paper']);
+  // A name the tables only inherit is not a format, a look or a card. Each used to be taken for one, and the fitting loop
+  // then never ended: one bad value in the browser's storage froze the page on every Share.
+  for(const name of ['constructor','toString','valueOf','hasOwnProperty','__proto__']){
+    assert.deepEqual([isFormat(name),isLook(name)],[false,false],name);
+    const odd=draw(cards.pickem(),{format:name,look:name});assert.deepEqual([odd.layout.format,odd.layout.look,odd.layout.width,odd.layout.height],['post','paper',1080,1350],name);
+    assert.throws(()=>drawStudioCard(r.ctx,{...cards.pickem(),contest:name}),/there is no card to draw/,name);
+  }
+  assert.deepEqual([isFormat('story'),isLook('night'),isFormat(null),isLook(7)],[true,true,false,false]);
+  const ui=readFileSync(new URL('./share-ui.js',import.meta.url),'utf8');
+  assert(ui.includes("format:isFormat(stored?.format)?stored.format:'post',look:isLook(stored?.look)?stored.look:pageLook()"),'the stored choice is read through the same test');
+  assert.equal(/FORMATS\[[^\]]+\]\s*(\|\||\?[^:]|&&)/.test(ui.replace(/isFormat\(format\)\?FORMATS\[format\]/g,'')),false,'no table is asked whether a name is truthy');
 });
 await check('a drawing holds only what the card holds: public values, never anything else a snapshot carries',()=>{
   const secret='SECRET-FIELD-ENTRY-7731';

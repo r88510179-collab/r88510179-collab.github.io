@@ -361,6 +361,18 @@ function renderRace(race){
 }
 function simulateGame(games,i,winner){return games.map((g,gi)=>gi===i?{...g,state:'post',completed:true,winner:winner||null,awayScore:null,homeScore:null,detail:winner?'Simulated final':'Simulated tie'}:{...g})}
 function unknownTiebreakImpact(games,baseRace,before){const wins=S.map(p=>stats(p,games).w),best=Math.max(...wins),leaders=wins.map((w,i)=>w===best?i:-1).filter(i=>i>=0),leaderNames=leaders.map(i=>S[i].name),active=baseRace.items.filter(x=>x.status!=='OUT').map(x=>x.name),newlyOut=active.filter(name=>!leaderNames.includes(name));if(leaders.length===1){const sole=leaderNames[0];if(!['CLINCHED','WINNER'].includes(before.get(sole)))return`clinches ${sole} by record`;if(newlyOut.length)return`eliminates ${newlyOut.join(', ')} · ${sole} leads by record`;return`${sole} leads by record`}if(newlyOut.length)return`eliminates ${newlyOut.join(', ')} · tiebreak total decides ${leaderNames.join(', ')}`;return`tiebreak total decides ${leaderNames.join(', ')}`}
+// One impact sentence per game, outcome and race. Each costs a simulation of every remaining game, and the same ones are
+// asked for twice in a refresh (the Swing Games list that render() draws, then the Swing Games snapshot the board and the
+// card read), so each is worked out once for the race it was asked about. render() makes a new race every time, so
+// nothing is kept from one refresh to the next.
+const IMPACTS=new WeakMap();
+function impactOnce(i,winner,race){
+  if(!race||typeof race!=='object')return impactText(i,winner,race);
+  let memo=IMPACTS.get(race);if(!memo){memo=new Map();IMPACTS.set(race,memo)}
+  const key=`${i}|${winner??''}`;
+  if(!memo.has(key))memo.set(key,impactText(i,winner,race));
+  return memo.get(key);
+}
 function impactText(i,winner,baseRace){const games=simulateGame(G,i,winner),before=new Map(baseRace.items.map(x=>[x.name,x.status]));if(i===TIEBREAK_INDEX&&games.every(g=>g.completed)&&!tiebreak(games).final)return unknownTiebreakImpact(games,baseRace,before);const sim=raceStatus(games),after=new Map(sim.items.map(x=>[x.name,x.status])),clinched=P.filter(p=>['CLINCHED','WINNER'].includes(after.get(p.name))&&!['CLINCHED','WINNER'].includes(before.get(p.name))).map(p=>p.name),out=P.filter(p=>after.get(p.name)==='OUT'&&before.get(p.name)!=='OUT').map(p=>p.name);if(clinched.length)return`clinches ${clinched.join(', ')}`;if(out.length)return`eliminates ${out.join(', ')}`;const active=baseRace.items.filter(x=>x.status!=='OUT').map(x=>x.name);if(!winner)return active.length?`0 pts to all · ${active.length} contender${active.length===1?'':'s'} remain`:'0 pts to all';const helps=P.filter(p=>active.includes(p.name)&&p.picks[i]===winner).map(p=>p.name),hurts=P.filter(p=>active.includes(p.name)&&p.picks[i]!==winner).map(p=>p.name);return helps.length&&hurts.length?`helps ${helps.join(', ')} · hurts ${hurts.join(', ')}`:helps.length?`helps ${helps.join(', ')} · no active counterpick`:'no active-race leverage'}
 function pickerNames(i,team,race){const status=new Map(race.items.map(x=>[x.name,x.status]));return P.filter(p=>p.picks[i]===team).map(p=>status.get(p.name)==='OUT'?`<span class="picker eliminated">${esc(p.name)} · OUT</span>`:`<span class="picker">${esc(p.name)}</span>`).join('<span class="sep"> · </span>')}
 function renderSwings(race){
@@ -370,7 +382,7 @@ function renderSwings(race){
     const g=G[i],show=g.state==='in',as=score(g.awayScore),hs=score(g.homeScore),awayShare=fieldShare(i,g.away),homeShare=fieldShare(i,g.home);
     const awayField=awayShare?`<div class="field-share${awayShare.pct<=35?' contrarian':''}">${awayShare.pct}% of ${awayShare.total} entries</div>`:'';
     const homeField=homeShare?`<div class="field-share${homeShare.pct<=35?' contrarian':''}">${homeShare.pct}% of ${homeShare.total} entries</div>`:'';
-    return`<div class="swing-item"><div class="swing-side"><div class="swing-team">${badge(g.away)} ${esc(g.away)}</div><div class="pickers">${pickerNames(i,g.away,race)}</div>${awayField}</div><div class="swing-mid"><div class="swing-state">${esc(state(g))}</div><div class="swing-score">${show?`${as??'—'}–${hs??'—'}`:'vs'}</div></div><div class="swing-side home"><div class="swing-team">${esc(g.home)} ${badge(g.home)}</div><div class="pickers">${pickerNames(i,g.home,race)}</div>${homeField}</div><div class="impact-grid"><div class="impact"><b>${esc(g.away)}</b> ${esc(impactText(i,g.away,race))}</div><div class="impact"><b>${esc(g.home)}</b> ${esc(impactText(i,g.home,race))}</div><div class="impact tie-impact"><b>TIE</b> ${esc(impactText(i,null,race))}</div></div></div>`;
+    return`<div class="swing-item"><div class="swing-side"><div class="swing-team">${badge(g.away)} ${esc(g.away)}</div><div class="pickers">${pickerNames(i,g.away,race)}</div>${awayField}</div><div class="swing-mid"><div class="swing-state">${esc(state(g))}</div><div class="swing-score">${show?`${as??'—'}–${hs??'—'}`:'vs'}</div></div><div class="swing-side home"><div class="swing-team">${esc(g.home)} ${badge(g.home)}</div><div class="pickers">${pickerNames(i,g.home,race)}</div>${homeField}</div><div class="impact-grid"><div class="impact"><b>${esc(g.away)}</b> ${esc(impactOnce(i,g.away,race))}</div><div class="impact"><b>${esc(g.home)}</b> ${esc(impactOnce(i,g.home,race))}</div><div class="impact tie-impact"><b>TIE</b> ${esc(impactOnce(i,null,race))}</div></div></div>`;
   }).join('');
 }
 function gameOrder(){const rank=g=>g.state==='in'?0:!g.completed?1:2;return G.map((g,i)=>({g,i})).sort((a,b)=>rank(a.g)-rank(b.g)||a.i-b.i)}
@@ -668,12 +680,12 @@ function swingShareSnapshot(){
   const side=(index,team)=>{
     const f=fieldShare(index,team);
     return{team,pickers:P.filter(p=>p.picks[index]===team).map(p=>({name:p.name,out:statuses.get(p.name)==='OUT'})),
-      field:f?{pct:f.pct,total:f.total}:null,impact:impactText(index,team,LAST_RACE)};
+      field:f?{pct:f.pct,total:f.total}:null,impact:impactOnce(index,team,LAST_RACE)};
   };
   return{...base,contest:'swings',swingGames:swingIndexes(true).map(index=>{
     const g=G[index],live=g.state==='in';
     return{index,status:state(g),live,awayScore:live?score(g.awayScore):null,homeScore:live?score(g.homeScore):null,
-      away:side(index,g.away),home:side(index,g.home),tieImpact:impactText(index,null,LAST_RACE)};
+      away:side(index,g.away),home:side(index,g.home),tieImpact:impactOnce(index,null,LAST_RACE)};
   })};
 }
 document.addEventListener('poolcenter:share',event=>{
@@ -690,7 +702,19 @@ document.addEventListener('poolcenter:share',event=>{
 // (pickGrade) and every rank is rankCompetition's, on the same scoring view G. A week without a published field, or with
 // the contest's rulings on hold, answers with its identity and fieldSize null.
 const CONTRARIAN_PCT=35;
+// The Field Report and the Swing board both ask in the same refresh, so the answer is worked out once for the state
+// render() last scored (its race, this page's feed state and the week on screen) and never kept across a refresh, a
+// failed feed or a change of week. What each open game would do to the ranks is the costly part (two full rankings of the
+// field per game), so each game's projection is worked out only when something reads it, and then once.
+let INSIGHTS_MEMO=null;
 function insightsSnapshot(){
+  const m=INSIGHTS_MEMO;
+  if(m&&LAST_RACE&&!switching&&m.race===LAST_RACE&&m.feed===SHARE_FEED&&m.cfg===CFG&&m.pub===PUB)return m.value;
+  const value=insightsSnapshotNow();
+  INSIGHTS_MEMO=value.ready===true&&LAST_RACE?{race:LAST_RACE,feed:SHARE_FEED,cfg:CFG,pub:PUB,value}:null;
+  return value;
+}
+function insightsSnapshotNow(){
   const base=shareSnapshot();
   if(base.ready!==true)return base;
   const identity={ready:true,contest:'insights',season:base.season,week:base.week,revision:base.revision,games:base.games,feed:base.feed,hold:base.hold,rulingsStale:base.rulingsStale,publishedStale:base.publishedStale};
@@ -703,9 +727,11 @@ function insightsSnapshot(){
   const share=(i,team)=>{const x=fieldShare(i,team);return x?{pct:x.pct,count:x.count,total:x.total}:null};
   const games=M.map(([away,home],i)=>{
     const g=G[i],open=!g.completed&&!g.hold&&!g.void,a=share(i,away),h=share(i,home);
-    return{index:i,away,home,kind:g.void?'void':g.hold?'hold':g.completed?(g.winner?'final':'tie'):g.state==='in'?'live':'upcoming',status:state(g),winner:g.winner||null,tiebreak:i===TIEBREAK_INDEX,
+    const game={index:i,away,home,kind:g.void?'void':g.hold?'hold':g.completed?(g.winner?'final':'tie'):g.state==='in'?'live':'upcoming',status:state(g),winner:g.winner||null,tiebreak:i===TIEBREAK_INDEX,
       ownership:a&&h?{away:a,home:h}:null,picks:P.map(p=>({name:p.name,team:p.picks[i]||null,result:pickGrade(p.picks[i],g)})),
-      split:new Set(S.map(p=>p.picks[i])).size>1,swing:verified&&open?{away:after(i,away),home:after(i,home)}:null};
+      split:new Set(S.map(p=>p.picks[i])).size>1,swing:null};
+    if(verified&&open){let projected=null;Object.defineProperty(game,'swing',{enumerable:true,get:()=>projected||(projected={away:after(i,away),home:after(i,home)})})}
+    return game;
   });
   const decided=games.filter(g=>g.kind==='final'&&g.ownership&&g.ownership.away.pct!==g.ownership.home.pct);
   const favoritesWon=decided.filter(g=>g.winner===(g.ownership.away.pct>g.ownership.home.pct?g.away:g.home)).length;

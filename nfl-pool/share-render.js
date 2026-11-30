@@ -22,6 +22,10 @@ export const LOOKS=Object.freeze({
 });
 // The faces the cards are set in (the page's own, served from assets/fonts). share-ui.js asks the browser to load each
 // before drawing; where one is missing the stacks below fall back to a condensed or plain system face.
+// A name is a format or a look only when the table itself lists it. "constructor" and "toString", which every object
+// inherits, are not: a stored choice comes from the browser's storage, which any page on the site can write.
+const listed=(table,key)=>typeof key==='string'&&Object.prototype.hasOwnProperty.call(table,key);
+export const isFormat=key=>listed(FORMATS,key),isLook=key=>listed(LOOKS,key);
 export const FONT_FACES=Object.freeze(['400 96px "League Gothic"','500 32px "Public Sans"','700 32px "Public Sans"','italic 400 32px "Gelasio"']);
 const DISPLAY='"League Gothic","Arial Narrow","Roboto Condensed",sans-serif-condensed,Impact,sans-serif',TEXT='"Public Sans",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif',SERIF='"Gelasio",Georgia,"Times New Roman",serif';
 export const MARGIN=64;
@@ -38,8 +42,9 @@ const fontOf=(o,size)=>`${o.italic?'italic ':''}${o.weight||400} ${size}px ${o.f
 function widthOf(ctx,text,track,size){const w=ctx.measureText(text).width;return track?w+track*size*Math.max(0,[...text].length-1):w}
 function fit(ctx,value,o){
   // Nothing is set smaller than MIN_TYPE (unless it was asked for smaller): a string that still does not fit is cut.
-  let text=o.upper?String(value??'').toUpperCase():String(value??''),size=o.size;const min=Math.min(size,Math.max(MIN_TYPE,o.min??Math.round(size*0.6))),max=o.max??Infinity,track=o.track||0;
-  for(;;){
+  let text=o.upper?String(value??'').toUpperCase():String(value??''),size=Number.isFinite(o.size)&&o.size>0?o.size:MIN_TYPE;const min=Math.min(size,Math.max(MIN_TYPE,o.min??Math.round(size*0.6))),max=o.max??Infinity,track=o.track||0;
+  // The size only falls towards min, so this ends; the count stops it too should a measure ever come back unusable.
+  for(let tries=0;tries<200;tries++){
     ctx.font=fontOf(o,size);
     const w=widthOf(ctx,text,track,size);
     if(w<=max)return{text,size,width:w};
@@ -240,7 +245,11 @@ function survivorCard(ctx,L,T,F,card){
 }
 function swingsCard(ctx,L,T,F,card){
   const y=nameplate(ctx,L,T,F,`${card.season} · Week ${card.week}`),bottom=dateline(ctx,L,T,F,card),n=card.games.length;
-  const at=lede(ctx,L,T,F,y,{kicker:'Swing games',status:stampOf(card),headline:n?`${n} still to play`:'None remain',dek:n?'The games the tracked entries disagree on, with the published field’s split.':'The race is decided by finalized results and, if needed, the tiebreak.',headlineSize:F.id==='square'?128:F.id==='story'?170:150});
+  // Like the other cards, a state that is not cleanly live or final is said under the headline, flags and all; and the
+  // field's split is promised only when the field was published. A game in progress is still open, not "to play".
+  const q=qualified(card.status),field=card.games.some(g=>g.away?.field||g.home?.field);
+  const dek=q?statusDek(card.status):n?(field?'The games the tracked entries disagree on, with the published field’s split.':'The games the tracked entries disagree on. The field’s picks were not published this week.'):'The race is decided by finalized results and, if needed, the tiebreak.';
+  const at=lede(ctx,L,T,F,y,{kicker:'Swing games',status:stampOf(card),headline:n?`${n} still open`:'None remain',dek,dekLines:q?3:2,headlineSize:F.id==='square'?128:F.id==='story'?170:150});
   if(n)swingRows(ctx,L,T,F,card.games,at,bottom-18,SWING_ROWS[F.id]);
 }
 // Both contests on one card, each under its own kicker and stamp, so neither status stands for the other.
@@ -267,9 +276,14 @@ function dashboardCard(ctx,L,T,F,card){
 
 const PAINT={pickem:pickemCard,results:resultsCard,survivor:survivorCard,swings:swingsCard,dashboard:dashboardCard};
 export const CARD_KINDS=Object.freeze(Object.keys(PAINT));
+// The picture's description. The Swing Games card's own was written for the picture it used to draw, which printed what
+// each result would do; the Studio's shows the matchups, the tracked picks and, when it was published, the field's split.
+export const altFor=card=>card?.contest==='swings'&&typeof card.alt==='string'
+  ?card.alt.replace('Game matchups, tracked picks, field ownership and rooting impact shown.',card.games?.some(g=>g.away?.field||g.home?.field)?'Game matchups, tracked picks and the field’s split shown.':'Game matchups and tracked picks shown.')
+  :card?.alt??'';
 // Draws a built card (card.ok true) on a Canvas 2D context of the format's size and returns what was drawn.
 export function drawStudioCard(ctx,card,{format='post',look='paper'}={}){
-  const F=FORMATS[format]||FORMATS.post,T=LOOKS[look]||LOOKS.paper,paint=PAINT[card?.contest];
+  const F=isFormat(format)?FORMATS[format]:FORMATS.post,T=isLook(look)?LOOKS[look]:LOOKS.paper,paint=listed(PAINT,card?.contest)?PAINT[card.contest]:null;
   if(!card||card.ok!==true||!paint)throw new Error('there is no card to draw');
   const L={width:F.width,height:F.height,format:F.id,look:T.id,contest:card.contest,texts:[]};
   ctx.save();

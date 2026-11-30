@@ -11,9 +11,9 @@
 import {pickemStatus,survivorStatus} from './share-card.js?v=2';
 
 // Preferences live under one versioned key; anything stored under it that does not validate falls back to the defaults.
-// Version 2 added the Pool Alerts and Field Report sections and the layout presets. Version 1's key is read once, when
-// version 2's is absent, and carried over (migrateLegacy); it is never written or removed, so a page still cached from
-// before keeps working beside this one.
+// Version 2 added the Pool Alerts and Field Report sections and the layout presets. Version 1's key is read whenever
+// version 2's is absent (so on each load until a first change is saved under version 2) and carried over
+// (migrateLegacy); it is never written or removed, so a page still cached from before keeps working beside this one.
 export const STORAGE_KEY='poolcenter.home.dashboard.v2';
 export const LEGACY_STORAGE_KEY='poolcenter.home.dashboard.v1';
 export const PREFERENCES_VERSION=2;
@@ -33,7 +33,7 @@ export const DENSITIES=Object.freeze(['compact','detailed']);
 export const PRESETS=Object.freeze([
   Object.freeze({id:'standard',title:'Standard',note:'The leader, the standings, the games and the latest release; the deeper sections folded.'}),
   Object.freeze({id:'gameday',title:'Game day',note:'Games in progress and what each entry needs, at the top.'}),
-  Object.freeze({id:'analyst',title:'Analyst',note:'Everything open, the Field Report high, full detail.'}),
+  Object.freeze({id:'analyst',title:'Analyst',note:'Every section open except Pool Alerts, the Field Report high, full detail.'}),
   Object.freeze({id:'essentials',title:'Essentials',note:'Only the leader, the standings, the games and the latest release.'})
 ]);
 // The tracked Survivor entrant the summaries single out (survivor-app.js validates exactly D.C., DJS and Thaddeus).
@@ -333,8 +333,13 @@ export function boot(){
     for(const radio of dialog?dialog.querySelectorAll('input[name="dashDensity"]'):[])radio.checked=radio.value===prefs.density;
     renderStorageNote();
   }
+  // The dialog sits in the Home panel. Opened from the ••• menu on another view it would be modal without being drawn, and
+  // the page would stop answering, so Home comes forward first; if it cannot, the dialog stays closed.
+  const homePanel=dialog?.closest?.('[data-view-panel]')||null;
   function openPanel(opener){
     if(!dialog)return;
+    if(homePanel?.hidden)document.querySelector('[data-view-target="home"]')?.click?.();
+    if(homePanel?.hidden)return;
     renderPanel();
     if(!dialog.open){if(typeof dialog.showModal==='function')dialog.showModal();else dialog.setAttribute('open','')}
     dialog.querySelector('[data-dash-show]')?.focus?.();

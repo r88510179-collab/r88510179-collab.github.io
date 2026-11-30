@@ -30,8 +30,8 @@ const insights=(o={})=>({ready:true,contest:'insights',season:2026,week:5,revisi
     {index:14,swing:null},{index:15,swing:null}],...o});
 const team=(code,color)=>({code,color,logo:`https://a.espncdn.com/i/teamlogos/nfl/500/${code.toLowerCase()}.png`});
 const picks=(o={})=>({ready:true,contest:'pickem',season:2026,week:5,revision:2,
-  games:[...filler(12),{index:12,away:team('NYJ','#125740'),home:team('NE','#002244'),kickoff:'2026-10-11T17:00:00Z',tiebreak:false},{index:13,away:team('LAC','#0080C6'),home:team('LV','#000000'),kickoff:'2026-10-12T00:20:00Z',tiebreak:false},
-    {index:14,away:team('SEA','#002244'),home:team('MIN','#4F2683'),kickoff:null,tiebreak:false},{index:15,away:team('TB','#D50A0A'),home:team('CAR','#0085CA'),kickoff:'2026-10-13T00:15:00Z',tiebreak:true}],...o});
+  games:[...filler(12),{index:12,away:team('NYJ','#125740'),home:team('NE','#002244'),kickoff:'2026-10-11T17:00:00Z',kind:'live',issue:null,hold:null,tiebreak:false},{index:13,away:team('LAC','#0080C6'),home:team('LV','#000000'),kickoff:'2026-10-12T00:20:00Z',kind:'upcoming',issue:null,hold:null,tiebreak:false},
+    {index:14,away:team('SEA','#002244'),home:team('MIN','#4F2683'),kickoff:null,kind:'upcoming',issue:null,hold:null,tiebreak:false},{index:15,away:team('TB','#D50A0A'),home:team('CAR','#0085CA'),kickoff:'2026-10-13T00:15:00Z',kind:'upcoming',issue:null,hold:null,tiebreak:true}],...o});
 const all=(o={})=>({swings:swings(),insights:insights(),picks:picks(),...o});
 
 await check('the board is the Swing Games card’s own games: a snapshot the card refuses is refused here with the card’s reason, and the published list stays',()=>{
@@ -117,7 +117,7 @@ await check('the markup: the lead line, the rooting guide as one table (games do
   assert.match(html,/<tr><th scope="row"><b>LAC–LV<\/b><small>Sun, 8:20 PM EDT<\/small><\/th><td class="sb-cell"><b>LAC<\/b><small>74%<\/small><\/td><td class="sb-cell"><b>LAC<\/b><small>74%<\/small><\/td><td class="sb-cell is-against"><b>LV<\/b><small>26%<sup aria-hidden="true">†<\/sup><span class="pc-sr"> against the grain<\/span><\/small><\/td>/);
   assert.equal((html.match(/<table class="sb-matrix">/g)||[]).length,1);assert.equal(html.slice(html.indexOf('<table class="sb-matrix">'),html.indexOf('</table>')).split('<tr').length-1,4,'one head row and one row per game');
   // Against the grain is a mark with a key, not a colour alone.
-  assert.match(html,/<p class="sb-key"><span aria-hidden="true">†<\/span> Against the grain: 35% of the field or less made that pick\.<\/p><\/section>/);
+  assert.match(html,/<p class="sb-key"><span aria-hidden="true">†<\/span> Against the grain: 35% of the field or less made that pick\.<\/p><p class="sb-note">The word under each entry is its place in the race among your tracked entries only\. It does not mean first place in the full pool\.<\/p><\/section>/,'ALIVE and OUT are said to be the tracked group’s race where they are shown');
   assert.equal(html.split('<article class="sb-game').length-1,3);
   assert.match(html,/<article class="sb-game is-live" data-game="12" aria-label="NYJ at NE, 3rd 7:41">/);
   assert.match(html,/<span class="sb-logo" aria-hidden="true"><span class="sb-logo-code">NYJ<\/span><img src="https:\/\/a\.espncdn\.com\/i\/teamlogos\/nfl\/500\/nyj\.png" alt="" loading="lazy" decoding="async" onerror="this\.hidden=true"><\/span><b>NYJ<\/b>/);
@@ -137,6 +137,23 @@ await check('the markup: the lead line, the rooting guide as one table (games do
   assert.equal(swingJumpText(swingBoardModel(all(),OPTS)),'1 Swing Game live · 3 left · rooting guide ↓');
   assert.equal(swingJumpText(swingBoardModel(all({swings:swings({swingGames:swings().swingGames.filter(g=>!g.live),games:{total:16,final:12,void:0,live:0,remaining:4}})}),OPTS)),'2 Swing Games left · rooting guide ↓');
   assert.deepEqual([swingJumpText(swingBoardModel(all({swings:swings({swingGames:[]})}),OPTS)),swingJumpText({state:'loading'})],['',''],'nothing to lead to: no line');
+});
+await check('a kickoff time stands in for the status only of a game that is simply scheduled: on hold, postponed or with a feed issue, the page’s own status is shown',()=>{
+  const lac=(status,facts={})=>{
+    const model=swingBoardModel(all({swings:swings({swingGames:swings().swingGames.map(g=>g.index===13?{...g,status}:g)}),picks:picks({games:picks().games.map(g=>g.index===13?{...g,...facts}:g)})}),OPTS);
+    assert.equal(model.state,'ready');
+    return{game:model.games.find(g=>g.index===13),html:swingBoardHtml(model)};
+  };
+  const plain=lac('Sun 4:25 PM EDT');
+  assert.deepEqual([plain.game.status,plain.game.kickoff],['Sun 4:25 PM EDT','Sun, 8:20 PM EDT']);
+  for(const [status,facts,why] of [['HOLD',{kind:'hold',hold:'Ruling information unusable'},'a game on hold'],['Postponed',{},'a postponed game'],['Delayed',{},'a delayed game'],
+    ['Sun 4:25 PM EDT',{issue:'the feed and the schedule disagree'},'a game the feed has an issue with'],['Sun 4:25 PM EDT',{kind:'final'},'a game the page no longer calls upcoming']]){
+    const shown=lac(status,facts);
+    assert.equal(shown.game.kickoff,null,why);
+    assert(shown.html.includes(`<span class="sb-at">at</span><span class="sb-status">${status}</span>`),`${why}: the game shows its status`);
+    assert(shown.html.includes(`<th scope="row"><b>LAC–LV</b><small>${status}</small></th>`),`${why}: so does its row in the rooting guide`);
+    assert.equal(shown.html.includes('Sun, 8:20 PM EDT'),false,`${why}: no kickoff time is printed in its place`);
+  }
 });
 await check('everything a snapshot names reaches the page as text',()=>{
   const evil='<img src=x onerror=alert(1)>';
@@ -174,6 +191,37 @@ await check('boot asks the three snapshots, draws the board and marks the card; 
     assert.equal(root.hidden,false);assert.match(root.innerHTML,/No Swing Games remain/);
     globalThis.document={getElementById:()=>null};assert.equal(boot(),null);
   }finally{globalThis.setInterval=realSetInterval;delete globalThis.document;delete globalThis.location}
+});
+await check('a refresh that changes nothing writes nothing, a changed board keeps the opened game and the keyboard’s place, and nothing is worked out while another view is shown',async()=>{
+  const listeners={},writes=[],asked=[];let focused=0;
+  const summary={focus(){focused++}};
+  const gameNode={dataset:{game:'12'},more:{open:false},querySelector(sel){return sel==='.sb-more'?this.more:sel==='.sb-more>summary'?summary:null}};
+  const inBoard={closest:sel=>sel==='.sb-game'?gameNode:null},view={hidden:true};
+  const root={hidden:true,html:'',get innerHTML(){return this.html},set innerHTML(v){this.html=v;writes.push(v.length);gameNode.more={open:false}},
+    closest:sel=>sel==='[data-view-panel]'?view:null,contains:node=>node===inBoard,querySelectorAll:sel=>sel==='.sb-game'&&root.html.includes('data-game="12"')?[gameNode]:[]};
+  const fixed=iso(Date.now()-2000);
+  let games=swings().swingGames;
+  globalThis.document={activeElement:null,getElementById:id=>id==='swingBoard'?root:null,addEventListener:(type,fn)=>{(listeners[type]||=[]).push(fn)},dispatchEvent:event=>{for(const fn of listeners[event.type]||[])fn(event);return true}};
+  globalThis.location={href:'https://example.test/nfl-pool/?view=home'};
+  document.addEventListener('poolcenter:share',event=>{asked.push('swings');event.detail.snapshot=swings({feed:{...swings().feed,fetchedAt:fixed},swingGames:games})});
+  document.addEventListener('poolcenter:insights',event=>{asked.push('insights');event.detail.snapshot=insights()});
+  document.addEventListener('poolcenter:picks',event=>{asked.push('picks');event.detail.snapshot=picks()});
+  const update=()=>document.dispatchEvent({type:'poolcenter:update',detail:{contest:'pickem'}});
+  try{
+    await import('./swing-board.js?page=2');
+    update();
+    assert.deepEqual([asked.length,writes.length,root.hidden],[0,0,true],'Home is shown: no snapshot is asked for and nothing is drawn');
+    view.hidden=false;document.dispatchEvent({type:'poolcenter:viewchange',detail:{view:'games',previous:'home'}});
+    assert.deepEqual([asked.length,writes.length,root.hidden],[3,1,false],'Games comes into view: the board is drawn');
+    update();update();
+    assert.equal(writes.length,1,'the same board again is not written');
+    gameNode.more.open=true;document.activeElement=inBoard;
+    games=games.filter(g=>g.index!==15);update();
+    assert.deepEqual([writes.length,gameNode.more.open,focused],[2,true,1],'a changed board is written once; the opened game is open and its control has the focus again');
+    document.activeElement=null;games=games.filter(g=>g.index!==13);update();
+    assert.deepEqual([writes.length,focused],[3,1],'focus that was elsewhere is left where it was');
+    view.hidden=true;const before=asked.length;update();assert.equal(asked.length,before,'and on another view again nothing is asked');
+  }finally{delete globalThis.document;delete globalThis.location}
 });
 
 assert.equal(failures.length,0,`Swing Games board regressions failed (${failures.length}):\n  ${failures.join('\n  ')}\n`);

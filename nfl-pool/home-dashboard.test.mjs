@@ -599,6 +599,20 @@ await check('mobile accessibility: every control is a native button or input wit
   p.customize().click();assert.equal(panel.open,true);panel.querySelector('.dash-panel-actions [data-dash-close]').click();assert.equal(panel.open,false);
   p.customize().click();panel.dispatchEvent({type:'click',bubbles:true,target:panel,defaultPrevented:false,preventDefault(){},stopPropagation(){}});assert.equal(panel.open,false,'a tap on the backdrop closes');
 });
+await check('Customize from another view brings Home forward first, and never opens a dialog the page cannot draw',async()=>{
+  // The dialog sits in the Home panel; a modal dialog inside a hidden panel is not drawn and leaves the page unanswering.
+  const p=await page(),panel=p.panel(),home=panel.closest('[data-view-panel]');
+  assert.equal(home.dataset.viewPanel,'home');
+  home.hidden=true;p.customize().click();
+  assert.equal(panel.open,false,'with no way to Home the dialog stays closed');
+  // The page's own navigation: a press on a Home target shows the Home panel.
+  const target=p.doc.createElement('button');target.setAttribute('data-view-target','home');p.doc.body.appendChild(target);
+  let presses=0;target.addEventListener('click',()=>{presses++;home.hidden=false});
+  p.customize().click();
+  assert.deepEqual([presses,home.hidden,panel.open],[1,false,true],'Home comes forward, then the dialog opens');
+  panel.querySelector('.dash-panel-head [data-dash-close]').click();
+  p.customize().click();assert.deepEqual([presses,panel.open],[1,true],'already on Home: nothing to switch');
+});
 await check('the Home share menu runs through share-ui.js: each contest’s own card, the combined card and Copy dashboard link work from Home without leaving it; choosing a card closes the menu, as do Escape and a tap elsewhere',async()=>{
   const p=await page({withShareUi:true});
   const menu=p.doc.querySelector('.dash-share-menu'),buttons=p.doc.querySelectorAll('.dash-share-popover [data-share-card]');

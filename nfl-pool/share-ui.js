@@ -12,7 +12,7 @@
 import {buildCard,shareSupport,sharePayload} from './share-card.js?v=2';
 import {buildSwingCard} from './swing-card.js?v=1';
 import {buildResultsCard} from './results-card.js?v=1';
-import {drawStudioCard,FORMATS,LOOKS,FONT_FACES} from './share-render.js?v=1';
+import {drawStudioCard,FORMATS,LOOKS,FONT_FACES,isFormat,isLook,altFor} from './share-render.js?v=1';
 
 const TITLES={pickem:"Share Pick'em standings",results:'Share weekly results',swings:'Share Swing Games',survivor:'Share Survivor results',dashboard:'Share combined dashboard card'};
 // The Studio's card switcher, in this order, whichever button opened it.
@@ -27,7 +27,7 @@ function pageLook(){
 function readStudio(){
   let stored=null;
   try{stored=JSON.parse(globalThis.localStorage?.getItem(STUDIO_KEY)??'null')}catch{stored=null}
-  return{format:FORMATS[stored?.format]?stored.format:'post',look:LOOKS[stored?.look]?stored.look:pageLook()};
+  return{format:isFormat(stored?.format)?stored.format:'post',look:isLook(stored?.look)?stored.look:pageLook()};
 }
 function writeStudio(value){try{globalThis.localStorage?.setItem(STUDIO_KEY,JSON.stringify(value))}catch{}}
 // A PNG export that has not finished in this time is treated as failed rather than left spinning.
@@ -102,7 +102,14 @@ function markChoices(){
 }
 function setStatus(text,error=false){if(ui){ui.status.textContent=text;ui.status.className=error?'share-status error':'share-status'}}
 function release(){if(current?.url)URL.revokeObjectURL(current.url)}
-function cleanup(){generation++;const opener=current?.opener;release();current=null;opener?.focus?.()}
+// Focus goes back to the control that opened the Studio. One inside a menu that has since closed is not on the page, so
+// the menu's own button takes it instead of the focus being dropped.
+function giveFocusBack(opener){
+  if(!opener)return;
+  const drawn=typeof opener.getClientRects!=='function'||opener.getClientRects().length>0;
+  (drawn?opener:opener.closest?.('details')?.querySelector?.('summary')||opener).focus?.();
+}
+function cleanup(){generation++;const opener=current?.opener;release();current=null;giveFocusBack(opener)}
 function closeDialog(){
   if(!ui)return;
   if(typeof ui.dialog.close==='function'&&ui.dialog.open)ui.dialog.close();else{ui.dialog.removeAttribute('open');cleanup()}
@@ -113,7 +120,7 @@ async function exportPng(card,{format,look}){
   const fonts=document.fonts;
   if(fonts?.load)await Promise.race([Promise.allSettled(FONT_FACES.map(face=>fonts.load(face))),new Promise(resolve=>setTimeout(resolve,1500))]);
   else if(fonts?.ready)await Promise.race([fonts.ready,new Promise(resolve=>setTimeout(resolve,1500))]);
-  const size=FORMATS[format]||FORMATS.post,canvas=document.createElement('canvas');canvas.width=size.width;canvas.height=size.height;
+  const size=isFormat(format)?FORMATS[format]:FORMATS.post,canvas=document.createElement('canvas');canvas.width=size.width;canvas.height=size.height;
   const ctx=canvas.getContext?.('2d');if(!ctx)throw new Error('this browser has no canvas drawing');
   drawStudioCard(ctx,card,{format,look});
   return new Promise((resolve,reject)=>{
@@ -136,7 +143,8 @@ async function openCard(contest,opener){
   const card=cardFor(contest,snapshot,options);
   if(!card.ok){
     view.message.textContent=card.reason;view.actions.hidden=true;
-    view.note.textContent='No card was made, so nothing misleading can be shared. The page keeps updating; try Share again in a moment.';
+    // Weekly results wait for the week to end, which is not "a moment" away; the other cards return on their own.
+    view.note.textContent=contest==='results'?'No card was made, so nothing misleading can be shared.':'No card was made, so nothing misleading can be shared. The page keeps updating; try Share again in a moment.';
     return;
   }
   current.card=card;view.buttons.link.disabled=false;view.buttons.summary.disabled=false;
@@ -153,7 +161,7 @@ async function paint(id){
     current.url=URL.createObjectURL(blob);current.fileName=fileNameFor(card,format);
     try{current.file=new File([blob],current.fileName,{type:'image/png'})}catch{current.file=null}
     current.support=shareSupport(navigator,current.file);
-    view.image.src=current.url;view.image.alt=card.alt;view.image.hidden=false;view.message.hidden=true;
+    view.image.src=current.url;view.image.alt=altFor(card);view.image.hidden=false;view.message.hidden=true;
     view.buttons.download.disabled=false;
     if(current.support.files)view.buttons.share.disabled=false;
     else{
@@ -169,7 +177,7 @@ async function paint(id){
 // A new format or look: remembered, and the open card redrawn from the snapshot it already holds.
 function restyle(change){
   const next={...studio,...change};
-  if(!FORMATS[next.format]||!LOOKS[next.look]||(next.format===studio.format&&next.look===studio.look))return;
+  if(!isFormat(next.format)||!isLook(next.look)||(next.format===studio.format&&next.look===studio.look))return;
   studio=next;writeStudio(studio);markChoices();
   const c=current;if(!c?.card)return;
   const id=++generation;

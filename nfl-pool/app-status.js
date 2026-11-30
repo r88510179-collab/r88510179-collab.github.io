@@ -26,12 +26,13 @@ export function pageStatus({season=null,pickem=null,online=true}={}){
 }
 const ACTIONS={reload:'Try again',refresh:'Refresh scores'};
 // A table wider than its box scrolls sideways inside it, and a keyboard reaches such a box only if it can take focus.
-// Each box that is scrolling is given a tab stop, the role of a region and the name of its section's heading; one that
-// fits is left without a tab stop, so the page has no stop that does nothing.
+// Each box that is scrolling is given a tab stop, the role of a group and the name of its section's heading; one that
+// fits is left with none of the three, so the page has no stop that does nothing. A group, not a region: the section
+// around it is already the landmark of that name, and two landmarks with one name cannot be told apart.
 export function markScrollRegions(doc){
-  for(const box of doc.querySelectorAll?.('.table-wrap,.scroll')||[]){
-    if(!(box.scrollWidth>box.clientWidth+1)){box.removeAttribute('tabindex');continue}
-    box.setAttribute('tabindex','0');box.setAttribute('role','region');
+  for(const box of doc.querySelectorAll?.('.table-wrap,.scroll,.fr-scroll,.sb-scroll')||[]){
+    if(!(box.scrollWidth>box.clientWidth+1)){for(const name of ['tabindex','role','aria-labelledby'])box.removeAttribute(name);continue}
+    box.setAttribute('tabindex','0');box.setAttribute('role','group');
     const heading=box.closest?.('section[aria-labelledby]')?.getAttribute('aria-labelledby');
     if(heading)box.setAttribute('aria-labelledby',heading);
   }
@@ -55,8 +56,12 @@ export function boot(doc=document,win=globalThis){
     if(season?.switching!==true)doc.body.dataset.groupLevel=String(pickem?.ready!==true||(entries.length>1&&entries.every(e=>e?.leader===true)));
     doc.body.dataset.poolState=status.state;
     action=status.action;
-    text.textContent=status.text;node.hidden=!status.text;node.dataset.tone=status.tone||'';
-    button.hidden=!status.action;button.textContent=status.action?ACTIONS[status.action]:'';
+    // The line is a live region, and this runs on every refresh: it is written only when it says something new, so the
+    // same sentence is not announced again every few seconds.
+    const label=status.action?ACTIONS[status.action]:'';
+    if(text.textContent!==status.text)text.textContent=status.text;
+    if(button.textContent!==label)button.textContent=label;
+    node.hidden=!status.text;node.dataset.tone=status.tone||'';button.hidden=!status.action;
     // The lead is set by how much it has to say: one name is a headline; a shared lead, which names several, is set smaller.
     const lead=doc.getElementById('leaderName');
     if(lead?.dataset){const length=[...String(lead.textContent||'')].length;lead.dataset.fit=length>20?'long':length>10?'mid':'short'}

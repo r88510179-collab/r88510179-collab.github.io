@@ -52,7 +52,10 @@ export function insightsModel(snapshot){
       against:{total:c.length,hit,miss,open,picks:c.map(x=>({team:x.team,opponent:x.opponent,pct:x.pct,result:x.result}))}};
   });
   // Open games, the ones that move the tracked group's full-pool ranks most first; games nobody's rank depends on last.
-  const current=new Map(s.entries.map(e=>[e.name,e])),swings=[];
+  // What each open game would do is the costly part of the snapshot (two full rankings of the field a game), so it is
+  // read, and this list built, only when a report that shows it is drawn.
+  const current=new Map(s.entries.map(e=>[e.name,e]));
+  const projections=()=>{const swings=[];
   for(const g of s.games){
     if(!g.swing)continue;
     const side=key=>g.swing[key].map(x=>{const now=current.get(x.name);return{name:x.name,label:x.label,move:now?rankMove(now.rank,x.rank):0,noPicks:now?.noPicks===true}});
@@ -60,11 +63,16 @@ export function insightsModel(snapshot){
     swings.push({index:g.index,away:g.away,home:g.home,status:g.status,live:g.kind==='live',tiebreak:g.tiebreak===true,split:g.split===true,ownership:g.ownership?{away:g.ownership.away.pct,home:g.ownership.home.pct,total:g.ownership.away.total}:null,
       picks:g.picks.map(p=>({name:p.name,team:p.team})),outcomes:{away,home},weight:s.entries.reduce((n,e,i)=>n+(e.noPicks?0:spreadOf(i)),0)});
   }
-  swings.sort((a,b)=>b.weight-a.weight||a.index-b.index);
-  const f=s.favorites,a=s.agreement,g=s.games,finals=g.filter(x=>x.kind==='final'||x.kind==='tie').length,open=g.filter(x=>x.kind==='live'||x.kind==='upcoming').length;
-  return{state:'ready',season:s.season,week:s.week,revision:s.revision,fieldSize:s.fieldSize,verified:s.verified===true,finals,open,
-    leaders:{wins:s.leaders.wins,count:s.leaders.count},favorites:{won:f.won,lost:f.lost},agreement:{total:a.total,split:a.split,splitOpen:a.splitOpen},
-    contrarianPct:isInt(s.contrarianPct,1)?s.contrarianPct:35,ladder,entries,swings};
+  swings.sort((a,b)=>b.weight-a.weight||a.index-b.index);return swings};
+  const f=s.favorites,a=s.agreement,g=s.games,finals=g.filter(x=>x.kind==='final'||x.kind==='tie').length,open=g.filter(x=>x.kind==='live'||x.kind==='upcoming'||x.kind==='hold').length;
+  // "Entries at the field's best win total" is the ladder's own top row: the snapshot's count is of first place, which a
+  // final tiebreak narrows to one.
+  const model={state:'ready',season:s.season,week:s.week,revision:s.revision,fieldSize:s.fieldSize,verified:s.verified===true,finals,open,
+    leaders:{wins:s.leaders.wins,count:ladder.find(r=>r.wins===s.leaders.wins)?.count||s.leaders.count},favorites:{won:f.won,lost:f.lost},agreement:{total:a.total,split:a.split,splitOpen:a.splitOpen},
+    contrarianPct:isInt(s.contrarianPct,1)?s.contrarianPct:35,ladder,entries};
+  let swings=null;
+  Object.defineProperty(model,'swings',{enumerable:true,get:()=>swings||(swings=projections())});
+  return model;
 }
 
 // One line for a collapsed section, from the same model its body is drawn from.
@@ -81,7 +89,7 @@ export function insightsSummary(model){
 // ---- Markup.
 const facts=m=>{
   const l=m.leaders,f=m.favorites,a=m.agreement,out=[`<div class="fr-fact"><span>Field lead</span><b>${l.wins}</b><small>${plural(l.count,'entry','entries')} of ${m.fieldSize}</small></div>`];
-  out.push(f.won+f.lost?`<div class="fr-fact"><span>Favorites</span><b>${f.won}–${f.lost}</b><small>the field’s majority pick, in finals</small></div>`:`<div class="fr-fact"><span>Favorites</span><b>—</b><small>no game is final yet</small></div>`);
+  out.push(f.won+f.lost?`<div class="fr-fact"><span>Favorites</span><b>${f.won}–${f.lost}</b><small>the field’s majority pick, in finals</small></div>`:`<div class="fr-fact"><span>Favorites</span><b>—</b><small>${m.finals?'no final with a favorite and a winner yet':'no game is final yet'}</small></div>`);
   out.push(`<div class="fr-fact"><span>Group splits</span><b>${a.split}</b><small>of ${a.total} games · ${a.splitOpen} still open</small></div>`);
   return`<div class="fr-facts">${out.join('')}</div>`;
 };
@@ -110,7 +118,8 @@ function swingHtml(g){
     <table class="fr-table fr-outcomes"><thead><tr><th scope="col">Entry</th><th scope="col">If ${esc(g.away)} wins</th><th scope="col">If ${esc(g.home)} wins</th></tr></thead><tbody>${rows}</tbody></table></article>`;
 }
 function swingsHtml(m){
-  if(!m.open)return`<div class="fr-block"><h3 class="fr-h">What the open games would do</h3><p class="fr-dek">Every game is resolved: the ranks above are this week’s.</p></div>`;
+  // A game on hold is not resolved, and ranks that are not verified are not called this week's.
+  if(!m.open)return`<div class="fr-block"><h3 class="fr-h">What the open games would do</h3><p class="fr-dek${m.verified?'':' fr-paused'}">${m.verified?'Every game is resolved: the ranks above are this week’s.':'No game is still to be played, but the ranks above are not verified yet: the scores, the rulings or the publication are still being checked.'}</p></div>`;
   if(!m.verified)return`<div class="fr-block"><h3 class="fr-h">What the open games would do</h3><p class="fr-dek fr-paused">Projections pause until the scores, the rulings and the publication are all verified. They return on their own.</p></div>`;
   const lead=m.swings.slice(0,SWING_PREVIEW),rest=m.swings.slice(SWING_PREVIEW);
   return`<div class="fr-block"><h3 class="fr-h">What the open games would do</h3><p class="fr-dek">Each tracked entry’s full-pool rank if one game went either way and every other game stayed as it stands. A projection, not a result.</p>
@@ -125,8 +134,16 @@ export function insightsHtml(model,{mode='full'}={}){
 
 // ---- The field line: the tracked entries on one line that runs from first place to last, so the whole race is one
 // glance. A place several entries share is drawn as the stretch of places they share, never as a single point.
-// Two labels closer than this share of the line would overlap, so the second drops below it.
-export const LABEL_GAP=15;
+// Labels are placed by their own width. Two on the same row keep at least LABEL_GAP between them, as a share of the line;
+// one that has no room on the row above the line drops below it, then to a second row above, then a second below.
+export const LABEL_GAP=2;
+// The narrowest line the page draws (a 320px phone, less its margins). Widths are worked out against it, so labels kept
+// apart here stay apart on every wider screen.
+const LINE_PX=288;
+// A label is its marks (the condensed face: about 8px a character and 11px of padding a mark, 13px for the dot between
+// two marks), a 5px gap and its rank (about 7px a character).
+export const labelWidth=g=>Math.round((g.entries.reduce((n,e)=>n+[...e.mark].length*8+11,0)+(g.entries.length-1)*13+5+[...g.label].length*7)/LINE_PX*1000)/10;
+const ROWS=[0,1,2,3];
 export function fieldLineModel(model){
   if(!model||model.state!=='ready'||model.fieldSize<2)return null;
   const marks=monograms(model.entries.map(e=>e.name)),span=model.fieldSize-1,at=rank=>Math.round((rank-1)/span*1000)/10;
@@ -139,14 +156,19 @@ export function fieldLineModel(model){
     if(last&&last.rank===e.rank)last.entries.push(e);
     else groups.push({rank:e.rank,label:e.label,left:at(e.rank),width:Math.round(Math.max(0,Math.min(e.tied-1,model.fieldSize-e.rank))/span*1000)/10,entries:[e],lead:e.rank===1,row:0});
   }
-  const lastAt=[-Infinity,-Infinity];
+  const taken=ROWS.map(()=>[]);
   for(const g of groups){
-    const need=LABEL_GAP+(g.entries.length-1)*8;
-    g.row=g.left-lastAt[0]>=need?0:g.left-lastAt[1]>=need?1:(lastAt[0]<=lastAt[1]?0:1);
-    lastAt[g.row]=g.left;
-    g.anchor=g.left<10?'start':g.left>90?'end':'middle';
+    // Centred on its place unless that would run off an end of the line; then it is set from that end.
+    const w=labelWidth(g);
+    g.anchor=g.left-w/2<0?'start':g.left+w/2>100?'end':'middle';
+    const lo=g.anchor==='start'?g.left:g.anchor==='end'?g.left-w:g.left-w/2,hi=lo+w;
+    const clash=row=>taken[row].reduce((n,t)=>Math.max(n,Math.min(hi,t.hi)+LABEL_GAP-Math.max(lo,t.lo)),0);
+    // The first row with room; with more places crowded together than there are rows, the row it overlaps least.
+    g.row=ROWS.find(row=>clash(row)<=0)??ROWS.reduce((best,row)=>clash(row)<clash(best)?row:best,0);
+    g.from=Math.round(lo*10)/10;g.to=Math.round(hi*10)/10;
+    taken[g.row].push({lo,hi});
   }
-  return{fieldSize:model.fieldSize,groups,without:model.entries.filter(e=>e.noPicks).map(e=>e.name),
+  return{fieldSize:model.fieldSize,rows:Math.max(...groups.map(g=>g.row))+1,groups,without:model.entries.filter(e=>e.noPicks).map(e=>e.name),
     text:`Where the tracked entries stand among ${model.fieldSize} stored entries: ${placed.map(e=>`${e.name} ${e.label}`).join('; ')}.`};
 }
 const ordinal=n=>{const t=n%100,o=n%10;return`${n}${t>=11&&t<=13?'th':o===1?'st':o===2?'nd':o===3?'rd':'th'}`};
@@ -154,7 +176,7 @@ export function fieldLineHtml(line){
   if(!line)return'';
   const groups=line.groups.map(g=>`<span class="fl-span${g.lead?' is-lead':''}" style="left:${g.left}%;width:${g.width}%"></span><span class="fl-mark fl-row${g.row} fl-${g.anchor}${g.lead?' is-lead':''}" style="left:${g.left}%"><b>${g.entries.map(e=>esc(e.mark)).join(' · ')}</b><small>${esc(g.label)}</small></span>`).join('');
   return`<figure class="fl" role="img" aria-label="${esc(line.text)}"><figcaption class="fl-cap" aria-hidden="true"><span>The field</span><span>${line.fieldSize} entries</span></figcaption>
-    <div class="fl-plot" aria-hidden="true"><span class="fl-axis"></span><span class="fl-tick" style="left:0"></span><span class="fl-tick" style="left:25%"></span><span class="fl-tick" style="left:50%"></span><span class="fl-tick" style="left:75%"></span><span class="fl-tick" style="left:100%"></span>${groups}</div>
+    <div class="fl-plot" data-rows="${line.rows}" aria-hidden="true"><span class="fl-axis"></span><span class="fl-tick" style="left:0"></span><span class="fl-tick" style="left:25%"></span><span class="fl-tick" style="left:50%"></span><span class="fl-tick" style="left:75%"></span><span class="fl-tick" style="left:100%"></span>${groups}</div>
     <div class="fl-scale" aria-hidden="true"><span>1st</span><span>Top 25%</span><span>Middle</span><span></span><span>${ordinal(line.fieldSize)}</span></div>${line.without.length?`<p class="fl-none">No picks: ${line.without.map(esc).join(', ')}</p>`:''}</figure>`;
 }
 
@@ -165,21 +187,47 @@ export function boot(){
   if(!targets.length&&!lines.length)return null;
   // The Field Report section's collapsed line on Home is this module's to write (the dashboard writes the other sections').
   const summaries=[...document.querySelectorAll('[data-insights-summary]')];
-  // An open "Show all" stays open across refreshes: the report is redrawn every time the scores are.
+  // Whether a container is drawn on the page. A document that cannot say (a stand-in) counts as drawn.
+  const shown=node=>typeof node.getClientRects!=='function'||node.getClientRects().length>0;
+  // A container is written only when what it would hold has changed. The scores refresh every few seconds, and writing
+  // the same markup again would close what a person opened and take the keyboard's place away each time. When it does
+  // change, an open "Show all" stays open and its control keeps the focus it had.
+  const last=new Map();
+  const write=(node,html)=>{
+    if(last.get(node)===html)return;
+    const more=node.querySelector?.('.fr-more'),open=more?.open===true,active=document.activeElement,held=!!active&&active===more?.querySelector?.('summary');
+    node.innerHTML=html;last.set(node,html);
+    const again=node.querySelector?.('.fr-more');
+    if(again&&open)again.open=true;
+    if(again&&held)again.querySelector?.('summary')?.focus?.();
+  };
   const render=()=>{
     const model=insightsModel(requestSnapshot());
     for(const node of targets){
-      const open=node.querySelector?.('.fr-more')?.open===true;
-      node.innerHTML=insightsHtml(model,{mode:node.dataset.insights==='brief'?'brief':'full'});
-      if(open){const more=node.querySelector?.('.fr-more');if(more)more.open=true}
+      const mode=node.dataset.insights==='brief'?'brief':'full';
+      // The full report is where each open game's effect on the ranks is worked out. While it is folded away or on
+      // another view nothing is worked out for it and it holds nothing; it is drawn when it is next shown.
+      if(mode==='full'&&!shown(node)){if(last.has(node)){node.innerHTML='';last.delete(node)}continue}
+      write(node,insightsHtml(model,{mode}));
     }
-    for(const node of summaries)node.textContent=insightsSummary(model);
+    for(const node of summaries){const text=insightsSummary(model);if(node.textContent!==text)node.textContent=text}
     // The field line is drawn only from a report that holds together; otherwise its place is simply empty.
     const line=fieldLineHtml(fieldLineModel(model));
-    for(const node of lines){node.innerHTML=line;node.hidden=!line}
+    for(const node of lines){if(last.get(node)!==line){node.innerHTML=line;last.set(node,line)}node.hidden=!line}
     return model;
   };
   document.addEventListener('poolcenter:update',event=>{if(event?.detail?.contest==='pickem')render()});
+  // The full report may have come into view: its fold was opened, or its view was.
+  document.addEventListener('toggle',event=>{if(event?.target?.matches?.('[data-insights-fold]'))render()},true);
+  document.addEventListener('poolcenter:viewchange',()=>render());
+  // "Full report" on Home leads to the report itself: its fold opens, and it is brought into view.
+  document.addEventListener('click',event=>{
+    if(!event?.target?.closest?.('[data-insights-open]'))return;
+    const folds=[...document.querySelectorAll('[data-insights-fold]')];
+    for(const fold of folds)fold.open=true;
+    render();
+    globalThis.requestAnimationFrame?.(()=>{render();folds[0]?.scrollIntoView?.({block:'start'})});
+  });
   render();
   return{render};
 }

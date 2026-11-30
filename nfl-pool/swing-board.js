@@ -19,6 +19,11 @@ const kickoffText=(iso,timeZone='America/New_York')=>{
   return Number.isFinite(ms)?new Intl.DateTimeFormat('en-US',{weekday:'short',hour:'numeric',minute:'2-digit',timeZone,timeZoneName:'short'}).format(ms):null;
 };
 
+// A kickoff time stands in for a game's status only when the game is simply scheduled: the Picks snapshot calls it
+// upcoming, the feed reports no issue with it, no ruling holds it, and its own status is a time or "Scheduled". A game
+// that is on hold, postponed or delayed keeps the status the page gives it.
+const scheduled=(g,facts)=>!g.live&&facts?.kind==='upcoming'&&!facts.issue&&!facts.hold&&/\d{1,2}:\d{2}|^scheduled$/i.test(String(g.status??''));
+
 // ---- The model.
 export function swingBoardModel({swings=null,insights=null,picks=null}={},{now=Date.now(),href='https://pool.invalid/',timeZone}={}){
   if(!swings||typeof swings!=='object')return off('unavailable','Swing Games have not loaded. Reload the page to try again.');
@@ -38,7 +43,7 @@ export function swingBoardModel({swings=null,insights=null,picks=null}={},{now=D
         pickers:s.pickers.map(p=>({name:p.name,out:p.out})),pct:s.field?s.field.pct:null,total:s.field?s.field.total:null,against:!!s.field&&s.field.pct<=contrarian,impact:s.impact,ranks};
     };
     return{index:g.index,away:side('away',g.away),home:side('home',g.home),status:g.status,live:g.live,score:g.live?{away:g.awayScore,home:g.homeScore}:null,
-      kickoff:g.live?null:kickoffText(facts?.kickoff,timeZone),tiebreak:facts?.tiebreak===true,tieImpact:g.tieImpact};
+      kickoff:scheduled(g,facts)?kickoffText(facts.kickoff,timeZone):null,tiebreak:facts?.tiebreak===true,tieImpact:g.tieImpact};
   });
   // Rooting interests: each tracked entry's side in every remaining Swing Game, in the games' order.
   const guide=swings.entries.map(e=>({name:e.name,status:status.get(e.name)||null,noPicks:e.noPicks===true,
@@ -94,7 +99,7 @@ function guideHtml(m){
   }).join('');
   const against=m.hasField&&m.guide.some(e=>e.needs.some(n=>n.against));
   return`<section class="sb-guide" aria-label="Rooting guide"><h3 class="sb-h">Rooting guide</h3><p class="sb-dek">The side each entry is on in the Swing Games still to be decided${m.hasField?', with the share of the field on that side':''}.</p>
-    <div class="sb-scroll"><table class="sb-matrix"><thead><tr><th scope="col">Game</th>${head}</tr></thead><tbody>${rows}</tbody></table></div>${against?`<p class="sb-key"><span aria-hidden="true">${DAGGER}</span> Against the grain: ${m.contrarianPct}% of the field or less made that pick.</p>`:''}</section>`;
+    <div class="sb-scroll"><table class="sb-matrix"><thead><tr><th scope="col">Game</th>${head}</tr></thead><tbody>${rows}</tbody></table></div>${against?`<p class="sb-key"><span aria-hidden="true">${DAGGER}</span> Against the grain: ${m.contrarianPct}% of the field or less made that pick.</p>`:''}${m.guide.some(e=>e.status)?'<p class="sb-note">The word under each entry is its place in the race among your tracked entries only. It does not mean first place in the full pool.</p>':''}</section>`;
 }
 export function swingBoardHtml(model){
   if(model.state!=='ready')return`<p class="sb-off">${esc(model.reason)}</p>`;
@@ -115,21 +120,32 @@ function ask(type,contest){const detail={contest,snapshot:null};document.dispatc
 export function boot(){
   const root=document.getElementById('swingBoard');
   if(!root)return null;
-  const card=root.closest?.('.swings')||null,jump=document.getElementById('swingJump');
+  const card=root.closest?.('.swings')||null,jump=document.getElementById('swingJump'),view=root.closest?.('[data-view-panel]')||null;
+  let last=null;
   const render=()=>{
+    // The board lives in Games and its model costs a ranking of the field for every game on it. While another view is
+    // shown nothing is worked out for it; it is drawn when Games is next shown.
+    if(view?.hidden===true)return null;
     const model=swingBoardModel({swings:ask('poolcenter:share','swings'),insights:ask('poolcenter:insights','pickem'),picks:ask('poolcenter:picks','pickem')},{now:Date.now(),href:location.href});
-    const ready=model.state==='ready';
-    // A game someone opened stays open: the board is redrawn every time the scores are.
-    const open=new Set([...(root.querySelectorAll?.('.sb-game')||[])].filter(node=>node.querySelector?.('.sb-more')?.open===true).map(node=>node.dataset?.game));
+    const ready=model.state==='ready',html=ready?swingBoardHtml(model):'';
     // Until the board can be drawn the page's own list stays: the board never replaces it with a loading message.
     root.hidden=!ready;
-    root.innerHTML=ready?swingBoardHtml(model):'';
-    for(const node of root.querySelectorAll?.('.sb-game')||[])if(open.has(node.dataset?.game)){const more=node.querySelector?.('.sb-more');if(more)more.open=true}
+    // The board is written only when it has changed: the scores refresh every few seconds, and the same markup written
+    // again would take the keyboard's place away each time. When it does change, a game someone opened stays open and
+    // the control that had the focus has it again.
+    if(html!==last){
+      const open=new Set([...(root.querySelectorAll?.('.sb-game')||[])].filter(node=>node.querySelector?.('.sb-more')?.open===true).map(node=>node.dataset?.game));
+      const active=document.activeElement,held=active&&root.contains?.(active)?active.closest?.('.sb-game')?.dataset?.game??null:null;
+      root.innerHTML=html;last=html;
+      for(const node of root.querySelectorAll?.('.sb-game')||[])if(open.has(node.dataset?.game)){const more=node.querySelector?.('.sb-more');if(more)more.open=true}
+      if(held!==null)[...(root.querySelectorAll?.('.sb-game')||[])].find(node=>node.dataset?.game===held)?.querySelector?.('.sb-more>summary')?.focus?.();
+    }
     card?.classList?.toggle?.('is-board-ready',ready);
-    if(jump){const text=swingJumpText(model);jump.textContent=text;jump.hidden=!text}
+    if(jump){const text=swingJumpText(model);if(jump.textContent!==text)jump.textContent=text;jump.hidden=!text}
     return model;
   };
   document.addEventListener('poolcenter:update',event=>{if(event?.detail?.contest==='pickem')render()});
+  document.addEventListener('poolcenter:viewchange',()=>render());
   render();
   return{render};
 }
