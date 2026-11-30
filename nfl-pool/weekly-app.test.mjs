@@ -472,6 +472,19 @@ const nsScheduled=()=>[scheduled({away:'DEN',home:'KC'}),scheduled({away:'MIA',h
 }
 
 {
+  // Before any game has started nobody leads: entries level at 0–0 are named as the tracked entries. Once a game is final
+  // the same tie at the top is a shared lead again.
+  const cfg=nsWeek([]);
+  const none=[scheduled({away:'DEN',home:'KC'}),scheduled({away:'MIA',home:'BUF'}),scheduled({away:'NYJ',home:'NE'}),scheduled({away:'WSH',home:'PHI'})];
+  const before=await view({weekConfig:cfg,initialScorePayload:{events:none}});
+  assert.deepEqual([before.$('leaderKicker').textContent,before.$('leaderRecord').textContent,before.$('finals').textContent,before.$('liveCount').textContent],['Tracked entries','0–0','0/4','0']);
+  assert.equal(before.$('leaderName').textContent.split(' / ').length,4,'all four are level before kickoff');
+  const after=await view({weekConfig:cfg,initialScorePayload:{events:[game({away:'DEN',home:'KC',awayScore:'20',homeScore:'20'}),...none.slice(1)]}});
+  assert.equal(after.$('finals').textContent,'1/4');
+  assert.match(after.$('leaderKicker').textContent,/^(Tracked leaders|Group leader)$/,'with a game final the top of the group is a lead');
+}
+
+{
   // HDC-06 NS-F. Completed weeks are unchanged: with every game final the race shows the result exactly as before, and the
   // no-submission entry keeps its completed-week row (OUT · Slate complete).
   const cfg=nsWeek(['Thaddeus']);

@@ -58,7 +58,7 @@ body:before,.stadium-glow,.hero-stadium:before,.hero-stadium:after{display:none}
 .league-line{display:none}
 .feed{gap:7px;max-width:none;padding:0;border:0;border-radius:0;background:none;color:var(--pc-ink-2);font:600 12px/1.2 var(--pc-text);letter-spacing:.01em;text-transform:none;font-variant-numeric:tabular-nums slashed-zero}
 .header-actions,.feed{min-width:0}
-.feed span:last-child{max-width:min(170px,32vw);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.feed span:last-child{max-width:min(190px,42vw);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dot{width:8px;height:8px;box-shadow:none}
 .app-menu summary{border:0;border-radius:2px;background:none;color:var(--pc-ink);font-size:20px;letter-spacing:.06em}
 .app-menu summary:hover{background:var(--pc-sunken)}
@@ -148,7 +148,7 @@ input[type="checkbox"],input[type="radio"],.dash-panel input[type="checkbox"],.d
 .leader-name[data-fit="long"]+.record,.leader-name[data-fit="mid"]+.record{font-size:clamp(30px,8.6vw,44px)}
 .record{align-self:center;padding:.04em .16em .07em;background:var(--pc-accent);color:var(--pc-on-accent);font:400 clamp(40px,12.4vw,62px)/1 var(--pc-display)}
 .hero-main .kicker{color:var(--pc-accent-ink)}
-.page-title p,.field-pulse-caption,.field-pulse-empty p{font-family:var(--pc-serif);font-style:italic;font-weight:400}
+.page-title p,.field-pulse-caption,.field-pulse-empty p,.home-game-preview:empty::after{font-family:var(--pc-serif);font-style:italic;font-weight:400}
 .note{max-width:62ch;margin-top:8px;color:var(--pc-ink-2);font:500 13.5px/1.45 var(--pc-text);font-style:normal;text-wrap:pretty}
 .metrics,.pulse-grid,.survivor-metrics,.dash-survivor-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;margin:0;padding:0;border:0;border-top:1px solid var(--pc-hair);border-bottom:1px solid var(--pc-hair);background:none;backdrop-filter:none}
 .metric,.pulse-box,.survivor-metric,.dash-metric{min-width:0;padding:9px 4px 8px 12px;border:0;border-left:1px solid var(--pc-hair);border-radius:0;background:none}
@@ -246,6 +246,7 @@ body[data-group-level="true"] .home-standing-row.lead .home-rank,body[data-group
 .badge-fallback{opacity:0;font:700 11px/1 var(--pc-text);letter-spacing:-.02em}
 .badge.mini .badge-fallback,.badge.tiny .badge-fallback,.pm-badge.mini .pm-badge-code{display:none}
 .badge:has(.team-logo[hidden]) .badge-fallback,.badge:not(:has(.team-logo)) .badge-fallback{opacity:1}
+.badge-fallback:only-child,.pm-badge-code:only-child,.sb-logo-code:only-child{opacity:1}
 .team-logo{inset:0;width:100%;height:100%;filter:none;mix-blend-mode:var(--pc-logo-blend)}
 .badge.mini{width:22px;height:22px;border-radius:0}
 .badge.tiny{width:16px;height:16px;border-radius:0}
@@ -827,7 +828,7 @@ td.fr-num{font:800 15px/1.3 var(--pc-text)}
 @media(min-width:900px){.sb-games{grid-template-columns:1fr 1fr;column-gap:44px}.fr-swings{grid-template-columns:1fr 1fr;column-gap:44px}}
 
 /* ---- Share Studio (share-ui.js): the card, then its format and look, then what to do with it */
-.share-dialog{width:min(460px,calc(100vw - 24px))}
+@media(min-width:561px){.share-dialog{width:min(460px,calc(100vw - 24px))}}
 .studio-kinds,.studio-seg{display:flex;border:1px solid var(--pc-rule);border-radius:2px;overflow-x:auto;scrollbar-width:none}
 .studio-kinds::-webkit-scrollbar,.studio-seg::-webkit-scrollbar{display:none}
 .studio-choice{flex:1 0 auto;min-height:44px;padding:0 11px;border:0;border-left:1px solid var(--pc-hair);border-radius:0;background:var(--pc-surface);color:var(--pc-ink-2);font:700 11.5px/1 var(--pc-text);letter-spacing:.05em;text-transform:uppercase;white-space:nowrap;cursor:pointer}
@@ -874,3 +875,10 @@ body[data-pool-state="loading"] .record,body[data-pool-state="failed"] .record{m
 body[data-pool-state="loading"] :is(.metric b,.pulse-box b),body[data-pool-state="failed"] :is(.metric b,.pulse-box b){width:2.2em}
 @media(prefers-reduced-motion:no-preference){body[data-pool-state="loading"] :is(.leader-name,.record,.metric b,.pulse-box b){animation:pc-wait 1.4s ease-in-out infinite alternate}}
 @keyframes pc-wait{from{opacity:.55}to{opacity:1}}
+/* The week did not load: the line above says why, once. The week band, Share and the sections that would hold the week
+   are not shown empty beside it; what does not depend on the week (alerts, Survivor) stays. */
+body[data-pool-state="failed"] :is(.week-strip,.dash-share-menu,.share-btn){display:none}
+body[data-pool-state="failed"] .dash-section:is([data-dash-section="overview"],[data-dash-section="standings"],[data-dash-section="games"],[data-dash-section="scenarios"],[data-dash-section="pulse"],[data-dash-section="insights"]){display:none}
+body[data-pool-state="failed"] .pc-status{margin:18px 0 6px;padding:12px 0 12px 14px;font-size:16px;line-height:1.5}
+/* A games list with nothing in it yet says so instead of leaving its heading over a blank. */
+.home-game-preview:empty::after{content:"Games appear here once the week is on screen.";display:block;padding:2px 0 10px;color:var(--pc-ink-3);font-size:13.5px;line-height:1.4}

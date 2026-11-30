@@ -108,7 +108,12 @@ await check('boot marks the page’s state, shows the line only when there is so
     assert.equal(lead.dataset.fit,'short','one name is a headline');assert.equal(doc.body.dataset.groupLevel,'false');
     pickemAnswer={ready:true,feed:{failed:false},entries:[{name:'D.C.',leader:true},{name:'JC',leader:true}]};update();assert.equal(doc.body.dataset.groupLevel,'true','a level group has no leader to mark in red');
     pickemAnswer={ready:true,feed:{failed:false},entries:[{name:'D.C.',leader:true},{name:'JC',leader:false}]};update();assert.equal(doc.body.dataset.groupLevel,'false');
-    pickemAnswer={ready:true,feed:{failed:false},entries:[{name:'D.C.',leader:true}]};update();assert.equal(doc.body.dataset.groupLevel,'false','one entry alone is its own leader');pickemAnswer={ready:true,feed:{failed:false}};update();
+    pickemAnswer={ready:true,feed:{failed:false},entries:[{name:'D.C.',leader:true}]};update();assert.equal(doc.body.dataset.groupLevel,'false','one entry alone is its own leader');
+    // Scores that have not arrived grade nothing, so nobody leads; and while another week loads, the week on screen keeps its mark.
+    pickemAnswer={ready:false,reason:'Scores for this week could not be loaded, so there are no standings to share yet.'};update();assert.equal(doc.body.dataset.groupLevel,'true','nothing is graded, so no row is marked as leading');
+    pickemAnswer={ready:true,feed:{failed:false},entries:[{name:'D.C.',leader:true},{name:'JC',leader:false}]};update();assert.equal(doc.body.dataset.groupLevel,'false');
+    seasonAnswer={ready:false,switching:true,reason:'another week is loading'};pickemAnswer={ready:false,reason:'Another week is loading. Share again once it is on screen.'};update();assert.equal(doc.body.dataset.groupLevel,'false','changing week does not unmark the week still on screen');
+    seasonAnswer={ready:true};pickemAnswer={ready:true,feed:{failed:false}};update();
     lead.textContent='D.C. / JC';update();assert.equal(lead.dataset.fit,'short');lead.textContent='D.C. / JC / DJS';update();assert.equal(lead.dataset.fit,'mid');
     lead.textContent='D.C. / JC / DJS / Thaddeus';update();assert.equal(lead.dataset.fit,'long','a lead four entries share is set smaller');lead.textContent='D.C.';update();
     doc.dispatchEvent({type:'poolcenter:update',detail:{contest:'survivor'}});
@@ -198,8 +203,15 @@ await check('the colour contract: red fills only what is in progress and the lea
   const gothic=[...css.matchAll(/font:400 (?:clamp\((\d+)px[^)]*\)|(\d+(?:\.\d+)?)px)\/[\d.]+ var\(--pc-display\)/g)].map(m=>Number(m[1]??m[2]));
   assert(gothic.length>25);assert(Math.min(...gothic)>=18,`the gothic is never set under 18px (smallest ${Math.min(...gothic)}px)`);
   // The italic is for commentary: three selectors, none of them a figure or an instruction.
-  assert.match(css,/\n\.page-title p,\.field-pulse-caption,\.field-pulse-empty p\{font-family:var\(--pc-serif\);font-style:italic;font-weight:400\}/);
+  assert.match(css,/\n\.page-title p,\.field-pulse-caption,\.field-pulse-empty p,\.home-game-preview:empty::after\{font-family:var\(--pc-serif\);font-style:italic;font-weight:400\}/);
   assert.equal(css.split('var(--pc-serif)').length-1,3,'the serif is used by that rule and by the two sentences that say a board cannot be drawn');
+  // On a phone the Share Studio is a full-width sheet like the other two: its fixed width applies only above the sheet rule's breakpoint.
+  assert.match(css,/@media\(max-width:560px\)\{\n  \.dash-panel,\.share-dialog,\.pm-dialog\{width:100%;max-width:100%;margin:auto 0 0;/);
+  assert.match(css,/\n@media\(min-width:561px\)\{\.share-dialog\{width:min\(460px,calc\(100vw - 24px\)\)\}\}\n/);assert.doesNotMatch(css,/\n\.share-dialog\{width:/,'no unscoped width may override the phone sheet');
+  // A week that did not load shows its one line, not an empty week beside it.
+  assert.match(css,/\nbody\[data-pool-state="failed"\] :is\(\.week-strip,\.dash-share-menu,\.share-btn\)\{display:none\}\n/);
+  assert.match(css,/\nbody\[data-pool-state="failed"\] \.dash-section:is\(\[data-dash-section="overview"\],\[data-dash-section="standings"\],\[data-dash-section="games"\],\[data-dash-section="scenarios"\],\[data-dash-section="pulse"\],\[data-dash-section="insights"\]\)\{display:none\}\n/);
+  assert.match(css,/\n\.home-game-preview:empty::after\{content:"Games appear here once the week is on screen\.";/);
   // The nameplate: the mark, then a thick rule over a thin one.
   assert.match(rule('.app-header'),/border-bottom:4px solid var\(--pc-rule\)/);assert.match(rule('.app-header::after'),/height:1px;background:var\(--pc-rule\)/);
   // Every row of the win ladder shares its columns, so its bars share one scale.
