@@ -20,9 +20,9 @@ export const PREFERENCES_VERSION=2;
 export const SECTIONS=Object.freeze([
   Object.freeze({id:'overview',title:'Quick Overview',required:true,expanded:true}),
   Object.freeze({id:'standings',title:'Live Standings',required:false,expanded:true}),
+  Object.freeze({id:'games',title:'Game Watch',required:false,expanded:true}),
   Object.freeze({id:'alerts',title:'Pool Alerts',required:false,expanded:true}),
   Object.freeze({id:'survivor',title:'Survivor Quick View',required:false,expanded:true}),
-  Object.freeze({id:'games',title:'Game Watch',required:false,expanded:true}),
   Object.freeze({id:'scenarios',title:'Group Scenarios',required:false,expanded:false}),
   Object.freeze({id:'pulse',title:'Pool Status',required:false,expanded:false}),
   Object.freeze({id:'insights',title:'Field Report',required:false,expanded:false})
@@ -31,7 +31,7 @@ export const DENSITIES=Object.freeze(['compact','detailed']);
 // Layout presets: named arrangements of the same preferences (order, hidden, collapsed, density), applied whole from the
 // Customize Dashboard dialog. Standard is the default layout; a layout that matches none of them is Custom.
 export const PRESETS=Object.freeze([
-  Object.freeze({id:'standard',title:'Standard',note:'The leader, the standings and the latest release first; the deeper sections folded.'}),
+  Object.freeze({id:'standard',title:'Standard',note:'The leader, the standings, the games and the latest release; the deeper sections folded.'}),
   Object.freeze({id:'gameday',title:'Game day',note:'Games in progress and what each entry needs, at the top.'}),
   Object.freeze({id:'analyst',title:'Analyst',note:'Everything open, the Field Report high, full detail.'}),
   Object.freeze({id:'essentials',title:'Essentials',note:'Only the leader, the standings, the games and the latest release.'})
@@ -343,7 +343,15 @@ export function boot(){
   function closePanel(){if(!dialog)return;if(typeof dialog.close==='function'&&dialog.open)dialog.close();else dialog.removeAttribute('open')}
   // Wiring.
   for(const [id,node] of sections){const toggle=node.querySelector('[data-dash-toggle]');if(toggle)toggle.addEventListener('click',()=>setCollapsed(id,!prefs.collapsed.includes(id)))}
-  for(const button of document.querySelectorAll('[data-dash-customize]')){button.addEventListener('click',()=>openPanel(button));button.hidden=false}
+  // Customize is offered in the Home toolbar and in the ••• menu (the only place on a phone). From the menu, the menu
+  // closes first and focus comes back to the control that opened the menu, which is still on the page.
+  for(const button of document.querySelectorAll('[data-dash-customize]')){
+    button.addEventListener('click',()=>{
+      const menu=button.closest?.('details')||null;
+      if(menu){menu.removeAttribute('open');openPanel(menu.querySelector?.('summary')||button)}else openPanel(button);
+    });
+    button.hidden=false;
+  }
   if(dialog){
     for(const button of dialog.querySelectorAll('[data-dash-close]'))button.addEventListener('click',closePanel);
     for(const button of dialog.querySelectorAll('[data-dash-reset]'))button.addEventListener('click',restoreDefaults);

@@ -57,6 +57,7 @@ body[data-survivor-archived="true"] #svFeed{display:none!important}
         <div class="menu-popover">
           <button type="button" data-install-app hidden>Install Pool Center</button>
           <div class="pc-theme" role="group" aria-labelledby="pcThemeLabel"><span class="pc-theme-label" id="pcThemeLabel">Appearance</span><div class="pc-seg"><button type="button" data-theme-choice="system" aria-pressed="true">Auto</button><button type="button" data-theme-choice="light" aria-pressed="false">Light</button><button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button></div></div>
+          <button type="button" data-dash-customize aria-haspopup="dialog" hidden>Customize Home</button>
           <a href="admin/">Admin</a>
           <span>Live scores refresh every 20 sec</span>
         </div>
@@ -106,6 +107,7 @@ body[data-survivor-archived="true"] #svFeed{display:none!important}
                 <div class="leader"><div class="leader-name" id="leaderName">—</div><div class="record" id="leaderRecord">0–0</div></div>
                 <div class="note" id="leaderNote">Standings update automatically as games go final.</div>
               </div>
+              <div class="field-line" data-field-line hidden></div>
               <div class="metrics">
                 <div class="metric"><span>Final</span><b id="finals">0/—</b></div>
                 <div class="metric"><span>Live</span><b id="liveCount">0</b></div>
@@ -125,6 +127,14 @@ body[data-survivor-archived="true"] #svFeed{display:none!important}
           <div class="dash-body" id="dash-standings-body"><div id="homeFieldPulse" aria-live="polite"><div class="group-field-pulse field-pulse-empty" data-field-pulse="pending"><span class="field-pulse-label">Group vs full pool</span><p>Waiting for published standings.</p></div></div><div class="home-standings" id="homeStandings"></div><div class="season-strip" id="homeSeason"></div></div>
         </section>
 
+        <section class="card dash-section" data-dash-section="games" aria-labelledby="dash-games-title">
+          <div class="dash-head">
+            <button type="button" class="dash-toggle" data-dash-toggle="games" aria-expanded="true" aria-controls="dash-games-body"><span class="dash-chevron" aria-hidden="true"></span><span class="dash-toggle-copy"><span class="section-kicker">Now &amp; next</span><span class="dash-title" id="dash-games-title">Game Watch</span></span><span class="dash-summary" data-dash-summary="games"></span></button>
+            <div class="dash-head-tools"><button class="text-action" type="button" data-view-target="games">All games</button></div>
+          </div>
+          <div class="dash-body" id="dash-games-body"><div class="home-game-preview" id="homeGamePreview"></div></div>
+        </section>
+
         <section class="card dash-section" data-dash-section="alerts" aria-label="Pool Alerts" aria-labelledby="dash-alerts-title">
           <div class="dash-head">
             <button type="button" class="dash-toggle" data-dash-toggle="alerts" aria-expanded="true" aria-controls="dash-alerts-body"><span class="dash-chevron" aria-hidden="true"></span><span class="dash-toggle-copy"><span class="section-kicker">Official picks</span><span class="dash-title" id="dash-alerts-title">Pool Alerts</span></span></button>
@@ -132,14 +142,6 @@ body[data-survivor-archived="true"] #svFeed{display:none!important}
           </div>
           <div class="pa-lede"><h2 id="poolAlertsTitle" role="status">Checking official picks…</h2><div class="meta" id="poolAlertsNote">Checking the latest release.</div></div>
           <div class="dash-body" id="dash-alerts-body"><div class="pa-body"></div></div>
-        </section>
-
-        <section class="card dash-section" data-dash-section="games" aria-labelledby="dash-games-title">
-          <div class="dash-head">
-            <button type="button" class="dash-toggle" data-dash-toggle="games" aria-expanded="true" aria-controls="dash-games-body"><span class="dash-chevron" aria-hidden="true"></span><span class="dash-toggle-copy"><span class="section-kicker">Now &amp; next</span><span class="dash-title" id="dash-games-title">Game Watch</span></span><span class="dash-summary" data-dash-summary="games"></span></button>
-            <div class="dash-head-tools"><button class="text-action" type="button" data-view-target="games">All games</button></div>
-          </div>
-          <div class="dash-body" id="dash-games-body"><div class="home-game-preview" id="homeGamePreview"></div></div>
         </section>
 
         <section class="card dash-section is-collapsed" data-dash-section="scenarios" aria-labelledby="race-title">
@@ -225,6 +227,7 @@ body[data-survivor-archived="true"] #svFeed{display:none!important}
       <section class="page-title"><span class="section-kicker">Scoreboard</span><h1>Games</h1><p>Live and upcoming pool games first, followed by finals.</p></section>
       <section class="card games" aria-labelledby="games-title">
         <div class="head"><div><h2 id="games-title">Game Center</h2><div class="meta">Live scores · final results · 20 sec refresh</div></div><button id="refresh" class="btn" type="button">Refresh</button></div>
+        <a class="sb-jump" id="swingJump" href="#swing-title" hidden></a>
         <div class="gamegrid" id="gamegrid"></div><div id="error" aria-live="polite"></div>
       </section>
       <section class="card swings" aria-labelledby="swing-title">

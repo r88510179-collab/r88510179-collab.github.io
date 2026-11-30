@@ -31,9 +31,9 @@ const survivor=(o={})=>({ready:true,contest:'survivor',season:2026,week:5,revisi
 // The page part reads the real clock, so page fixtures are fresh against it.
 const pickemFresh=(o={})=>({...pickem(),feed:{...pickem().feed,fetchedAt:iso(Date.now()-2000)},...o});
 const survivorFresh=(o={})=>({...survivor(),feed:{...survivor().feed,at:Date.now()-2000},...o});
-const DEFAULT_ORDER=['overview','standings','alerts','survivor','games','scenarios','pulse','insights'];
+const DEFAULT_ORDER=['overview','standings','games','alerts','survivor','scenarios','pulse','insights'];
 // A group whose Survivor run has ended (the page says so on <body>): its Survivor Quick View goes last and folded.
-const ARCHIVED={survivorArchived:true},ARCHIVED_ORDER=['overview','standings','alerts','games','scenarios','pulse','insights','survivor'];
+const ARCHIVED={survivorArchived:true},ARCHIVED_ORDER=['overview','standings','games','alerts','scenarios','pulse','insights','survivor'];
 const DEFAULT_COLLAPSED=['scenarios','pulse','insights'];
 // The sections whose collapsed line the dashboard writes from the apps' snapshots, in the default order.
 const SUMMARISED=['overview','standings','survivor','games','scenarios','pulse'];
@@ -41,8 +41,8 @@ const SUMMARISED=['overview','standings','survivor','games','scenarios','pulse']
 // ---- Preferences.
 await check('the defaults: eight sections in order, none hidden, the three deeper ones collapsed, compact; the Quick Overview is the one required section; an ended Survivor run goes last and folded',()=>{
   assert.equal(STORAGE_KEY,'poolcenter.home.dashboard.v2');assert.equal(LEGACY_STORAGE_KEY,'poolcenter.home.dashboard.v1');assert.equal(PREFERENCES_VERSION,2);assert.deepEqual(DENSITIES,['compact','detailed']);assert.equal(SPOTLIGHT_ENTRANT,'DJS');
-  assert.deepEqual(SECTIONS.map(s=>[s.id,s.title,s.required,s.expanded]),[['overview','Quick Overview',true,true],['standings','Live Standings',false,true],['alerts','Pool Alerts',false,true],['survivor','Survivor Quick View',false,true],
-    ['games','Game Watch',false,true],['scenarios','Group Scenarios',false,false],['pulse','Pool Status',false,false],['insights','Field Report',false,false]]);
+  assert.deepEqual(SECTIONS.map(s=>[s.id,s.title,s.required,s.expanded]),[['overview','Quick Overview',true,true],['standings','Live Standings',false,true],['games','Game Watch',false,true],['alerts','Pool Alerts',false,true],['survivor','Survivor Quick View',false,true],
+    ['scenarios','Group Scenarios',false,false],['pulse','Pool Status',false,false],['insights','Field Report',false,false]]);
   assert.deepEqual(defaultPreferences(),{version:2,order:DEFAULT_ORDER,hidden:[],collapsed:DEFAULT_COLLAPSED,density:'compact'});
   assert.deepEqual(defaultPreferences(ARCHIVED),{version:2,order:ARCHIVED_ORDER,hidden:[],collapsed:['survivor',...DEFAULT_COLLAPSED],density:'compact'});
   assert(Object.isFrozen(SECTIONS)&&Object.isFrozen(SECTIONS[0]));
@@ -510,15 +510,15 @@ await check('Customize Dashboard: show or hide, expand or collapse, move up or d
   show('pulse').checked=true;change(show('pulse'));
   assert.equal(p.section('pulse').hidden,false);assert.deepEqual(p.prefs().hidden,[]);
   move('survivor','up').click();
-  assert.deepEqual(p.order(),['overview','standings','survivor','alerts','games','scenarios','pulse','insights']);assert.deepEqual(rows(),p.order());
+  assert.deepEqual(p.order(),['overview','standings','games','survivor','alerts','scenarios','pulse','insights']);assert.deepEqual(rows(),p.order());
   assert.equal(p.doc.activeElement,move('survivor','up'),'focus stays on the control after the list re-renders');
   assert.deepEqual(pressed(),[],'a layout of the participant’s own presses no preset');assert.equal(custom().hidden,false);assert.match(custom().textContent,/^Custom layout/);
-  move('survivor','up').click();move('survivor','up').click();
-  assert.deepEqual(p.order(),['survivor','overview','standings','alerts','games','scenarios','pulse','insights']);
+  move('survivor','up').click();move('survivor','up').click();move('survivor','up').click();
+  assert.deepEqual(p.order(),['survivor','overview','standings','games','alerts','scenarios','pulse','insights']);
   assert.equal(move('survivor','up').disabled,true);assert.equal(p.doc.activeElement,move('survivor','down'),'at the top, focus moves to the other direction');
-  assert.deepEqual(p.prefs().order,['survivor','overview','standings','alerts','games','scenarios','pulse','insights']);
-  move('insights','up').click();assert.deepEqual(p.order(),['survivor','overview','standings','alerts','games','scenarios','insights','pulse']);
-  move('survivor','up').click();assert.deepEqual(p.order(),['survivor','overview','standings','alerts','games','scenarios','insights','pulse'],'a disabled move changes nothing');
+  assert.deepEqual(p.prefs().order,['survivor','overview','standings','games','alerts','scenarios','pulse','insights']);
+  move('insights','up').click();assert.deepEqual(p.order(),['survivor','overview','standings','games','alerts','scenarios','insights','pulse']);
+  move('survivor','up').click();assert.deepEqual(p.order(),['survivor','overview','standings','games','alerts','scenarios','insights','pulse'],'a disabled move changes nothing');
   expand('standings').click();
   assert.equal(p.body('standings').hidden,true);assert.deepEqual([expand('standings').textContent,expand('standings').getAttribute('aria-pressed')],['Expand','false']);assert.equal(p.doc.activeElement,expand('standings'));
   expand('scenarios').click();assert.equal(p.body('scenarios').hidden,false);assert.deepEqual(p.prefs().collapsed,['standings','pulse','insights']);
@@ -704,4 +704,4 @@ await check('Home group-versus-field strip reuses Pick\'em snapshots, responds t
 });
 
 assert.equal(failures.length,0,`Home dashboard regressions failed (${failures.length}):\n  ${failures.join('\n  ')}`);
-console.log('Home dashboard regressions passed: default layout, validated and restored preferences (corrupt, old and absent storage included), expand and collapse, show and hide, reordering, density, independent contest statuses and summaries from the apps’ snapshots, Survivor freshness on Home, feed failure and recovery, no timers, accessibility, and the Home share menu through share-ui.js');
+console.log('Home dashboard regressions passed: default layout, layout presets, validated, migrated (v1) and restored preferences (corrupt, old and absent storage included), expand and collapse, show and hide, reordering, density, independent contest statuses and summaries from the apps’ snapshots, Survivor freshness on Home, feed failure and recovery, no timers, accessibility, and the Home share menu through share-ui.js');

@@ -68,6 +68,7 @@ function assertSound(layout,name){
     assert(!overlap(boxes[i].b,boxes[k].b),`${name}: ${boxes[i].t.role} "${boxes[i].t.text}" and ${boxes[k].t.role} "${boxes[k].t.text}" are drawn over each other`);
 }
 const roles=(layout,role)=>layout.texts.filter(t=>t.role===role).map(t=>t.text);
+const F0=FORMATS.post;
 
 // ---- The Weekly Results card.
 await check('weekly results are the standings card’s own checks plus one rule: FINAL, with nothing qualifying it',()=>{
@@ -134,7 +135,9 @@ await check('every card, in every format and look: each string inside the card a
       for(const r of d.rects)assert(r.x>=0&&r.y>=0&&r.x+r.w<=F.width+0.5&&r.y+r.h<=F.height+0.5&&r.w>=0&&r.h>=0,`${name}: a rule lies inside the card`);
       // The furniture every card carries.
       assert.deepEqual(roles(d.layout,'brand'),['POOL CENTER'],name);assert.equal(roles(d.layout,'issue').length,1,name);
-      assert.equal(roles(d.layout,'snapshot').length,1,name);assert.deepEqual(roles(d.layout,'site'),['r88510179-collab.github.io/nfl-pool'],name);
+      assert.equal(roles(d.layout,'snapshot').length,1,name);assert.deepEqual(roles(d.layout,'site'),[],`${name}: the card signs off with its snapshot, not an address`);
+      // The nameplate is a band the width of the card, reversed: the look's ink under the wordmark set in its paper.
+      const band=d.rects[1];assert.deepEqual([band.x,band.w,band.fill],[0,F.width,T.ink],name);assert.equal(d.layout.texts.find(t=>t.role==='brand').fill,T.bg,name);
       assert(roles(d.layout,'kicker').length>=1&&roles(d.layout,'headline').length>=1&&roles(d.layout,'stamp').length>=1,`${name}: a kicker, a headline and a status stamp`);
       assert.equal(d.layout.texts.some(t=>t.truncated),false,`${name}: nothing in an ordinary card is cut short`);
     }
@@ -142,7 +145,7 @@ await check('every card, in every format and look: each string inside the card a
 });
 await check('a card says what its model says: the week, the status, the leader, every tracked entry with its record and full-pool rank, the snapshot and the site',()=>{
   const d=draw(cards.pickem(),{format:'post',look:'paper'}),L=d.layout;
-  assert.deepEqual(roles(L,'issue'),['2026 · WEEK 5']);assert.deepEqual(roles(L,'kicker'),['PICK’EM STANDINGS']);assert.deepEqual(roles(L,'stamp'),['LIVE']);
+  assert.deepEqual(roles(L,'issue'),['2026 · WEEK 5']);assert.deepEqual(roles(L,'kicker'),['PICK’EM STANDINGS']);assert.deepEqual(roles(L,'stamp'),['AS OF 3:42 PM EDT'],'a still picture of a week in progress is stamped with its time, never LIVE');
   assert.deepEqual(roles(L,'headline'),['D.C.']);assert.deepEqual(roles(L,'second'),['LEADS THE GROUP AT 10–2']);
   assert.deepEqual(roles(L,'name'),['D.C.','JC','DJS','Thaddeus']);assert.deepEqual(roles(L,'record'),['10–2','9–3','9–3','7–5']);assert.deepEqual(roles(L,'place'),['1ST','T-2','T-2','4']);
   assert.deepEqual(roles(L,'overall'),['#3','T-8','T-8','T-41']);assert.deepEqual(roles(L,'overall-of'),Array(4).fill('of 87 overall'));
@@ -154,23 +157,31 @@ await check('a card says what its model says: the week, the status, the leader, 
   const s=draw(cards.survivor(),{format:'post',look:'paper'}).layout;
   assert.deepEqual([roles(s,'kicker'),roles(s,'headline'),roles(s,'second')],[['SURVIVOR POOL'],['42 OF 120'],['STILL IN']]);
   assert.deepEqual(roles(s,'figure-label'),['TOTAL FIELD','OUT','SUBMITTED','PENDING']);assert.deepEqual(roles(s,'figure'),['120','78','50','8']);
-  assert.deepEqual(roles(s,'name'),['D.C.','Thaddeus','DJS'],'entries still in play lead');assert.deepEqual(roles(s,'team'),['KC','SF','BUF']);assert.deepEqual(roles(s,'stamp'),['LIVE','ALIVE','PENDING','OUT']);
+  assert.deepEqual(roles(s,'name'),['D.C.','Thaddeus','DJS'],'entries still in play lead');assert.deepEqual(roles(s,'team'),['KC','SF','BUF']);assert.deepEqual(roles(s,'stamp'),['AS OF 3:42 PM EDT','ALIVE','PENDING','OUT']);
   const b=draw(cards.dashboard(),{format:'post',look:'paper'}).layout;
-  assert.deepEqual(roles(b,'kicker'),['PICK’EM · WEEK 5','SURVIVOR · WEEK 5']);assert.deepEqual(roles(b,'stamp').slice(0,2),['LIVE','LIVE'],'each contest carries its own status');
+  assert.deepEqual(roles(b,'kicker'),['PICK’EM · WEEK 5','SURVIVOR · WEEK 5']);assert.deepEqual(roles(b,'stamp').slice(0,2),['AS OF 3:42 PM EDT','AS OF 3:42 PM EDT'],'each contest carries its own status');
   assert.deepEqual(roles(b,'headline'),['D.C.','42 OF 120']);assert.deepEqual(roles(b,'second'),['10–2','STILL IN']);
   assert.match(roles(b,'snapshot')[0],/· PICK’EM REV\. 2 · SURVIVOR REV\. 7$/);assert.deepEqual(roles(b,'issue'),['2026 · WEEK 5']);
   const off=draw(buildCard('dashboard',{pickem:pickem(),survivor:survivor({week:4})},OPTS),{format:'post',look:'paper'}).layout;
   assert.deepEqual([roles(off,'issue'),roles(off,'kicker')],[['2026 · WEEKLY DASHBOARD'],['PICK’EM · WEEK 5','SURVIVOR · WEEK 4']],'contests on different weeks are each named');
 });
-await check('the red rule marks the group leader only while someone trails; a level group has none, and a status is a stamp in its own tone',()=>{
-  const lead=draw(cards.pickem(),{format:'post',look:'paper'}),bar=r=>r.w===10&&r.fill===LOOKS.paper.accent;
-  assert.equal(lead.rects.filter(bar).length,1);
+await check('every record is a reverse slug in one column; the leader’s is red only while someone trails; a status is a stamp in its own tone',()=>{
+  for(const look of ['paper','night']){
+    const T=LOOKS[look],lead=draw(cards.pickem(),{format:'post',look}),records=lead.layout.texts.filter(t=>t.role==='record');
+    // Each record sits on a filled block: red under the leader's, the look's ink under the others, all the same width and right edge.
+    const slugs=records.map(t=>lead.rects.find(r=>r.h>t.size*0.9&&r.x<=t.x&&r.x+r.w>=t.x+t.width&&r.y<t.y&&r.y+r.h>t.y-t.size*0.5&&r.w<F0.width/2));
+    assert(slugs.every(Boolean),`${look}: every record has its slug`);
+    assert.deepEqual(slugs.map(r=>r.fill),[T.accent,T.ink,T.ink,T.ink],look);assert.deepEqual(records.map(t=>t.fill),[T.onAccent,T.bg,T.bg,T.bg],look);
+    assert.equal(new Set(slugs.map(r=>r.w)).size,1,'one column');assert.equal(new Set(slugs.map(r=>r.x+r.w)).size,1,'flush right');assert.equal(slugs[0].x+slugs[0].w,F0.width-MARGIN);
+  }
   const level=draw(buildCard('pickem',pickem({entries:['D.C.','JC','DJS','Thaddeus'].map(n=>entry(n,9,3,4,1,rank(8,9,10,2)))}),OPTS),{format:'post',look:'paper'});
-  assert.equal(level.rects.filter(bar).length,0);assert.deepEqual([roles(level.layout,'headline'),roles(level.layout,'second')],[['ALL LEVEL'],['AT 9–3']]);
+  assert.deepEqual(level.layout.texts.filter(t=>t.role==='record').map(t=>t.fill),Array(4).fill(LOOKS.paper.bg),'a level group has no red slug');assert.deepEqual([roles(level.layout,'headline'),roles(level.layout,'second')],[['ALL LEVEL'],['AT 9–3']]);
   const tone=(snapshot,look='paper')=>draw(buildCard('pickem',snapshot,OPTS),{format:'post',look}).layout.texts.find(t=>t.role==='stamp').fill;
-  assert.equal(tone(pickem()),LOOKS.paper.win,'LIVE is green');
+  assert.equal(tone(pickem()),LOOKS.paper.onAccent,'a week in progress: white on the red block');
   assert.equal(tone(allFinal()),LOOKS.paper.bg,'FINAL is paper on an ink plate');
-  assert.equal(tone(pickem({publishedStale:true})),LOOKS.paper.warn);assert.equal(tone(pickem({hold:true})),LOOKS.paper.loss);assert.equal(tone(pickem(),'night'),LOOKS.night.win);
+  assert.equal(tone(pickem({publishedStale:true})),LOOKS.paper.warn);assert.equal(tone(pickem({hold:true})),LOOKS.paper.loss);assert.equal(tone(pickem(),'night'),LOOKS.night.onAccent);
+  // An entry still alive in Survivor is outlined in the win colour: red blocks are for what is in progress and for the leader.
+  const sv=draw(cards.survivor(),{format:'post',look:'paper'});assert.equal(sv.layout.texts.find(t=>t.text==='ALIVE').fill,LOOKS.paper.win);
 });
 await check('worst cases stay sound: the longest names, the longest status, the most rows, no published field, a no-pick row and an entry under review',()=>{
   const long='Bartholomew Featherstonehaugh-Worthington III';
@@ -201,7 +212,7 @@ await check('worst cases stay sound: the longest names, the longest status, the 
   const sv=draw(worst.survivor,{format:'post',look:'paper'}).layout;
   assert(roles(sv,'team').includes('No pick'));assert(roles(sv,'note').some(t=>t.startsWith('UNDER REVIEW · ')));
 });
-await check('Swing Games: the split as a bar between the teams, who is on each side, the first rows a card has room for and a count of the rest; none left says so',()=>{
+await check('Swing Games: who is on each side as the entries’ marks under each team, the split as a two-sided bar with a mark at half, the first rows a card has room for and a count of the rest; none left says so',()=>{
   for(const [format,limit] of Object.entries(SWING_ROWS)){
     const d=draw(buildSwingCard(swings(manySwings(10)),OPTS),{format,look:'paper'});assertSound(d.layout,`swings ${format}`);
     assert.equal(roles(d.layout,'team').length,limit*2,format);assert.deepEqual(roles(d.layout,'more'),[`+ ${10-limit} MORE SWING GAMES AT POOL CENTER`],format);
@@ -211,11 +222,17 @@ await check('Swing Games: the split as a bar between the teams, who is on each s
   assert.deepEqual(roles(few,'more'),['+ 1 MORE SWING GAME AT POOL CENTER']);
   const d=draw(buildSwingCard(swings([swing(14,'DEN','KC',31),swing(15,'NYJ','NE',null,{status:'3rd 7:41',live:true,awayScore:14,homeScore:10})]),OPTS),{format:'post',look:'paper'}),L=d.layout;
   assert.deepEqual(roles(L,'team'),['DEN','KC','NYJ','NE']);assert.deepEqual(roles(L,'share'),['31%','69%']);assert.deepEqual(roles(L,'more'),[]);
-  assert.deepEqual(roles(L,'pickers'),['D.C., JC','DJS, Thaddeus (out)','D.C., JC','DJS, Thaddeus (out)']);
-  assert.deepEqual(roles(L,'versus'),['14–10'],'a game without published ownership shows its score, or "at", in place of the split');assert.deepEqual(roles(L,'status'),['Sun 4:25 PM EDT','14–10 · 3rd 7:41']);
+  assert.deepEqual(roles(L,'pickers'),['DC','JC','TH','DJS','DC','JC','TH','DJS'],'each side’s entries as their marks, the home side set from the right edge inward');
+  const marks=L.texts.filter(t=>t.role==='pickers'),type=L.texts.find(t=>t.role==='team');
+  assert(marks.every(t=>t.size>=FORMATS.post.width*0.035),'who is on which side is set large enough to read in a chat');assert(marks.every(t=>t.size<type.size));
+  // An entry out of the race is a hollow, struck mark in the grey ink; the others are reverse slugs.
+  assert.deepEqual(marks.slice(0,4).map(t=>t.fill),[LOOKS.paper.bg,LOOKS.paper.bg,LOOKS.paper.ink3,LOOKS.paper.bg]);
+  assert.deepEqual(roles(L,'versus'),[],'a game without published ownership has no bar and no share');assert.deepEqual(roles(L,'status'),['Sun 4:25 PM EDT','14–10 · 3rd 7:41']);
+  assert.equal(L.texts.find(t=>t.text==='14–10 · 3rd 7:41').fill,LOOKS.paper.accentInk,'a game in progress is said in red');
   const contrarian=d.texts.find(t=>t.text==='31%');assert.equal(contrarian.fill,LOOKS.paper.warn,'35% of the field or less is marked');
-  const bars=d.rects.filter(r=>r.fill===LOOKS.paper.ink3);assert.equal(bars.length,1);
-  const track=d.rects.find(r=>r.fill===LOOKS.paper.sunken);assert.equal(Math.round(bars[0].w/track.w*100),31,'the bar is the away side’s share of the field');
+  const track=d.rects.find(r=>r.fill===LOOKS.paper.ink3&&r.w>300),bar=d.rects.find(r=>r.fill===LOOKS.paper.ink&&r.x===track.x&&r.y===track.y&&r.h===track.h);
+  assert(track&&bar,'the away side in ink over the home side in grey');assert.equal(Math.round((bar.w+3)/track.w*100),31,'the ink is the away side’s share of the field');
+  const half=d.rects.find(r=>r.fill===LOOKS.paper.ink2&&r.w===2&&r.h>track.h);assert.equal(Math.round(half.x+1),Math.round(track.x+track.w/2),'a mark at half');
   const none=draw(buildSwingCard(swings([]),OPTS),{format:'post',look:'paper'}).layout;
   assert.deepEqual([roles(none,'headline'),roles(none,'team')],[['NONE REMAIN'],[]]);assert.match(roles(none,'dek').join(' '),/decided by finalized results/);
 });

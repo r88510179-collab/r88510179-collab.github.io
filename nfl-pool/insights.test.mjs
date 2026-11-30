@@ -3,7 +3,7 @@
 // summary, the markup of both forms, and the page part on a small stand-in document. Presentation only: nothing here grades
 // or ranks; the numbers are the snapshot's.
 import assert from 'node:assert/strict';
-import {SWING_PREVIEW,rankMove,moveText,insightsModel,insightsSummary,insightsHtml} from './insights.js';
+import {SWING_PREVIEW,LABEL_GAP,rankMove,moveText,insightsModel,insightsSummary,insightsHtml,fieldLineModel,fieldLineHtml} from './insights.js';
 
 const failures=[];
 const check=async(name,fn)=>{try{await fn()}catch(error){failures.push(`${name}: [${error?.code||error?.name}] ${error?.message||error}`)}};
@@ -127,11 +127,37 @@ await check('names, teams and statuses reach the page as text, never as markup',
 });
 
 // ---- The page part, on a stand-in document: one container per form, the collapsed line, and poolcenter:update.
+await check('the field line: every tracked entry on one line from first place to last, a shared place drawn as the stretch of places it covers, labels kept apart',()=>{
+  const line=fieldLineModel(insightsModel(snapshot()));
+  assert.equal(line.fieldSize,87);
+  // Best place first; a place is its share of the way from 1st (0) to last (100), to a tenth.
+  assert.deepEqual(line.groups.map(g=>[g.entries.map(e=>e.mark).join('+'),g.label,g.left,g.width,g.lead]),
+    [['TH','T-1',0,22.1,true],['DC','T-3',2.3,10.5,false],['JC','T-12',12.8,33.7,false],['DJS','T-36',40.7,24.4,false]]);
+  // A label that would sit on the one before it drops to the second row; near an end it is set from that end.
+  assert.deepEqual(line.groups.map(g=>[g.row,g.anchor]),[[0,'start'],[1,'start'],[0,'middle'],[0,'middle']]);assert.equal(LABEL_GAP,15);
+  assert.equal(line.text,'Where the tracked entries stand among 87 stored entries: D.C. T-3; JC T-12; DJS T-36; Thaddeus T-1.');
+  // Entries level with each other share one mark on the line; an entry without picks is named under it, not placed.
+  const level=fieldLineModel(insightsModel(snapshot({entries:snapshot().entries.map((e,i)=>i<2?{...e,...place(5,9)}:i===2?{...e,noPicks:true,chalk:null,contrarian:[]}:e)})));
+  assert.deepEqual(level.groups.map(g=>g.entries.map(e=>e.name)),[['Thaddeus'],['D.C.','JC']]);assert.deepEqual(level.without,['DJS']);
+  // The last place never runs off the line, and one entry in last place is a point.
+  const last=fieldLineModel(insightsModel(snapshot({entries:snapshot().entries.map((e,i)=>i===2?{...e,...place(87,1)}:e)})));
+  assert.deepEqual(last.groups.at(-1).left+last.groups.at(-1).width,100);assert.equal(last.groups.at(-1).anchor,'end');
+  for(const off of [null,{state:'loading',reason:'x'},insightsModel(snapshot({fieldSize:null})),insightsModel(snapshot({hold:true}))])assert.equal(fieldLineModel(off),null,'no report, no line');
+  assert.equal(fieldLineHtml(null),'');
+  const html=fieldLineHtml(line);
+  assert.match(html,/^<figure class="fl" role="img" aria-label="Where the tracked entries stand among 87 stored entries: D\.C\. T-3; JC T-12; DJS T-36; Thaddeus T-1\."><figcaption class="fl-cap" aria-hidden="true"><span>The field<\/span><span>87 entries<\/span><\/figcaption>/);
+  assert.match(html,/<span class="fl-span is-lead" style="left:0%;width:22\.1%"><\/span><span class="fl-mark fl-row0 fl-start is-lead" style="left:0%"><b>TH<\/b><small>T-1<\/small><\/span>/);
+  assert.match(html,/<span class="fl-span" style="left:2\.3%;width:10\.5%"><\/span><span class="fl-mark fl-row1 fl-start" style="left:2\.3%"><b>DC<\/b><small>T-3<\/small><\/span>/);
+  assert.equal(html.split('class="fl-tick"').length-1,5,'ticks at first, the quarters and last');assert.match(html,/<span>1st<\/span><span>Top 25%<\/span><span>Middle<\/span><span><\/span><span>87th<\/span>/);
+  assert.match(fieldLineHtml(level),/<p class="fl-none">No picks: DJS<\/p><\/figure>$/);assert.match(fieldLineHtml(level),/<b>DC · JC<\/b><small>T-5<\/small>/);
+  const evil=fieldLineHtml(fieldLineModel(insightsModel(snapshot({entries:snapshot().entries.map((e,i)=>i?e:{...e,name:'<img src=x>',label:'<b>T-3</b>'})}))));
+  assert.equal(evil.includes('<img src=x>')||evil.includes('<b>T-3</b>'),false,'names and places reach the page as text');
+});
 await check('boot fills each container in its own form, writes the collapsed line, follows weekly-app.js and keeps an opened Show all open',async()=>{
   const listeners={},node=(mode)=>({dataset:{insights:mode},innerHTML:'',more:null,querySelector(sel){return sel==='.fr-more'?this.more:null}});
-  const brief=node('brief'),full=node('full'),line={textContent:''};
+  const brief=node('brief'),full=node('full'),line={textContent:''},field={innerHTML:'',hidden:true};
   let answer=snapshot(),asked=0;
-  globalThis.document={querySelectorAll:sel=>sel==='[data-insights]'?[brief,full]:sel==='[data-insights-summary]'?[line]:[],
+  globalThis.document={querySelectorAll:sel=>sel==='[data-insights]'?[brief,full]:sel==='[data-insights-summary]'?[line]:sel==='[data-field-line]'?[field]:[],
     addEventListener:(type,fn)=>{(listeners[type]||=[]).push(fn)},dispatchEvent:event=>{for(const fn of listeners[event.type]||[])fn(event);return true}};
   document.addEventListener('poolcenter:insights',event=>{asked++;if(event.detail.contest==='pickem')event.detail.snapshot=answer});
   const timers=[],realSetInterval=globalThis.setInterval;globalThis.setInterval=(...a)=>{timers.push(a);return 0};
@@ -139,16 +165,17 @@ await check('boot fills each container in its own form, writes the collapsed lin
     const {boot}=await import('./insights.js?page=1');
     assert.match(brief.innerHTML,/fr-ladder/);assert.equal(brief.innerHTML.includes('fr-table'),false);assert.match(full.innerHTML,/fr-table/);
     assert.equal(line.textContent,'20 entries at 2 wins · favorites 1–1 · 3 split games open');assert(asked>=1);assert.deepEqual(timers,[],'no timer: weekly-app.js says when something changed');
+    assert.equal(field.hidden,false);assert.match(field.innerHTML,/^<figure class="fl" role="img"/,'the field line is drawn from the same report');
     answer=snapshot({leaders:{wins:3,count:4},spread:[{wins:3,count:4},{wins:1,count:61},{wins:0,count:22}]});
     document.dispatchEvent({type:'poolcenter:update',detail:{contest:'survivor'}});assert.match(line.textContent,/^20 entries/,'a Survivor announcement changes nothing');
     full.more={open:true};
     document.dispatchEvent({type:'poolcenter:update',detail:{contest:'pickem'}});
     assert.equal(line.textContent,'4 entries at 3 wins · favorites 1–1 · 3 split games open');assert.equal(full.more.open,true,'the opened list stays open across a refresh');
     answer={ready:false,reason:'Another week is loading. Share again once it is on screen.'};document.dispatchEvent({type:'poolcenter:update',detail:{contest:'pickem'}});
-    assert.equal(line.textContent,'Loading…');assert.match(full.innerHTML,/^<div class="fr-off fr-loading">/);
+    assert.equal(line.textContent,'Loading…');assert.match(full.innerHTML,/^<div class="fr-off fr-loading">/);assert.deepEqual([field.hidden,field.innerHTML],[true,''],'without a report the line’s place is empty');
     globalThis.document={querySelectorAll:()=>[]};assert.equal(boot(),null,'a page without the report boots nothing');
   }finally{globalThis.setInterval=realSetInterval;delete globalThis.document}
 });
 
 assert.equal(failures.length,0,`Field Report regressions failed (${failures.length}):\n  ${failures.join('\n  ')}\n`);
-console.log('Field Report regressions passed: unavailable, loading, held and unpublished states, refused snapshots, the win ladder, chalk and against-the-grain picks, open-game projections and their order, the collapsed line, both forms, paused and settled weeks, escaping, and the page part');
+console.log('Field Report regressions passed: unavailable, loading, held and unpublished states, refused snapshots, the win ladder, chalk and against-the-grain picks, open-game projections and their order, the collapsed line, both forms, paused and settled weeks, the field line, escaping, and the page part');

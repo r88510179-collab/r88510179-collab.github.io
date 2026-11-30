@@ -7,6 +7,8 @@
 // state may have changed (poolcenter:update). Anything the snapshot does not verify is said in words, never drawn as a
 // number: a week without a published field has no report, and rank projections pause exactly when the Standings outlook
 // does. Home shows the short form; Standings the full one.
+import {monograms} from './entry-marks.js?v=1';
+
 const esc=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 const isInt=(v,min=0)=>Number.isSafeInteger(v)&&v>=min;
 const plural=(n,one,many=`${one}s`)=>`${n} ${n===1?one:many}`;
@@ -46,7 +48,7 @@ export function insightsModel(snapshot){
   for(let wins=top;wins>=low;wins--){const n=count.get(wins)||0;ladder.push({wins,count:n,bar:n?Math.max(2,Math.round(n/peak*100)):0,tracked:byWins.get(wins)||[]})}
   const entries=s.entries.map(e=>{
     const c=e.contrarian,hit=c.filter(x=>x.result==='correct').length,miss=c.filter(x=>x.result==='incorrect'||x.result==='tie').length,open=c.filter(x=>x.result==='pending').length;
-    return{name:e.name,noPicks:e.noPicks===true,record:`${e.w}–${e.l}`,label:e.label,rank:e.rank,chalk:isInt(e.chalk)?e.chalk:null,
+    return{name:e.name,noPicks:e.noPicks===true,record:`${e.w}–${e.l}`,label:e.label,rank:e.rank,tied:isInt(e.tieCount,1)?e.tieCount:1,chalk:isInt(e.chalk)?e.chalk:null,
       against:{total:c.length,hit,miss,open,picks:c.map(x=>({team:x.team,opponent:x.opponent,pct:x.pct,result:x.result}))}};
   });
   // Open games, the ones that move the tracked group's full-pool ranks most first; games nobody's rank depends on last.
@@ -121,11 +123,46 @@ export function insightsHtml(model,{mode='full'}={}){
   return mode==='brief'?`${head}${facts(model)}${ladderHtml(model)}`:`${head}${facts(model)}${ladderHtml(model)}${entriesHtml(model)}${swingsHtml(model)}`;
 }
 
+// ---- The field line: the tracked entries on one line that runs from first place to last, so the whole race is one
+// glance. A place several entries share is drawn as the stretch of places they share, never as a single point.
+// Two labels closer than this share of the line would overlap, so the second drops below it.
+export const LABEL_GAP=15;
+export function fieldLineModel(model){
+  if(!model||model.state!=='ready'||model.fieldSize<2)return null;
+  const marks=monograms(model.entries.map(e=>e.name)),span=model.fieldSize-1,at=rank=>Math.round((rank-1)/span*1000)/10;
+  const placed=model.entries.map((e,i)=>({name:e.name,mark:marks[i],label:e.label,rank:e.rank,tied:e.tied,noPicks:e.noPicks})).filter(e=>!e.noPicks);
+  if(!placed.length)return null;
+  // One group for each place on the line, best place first; entries level with each other share a group.
+  const groups=[];
+  for(const e of [...placed].sort((a,b)=>a.rank-b.rank)){
+    const last=groups[groups.length-1];
+    if(last&&last.rank===e.rank)last.entries.push(e);
+    else groups.push({rank:e.rank,label:e.label,left:at(e.rank),width:Math.round(Math.max(0,Math.min(e.tied-1,model.fieldSize-e.rank))/span*1000)/10,entries:[e],lead:e.rank===1,row:0});
+  }
+  const lastAt=[-Infinity,-Infinity];
+  for(const g of groups){
+    const need=LABEL_GAP+(g.entries.length-1)*8;
+    g.row=g.left-lastAt[0]>=need?0:g.left-lastAt[1]>=need?1:(lastAt[0]<=lastAt[1]?0:1);
+    lastAt[g.row]=g.left;
+    g.anchor=g.left<10?'start':g.left>90?'end':'middle';
+  }
+  return{fieldSize:model.fieldSize,groups,without:model.entries.filter(e=>e.noPicks).map(e=>e.name),
+    text:`Where the tracked entries stand among ${model.fieldSize} stored entries: ${placed.map(e=>`${e.name} ${e.label}`).join('; ')}.`};
+}
+const ordinal=n=>{const t=n%100,o=n%10;return`${n}${t>=11&&t<=13?'th':o===1?'st':o===2?'nd':o===3?'rd':'th'}`};
+export function fieldLineHtml(line){
+  if(!line)return'';
+  const groups=line.groups.map(g=>`<span class="fl-span${g.lead?' is-lead':''}" style="left:${g.left}%;width:${g.width}%"></span><span class="fl-mark fl-row${g.row} fl-${g.anchor}${g.lead?' is-lead':''}" style="left:${g.left}%"><b>${g.entries.map(e=>esc(e.mark)).join(' · ')}</b><small>${esc(g.label)}</small></span>`).join('');
+  return`<figure class="fl" role="img" aria-label="${esc(line.text)}"><figcaption class="fl-cap" aria-hidden="true"><span>The field</span><span>${line.fieldSize} entries</span></figcaption>
+    <div class="fl-plot" aria-hidden="true"><span class="fl-axis"></span><span class="fl-tick" style="left:0"></span><span class="fl-tick" style="left:25%"></span><span class="fl-tick" style="left:50%"></span><span class="fl-tick" style="left:75%"></span><span class="fl-tick" style="left:100%"></span>${groups}</div>
+    <div class="fl-scale" aria-hidden="true"><span>1st</span><span>Top 25%</span><span>Middle</span><span></span><span>${ordinal(line.fieldSize)}</span></div>${line.without.length?`<p class="fl-none">No picks: ${line.without.map(esc).join(', ')}</p>`:''}</figure>`;
+}
+
 // ---- The page part.
 function requestSnapshot(){const detail={contest:'pickem',snapshot:null};document.dispatchEvent(new CustomEvent('poolcenter:insights',{detail}));return detail.snapshot}
 export function boot(){
-  const targets=[...document.querySelectorAll('[data-insights]')];
-  if(!targets.length)return null;
+  const targets=[...document.querySelectorAll('[data-insights]')],lines=[...document.querySelectorAll('[data-field-line]')];
+  if(!targets.length&&!lines.length)return null;
   // The Field Report section's collapsed line on Home is this module's to write (the dashboard writes the other sections').
   const summaries=[...document.querySelectorAll('[data-insights-summary]')];
   // An open "Show all" stays open across refreshes: the report is redrawn every time the scores are.
@@ -137,10 +174,13 @@ export function boot(){
       if(open){const more=node.querySelector?.('.fr-more');if(more)more.open=true}
     }
     for(const node of summaries)node.textContent=insightsSummary(model);
+    // The field line is drawn only from a report that holds together; otherwise its place is simply empty.
+    const line=fieldLineHtml(fieldLineModel(model));
+    for(const node of lines){node.innerHTML=line;node.hidden=!line}
     return model;
   };
   document.addEventListener('poolcenter:update',event=>{if(event?.detail?.contest==='pickem')render()});
   render();
   return{render};
 }
-if(typeof document!=='undefined'&&typeof document.querySelectorAll==='function'&&document.querySelectorAll('[data-insights]').length)boot();
+if(typeof document!=='undefined'&&typeof document.querySelectorAll==='function'&&(document.querySelectorAll('[data-insights]').length||document.querySelectorAll('[data-field-line]').length))boot();

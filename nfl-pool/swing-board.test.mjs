@@ -3,7 +3,8 @@
 // Picks snapshot (team colours, logos, kickoffs) only when those are the same published week. The rooting guide, the
 // against-the-grain marks, the states the board says in words, the markup and its escaping, and the page part.
 import assert from 'node:assert/strict';
-import {swingBoardModel,swingBoardSummary,swingBoardHtml} from './swing-board.js';
+import {swingBoardModel,swingBoardSummary,swingBoardHtml,swingJumpText} from './swing-board.js';
+import {monograms,markMap} from './entry-marks.js';
 
 const failures=[];
 const check=async(name,fn)=>{try{await fn()}catch(error){failures.push(`${name}: [${error?.code||error?.name}] ${error?.message||error}`)}};
@@ -51,7 +52,8 @@ await check('each remaining Swing Game: both sides with their tracked entries, t
   const [nyj,lac,tb]=m.games;
   assert.deepEqual([nyj.status,nyj.live,nyj.score,nyj.kickoff,nyj.tiebreak],['3rd 7:41',true,{away:14,home:10},null,false]);
   assert.deepEqual([nyj.away.code,nyj.away.color,nyj.away.logo,nyj.away.pct,nyj.away.total,nyj.away.against],['NYJ','#125740','https://a.espncdn.com/i/teamlogos/nfl/500/nyj.png',46,87,false]);
-  assert.deepEqual(nyj.away.pickers,[{name:'JC',out:false}]);assert.deepEqual(nyj.home.pickers,[{name:'D.C.',out:false},{name:'DJS',out:false},{name:'Thaddeus',out:true}]);
+  assert.deepEqual(nyj.away.pickers,[{name:'JC',out:false,mark:'JC'}]);assert.deepEqual(nyj.home.pickers,[{name:'D.C.',out:false,mark:'DC'},{name:'DJS',out:false,mark:'DJS'},{name:'Thaddeus',out:true,mark:'TH'}]);
+  assert.deepEqual([m.contrarianPct,m.guide.map(e=>e.mark)],[35,['DC','JC','DJS','TH']]);
   assert.deepEqual(nyj.away.ranks.map(r=>[r.name,r.label,r.move]),[['D.C.','T-9',-6],['JC','T-3',5],['DJS','T-20',-12],['Thaddeus','T-45',-4]],'a move is places gained on the current full-pool rank');
   assert.deepEqual(nyj.home.ranks.map(r=>[r.name,r.label,r.move]),[['D.C.','T-1',2],['JC','T-22',-14],['DJS','T-6',2],['Thaddeus','T-41',0]]);
   assert.deepEqual([lac.live,lac.score,lac.kickoff,lac.home.pct,lac.home.against,lac.away.against],[false,null,'Sun, 8:20 PM EDT',26,true,false],'an upcoming game shows its Eastern kickoff, and 35% of the field or less is against the grain');
@@ -70,7 +72,9 @@ await check('the rooting guide: each tracked entry’s side in every remaining S
   const none=swingBoardModel(all({swings:swings({entries:[dc,{...djs,groupRank:2},{...thad,groupRank:3},{...jc,noPicks:true,w:0,l:12,left:4,groupRank:4,leader:false}],
     swingGames:swings().swingGames.map(g=>({...g,away:{...g.away,pickers:g.away.pickers.filter(p=>p.name!=='JC')}}))})}),OPTS);
   assert.equal(none.state,'ready',none.reason);assert.deepEqual(none.guide.map(e=>e.name),['D.C.','DJS','Thaddeus','JC']);assert.deepEqual([none.guide[3].noPicks,none.guide[3].needs],[true,[]]);
-  assert.match(swingBoardHtml(none),/<tr><th scope="row">JC<small class="sb-race sb-race-alive">ALIVE<\/small><\/th><td><div class="sb-needs"><span class="sb-need is-none">No picks submitted<\/span><\/div><\/td><\/tr>/);
+  const noneHtml=swingBoardHtml(none);
+  assert.match(noneHtml,/<th scope="col"><span class="sb-mk"><b aria-hidden="true">JC<\/b><span class="pc-sr">JC<\/span><\/span><small class="sb-race sb-race-alive">ALIVE<\/small><\/th><\/tr><\/thead>/,'the entry keeps its column, last');
+  assert.equal(noneHtml.split('<td class="sb-cell is-none"><span aria-hidden="true">—</span><span class="pc-sr">no picks</span></td></tr>').length-1,3,'and every game says it has no pick there');
 });
 await check('the insights and Picks snapshots only add to the card’s games, and only when they are the same published week',()=>{
   const bare=swingBoardModel({swings:swings()},OPTS);
@@ -94,31 +98,45 @@ await check('the board says in words what it cannot show as live: a qualified st
   assert.match(stale,/^<p class="sb-claim">PUBLISHED DATA STALE · RULINGS STALE\. The board shows the last verified picture\.<\/p>/);
   assert.equal(swingBoardHtml(swingBoardModel(all(),OPTS)).includes('sb-claim'),false,'a live, verified week needs no qualifier');
   const paused=swingBoardHtml(swingBoardModel(all({insights:insights({verified:false,games:insights().games.map(g=>({...g,swing:null}))})}),OPTS));
-  assert.match(paused,/<p class="sb-claim">Full-pool rank projections pause until the scores, the rulings and the publication are all verified\.<\/p>/);assert.equal(paused.includes('sb-ranks'),false);
+  assert.match(paused,/<p class="sb-claim">Full-pool rank projections pause until the scores, the rulings and the publication are all verified\.<\/p>/);assert.equal(paused.includes('sb-rank-table'),false);
   const noField=swingBoardHtml(swingBoardModel({swings:swings({fieldSize:null,entries:swings().entries.map(e=>({...e,field:null})),swingGames:swings().swingGames.map(g=>({...g,away:{...g.away,field:null},home:{...g.home,field:null}}))})},OPTS));
   assert.match(noField,/<p class="sb-noown">Full-field ownership was not published for this week\.<\/p>/);assert.equal(noField.includes('sb-own"'),false);
-  assert.match(noField,/Each entry’s side in the Swing Games still to be decided\.<\/p>/);
+  assert.match(noField,/The side each entry is on in the Swing Games still to be decided\.<\/p>/);assert.equal(noField.includes('sb-key'),false,'no share, so nothing is against the grain');
   const done=swingBoardModel(all({swings:swings({swingGames:[]})}),OPTS);
   assert.equal(swingBoardSummary(done),'None left');
   assert.match(swingBoardHtml(done),/<p class="sb-lead">0 Swing Games left · the group split on 9 of 16 games<\/p><p class="sb-off">No Swing Games remain\. The race is decided by finalized results and, if needed, the tiebreak\.<\/p>$/);
 });
-await check('the markup: the lead line, the rooting guide table, then one article per game with labelled ownership, both sides, the ranks and the tie line',()=>{
+await check('the markup: the lead line, the rooting guide as one table (games down, entries across), then a short article per game with labelled ownership and both camps, what each result does folded under it',()=>{
   const html=swingBoardHtml(swingBoardModel(all(),OPTS));
-  assert.match(html,/^<p class="sb-lead">3 Swing Games left · 1 live · the group split on 9 of 16 games<\/p><section class="sb-guide" aria-label="Rooting guide by entry">/);
-  assert.match(html,/<tr><th scope="row">DJS<small class="sb-race sb-race-alive">ALIVE<\/small><\/th><td><div class="sb-needs"><span class="sb-need"><b>NE<\/b><small>54%<\/small><\/span><span class="sb-need is-against"><b>LV<\/b><small>26%<\/small><\/span><span class="sb-need is-against"><b>CAR<\/b><small>32%<\/small><\/span><\/div><\/td><\/tr>/);
+  assert.match(html,/^<p class="sb-lead">3 Swing Games left · 1 live · the group split on 9 of 16 games<\/p><section class="sb-guide" aria-label="Rooting guide">/);
+  // A column for each tracked entry: its mark (the name for a screen reader) and its race status; an entry out of the race is struck.
+  assert.match(html,/<thead><tr><th scope="col">Game<\/th><th scope="col"><span class="sb-mk"><b aria-hidden="true">DC<\/b><span class="pc-sr">D\.C\.<\/span><\/span><small class="sb-race sb-race-alive">ALIVE<\/small><\/th>/);
+  assert.match(html,/<th scope="col" class="is-out"><span class="sb-mk is-out"><b aria-hidden="true">TH<\/b><span class="pc-sr">Thaddeus \(out of the race\)<\/span><\/span><small class="sb-race sb-race-out">OUT<\/small><\/th><\/tr><\/thead>/);
+  // A row for each remaining Swing Game, the live one said so; each cell the side that entry is on and the field's share of it.
+  assert.match(html,/<tbody><tr class="is-live"><th scope="row"><b>NYJ–NE<\/b><small>3rd 7:41<\/small><\/th><td class="sb-cell"><b>NE<\/b><small>54%<\/small><\/td><td class="sb-cell"><b>NYJ<\/b><small>46%<\/small><\/td><td class="sb-cell"><b>NE<\/b><small>54%<\/small><\/td><td class="sb-cell"><b>NE<\/b><small>54%<\/small><\/td><\/tr>/);
+  assert.match(html,/<tr><th scope="row"><b>LAC–LV<\/b><small>Sun, 8:20 PM EDT<\/small><\/th><td class="sb-cell"><b>LAC<\/b><small>74%<\/small><\/td><td class="sb-cell"><b>LAC<\/b><small>74%<\/small><\/td><td class="sb-cell is-against"><b>LV<\/b><small>26%<sup aria-hidden="true">†<\/sup><span class="pc-sr"> against the grain<\/span><\/small><\/td>/);
+  assert.equal((html.match(/<table class="sb-matrix">/g)||[]).length,1);assert.equal(html.slice(html.indexOf('<table class="sb-matrix">'),html.indexOf('</table>')).split('<tr').length-1,4,'one head row and one row per game');
+  // Against the grain is a mark with a key, not a colour alone.
+  assert.match(html,/<p class="sb-key"><span aria-hidden="true">†<\/span> Against the grain: 35% of the field or less made that pick\.<\/p><\/section>/);
   assert.equal(html.split('<article class="sb-game').length-1,3);
   assert.match(html,/<article class="sb-game is-live" data-game="12" aria-label="NYJ at NE, 3rd 7:41">/);
-  assert.match(html,/<span class="sb-logo" style="--tc:#125740" aria-hidden="true"><span class="sb-logo-code">NYJ<\/span><img src="https:\/\/a\.espncdn\.com\/i\/teamlogos\/nfl\/500\/nyj\.png" alt="" loading="lazy" decoding="async" onerror="this\.hidden=true"><\/span><b>NYJ<\/b>/);
+  assert.match(html,/<span class="sb-logo" aria-hidden="true"><span class="sb-logo-code">NYJ<\/span><img src="https:\/\/a\.espncdn\.com\/i\/teamlogos\/nfl\/500\/nyj\.png" alt="" loading="lazy" decoding="async" onerror="this\.hidden=true"><\/span><b>NYJ<\/b>/);
+  assert.equal(/--tc|style="(?!width:)/.test(html),false,'a team’s colour stays inside its logo: the only inline style is a bar’s width');
   assert.match(html,/<span class="sb-mid"><span class="sb-score">14–10<\/span><span class="sb-status is-live">3rd 7:41<\/span><\/span>/);
   assert.match(html,/<span class="sb-mid"><span class="sb-at">at<\/span><span class="sb-status">Sun, 8:20 PM EDT<\/span><\/span>/);
-  assert.match(html,/<div class="sb-own" aria-label="Full-field pick ownership: LAC 74%, LV 26% of 87 entries"><span class="sb-pct">74%<\/span><span class="sb-bar" aria-hidden="true"><i style="width:74%"><\/i><\/span><span class="sb-pct is-against">26%<\/span><small>of 87 entries<\/small><\/div>/);
-  assert.match(html,/<span class="sb-label">On LV · against the grain<\/span><div class="sb-names"><span class="sb-name">DJS<\/span><\/div>/);
-  assert.match(html,/<span class="sb-name is-out">Thaddeus <small>out<\/small><\/span>/);
-  assert.match(html,/<p class="sb-impact"><b>If LAC wins<\/b> helps D\.C\., JC, Thaddeus<\/p><ul class="sb-ranks" aria-label="Full-pool rank if LAC wins"><li class="up"><span>D\.C\.<\/span><b>T-2<\/b><i aria-hidden="true">▲1<\/i><span class="pc-sr">up 1<\/span><\/li>/);
-  assert.match(html,/<li class="flat"><span>Thaddeus<\/span><b>T-41<\/b><i aria-hidden="true">–<\/i><span class="pc-sr">no change<\/span><\/li>/);
-  assert.match(html,/<p class="sb-tie"><b>If they tie<\/b> 0 pts to all · 3 contenders remain · This is the tiebreak game\.<\/p><\/article>/);
+  assert.match(html,/<div class="sb-own" aria-label="Full-field pick ownership: LAC 74%, LV 26% of 87 entries"><span class="sb-pct">74%<\/span><span class="sb-bar" aria-hidden="true"><i style="width:74%"><\/i><\/span><span class="sb-pct is-against">26%<sup aria-hidden="true">†<\/sup><\/span><\/div>/);
+  // Who is on which side, under the two ends of the bar.
+  assert.match(html,/<div class="sb-camps"><div class="sb-camp"><span class="sb-label">On LAC<\/span><div class="sb-marks"><span class="sb-mk"><b aria-hidden="true">DC<\/b><span class="pc-sr">D\.C\.<\/span><\/span><span class="sb-mk"><b aria-hidden="true">JC<\/b><span class="pc-sr">JC<\/span><\/span><span class="sb-mk is-out"><b aria-hidden="true">TH<\/b><span class="pc-sr">Thaddeus \(out of the race\)<\/span><\/span><\/div><\/div><div class="sb-camp sb-home"><span class="sb-label">On LV<\/span><div class="sb-marks"><span class="sb-mk"><b aria-hidden="true">DJS<\/b><span class="pc-sr">DJS<\/span><\/span><\/div><\/div><\/div>/);
+  // What either result would do opens under the game: the words, then each entry's rank and its change under headed columns.
+  assert.match(html,/<details class="sb-more"><summary>What each result does<\/summary><div class="sb-sides"><div class="sb-side"><p class="sb-impact"><b>If LAC wins<\/b> helps D\.C\., JC, Thaddeus<\/p><table class="sb-rank-table" aria-label="Full-pool rank if LAC wins"><thead><tr><th scope="col">Entry<\/th><th scope="col">Rank<\/th><th scope="col">Change<\/th><\/tr><\/thead><tbody><tr class="up"><th scope="row">D\.C\.<\/th><td>T-2<\/td><td><span aria-hidden="true">▲1<\/span><span class="pc-sr">up 1<\/span><\/td><\/tr>/);
+  assert.match(html,/<tr class="flat"><th scope="row">Thaddeus<\/th><td>T-41<\/td><td><span aria-hidden="true">–<\/span><span class="pc-sr">no change<\/span><\/td><\/tr>/);
+  assert.match(html,/<p class="sb-tie"><b>If they tie<\/b> 0 pts to all · 3 contenders remain · This is the tiebreak game\.<\/p><\/details><\/article>/);
+  assert.equal((html.match(/<details class="sb-more">/g)||[]).length,3,'every game is drawn short; none starts open');
   const bare=swingBoardHtml(swingBoardModel({swings:swings()},OPTS));
   assert.match(bare,/<span class="sb-logo" aria-hidden="true"><span class="sb-logo-code">NYJ<\/span><\/span>/,'without the Picks snapshot a team is its code, with no image request');
+  assert.equal(swingJumpText(swingBoardModel(all(),OPTS)),'1 Swing Game live · 3 left · rooting guide ↓');
+  assert.equal(swingJumpText(swingBoardModel(all({swings:swings({swingGames:swings().swingGames.filter(g=>!g.live),games:{total:16,final:12,void:0,live:0,remaining:4}})}),OPTS)),'2 Swing Games left · rooting guide ↓');
+  assert.deepEqual([swingJumpText(swingBoardModel(all({swings:swings({swingGames:[]})}),OPTS)),swingJumpText({state:'loading'})],['',''],'nothing to lead to: no line');
 });
 await check('everything a snapshot names reaches the page as text',()=>{
   const evil='<img src=x onerror=alert(1)>';
@@ -131,9 +149,12 @@ await check('everything a snapshot names reaches the page as text',()=>{
 
 // ---- The page part: the board replaces the published list only once it can be drawn.
 await check('boot asks the three snapshots, draws the board and marks the card; while the board cannot be drawn it stays hidden and the published list stays',async()=>{
-  const listeners={},classes=new Set(),card={classList:{toggle:(name,on)=>{if(on)classes.add(name);else classes.delete(name)}}},root={hidden:true,innerHTML:'',closest:sel=>sel==='.swings'?card:null};
+  const listeners={},classes=new Set(),card={classList:{toggle:(name,on)=>{if(on)classes.add(name);else classes.delete(name)}}},jump={hidden:true,textContent:''};
+  // The stand-in board keeps one game node, so an opened game can be followed across a redraw.
+  const gameNode={dataset:{game:'12'},more:{open:false},querySelector(sel){return sel==='.sb-more'?this.more:null}};
+  const root={hidden:true,html:'',get innerHTML(){return this.html},set innerHTML(v){this.html=v;gameNode.more={open:false}},closest:sel=>sel==='.swings'?card:null,querySelectorAll:sel=>sel==='.sb-game'&&root.html.includes('data-game="12"')?[gameNode]:[]};
   const answers={swings:()=>swings({feed:{...swings().feed,fetchedAt:iso(Date.now()-2000)}}),insights:()=>insights(),picks:()=>picks()},asked=[];
-  globalThis.document={getElementById:id=>id==='swingBoard'?root:null,addEventListener:(type,fn)=>{(listeners[type]||=[]).push(fn)},dispatchEvent:event=>{for(const fn of listeners[event.type]||[])fn(event);return true}};
+  globalThis.document={getElementById:id=>id==='swingBoard'?root:id==='swingJump'?jump:null,addEventListener:(type,fn)=>{(listeners[type]||=[]).push(fn)},dispatchEvent:event=>{for(const fn of listeners[event.type]||[])fn(event);return true}};
   globalThis.location={href:'https://example.test/nfl-pool/?view=games'};
   document.addEventListener('poolcenter:share',event=>{asked.push(`share:${event.detail.contest}`);if(event.detail.contest==='swings')event.detail.snapshot=answers.swings()});
   document.addEventListener('poolcenter:insights',event=>{asked.push('insights');event.detail.snapshot=answers.insights()});
@@ -143,10 +164,12 @@ await check('boot asks the three snapshots, draws the board and marks the card; 
     const {boot}=await import('./swing-board.js?page=1');
     assert.deepEqual(asked,['share:swings','insights','picks'],'the three snapshots are read in the same instant');
     assert.equal(root.hidden,false);assert.match(root.innerHTML,/^<p class="sb-lead">3 Swing Games left/);assert(classes.has('is-board-ready'));assert.deepEqual(timers,[]);
+    assert.deepEqual([jump.hidden,jump.textContent],[false,'1 Swing Game live · 3 left · rooting guide ↓'],'the line at the top of Games leads down to the board');
+    gameNode.more.open=true;document.dispatchEvent({type:'poolcenter:update',detail:{contest:'pickem'}});assert.equal(gameNode.more.open,true,'a game someone opened stays open when the board is redrawn');
     answers.swings=()=>({ready:false,reason:'Another week is loading. Share again once it is on screen.'});
     document.dispatchEvent({type:'poolcenter:update',detail:{contest:'survivor'}});assert.equal(root.hidden,false,'a Survivor announcement changes nothing');
     document.dispatchEvent({type:'poolcenter:update',detail:{contest:'pickem'}});
-    assert.equal(root.hidden,true);assert.equal(root.innerHTML,'');assert.equal(classes.has('is-board-ready'),false,'the published list shows again while the board cannot be drawn');
+    assert.equal(root.hidden,true);assert.equal(root.innerHTML,'');assert.equal(classes.has('is-board-ready'),false,'the published list shows again while the board cannot be drawn');assert.deepEqual([jump.hidden,jump.textContent],[true,'']);
     answers.swings=()=>swings({feed:{...swings().feed,fetchedAt:iso(Date.now()-2000)},swingGames:[]});document.dispatchEvent({type:'poolcenter:update',detail:{contest:'pickem'}});
     assert.equal(root.hidden,false);assert.match(root.innerHTML,/No Swing Games remain/);
     globalThis.document={getElementById:()=>null};assert.equal(boot(),null);
@@ -154,4 +177,12 @@ await check('boot asks the three snapshots, draws the board and marks the card; 
 });
 
 assert.equal(failures.length,0,`Swing Games board regressions failed (${failures.length}):\n  ${failures.join('\n  ')}\n`);
-console.log('Swing Games board regressions passed: the card’s own refusals, sides, ownership and impacts, projected ranks, the rooting guide, same-week joins only, qualified and paused states, markup, escaping, and the page part');
+await check('entry marks: the first letters of a name, two unless it has three or fewer, lengthened only to tell two names apart',()=>{
+  assert.deepEqual(monograms(['D.C.','JC','DJS','Thaddeus']),['DC','JC','DJS','TH']);
+  assert.deepEqual(monograms(['Sam','Samantha']),['SAM','SA']);assert.deepEqual(monograms(['Thaddeus','Thelma']),['THA','THE'],'two names that would share a mark each take one more letter');
+  assert.deepEqual(monograms(['','—','A1']),['1','2','A1'],'a name with no letter or digit is numbered by its place');
+  assert.deepEqual(monograms(['Thaddeus','Thaddeus']),['THADDE','THADDE'],'the same name twice cannot be told apart by a mark, and is not lengthened past six letters');
+  assert.equal(markMap(['D.C.','Thaddeus']).get('Thaddeus'),'TH');assert.deepEqual(monograms([]),[]);
+});
+
+console.log('Swing Games board regressions passed: the card’s own refusals, sides, ownership and impacts, projected ranks, the rooting guide as a table, same-week joins only, qualified and paused states, markup with folded detail, the line that leads to the board, entry marks, escaping, and the page part');

@@ -2903,7 +2903,7 @@ function memoryIndexedDb(){
   assert.equal(new Set(now).size,now.length,'no asset is precached twice');
   assert.equal(new Set(now.map(entry=>part(entry).path)).size,now.length,'no asset is precached at two versions');
   const ROLLED={'weekly-app.js':['weekly-v27','weekly-v28'],'home-dashboard.js':['2','3'],'share-ui.js':['3','4']};
-  const NEW=['./share-render.js?v=1','./results-card.js?v=1','./pool-center.css?v=1','./theme.js?v=1','./app-status.js?v=1','./insights.js?v=1','./swing-board.js?v=1',
+  const NEW=['./share-render.js?v=1','./results-card.js?v=1','./pool-center.css?v=1','./theme.js?v=1','./app-status.js?v=1','./insights.js?v=1','./swing-board.js?v=1','./entry-marks.js?v=1',
     './assets/fonts/league-gothic.woff2','./assets/fonts/public-sans.woff2','./assets/fonts/gelasio-italic.woff2'];
   for(const old of was.map(part)){
     const current=now.map(part).find(x=>x.path===old.path);

@@ -36,6 +36,7 @@ const SHELL=[
   './app-status.js?v=1',
   './insights.js?v=1',
   './swing-board.js?v=1',
+  './entry-marks.js?v=1',
   './manifest.webmanifest',
   './assets/pool-center-icon.svg',
   './assets/pool-center-icon-192.svg',
