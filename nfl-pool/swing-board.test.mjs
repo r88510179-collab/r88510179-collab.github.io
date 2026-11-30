@@ -181,7 +181,13 @@ await check('entry marks: the first letters of a name, two unless it has three o
   assert.deepEqual(monograms(['D.C.','JC','DJS','Thaddeus']),['DC','JC','DJS','TH']);
   assert.deepEqual(monograms(['Sam','Samantha']),['SAM','SA']);assert.deepEqual(monograms(['Thaddeus','Thelma']),['THA','THE'],'two names that would share a mark each take one more letter');
   assert.deepEqual(monograms(['','—','A1']),['1','2','A1'],'a name with no letter or digit is numbered by its place');
-  assert.deepEqual(monograms(['Thaddeus','Thaddeus']),['THADDE','THADDE'],'the same name twice cannot be told apart by a mark, and is not lengthened past six letters');
+  assert.deepEqual(monograms(['Thaddeus','Thaddeus']),['THADD1','THADD2'],'the same name twice is told apart by a number, and a mark is never longer than six characters');
+  assert.deepEqual(monograms(['Smith Family 1','Smith Family 2','Team One','Team Two']),['SF1','SF2','TO','TT'],'names of several words that would share a mark take their words’ first characters');
+  for(const names of [['Bob','Bob','Bob'],['Sunday Football Fans A','Sunday Football Fans B'],['A1','A','A'],['Team One','Team Two','TO']]){
+    const marks=monograms(names);
+    assert.equal(new Set(marks).size,names.length,`${JSON.stringify(names)} → ${JSON.stringify(marks)}: no two entries share a mark`);
+    assert.ok(marks.every(m=>m.length>=1&&m.length<=6),JSON.stringify(marks));
+  }
   assert.equal(markMap(['D.C.','Thaddeus']).get('Thaddeus'),'TH');assert.deepEqual(monograms([]),[]);
 });
 
