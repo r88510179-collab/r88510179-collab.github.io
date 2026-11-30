@@ -502,6 +502,9 @@ td.void .pick-result,td.hold .pick-result{font-size:11px;font-weight:700}
 .dash-panel-list,.pm-sheet-list{gap:0;border-top:1px solid var(--pc-hair)}
 .dash-panel-row,.pm-entry{padding:8px 0;border:0;border-bottom:1px solid var(--pc-hair);border-radius:0;background:none}
 .dash-panel-label,.pm-entry-name{font-size:15px;font-weight:700}
+/* The name beside a section's show/hide box is what a thumb lands on: as tall as any control. */
+.dash-panel-label{display:flex;align-items:center;min-height:44px}
+.dash-panel-row input[type="checkbox"]{width:22px;height:22px}
 .pm-entry-meta,.pm-sheet-setting-meta{color:var(--pc-ink-3);font-size:12px}
 .dash-density,.pm-sheet-setting{padding:10px 0 0;border:0;border-top:1px solid var(--pc-hair);border-radius:0;background:none}
 .dash-density legend{padding:0;color:var(--pc-ink-3);font:600 11px/1.2 var(--pc-text);letter-spacing:.08em}

@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {STORAGE_KEY,CHOICES,THEME_COLORS,normalizeChoice,readChoice,writeChoice,resolvedTheme,applyChoice,boot as bootTheme} from './theme.js';
-import {NO_WEEKS,pageStatus,boot as bootStatus} from './app-status.js';
+import {NO_WEEKS,pageStatus,boot as bootStatus,markScrollRegions} from './app-status.js';
 
 const failures=[];
 const check=async(name,fn)=>{try{await fn()}catch(error){failures.push(`${name}: [${error?.code||error?.name}] ${error?.message||error}`)}};
@@ -124,6 +124,27 @@ await check('boot marks the page’s state, shows the line only when there is so
     assert.deepEqual(timers,[],'no timer: the page says when something changed');
     assert.equal(bootStatus({getElementById:()=>null},win),null,'a page without the status line boots nothing');
   }finally{globalThis.setInterval=realSetInterval}
+});
+
+await check('a table that scrolls sideways can be reached and scrolled from a keyboard, under its section’s name; one that fits has no tab stop',()=>{
+  const box=(scrollWidth,clientWidth,labelledby)=>({scrollWidth,clientWidth,attrs:new Map(),setAttribute(k,v){this.attrs.set(k,String(v))},removeAttribute(k){this.attrs.delete(k)},
+    closest:selector=>selector==='section[aria-labelledby]'&&labelledby?{getAttribute:name=>name==='aria-labelledby'?labelledby:null}:null});
+  const wide=box(640,358,'stand-title'),fits=box(358,358,'picks-title'),orphan=box(900,358,null);
+  const doc={querySelectorAll:selector=>selector==='.table-wrap,.scroll'?[wide,fits,orphan]:[]};
+  markScrollRegions(doc);
+  assert.deepEqual([...wide.attrs],[['tabindex','0'],['role','region'],['aria-labelledby','stand-title']]);
+  assert.deepEqual([...fits.attrs],[],'a table that fits is left alone');
+  assert.deepEqual([...orphan.attrs],[['tabindex','0'],['role','region']],'without a section heading it is still reachable');
+  // The window widens: the table fits again and the tab stop goes.
+  wide.clientWidth=700;markScrollRegions(doc);
+  assert.equal(wide.attrs.has('tabindex'),false);
+  assert.doesNotThrow(()=>markScrollRegions({}),'a document without the method is not an error');
+  // The page's two scrolling tables are the ones the helper looks for, and each sits in a section with a heading.
+  for(const [cls,heading] of [['table-wrap','stand-title'],['scroll','picks-title']]){
+    const at=page.indexOf(`<div class="${cls}">`);assert(at>0,cls);
+    assert.equal(page.lastIndexOf('aria-labelledby="',at)>0&&page.slice(page.lastIndexOf('aria-labelledby="',at)+17).startsWith(heading),true,`${cls} is inside the section named by #${heading}`);
+  }
+  assert.match(css,/:is\(a,button,summary,select,input,textarea,\[tabindex\]\):focus-visible\{outline:2px solid var\(--pc-focus\)!important/,'and a focused region shows the focus ring');
 });
 
 // ---- The design system's contract.

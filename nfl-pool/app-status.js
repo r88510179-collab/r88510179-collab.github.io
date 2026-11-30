@@ -25,6 +25,17 @@ export function pageStatus({season=null,pickem=null,online=true}={}){
   return{state:'ready',tone:null,text:'',action:null};
 }
 const ACTIONS={reload:'Try again',refresh:'Refresh scores'};
+// A table wider than its box scrolls sideways inside it, and a keyboard reaches such a box only if it can take focus.
+// Each box that is scrolling is given a tab stop, the role of a region and the name of its section's heading; one that
+// fits is left without a tab stop, so the page has no stop that does nothing.
+export function markScrollRegions(doc){
+  for(const box of doc.querySelectorAll?.('.table-wrap,.scroll')||[]){
+    if(!(box.scrollWidth>box.clientWidth+1)){box.removeAttribute('tabindex');continue}
+    box.setAttribute('tabindex','0');box.setAttribute('role','region');
+    const heading=box.closest?.('section[aria-labelledby]')?.getAttribute('aria-labelledby');
+    if(heading)box.setAttribute('aria-labelledby',heading);
+  }
+}
 export function boot(doc=document,win=globalThis){
   const node=doc.getElementById('appStatus');
   if(!node)return null;
@@ -46,10 +57,14 @@ export function boot(doc=document,win=globalThis){
     // The lead is set by how much it has to say: one name is a headline; a shared lead, which names several, is set smaller.
     const lead=doc.getElementById('leaderName');
     if(lead?.dataset){const length=[...String(lead.textContent||'')].length;lead.dataset.fit=length>20?'long':length>10?'mid':'short'}
+    markScrollRegions(doc);
     return status;
   };
   doc.addEventListener('poolcenter:update',event=>{if(event?.detail?.contest==='pickem')render()});
   win.addEventListener?.('online',render);win.addEventListener?.('offline',render);
+  // A table that fitted may scroll after the window narrows or a view with a wider one is opened, and the other way round.
+  win.addEventListener?.('resize',()=>markScrollRegions(doc));
+  doc.addEventListener('click',event=>{if(event?.target?.closest?.('[data-view-target]'))win.setTimeout?.(()=>markScrollRegions(doc),0)});
   render();
   return{render};
 }
