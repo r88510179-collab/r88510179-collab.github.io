@@ -1,12 +1,12 @@
 'use strict';
-const CACHE='pool-center-shell-v43';
+const CACHE='pool-center-shell-v44';
 const SHELL=[
   './',
   './index.html',
   './style.css?v=premium-v3',
   './slate.css?v=slate-v1',
   './weekly.css?v=premium-v3',
-  './weekly-app.js?v=weekly-v27',
+  './weekly-app.js?v=weekly-v28',
   './public-math.js?v=3',
   './survivor.css?v=4',
   './survivor-app.js?v=12',
@@ -19,9 +19,11 @@ const SHELL=[
   './pwa.js?v=1',
   './share-card.js?v=2',
   './swing-card.js?v=1',
-  './share-ui.js?v=3',
+  './share-ui.js?v=4',
+  './share-render.js?v=1',
+  './results-card.js?v=1',
   './share.css?v=2',
-  './home-dashboard.js?v=2',
+  './home-dashboard.js?v=3',
   './home-dashboard.css?v=2',
   './picks-mobile.js?v=5',
   './picks-mobile.css?v=5',
@@ -29,13 +31,21 @@ const SHELL=[
   './season-record.css?v=1',
   './week-date-range.js?v=2',
   './week-selector.css?v=1',
+  './pool-center.css?v=1',
+  './theme.js?v=1',
+  './app-status.js?v=1',
+  './insights.js?v=1',
+  './swing-board.js?v=1',
   './manifest.webmanifest',
   './assets/pool-center-icon.svg',
   './assets/pool-center-icon-192.svg',
   './assets/pool-center-icon-512.svg',
   './assets/pool-alerts-icon-192.png',
   './assets/pool-alerts-badge-96.png',
-  './assets/pool-center-touch-180.png'
+  './assets/pool-center-touch-180.png',
+  './assets/fonts/league-gothic.woff2',
+  './assets/fonts/public-sans.woff2',
+  './assets/fonts/gelasio-italic.woff2'
 ];
 const DOCUMENT_PATHS=['/nfl-pool/','/nfl-pool/index.html'];
 const ADMIN_PATH='/nfl-pool/admin';
@@ -92,6 +102,9 @@ self.addEventListener('fetch',event=>{
     event.respondWith(networkFirst(request,'./index.html'));
     return;
   }
+  // The typefaces never change under a name, and install has already fetched them from the origin into this shell cache:
+  // they are served from it, and from the network only where the cache has no copy.
+  if(url.pathname.startsWith('/nfl-pool/assets/fonts/')){event.respondWith(caches.match(request).then(hit=>hit||fetch(request)));return}
   if(/\.(?:css|js|svg|webmanifest)$/i.test(url.pathname)||url.pathname.endsWith('/')){
     event.respondWith(networkFirst(request));
   }

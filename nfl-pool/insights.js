@@ -1,0 +1,146 @@
+// Pool Center field report: the optional, advanced reading of the week. It shows how the published field's win totals are
+// spread and where the tracked entries sit in it, how each tracked entry's picks compare with the field (its average share
+// of the field, and the picks it made against the grain), and what each open game would do to the tracked entries'
+// full-pool ranks. Presentation only: every number comes from the insights snapshot weekly-app.js answers a
+// poolcenter:insights request with (aggregates and tracked names, never a field entry), so this module reads no feed and
+// no published row, grades and ranks nothing, and starts no timer. It re-reads the snapshot when weekly-app.js says its
+// state may have changed (poolcenter:update). Anything the snapshot does not verify is said in words, never drawn as a
+// number: a week without a published field has no report, and rank projections pause exactly when the Standings outlook
+// does. Home shows the short form; Standings the full one.
+const esc=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+const isInt=(v,min=0)=>Number.isSafeInteger(v)&&v>=min;
+const plural=(n,one,many=`${one}s`)=>`${n} ${n===1?one:many}`;
+// How many open games the full report lists before the rest fold under "Show all".
+export const SWING_PREVIEW=3;
+
+// ---- The model. The snapshot is the app's own state; these checks stand between a regression elsewhere and a chart that
+// would present it as fact. A snapshot that does not hold together is unavailable, with the reason.
+const off=(state,reason)=>({state,reason});
+function problem(s){
+  if(!isInt(s.season,1)||!isInt(s.week,1)||!isInt(s.revision,1))return'the week on screen is not identified';
+  if(!isInt(s.fieldSize,1))return'the field size is missing';
+  if(!Array.isArray(s.spread)||!s.spread.length||s.spread.some(x=>!x||!isInt(x.wins)||!isInt(x.count,1)))return'the win totals are missing';
+  if(s.spread.reduce((n,x)=>n+x.count,0)!==s.fieldSize)return'the win totals do not add up to the field';
+  if(new Set(s.spread.map(x=>x.wins)).size!==s.spread.length)return'a win total is listed twice';
+  if(!Array.isArray(s.entries)||!s.entries.length||s.entries.some(e=>!e||typeof e.name!=='string'||!e.name.trim()||!isInt(e.w)||!isInt(e.l)||!isInt(e.rank,1)||e.rank>s.fieldSize||typeof e.label!=='string'||!Array.isArray(e.contrarian)))return'a tracked entry is incomplete';
+  if(!Array.isArray(s.games)||!s.games.length||s.games.some((g,i)=>!g||g.index!==i||typeof g.away!=='string'||typeof g.home!=='string'||!Array.isArray(g.picks)))return'the games are incomplete';
+  if(!s.leaders||!isInt(s.leaders.wins)||!isInt(s.leaders.count,1)||!s.favorites||!isInt(s.favorites.won)||!isInt(s.favorites.lost)||!s.agreement||!isInt(s.agreement.total,1)||!isInt(s.agreement.split)||!isInt(s.agreement.splitOpen))return'the summary counts are missing';
+  return null;
+}
+// Places gained (positive) or lost (negative) from one full-pool rank to another; a lower rank number is better.
+export const rankMove=(from,to)=>from-to;
+export function moveText(move){return move>0?`up ${move}`:move<0?`down ${-move}`:'no change'}
+export function insightsModel(snapshot){
+  if(!snapshot||typeof snapshot!=='object')return off('unavailable','The field report needs the latest Pool Center. Reload the page to try again.');
+  if(snapshot.ready!==true)return off(/loading/i.test(snapshot.reason||'')?'loading':'unavailable',typeof snapshot.reason==='string'&&snapshot.reason.trim()?snapshot.reason:'The field report is not ready yet.');
+  if(snapshot.contest!=='insights')return off('unavailable','The page answered for a different section. Reload the page to try again.');
+  if(snapshot.hold===true)return off('unavailable','Standings are on hold while the contest rulings are unavailable, so there is no field report.');
+  if(snapshot.fieldSize===null)return off('nofield','Full-pool picks were not published with this week’s sheet, so there is no field report.');
+  const reason=problem(snapshot);
+  if(reason)return off('unavailable',`The field report can’t be shown right now: ${reason}.`);
+  const s=snapshot,peak=Math.max(...s.spread.map(x=>x.count)),byWins=new Map();
+  for(const e of s.entries)if(!e.noPicks)byWins.set(e.w,[...(byWins.get(e.w)||[]),e.name]);
+  // The ladder runs from the field's best win total down to its lowest, every total in between included, so a gap reads
+  // as a gap. Each row's bar is its share of the busiest row.
+  const top=s.spread[0].wins,low=s.spread[s.spread.length-1].wins,count=new Map(s.spread.map(x=>[x.wins,x.count])),ladder=[];
+  for(let wins=top;wins>=low;wins--){const n=count.get(wins)||0;ladder.push({wins,count:n,bar:n?Math.max(2,Math.round(n/peak*100)):0,tracked:byWins.get(wins)||[]})}
+  const entries=s.entries.map(e=>{
+    const c=e.contrarian,hit=c.filter(x=>x.result==='correct').length,miss=c.filter(x=>x.result==='incorrect'||x.result==='tie').length,open=c.filter(x=>x.result==='pending').length;
+    return{name:e.name,noPicks:e.noPicks===true,record:`${e.w}–${e.l}`,label:e.label,rank:e.rank,chalk:isInt(e.chalk)?e.chalk:null,
+      against:{total:c.length,hit,miss,open,picks:c.map(x=>({team:x.team,opponent:x.opponent,pct:x.pct,result:x.result}))}};
+  });
+  // Open games, the ones that move the tracked group's full-pool ranks most first; games nobody's rank depends on last.
+  const current=new Map(s.entries.map(e=>[e.name,e])),swings=[];
+  for(const g of s.games){
+    if(!g.swing)continue;
+    const side=key=>g.swing[key].map(x=>{const now=current.get(x.name);return{name:x.name,label:x.label,move:now?rankMove(now.rank,x.rank):0,noPicks:now?.noPicks===true}});
+    const away=side('away'),home=side('home'),spreadOf=i=>Math.abs((g.swing.away[i]?.rank??0)-(g.swing.home[i]?.rank??0));
+    swings.push({index:g.index,away:g.away,home:g.home,status:g.status,live:g.kind==='live',tiebreak:g.tiebreak===true,split:g.split===true,ownership:g.ownership?{away:g.ownership.away.pct,home:g.ownership.home.pct,total:g.ownership.away.total}:null,
+      picks:g.picks.map(p=>({name:p.name,team:p.team})),outcomes:{away,home},weight:s.entries.reduce((n,e,i)=>n+(e.noPicks?0:spreadOf(i)),0)});
+  }
+  swings.sort((a,b)=>b.weight-a.weight||a.index-b.index);
+  const f=s.favorites,a=s.agreement,g=s.games,finals=g.filter(x=>x.kind==='final'||x.kind==='tie').length,open=g.filter(x=>x.kind==='live'||x.kind==='upcoming').length;
+  return{state:'ready',season:s.season,week:s.week,revision:s.revision,fieldSize:s.fieldSize,verified:s.verified===true,finals,open,
+    leaders:{wins:s.leaders.wins,count:s.leaders.count},favorites:{won:f.won,lost:f.lost},agreement:{total:a.total,split:a.split,splitOpen:a.splitOpen},
+    contrarianPct:isInt(s.contrarianPct,1)?s.contrarianPct:35,ladder,entries,swings};
+}
+
+// One line for a collapsed section, from the same model its body is drawn from.
+export function insightsSummary(model){
+  if(model.state==='loading')return'Loading…';
+  if(model.state==='nofield')return'Field not published';
+  if(model.state!=='ready')return'Unavailable';
+  const l=model.leaders,parts=[`${plural(l.count,'entry','entries')} at ${plural(l.wins,'win')}`];
+  if(model.favorites.won+model.favorites.lost)parts.push(`favorites ${model.favorites.won}–${model.favorites.lost}`);
+  if(model.agreement.splitOpen)parts.push(`${plural(model.agreement.splitOpen,'split game')} open`);
+  return parts.join(' · ');
+}
+
+// ---- Markup.
+const facts=m=>{
+  const l=m.leaders,f=m.favorites,a=m.agreement,out=[`<div class="fr-fact"><span>Field lead</span><b>${l.wins}</b><small>${plural(l.count,'entry','entries')} of ${m.fieldSize}</small></div>`];
+  out.push(f.won+f.lost?`<div class="fr-fact"><span>Favorites</span><b>${f.won}–${f.lost}</b><small>the field’s majority pick, in finals</small></div>`:`<div class="fr-fact"><span>Favorites</span><b>—</b><small>no game is final yet</small></div>`);
+  out.push(`<div class="fr-fact"><span>Group splits</span><b>${a.split}</b><small>of ${a.total} games · ${a.splitOpen} still open</small></div>`);
+  return`<div class="fr-facts">${out.join('')}</div>`;
+};
+function ladderHtml(m){
+  const rows=m.ladder.map(r=>`<li class="fr-rung${r.tracked.length?' is-tracked':''}"><span class="fr-wins">${r.wins}</span><span class="fr-bar" aria-hidden="true"><i style="width:${r.bar}%"></i></span><span class="fr-count">${r.count}</span><span class="fr-names">${r.tracked.map(esc).join(' · ')}</span></li>`).join('');
+  return`<div class="fr-block"><h3 class="fr-h">Where the field stands</h3><p class="fr-dek">Entries at each win total, through ${plural(m.finals,'final')}.${m.entries.some(e=>e.noPicks)?' An entry without picks is not marked.':''}</p>
+    <div class="fr-ladder-head" aria-hidden="true"><span>Wins</span><span>Entries</span></div><ol class="fr-ladder" aria-label="Entries at each win total">${rows}</ol></div>`;
+}
+const MARK={correct:'✓',incorrect:'✕',tie:'✕',pending:'·',void:'VOID',hold:'HOLD'},WORD={correct:'won',incorrect:'lost',tie:'tied, a loss',pending:'open',void:'void',hold:'on hold'};
+function entriesHtml(m){
+  const rows=m.entries.map(e=>{
+    if(e.noPicks)return`<tr><th scope="row">${esc(e.name)}</th><td colspan="3" class="fr-none">No picks submitted</td></tr>`;
+    const a=e.against,line=a.total?`${a.hit}–${a.miss}${a.open?` · ${a.open} open`:''}`:'none';
+    const picks=a.total?`<ul class="fr-picks">${a.picks.map(p=>`<li class="fr-pick fr-${esc(p.result)}"><b>${esc(p.team)}</b> over ${esc(p.opponent)} <span>${p.pct}% of field</span> <i aria-hidden="true">${MARK[p.result]||''}</i><span class="pc-sr">${WORD[p.result]||''}</span></li>`).join('')}</ul>`:'';
+    return`<tr><th scope="row">${esc(e.name)}<small>${esc(e.record)} · ${esc(e.label)}</small></th><td class="fr-num">${e.chalk===null?'—':`${e.chalk}%`}</td><td class="fr-num">${a.total}</td><td>${esc(line)}${picks}</td></tr>`;
+  }).join('');
+  return`<div class="fr-block"><h3 class="fr-h">With the field, or against it</h3><p class="fr-dek">Chalk is the average share of the field on an entry’s side. A pick is against the grain when ${m.contrarianPct}% of the field or less made it.</p>
+    <div class="fr-scroll"><table class="fr-table"><thead><tr><th scope="col">Entry</th><th scope="col" class="fr-num">Chalk</th><th scope="col" class="fr-num">Against</th><th scope="col">Record on those</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
+}
+const arrow=move=>move>0?'▲':move<0?'▼':'–';
+function swingHtml(g){
+  const own=g.ownership?`<div class="fr-own" aria-label="Full-field pick ownership: ${esc(g.away)} ${g.ownership.away}%, ${esc(g.home)} ${g.ownership.home}% of ${g.ownership.total} entries"><span>${esc(g.away)} ${g.ownership.away}%</span><span class="fr-own-bar" aria-hidden="true"><i style="width:${g.ownership.away}%"></i></span><span>${g.ownership.home}% ${esc(g.home)}</span></div>`:'';
+  const cell=x=>x.noPicks?'<td class="fr-none">—</td>':`<td class="fr-move ${x.move>0?'up':x.move<0?'down':'flat'}"><b>${esc(x.label)}</b> <span aria-hidden="true">${arrow(x.move)}${x.move?Math.abs(x.move):''}</span><span class="pc-sr">${moveText(x.move)}</span></td>`;
+  const rows=g.outcomes.away.map((a,i)=>{const pick=g.picks[i]?.team;return`<tr><th scope="row">${esc(a.name)}<small>${pick?`picked ${esc(pick)}`:'no pick'}</small></th>${cell(a)}${cell(g.outcomes.home[i])}</tr>`}).join('');
+  return`<article class="fr-swing${g.live?' is-live':''}"><header><h4>${esc(g.away)} at ${esc(g.home)}</h4><span>${esc(g.status)}${g.tiebreak?' · tiebreak game':''}</span></header>${own}
+    <table class="fr-table fr-outcomes"><thead><tr><th scope="col">Entry</th><th scope="col">If ${esc(g.away)} wins</th><th scope="col">If ${esc(g.home)} wins</th></tr></thead><tbody>${rows}</tbody></table></article>`;
+}
+function swingsHtml(m){
+  if(!m.open)return`<div class="fr-block"><h3 class="fr-h">What the open games would do</h3><p class="fr-dek">Every game is resolved: the ranks above are this week’s.</p></div>`;
+  if(!m.verified)return`<div class="fr-block"><h3 class="fr-h">What the open games would do</h3><p class="fr-dek fr-paused">Projections pause until the scores, the rulings and the publication are all verified. They return on their own.</p></div>`;
+  const lead=m.swings.slice(0,SWING_PREVIEW),rest=m.swings.slice(SWING_PREVIEW);
+  return`<div class="fr-block"><h3 class="fr-h">What the open games would do</h3><p class="fr-dek">Each tracked entry’s full-pool rank if one game went either way and every other game stayed as it stands. A projection, not a result.</p>
+    <div class="fr-swings">${lead.map(swingHtml).join('')}</div>${rest.length?`<details class="fr-more"><summary>Show all ${m.swings.length} open games</summary><div class="fr-swings">${rest.map(swingHtml).join('')}</div></details>`:''}</div>`;
+}
+// mode 'brief' (Home): the three facts and the ladder. mode 'full' (Standings): everything.
+export function insightsHtml(model,{mode='full'}={}){
+  if(model.state!=='ready')return`<div class="fr-off fr-${esc(model.state)}"><p>${esc(model.reason)}</p></div>`;
+  const head=`<p class="fr-context">Week ${model.week} · revision ${model.revision} · ${model.fieldSize} stored entries${model.verified?'':' · not verified'}</p>`;
+  return mode==='brief'?`${head}${facts(model)}${ladderHtml(model)}`:`${head}${facts(model)}${ladderHtml(model)}${entriesHtml(model)}${swingsHtml(model)}`;
+}
+
+// ---- The page part.
+function requestSnapshot(){const detail={contest:'pickem',snapshot:null};document.dispatchEvent(new CustomEvent('poolcenter:insights',{detail}));return detail.snapshot}
+export function boot(){
+  const targets=[...document.querySelectorAll('[data-insights]')];
+  if(!targets.length)return null;
+  // The Field Report section's collapsed line on Home is this module's to write (the dashboard writes the other sections').
+  const summaries=[...document.querySelectorAll('[data-insights-summary]')];
+  // An open "Show all" stays open across refreshes: the report is redrawn every time the scores are.
+  const render=()=>{
+    const model=insightsModel(requestSnapshot());
+    for(const node of targets){
+      const open=node.querySelector?.('.fr-more')?.open===true;
+      node.innerHTML=insightsHtml(model,{mode:node.dataset.insights==='brief'?'brief':'full'});
+      if(open){const more=node.querySelector?.('.fr-more');if(more)more.open=true}
+    }
+    for(const node of summaries)node.textContent=insightsSummary(model);
+    return model;
+  };
+  document.addEventListener('poolcenter:update',event=>{if(event?.detail?.contest==='pickem')render()});
+  render();
+  return{render};
+}
+if(typeof document!=='undefined'&&typeof document.querySelectorAll==='function'&&document.querySelectorAll('[data-insights]').length)boot();

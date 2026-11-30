@@ -1,24 +1,49 @@
-// Pool Center shareable cards, the page part (share-card.js is the pure part). Each Share button, hidden until this module
-// runs, asks the app that owns its view for a snapshot with a poolcenter:share event, builds the card from it, draws it once
-// into a 1080 x 1350 PNG and previews that same PNG. Share hands the PNG to the device's share sheet where the browser can
-// share files, Download saves it, and Copy link and Copy summary copy text. The snapshot is taken once, when the preview
-// opens: the page keeps refreshing underneath it, and the card says when it was taken. The Home dashboard's share menu
-// (home-dashboard.js) holds the same buttons for both contests, one for the combined dashboard card (both snapshots, taken
-// at the same instant) and Copy dashboard link, all handled here: there is one share controller on the page.
-import {buildCard,drawCard,shareSupport,sharePayload,CARD_WIDTH,CARD_HEIGHT} from './share-card.js?v=2';
-import {buildSwingCard,drawSwingCard} from './swing-card.js?v=1';
+// Pool Center Share Studio, the page part (share-card.js, swing-card.js and results-card.js build and check the cards;
+// share-render.js draws them). Each Share button, hidden until this module runs, opens the Studio on its own card: it asks
+// the app that owns the view for a snapshot with a poolcenter:share event, builds the card from it, draws it into a PNG and
+// previews that same PNG. In the Studio the card can be changed (Pick'em standings, weekly results, Swing Games, Survivor,
+// the combined dashboard), set as a Post (4:5), a Story (9:16) or a Square (1:1), and printed on Paper or at Night. Share
+// hands the PNG to the device's share sheet where the browser can share files, Download saves it, and Copy link and Copy
+// summary copy text. A card's snapshot is taken once, when that card is opened: the page keeps refreshing underneath, the
+// card says when it was taken, and a change of format or look redraws the same snapshot. A card that cannot be made
+// truthfully is not made: the Studio says why and offers nothing to share. The Home dashboard's share menu
+// (home-dashboard.js) holds the same buttons and Copy dashboard link, all handled here: there is one share controller on
+// the page. The format and look last chosen are remembered in this browser only.
+import {buildCard,shareSupport,sharePayload} from './share-card.js?v=2';
+import {buildSwingCard} from './swing-card.js?v=1';
+import {buildResultsCard} from './results-card.js?v=1';
+import {drawStudioCard,FORMATS,LOOKS,FONT_FACES} from './share-render.js?v=1';
 
-const TITLES={pickem:"Share Pick'em standings",survivor:'Share Survivor results',dashboard:'Share combined dashboard card',swings:'Share Swing Games'};
+const TITLES={pickem:"Share Pick'em standings",results:'Share weekly results',swings:'Share Swing Games',survivor:'Share Survivor results',dashboard:'Share combined dashboard card'};
+// The Studio's card switcher, in this order, whichever button opened it.
+const KINDS=[['pickem','Standings'],['results','Results'],['swings','Swings'],['survivor','Survivor'],['dashboard','Combined']];
+const STUDIO_KEY='poolcenter.share.studio';
+// The look a new visitor's cards start in follows the page: Night on a dark page, Paper otherwise.
+function pageLook(){
+  const forced=document.documentElement?.getAttribute?.('data-theme');
+  if(forced==='dark')return'night';if(forced==='light')return'paper';
+  try{return globalThis.matchMedia?.('(prefers-color-scheme: dark)')?.matches?'night':'paper'}catch{return'paper'}
+}
+function readStudio(){
+  let stored=null;
+  try{stored=JSON.parse(globalThis.localStorage?.getItem(STUDIO_KEY)??'null')}catch{stored=null}
+  return{format:FORMATS[stored?.format]?stored.format:'post',look:LOOKS[stored?.look]?stored.look:pageLook()};
+}
+function writeStudio(value){try{globalThis.localStorage?.setItem(STUDIO_KEY,JSON.stringify(value))}catch{}}
 // A PNG export that has not finished in this time is treated as failed rather than left spinning.
 const EXPORT_TIMEOUT_MS=15000;
-let ui=null,current=null,generation=0;
+let ui=null,current=null,generation=0,studio=null;
 
 function requestSnapshot(contest){
   const detail={contest,snapshot:null};
   document.dispatchEvent(new CustomEvent('poolcenter:share',{detail}));
   return detail.snapshot;
 }
-const snapshotFor=contest=>contest==='dashboard'?{pickem:requestSnapshot('pickem'),survivor:requestSnapshot('survivor')}:requestSnapshot(contest);
+// Weekly results are the Pick'em standings' own snapshot, shared only once the week is final (results-card.js).
+const snapshotFor=contest=>contest==='dashboard'?{pickem:requestSnapshot('pickem'),survivor:requestSnapshot('survivor')}:requestSnapshot(contest==='results'?'pickem':contest);
+const cardFor=(contest,snapshot,options)=>contest==='swings'?buildSwingCard(snapshot,options):contest==='results'?buildResultsCard(snapshot,options):buildCard(contest,snapshot,options);
+// A Post keeps the card's own file name; a Story or a Square says so.
+const fileNameFor=(card,format)=>format==='post'?card.fileName:card.fileName.replace(/\.png$/,`-${format}.png`);
 function el(tag,props={},...children){
   const node=document.createElement(tag);
   for(const [key,value] of Object.entries(props)){
@@ -40,9 +65,22 @@ function ensureDialog(){
     summary:el('button',{type:'button',class:'share-action',text:'Copy summary'})
   };
   const actions=el('div',{class:'share-actions'},...Object.values(buttons));
+  studio=readStudio();
+  // The Studio's three choices: which card, which format, which look. Each is a row of toggle buttons.
+  const choice=(attribute,items,pick)=>{const made=items.map(([value,label])=>{const b=el('button',{type:'button',class:'studio-choice',[attribute]:value,'aria-pressed':'false',text:label});b.addEventListener('click',()=>pick(value));return b});return made};
+  const kinds=choice('data-studio-kind',KINDS,value=>void openCard(value,current?.opener??null));
+  const formats=choice('data-studio-format',Object.values(FORMATS).map(f=>[f.id,f.label]),value=>restyle({format:value}));
+  for(const b of formats)b.setAttribute('aria-label',`${FORMATS[b.getAttribute('data-studio-format')].label}, ${FORMATS[b.getAttribute('data-studio-format')].ratio.replace(':',' by ')}`);
+  const looks=choice('data-studio-look',Object.values(LOOKS).map(l=>[l.id,l.label]),value=>restyle({look:value}));
+  const preview=el('div',{class:'share-preview'},image,message);
   const dialog=el('dialog',{class:'share-dialog','aria-labelledby':'shareTitle','aria-describedby':'shareNote'},
-    el('div',{class:'share-sheet'},el('div',{class:'share-head'},el('div',{},el('span',{class:'section-kicker',text:'Share card'}),title),close),
-      el('div',{class:'share-preview'},image,message),note,actions,status));
+    el('div',{class:'share-sheet'},el('div',{class:'share-head'},el('div',{},el('span',{class:'section-kicker',text:'Share Studio'}),title),close),
+      el('div',{class:'studio-kinds',role:'group','aria-label':'Card'},...kinds),
+      preview,
+      el('div',{class:'studio-options'},
+        el('div',{class:'studio-option',role:'group','aria-label':'Format'},el('span',{class:'studio-label',text:'Format'}),el('div',{class:'studio-seg'},...formats)),
+        el('div',{class:'studio-option',role:'group','aria-label':'Look'},el('span',{class:'studio-label',text:'Look'}),el('div',{class:'studio-seg'},...looks))),
+      note,actions,status));
   close.addEventListener('click',closeDialog);
   buttons.share.addEventListener('click',onShare);
   buttons.download.addEventListener('click',onDownload);
@@ -52,8 +90,15 @@ function ensureDialog(){
   dialog.addEventListener('click',event=>{if(event.target===dialog)closeDialog()});
   dialog.addEventListener('close',cleanup);
   document.body.appendChild(dialog);
-  ui={dialog,title,image,message,note,status,actions,buttons};
+  ui={dialog,title,image,message,note,status,actions,buttons,preview,kinds,formats,looks};
   return ui;
+}
+// The toggles say what is on screen: the card, the format and the look.
+function markChoices(){
+  if(!ui)return;
+  const mark=(list,attribute,value)=>{for(const b of list)b.setAttribute('aria-pressed',String(b.getAttribute(attribute)===value))};
+  mark(ui.kinds,'data-studio-kind',current?.contest??null);mark(ui.formats,'data-studio-format',studio.format);mark(ui.looks,'data-studio-look',studio.look);
+  ui.preview.className=`share-preview is-${studio.format}`;
 }
 function setStatus(text,error=false){if(ui){ui.status.textContent=text;ui.status.className=error?'share-status error':'share-status'}}
 function release(){if(current?.url)URL.revokeObjectURL(current.url)}
@@ -62,11 +107,15 @@ function closeDialog(){
   if(!ui)return;
   if(typeof ui.dialog.close==='function'&&ui.dialog.open)ui.dialog.close();else{ui.dialog.removeAttribute('open');cleanup()}
 }
-async function exportPng(card){
-  if(document.fonts?.ready)await Promise.race([document.fonts.ready,new Promise(resolve=>setTimeout(resolve,1500))]);
-  const canvas=document.createElement('canvas');canvas.width=CARD_WIDTH;canvas.height=card.height||CARD_HEIGHT;
+async function exportPng(card,{format,look}){
+  // The cards are set in the page's own faces: each is asked for by name, since one the page has not used yet is not
+  // loaded yet. A face that does not arrive in time is replaced by the stack's next one; the card is never held up.
+  const fonts=document.fonts;
+  if(fonts?.load)await Promise.race([Promise.allSettled(FONT_FACES.map(face=>fonts.load(face))),new Promise(resolve=>setTimeout(resolve,1500))]);
+  else if(fonts?.ready)await Promise.race([fonts.ready,new Promise(resolve=>setTimeout(resolve,1500))]);
+  const size=FORMATS[format]||FORMATS.post,canvas=document.createElement('canvas');canvas.width=size.width;canvas.height=size.height;
   const ctx=canvas.getContext?.('2d');if(!ctx)throw new Error('this browser has no canvas drawing');
-  if(card.contest==='swings')drawSwingCard(ctx,card);else drawCard(ctx,card);
+  drawStudioCard(ctx,card,{format,look});
   return new Promise((resolve,reject)=>{
     const timer=setTimeout(()=>reject(new Error('the PNG took too long to create')),EXPORT_TIMEOUT_MS);
     try{canvas.toBlob(blob=>{clearTimeout(timer);blob?resolve(blob):reject(new Error('the PNG could not be created'))},'image/png')}
@@ -80,11 +129,11 @@ async function openCard(contest,opener){
   view.message.hidden=false;view.message.textContent='Preparing card…';view.note.textContent='';setStatus('');
   for(const button of Object.values(view.buttons)){button.disabled=true;button.hidden=false}
   view.buttons.download.className='share-action';view.actions.hidden=false;
-  view.image.parentElement?.classList?.toggle?.('swing-preview',contest==='swings');
+  markChoices();
   if(!view.dialog.open){if(typeof view.dialog.showModal==='function')view.dialog.showModal();else view.dialog.setAttribute('open','')}
   // The one snapshot of this card: everything below is built from it, whatever the page does next.
   const snapshot=snapshotFor(contest),options={now:Date.now(),href:location.href};
-  const card=contest==='swings'?buildSwingCard(snapshot,options):buildCard(contest,snapshot,options);
+  const card=cardFor(contest,snapshot,options);
   if(!card.ok){
     view.message.textContent=card.reason;view.actions.hidden=true;
     view.note.textContent='No card was made, so nothing misleading can be shared. The page keeps updating; try Share again in a moment.';
@@ -92,11 +141,17 @@ async function openCard(contest,opener){
   }
   current.card=card;view.buttons.link.disabled=false;view.buttons.summary.disabled=false;
   view.note.textContent=`Snapshot ${card.snapshot}. The page keeps updating behind this preview; close and reopen Share for newer results.`;
+  await paint(id);
+}
+// Draws the open card in the chosen format and look and shows that PNG: when the card opens, and again when the format or
+// the look changes. A drawing that a later one (or a closed Studio) has overtaken shows nothing.
+async function paint(id){
+  const view=ui,card=current.card,format=studio.format;
   try{
-    const blob=await exportPng(card);
+    const blob=await exportPng(card,studio);
     if(id!==generation)return;
-    current.url=URL.createObjectURL(blob);
-    try{current.file=new File([blob],card.fileName,{type:'image/png'})}catch{current.file=null}
+    current.url=URL.createObjectURL(blob);current.fileName=fileNameFor(card,format);
+    try{current.file=new File([blob],current.fileName,{type:'image/png'})}catch{current.file=null}
     current.support=shareSupport(navigator,current.file);
     view.image.src=current.url;view.image.alt=card.alt;view.image.hidden=false;view.message.hidden=true;
     view.buttons.download.disabled=false;
@@ -110,6 +165,19 @@ async function openCard(contest,opener){
     view.message.textContent=`The image could not be created on this device (${error?.message||error}). You can still copy the link or the summary.`;
     view.buttons.share.hidden=true;view.buttons.download.hidden=true;
   }
+}
+// A new format or look: remembered, and the open card redrawn from the snapshot it already holds.
+function restyle(change){
+  const next={...studio,...change};
+  if(!FORMATS[next.format]||!LOOKS[next.look]||(next.format===studio.format&&next.look===studio.look))return;
+  studio=next;writeStudio(studio);markChoices();
+  const c=current;if(!c?.card)return;
+  const id=++generation;
+  release();c.url=null;c.file=null;c.support=null;
+  ui.image.hidden=true;ui.image.removeAttribute('src');ui.message.hidden=false;ui.message.textContent='Preparing card…';setStatus('');
+  for(const key of ['share','download']){ui.buttons[key].disabled=true;ui.buttons[key].hidden=false}
+  ui.buttons.download.className='share-action';
+  void paint(id);
 }
 // navigator.share is called in the tap itself, with the PNG already made, so the tap's user activation is never lost to a
 // wait. Cancelling the share sheet only says so: nothing is downloaded or sent instead.
@@ -125,9 +193,9 @@ function onShare(){
 function shareFailed(error){setStatus(`Sharing didn’t work here (${error?.message||error?.name||error}). Use Download PNG or Copy link instead.`,true)}
 function onDownload(){
   const c=current;if(!c?.url)return;
-  const link=el('a',{href:c.url,download:c.card.fileName,rel:'noopener',hidden:true});
+  const name=c.fileName||c.card.fileName,link=el('a',{href:c.url,download:name,rel:'noopener',hidden:true});
   ui.dialog.appendChild(link);link.click();link.remove();
-  setStatus(`Downloading ${c.card.fileName}.`);
+  setStatus(`Downloading ${name}.`);
 }
 async function copyText(value,host=ui?.dialog){
   try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(value);return true}}catch{}

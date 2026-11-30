@@ -680,6 +680,47 @@ document.addEventListener('poolcenter:share',event=>{
   if(event?.detail?.contest==='pickem')event.detail.snapshot=shareSnapshot();
   if(event?.detail?.contest==='swings')event.detail.snapshot=swingShareSnapshot();
 });
+// Field insights (insights.js, swing-board.js): asked for with a poolcenter:insights event and answered at once from exactly the
+// entries, games, rulings and feed state render() scores, under the share snapshot's own readiness rule (nothing before this
+// page's own verified scores, nothing while a chosen week loads). Aggregates and tracked names only: how the stored field's
+// win totals are spread, each side's ownership, the field's favorites against the finals, how each tracked entry's picks sit
+// against the field, and, only while the full-field projection is verified (fullFieldProjectionVerified, the Standings
+// outlook's own rule), where each tracked entry would rank if one open game went either way with every other game as it
+// stands. Never a field entry, its id or one of its picks. Nothing is graded here: every grade is the table's own
+// (pickGrade) and every rank is rankCompetition's, on the same scoring view G. A week without a published field, or with
+// the contest's rulings on hold, answers with its identity and fieldSize null.
+const CONTRARIAN_PCT=35;
+function insightsSnapshot(){
+  const base=shareSnapshot();
+  if(base.ready!==true)return base;
+  const identity={ready:true,contest:'insights',season:base.season,week:base.week,revision:base.revision,games:base.games,feed:base.feed,hold:base.hold,rulingsStale:base.rulingsStale,publishedStale:base.publishedStale};
+  const ranked=base.hold?null:rankCompetition();
+  if(!ranked)return{...identity,fieldSize:null,verified:false};
+  const verified=fullFieldProjectionVerified(),spread=new Map();
+  for(const row of ranked.rows)spread.set(row.w,(spread.get(row.w)||0)+1);
+  const place=x=>({rank:x.rank,tieCount:x.tieCount,label:fieldRankLabel(x)});
+  const after=(i,winner)=>{const sim=rankCompetition(simulateGame(G,i,winner));return P.map(p=>({name:p.name,...place(sim.byId.get(p.id))}))};
+  const share=(i,team)=>{const x=fieldShare(i,team);return x?{pct:x.pct,count:x.count,total:x.total}:null};
+  const games=M.map(([away,home],i)=>{
+    const g=G[i],open=!g.completed&&!g.hold&&!g.void,a=share(i,away),h=share(i,home);
+    return{index:i,away,home,kind:g.void?'void':g.hold?'hold':g.completed?(g.winner?'final':'tie'):g.state==='in'?'live':'upcoming',status:state(g),winner:g.winner||null,tiebreak:i===TIEBREAK_INDEX,
+      ownership:a&&h?{away:a,home:h}:null,picks:P.map(p=>({name:p.name,team:p.picks[i]||null,result:pickGrade(p.picks[i],g)})),
+      split:new Set(S.map(p=>p.picks[i])).size>1,swing:verified&&open?{away:after(i,away),home:after(i,home)}:null};
+  });
+  const decided=games.filter(g=>g.kind==='final'&&g.ownership&&g.ownership.away.pct!==g.ownership.home.pct);
+  const favoritesWon=decided.filter(g=>g.winner===(g.ownership.away.pct>g.ownership.home.pct?g.away:g.home)).length;
+  const entries=P.map(p=>{
+    const row=ranked.byId.get(p.id),owned=games.map(g=>{const team=p.picks[g.index];return team&&g.ownership?{index:g.index,team,opponent:team===g.away?g.home:g.away,pct:(team===g.away?g.ownership.away:g.ownership.home).pct,result:pickGrade(team,G[g.index])}:null}).filter(Boolean);
+    return{name:p.name,noPicks:p.noSubmission===true,w:row.w,l:row.l,...place(row),chalk:owned.length?Math.round(owned.reduce((n,x)=>n+x.pct,0)/owned.length):null,contrarian:owned.filter(x=>x.pct<=CONTRARIAN_PCT)};
+  });
+  return{...identity,fieldSize:ranked.size,verified,contrarianPct:CONTRARIAN_PCT,
+    spread:[...spread].sort((a,b)=>b[0]-a[0]).map(([wins,count])=>({wins,count})),
+    leaders:{wins:ranked.bestWins,count:ranked.rows.filter(x=>x.rank===1).length},
+    favorites:{won:favoritesWon,lost:decided.length-favoritesWon},
+    agreement:{total:M.length,split:games.filter(g=>g.split).length,splitOpen:games.filter(g=>g.split&&(g.kind==='live'||g.kind==='upcoming')).length},
+    games,entries};
+}
+document.addEventListener('poolcenter:insights',event=>{if(event?.detail?.contest==='pickem')event.detail.snapshot=insightsSnapshot()});
 // V1.3 mobile UX: picks-mobile.js asks for the Picks board with a poolcenter:picks event, answered at once with exactly what the
 // comparison table shows for the config on screen: each published game in published order with the team facts the page draws
 // (code, colour, logo), its kickoff (the verified event's own timestamp) and published date, its status as the Games grid states

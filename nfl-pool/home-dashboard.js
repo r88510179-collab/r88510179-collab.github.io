@@ -1,7 +1,9 @@
-// Pool Center Home dashboard: the Home view's six collapsible sections (Quick Overview, Live Standings, Survivor Quick View,
-// Pool Status, Group Scenarios, Game Watch), shown, hidden, reordered, expanded or collapsed as the participant prefers and
-// remembered in this browser only; the Customize Dashboard dialog; the Survivor summary and both contests' status chips; and
-// the Share menu's housekeeping (share-ui.js does the sharing). Presentation only: weekly-app.js and survivor-app.js keep
+// Pool Center Home dashboard: the Home view's eight collapsible sections (Quick Overview, Live Standings, Pool Alerts,
+// Survivor Quick View, Game Watch, Group Scenarios, Pool Status, Field Report), shown, hidden, reordered, expanded or
+// collapsed as the participant prefers and remembered in this browser only; the Customize Dashboard dialog with its four
+// layout presets; the Survivor summary and both contests' status chips; and the Share menu's housekeeping (share-ui.js does
+// the sharing). Pool Alerts (pool-alerts.mjs, push-client.mjs) and the Field Report (insights.js) fill their own sections:
+// here they are only placed, shown and folded. Presentation only: weekly-app.js and survivor-app.js keep
 // rendering into the same elements and refreshing exactly as before (HDC-15), and everything this module shows comes from
 // the verified snapshot each app already answers a poolcenter:share request with. It reads no feed, no published row and
 // no rendered text, computes no result, and starts no timer: each app says when its snapshot may have changed
@@ -9,29 +11,74 @@
 import {pickemStatus,survivorStatus} from './share-card.js?v=2';
 
 // Preferences live under one versioned key; anything stored under it that does not validate falls back to the defaults.
-export const STORAGE_KEY='poolcenter.home.dashboard.v1';
-export const PREFERENCES_VERSION=1;
+// Version 2 added the Pool Alerts and Field Report sections and the layout presets. Version 1's key is read once, when
+// version 2's is absent, and carried over (migrateLegacy); it is never written or removed, so a page still cached from
+// before keeps working beside this one.
+export const STORAGE_KEY='poolcenter.home.dashboard.v2';
+export const LEGACY_STORAGE_KEY='poolcenter.home.dashboard.v1';
+export const PREFERENCES_VERSION=2;
 export const SECTIONS=Object.freeze([
   Object.freeze({id:'overview',title:'Quick Overview',required:true,expanded:true}),
   Object.freeze({id:'standings',title:'Live Standings',required:false,expanded:true}),
+  Object.freeze({id:'alerts',title:'Pool Alerts',required:false,expanded:true}),
   Object.freeze({id:'survivor',title:'Survivor Quick View',required:false,expanded:true}),
-  Object.freeze({id:'pulse',title:'Pool Status',required:false,expanded:false}),
+  Object.freeze({id:'games',title:'Game Watch',required:false,expanded:true}),
   Object.freeze({id:'scenarios',title:'Group Scenarios',required:false,expanded:false}),
-  Object.freeze({id:'games',title:'Game Watch',required:false,expanded:false})
+  Object.freeze({id:'pulse',title:'Pool Status',required:false,expanded:false}),
+  Object.freeze({id:'insights',title:'Field Report',required:false,expanded:false})
 ]);
 export const DENSITIES=Object.freeze(['compact','detailed']);
+// Layout presets: named arrangements of the same preferences (order, hidden, collapsed, density), applied whole from the
+// Customize Dashboard dialog. Standard is the default layout; a layout that matches none of them is Custom.
+export const PRESETS=Object.freeze([
+  Object.freeze({id:'standard',title:'Standard',note:'The leader, the standings and the latest release first; the deeper sections folded.'}),
+  Object.freeze({id:'gameday',title:'Game day',note:'Games in progress and what each entry needs, at the top.'}),
+  Object.freeze({id:'analyst',title:'Analyst',note:'Everything open, the Field Report high, full detail.'}),
+  Object.freeze({id:'essentials',title:'Essentials',note:'Only the leader, the standings, the games and the latest release.'})
+]);
 // The tracked Survivor entrant the summaries single out (survivor-app.js validates exactly D.C., DJS and Thaddeus).
 export const SPOTLIGHT_ENTRANT='DJS';
 const SECTION_IDS=SECTIONS.map(s=>s.id),REQUIRED=new Set(SECTIONS.filter(s=>s.required).map(s=>s.id)),NAME={pickem:"Pick'em",survivor:'Survivor'};
 const esc=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 
 // ---- Preferences.
-export function defaultPreferences(){return{version:PREFERENCES_VERSION,order:SECTION_IDS.slice(),hidden:[],collapsed:SECTIONS.filter(s=>!s.expanded).map(s=>s.id),density:'compact'}}
+// The default layout. A group whose Survivor run has ended (survivorArchived: the page says so on <body>) has nothing live
+// to see there, so its Survivor Quick View goes last and folded; a group still playing keeps it third and open.
+export function defaultPreferences({survivorArchived=false}={}){
+  const order=survivorArchived?[...SECTION_IDS.filter(id=>id!=='survivor'),'survivor']:SECTION_IDS.slice();
+  return{version:PREFERENCES_VERSION,order,hidden:[],collapsed:SECTIONS.filter(s=>!s.expanded||(survivorArchived&&s.id==='survivor')).map(s=>s.id),density:'compact'};
+}
+const inSectionOrder=ids=>SECTION_IDS.filter(id=>ids.includes(id));
+// A preset's preferences for this page (null for a name that is not a preset). Each starts from the default layout, so the
+// archived Survivor rule above holds in every preset.
+export function presetPreferences(id,context={}){
+  const d=defaultPreferences(context),first=ids=>[...ids,...d.order.filter(x=>!ids.includes(x))],fold=ids=>inSectionOrder([...new Set([...ids,...(context.survivorArchived?['survivor']:[])])]);
+  switch(id){
+    case'standard':return d;
+    case'gameday':return{...d,order:first(['overview','games','scenarios','standings']),collapsed:fold(['alerts','pulse','insights'])};
+    case'analyst':return{...d,order:first(['overview','standings','insights','scenarios','pulse','games']),collapsed:fold(['alerts']),density:'detailed'};
+    case'essentials':return{...d,hidden:inSectionOrder(['survivor','scenarios','pulse','insights']),collapsed:fold(['alerts','scenarios','pulse','insights'])};
+    default:return null;
+  }
+}
+const sameSet=(a,b)=>a.length===b.length&&a.every(x=>b.includes(x));
+// The preset these preferences are, or null when they are a layout of the participant's own.
+export function matchingPreset(prefs,context={}){
+  for(const preset of PRESETS){const p=presetPreferences(preset.id,context);if(p.density===prefs.density&&p.order.join()===prefs.order.join()&&sameSet(p.hidden,prefs.hidden)&&sameSet(p.collapsed,prefs.collapsed))return preset.id}
+  return null;
+}
+// Version 1 preferences (six sections) carried into version 2: the participant's order, hidden and collapsed sections and
+// density are kept; Pool Alerts, which sat above the sections, goes first and open; the Field Report goes last and folded.
+export function migrateLegacy(raw){
+  if(!raw||typeof raw!=='object'||Array.isArray(raw)||raw.version!==1||!Array.isArray(raw.order))return null;
+  const list=v=>Array.isArray(v)?v.filter(x=>typeof x==='string'):[];
+  return{version:PREFERENCES_VERSION,order:['alerts',...list(raw.order).filter(x=>x!=='alerts'&&x!=='insights'),'insights'],hidden:list(raw.hidden),collapsed:[...list(raw.collapsed).filter(x=>x!=='insights'),'insights'],density:raw.density};
+}
 // Whatever was stored, made safe: an unknown version or shape is the defaults; unknown or repeated section ids are dropped
 // and sections missing from the order follow in their default place; a required section can never be hidden; a density
 // that is not offered is the default one.
-export function normalizePreferences(raw){
-  const d=defaultPreferences();
+export function normalizePreferences(raw,context={}){
+  const d=defaultPreferences(context);
   if(!raw||typeof raw!=='object'||Array.isArray(raw)||raw.version!==PREFERENCES_VERSION)return d;
   const known=new Set(SECTION_IDS),list=v=>Array.isArray(v)?[...new Set(v.filter(x=>typeof x==='string'&&known.has(x)))]:null;
   const order=list(raw.order);
@@ -43,8 +90,13 @@ export function normalizePreferences(raw){
 }
 // Storage can be absent, refuse access (a sandboxed page) or hold something that is not JSON: each case is the defaults
 // kept in memory for this page. Only this key is ever read or written.
-export function readPreferences(storage){
-  try{const raw=(storage??globalThis.localStorage)?.getItem(STORAGE_KEY);return normalizePreferences(raw==null?null:JSON.parse(raw))}catch{return defaultPreferences()}
+export function readPreferences(storage,context={}){
+  try{
+    const s=storage??globalThis.localStorage,raw=s?.getItem(STORAGE_KEY);
+    if(raw!=null)return normalizePreferences(JSON.parse(raw),context);
+    const legacy=s?.getItem(LEGACY_STORAGE_KEY),carried=legacy==null?null:migrateLegacy(JSON.parse(legacy));
+    return carried?normalizePreferences(carried,context):defaultPreferences(context);
+  }catch{return defaultPreferences(context)}
 }
 export function writePreferences(prefs,storage){
   try{const s=storage??globalThis.localStorage;if(!s)return false;s.setItem(STORAGE_KEY,JSON.stringify(prefs));return true}catch{return false}
@@ -144,6 +196,7 @@ export function sectionSummary(id,{pickem=null,survivor=null}={},{now=Date.now()
       return r&&Array.isArray(r.items)&&r.items.length?r.items.map(x=>`${x.name} ${x.status}`).join(' · '):'—';
     }
     case'games':return pk?spotlightText(pk.spotlight)||'No games':pendingText('pickem',pickem);
+    // Pool Alerts keeps its own headline above its fold, and the Field Report writes its own line (insights.js).
     default:return'';
   }
 }
@@ -197,8 +250,8 @@ export function boot(){
   if(!root)return null;
   const sections=new Map();
   for(const node of root.querySelectorAll('[data-dash-section]'))if(SECTION_IDS.includes(node.dataset.dashSection))sections.set(node.dataset.dashSection,node);
-  const snapshots={pickem:null,survivor:null};
-  let prefs=readPreferences(),saved=true;
+  const snapshots={pickem:null,survivor:null},context={survivorArchived:document.body?.dataset?.survivorArchived==='true'};
+  let prefs=readPreferences(undefined,context),saved=true;
   const persist=()=>{saved=writePreferences(prefs);renderStorageNote()};
   const renderStorageNote=()=>{const note=document.getElementById('dashPanelStorage');if(note){note.hidden=saved;note.textContent=saved?'':'Preferences could not be saved in this browser; they apply to this page only.'}};
   // Collapsing is presentation only: the section's body is hidden, the apps keep rendering into it, and the header's
@@ -240,11 +293,29 @@ export function boot(){
     (same&&!same.disabled?same:other)?.focus?.();
   }
   function setDensity(density){if(!DENSITIES.includes(density))return;prefs={...prefs,density};persist();applyLayout();renderData()}
-  function restoreDefaults(){prefs=defaultPreferences();persist();applyLayout();renderData();renderPanel()}
+  function restoreDefaults(){prefs=defaultPreferences(context);persist();applyLayout();renderData();renderPanel()}
+  function applyPreset(id){
+    const next=presetPreferences(id,context);if(!next)return;
+    prefs=next;persist();applyLayout();renderData();renderPanel();
+    dialog?.querySelector(`[data-dash-preset="${id}"]`)?.focus?.();
+  }
   // The Customize Dashboard dialog: one row per section in its current order (show, expand or collapse, move up or down,
   // the required Quick Overview always shown), the display density and Restore default layout. Every change applies at once.
   function renderPanel(){
     const list=document.getElementById('dashPanelList');if(!list)return;
+    // The presets: one button each, pressed while the layout is exactly that preset; a layout of the participant's own
+    // presses none and says Custom.
+    const presets=document.getElementById('dashPresetList'),active=matchingPreset(prefs,context);
+    if(presets){
+      presets.replaceChildren();
+      for(const preset of PRESETS){
+        const button=el('button',{type:'button',class:'dash-preset','data-dash-preset':preset.id,'aria-pressed':String(active===preset.id)},el('span',{class:'dash-preset-title',text:preset.title}),el('span',{class:'dash-preset-note',text:preset.note}));
+        button.addEventListener('click',()=>applyPreset(preset.id));
+        presets.appendChild(button);
+      }
+      const custom=document.getElementById('dashPresetCustom');
+      if(custom){custom.hidden=active!==null;custom.textContent=active===null?'Custom layout: your own arrangement. Choose a preset to replace it.':''}
+    }
     list.replaceChildren();
     prefs.order.forEach((id,index)=>{
       const meta=SECTIONS.find(s=>s.id===id),collapsed=prefs.collapsed.includes(id),row=el('div',{class:'dash-panel-row','data-dash-row':id});
@@ -290,6 +361,6 @@ export function boot(){
   document.addEventListener('poolcenter:update',event=>{const contest=event?.detail?.contest;if(contest==='pickem'||contest==='survivor'){snapshots[contest]=requestSnapshot(contest);renderData()}});
   applyLayout();
   snapshots.pickem=requestSnapshot('pickem');snapshots.survivor=requestSnapshot('survivor');renderData();
-  return{get preferences(){return prefs},sections,setCollapsed,setHidden,move,setDensity,restoreDefaults,openPanel,closePanel,renderData};
+  return{get preferences(){return prefs},sections,setCollapsed,setHidden,move,setDensity,restoreDefaults,applyPreset,openPanel,closePanel,renderData};
 }
 if(typeof document!=='undefined'&&typeof document.getElementById==='function'&&document.getElementById('dashSections'))boot();

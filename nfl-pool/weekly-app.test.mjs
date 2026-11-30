@@ -2582,4 +2582,66 @@ console.log('weekly V1.3 mobile UX regressions passed: the Picks snapshot is the
   assert.deepEqual(read('swings').swingGames,[],'finals remove the Swing Games just like the live section');
 }
 
-console.log('Week 9 full-field elimination, outage and tiebreak regressions passed');
+// Field insights (insights.js, swing-board.js) ask with a poolcenter:insights event. The answer is aggregates and tracked
+// names only, from exactly the entries and games the page scores, under the share snapshot's own readiness rule; rank
+// projections are given only while the full-field projection is verified.
+{
+  const cfg={schemaVersion:1,season:2026,week:3,tiebreakGameIndex:2,fullFieldReady:true,competitionSize:6,fullFieldEntryCount:4,
+    games:[{away:'DEN',home:'KC',awayNumber:1,homeNumber:2,date:'2026-09-27'},{away:'BUF',home:'MIA',awayNumber:3,homeNumber:4,date:'2026-09-27'},{away:'SEA',home:'SF',awayNumber:5,homeNumber:6,date:'2026-09-28'}],
+    participants:[{id:'dc',displayName:'D.C.',pickNumbers:[1,3,5],tiebreak:41},{id:'djs',displayName:'DJS',pickNumbers:[2,3,6],tiebreak:44}],
+    fieldEntries:[{id:'field-001',pickNumbers:[1,3,5],tiebreak:40},{id:'field-002',pickNumbers:[2,4,6],tiebreak:45},{id:'field-003',pickNumbers:[2,3,6],tiebreak:42},{id:'field-004',pickNumbers:[2,3,5],tiebreak:50}]};
+  const upcoming=(away,home)=>{const e=game({away,home,awayScore:'0',homeScore:'0'});e.status={type:{state:'pre',completed:false,shortDetail:'Sun 4:25 PM'}};return e};
+  const events=[game({away:'DEN',home:'KC',awayScore:'24',homeScore:'17'}),upcoming('BUF','MIA'),upcoming('SEA','SF')];
+  const v=await view({weekConfig:cfg,initialScorePayload:{events}});
+  const ask=(contest='pickem')=>{const detail={contest,snapshot:null};v.doc.dispatchEvent({type:'poolcenter:insights',detail});return detail.snapshot};
+  const share=()=>{const detail={contest:'pickem',snapshot:null};v.doc.dispatchEvent({type:'poolcenter:share',detail});return detail.snapshot};
+  assert.equal(ask('survivor'),null,'only the Pick’em contest is answered');
+  const s=ask(),base=share();
+  assert.equal(s.ready,true,s.reason);assert.equal(s.contest,'insights');
+  assert.deepEqual([s.season,s.week,s.revision,s.fieldSize],[base.season,base.week,base.revision,6]);
+  assert.deepEqual([s.games.length,s.hold,s.rulingsStale,s.publishedStale,s.feed.failed],[3,false,false,false,false],'the week, feed and ruling state ride along as the share snapshot gives them');
+  assert.equal(s.verified,true);assert.equal(s.contrarianPct,35);
+  // The field's win totals: two entries won the one final, four lost it.
+  assert.deepEqual(s.spread,[{wins:1,count:2},{wins:0,count:4}]);assert.equal(s.spread.reduce((n,x)=>n+x.count,0),s.fieldSize);
+  assert.deepEqual(s.leaders,{wins:1,count:2});
+  // Ownership counts every stored entry, tracked ones included; the field's majority side lost the one final.
+  assert.deepEqual(s.games[0].ownership,{away:{pct:33,count:2,total:6},home:{pct:67,count:4,total:6}});
+  assert.deepEqual(s.favorites,{won:0,lost:1});
+  assert.deepEqual(s.games.map(g=>[g.away,g.home,g.kind,g.winner,g.tiebreak,g.split]),[['DEN','KC','final','DEN',false,true],['BUF','MIA','upcoming',null,false,false],['SEA','SF','upcoming',null,true,true]]);
+  assert.deepEqual(s.agreement,{total:3,split:2,splitOpen:1});
+  assert.deepEqual(s.games[0].picks,[{name:'D.C.',team:'DEN',result:'correct'},{name:'DJS',team:'KC',result:'incorrect'}],'each grade is the table’s own');
+  // Each tracked entry against the field: its average share of the field, and the picks it made against the grain.
+  assert.deepEqual(s.entries.map(e=>[e.name,e.noPicks,e.w,e.l,e.rank,e.tieCount,e.label,e.chalk]),[['D.C.',false,1,0,1,2,'T-1',55],['DJS',false,0,1,3,4,'T-3',67]]);
+  assert.deepEqual(s.entries[0].contrarian,[{index:0,team:'DEN',opponent:'KC',pct:33,result:'correct'}]);assert.deepEqual(s.entries[1].contrarian,[]);
+  // Where each tracked entry would rank if one open game went either way, every other game as it stands.
+  assert.equal(s.games[0].swing,null,'a final game has no projection');
+  assert.deepEqual(s.games[1].swing,{away:[{name:'D.C.',rank:1,tieCount:2,label:'T-1'},{name:'DJS',rank:3,tieCount:3,label:'T-3'}],home:[{name:'D.C.',rank:1,tieCount:3,label:'T-1'},{name:'DJS',rank:4,tieCount:3,label:'T-4'}]});
+  assert.deepEqual(s.games[2].swing.away.map(x=>[x.label,x.tieCount]),[['T-1',2],['T-4',3]],'SEA would keep D.C. level with the one field entry that shares its picks');
+  assert.deepEqual(s.games[2].swing.home.map(x=>[x.label,x.tieCount]),[['T-1',5],['T-1',5]],'SF would leave five entries level at one win');
+  // Privacy: tracked names and aggregates only, never a field entry, its id or one of its picks.
+  const text=JSON.stringify(s);
+  assert(!/field-00|pickNumbers|"id"|tiebreak":\d/.test(text),'no field entry, id, pick list or tiebreak guess leaves the page');
+  assert.deepEqual([...new Set([...text.matchAll(/"name":"([^"]+)"/g)].map(m=>m[1]))].sort(),['D.C.','DJS'],'the only names are the tracked entries');
+  // A feed that fails keeps the last verified results and pauses the projections, exactly as the Standings outlook does.
+  v.setFailure(true);await v.refresh();
+  const failed=ask();
+  assert.equal(failed.ready,true);assert.equal(failed.feed.failed,true);assert.equal(failed.verified,false);
+  assert.deepEqual(failed.spread,s.spread,'the last verified win totals stay');assert(failed.games.every(g=>g.swing===null),'no projection without verified scores');
+  v.setFailure(false);await v.refresh();assert.equal(ask().verified,true,'projections return on their own');
+  // Every game resolved: nothing is open, so nothing is projected.
+  v.setPayload({events:[events[0],game({away:'BUF',home:'MIA',awayScore:'20',homeScore:'10'}),game({away:'SEA',home:'SF',awayScore:'13',homeScore:'30'})]});await v.refresh();
+  const done=ask();
+  assert(done.games.every(g=>g.swing===null&&g.kind==='final'));assert.deepEqual(done.agreement,{total:3,split:2,splitOpen:0});
+  assert.deepEqual(done.favorites,{won:1,lost:1},'a game the field split evenly has no favorite');
+  // A week without a published field answers with its identity and no field numbers; nothing is invented.
+  const bare=await view({initialScorePayload:{events:[game()]}});
+  const none={contest:'pickem',snapshot:null};bare.doc.dispatchEvent({type:'poolcenter:insights',detail:none});
+  assert.equal(none.snapshot.ready,true);assert.equal(none.snapshot.contest,'insights');assert.equal(none.snapshot.fieldSize,null);assert.equal(none.snapshot.verified,false);
+  assert.deepEqual(Object.keys(none.snapshot).sort(),['contest','feed','fieldSize','games','hold','publishedStale','ready','revision','rulingsStale','season','verified','week']);
+  // Before this page's own scores arrive there is nothing to report, with the share snapshot's own reason.
+  const early=await view({bootHooks:{score:()=>new Promise(()=>{})}});
+  const waiting={contest:'pickem',snapshot:null};early.doc.dispatchEvent({type:'poolcenter:insights',detail:waiting});
+  assert.equal(waiting.snapshot.ready,false);assert.match(waiting.snapshot.reason,/still loading/);
+}
+
+console.log('Week 9 full-field elimination, outage, tiebreak and field-insights snapshot regressions passed');

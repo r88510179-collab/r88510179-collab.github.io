@@ -883,5 +883,111 @@ await check('Swing Games sharing uses the same preview, image share, downloadabl
   }finally{ui.doc.restore()}
 });
 
+// ---- The Share Studio (share-ui.js): the same dialog, with the card, its format and its look chosen in it.
+const studio=(ui,attribute)=>{const out=[];(function walk(n){if(n.tagName==='BUTTON'&&n.getAttribute(attribute)!==null)out.push(n);for(const c of n.children)walk(c)})(ui.dialog());return out};
+const pressed=(ui,attribute)=>studio(ui,attribute).filter(b=>b.getAttribute('aria-pressed')==='true').map(b=>b.getAttribute(attribute));
+// The canvases share-ui.js makes, so the size each PNG is drawn at can be read.
+const watchCanvases=()=>{const made=[],create=globalThis.document.createElement;globalThis.document.createElement=tag=>{const node=create(tag);if(tag==='canvas')made.push(node);return node};return made};
+await check('the Studio’s card switcher: all five cards, the open one pressed; another card is a new snapshot in the same dialog, and closing still returns focus to the button that opened it',async()=>{
+  const ui=await shareUi({...fileShare,clipboard:()=>{},provider:pickemProvider()});
+  try{
+    await ui.open('pickem');
+    assert.deepEqual(studio(ui,'data-studio-kind').map(b=>[b.getAttribute('data-studio-kind'),b.textContent,b.getAttribute('type')]),[['pickem','Standings','button'],['results','Results','button'],['swings','Swings','button'],['survivor','Survivor','button'],['dashboard','Combined','button']]);
+    assert.deepEqual(pressed(ui,'data-studio-kind'),['pickem']);
+    const dialog=ui.dialog(),first=ui.image().src;
+    ui.byText('Survivor').fire('click');await flush();
+    assert.equal(ui.dialog(),dialog,'the same dialog');assert.equal(dialog.open,true);assert.equal(ui.title().textContent,'Share Survivor results');
+    assert.match(ui.image().alt,/^Survivor Pool card, 2026 Week 5: /);assert.deepEqual(pressed(ui,'data-studio-kind'),['survivor']);assert(ui.doc.revoked.includes(first),'the previous card’s PNG is released');
+    await ui.click('Copy link');assert.match(ui.doc.copies[0],/\?view=survivor&season=2026&sw=5$/,'the actions act on the card on screen');
+    // A card that cannot be made truthfully says why, offers nothing, and another card still works.
+    ui.byText('Results').fire('click');await flush();
+    assert.equal(ui.title().textContent,'Share weekly results');assert.equal(ui.message().textContent,'Weekly results can be shared once every game is final and verified. This week is LIVE; the Pick’em standings can be shared meanwhile.');
+    assert.equal(ui.actions().hidden,true);assert.equal(ui.image().hidden,true);assert.deepEqual(pressed(ui,'data-studio-kind'),['results']);
+    ui.byText('Standings').fire('click');await flush();
+    assert.equal(ui.actions().hidden,false);assert.equal(ui.image().hidden,false);assert.equal(ui.title().textContent,"Share Pick'em standings");
+    dialog.close();assert.equal(ui.doc.focused,ui.doc.buttons[0],'focus returns to the button that opened the Studio, whichever card was last on screen');
+  }finally{ui.doc.restore()}
+});
+await check('a finished week’s results are a card of their own: the Results PNG, its file name, title and summary',async()=>{
+  const ui=await shareUi({...fileShare,clipboard:()=>{},provider:contest=>fresh(contest==='pickem'?{...allFinal(),tiebreak:{final:true,void:false}}:survivor())});
+  try{
+    await ui.open('pickem');ui.byText('Results').fire('click');await flush();
+    assert.equal(ui.image().hidden,false);assert.match(ui.image().alt,/^Weekly Results card, 2026 Week 5: D\.C\. wins the group at 12–4\. /);
+    ui.byText('Share graphic').fire('click');await flush();
+    const [{files:[file],title,text}]=ui.doc.shares;
+    assert.deepEqual([file.name,file.type,title],['nfl-pool-center-results-2026-week-5.png','image/png','NFL Pool Center · 2026 Week 5 Weekly Results']);assert.match(text,/^2026 Week 5 results · D\.C\. wins the group at 12–4\n/);
+    await ui.click('Copy summary');assert.match(ui.doc.copies[0],/^NFL Pool Center · 2026 Week 5 · Weekly Results\nFINAL — All 16 games final\nD\.C\. wins the group at 12–4/);
+  }finally{ui.doc.restore()}
+});
+await check('format and look: Post, Story or Square on Paper or at Night; a change redraws the same snapshot at the new size, renames the file and is remembered in this browser',async()=>{
+  const store=new Map();globalThis.localStorage={getItem:k=>store.has(k)?store.get(k):null,setItem:(k,v)=>store.set(k,String(v))};
+  let snapshot=pickem();
+  const ui=await shareUi({...fileShare,clipboard:()=>{},provider:pickemProvider(()=>snapshot)});
+  try{
+    const canvases=watchCanvases();
+    await ui.open('pickem');
+    assert.deepEqual(studio(ui,'data-studio-format').map(b=>[b.getAttribute('data-studio-format'),b.textContent,b.getAttribute('aria-label')]),[['post','Post','Post, 4 by 5'],['story','Story','Story, 9 by 16'],['square','Square','Square, 1 by 1']]);
+    assert.deepEqual(studio(ui,'data-studio-look').map(b=>[b.getAttribute('data-studio-look'),b.textContent]),[['paper','Paper'],['night','Night']]);
+    assert.deepEqual([pressed(ui,'data-studio-format'),pressed(ui,'data-studio-look')],[['post'],['paper']],'a new visitor starts with a Post on Paper');
+    assert.deepEqual(canvases.map(c=>[c.width,c.height]),[[1080,1350]]);assert.equal(store.size,0,'nothing is stored until a choice is made');
+    const first=ui.image().src;
+    snapshot=pickem({week:6});
+    ui.byText('Story').fire('click');
+    assert.equal(ui.image().hidden,true,'the old picture goes at once');assert.equal(ui.byText('Share graphic').disabled,true);
+    await flush();
+    assert.deepEqual(canvases.map(c=>[c.width,c.height]),[[1080,1350],[1080,1920]]);assert.deepEqual(pressed(ui,'data-studio-format'),['story']);
+    assert.equal(ui.image().hidden,false);assert.notEqual(ui.image().src,first);assert(ui.doc.revoked.includes(first),'the Post PNG is released');
+    assert.match(ui.image().alt,/2026 Week 5/,'the same snapshot: the page moved on, the card did not');
+    assert.deepEqual(JSON.parse(store.get('poolcenter.share.studio')),{format:'story',look:'paper'});
+    ui.byText('Share graphic').fire('click');await flush();
+    assert.equal(ui.doc.shares[0].files[0].name,'nfl-pool-center-pickem-2026-week-5-story.png');assert.equal(await ui.doc.shares[0].files[0].text(),await ui.doc.created.at(-1).blob.text(),'the shared file is the Story on screen');
+    await ui.click('Download PNG');assert.deepEqual(ui.doc.downloads.at(-1),{href:ui.image().src,download:'nfl-pool-center-pickem-2026-week-5-story.png'});
+    ui.byText('Night').fire('click');await flush();
+    assert.deepEqual([pressed(ui,'data-studio-format'),pressed(ui,'data-studio-look')],[['story'],['night']]);assert.deepEqual(canvases.at(-1).height,1920);
+    assert.deepEqual(JSON.parse(store.get('poolcenter.share.studio')),{format:'story',look:'night'});
+    const made=ui.doc.created.length;ui.byText('Night').fire('click');await flush();assert.equal(ui.doc.created.length,made,'choosing what is already chosen redraws nothing');
+    ui.byText('Square').fire('click');await flush();
+    assert.deepEqual([canvases.at(-1).width,canvases.at(-1).height],[1080,1080]);await ui.click('Download PNG');assert.equal(ui.doc.downloads.at(-1).download,'nfl-pool-center-pickem-2026-week-5-square.png');
+    ui.byText('Post').fire('click');await flush();await ui.click('Download PNG');assert.equal(ui.doc.downloads.at(-1).download,'nfl-pool-center-pickem-2026-week-5.png','a Post keeps the card’s own file name');
+    // Closing while a redraw is on its way shows nothing afterwards.
+    ui.byText('Story').fire('click');ui.dialog().close();await flush();
+    assert.equal(ui.image().src,undefined);
+  }finally{ui.doc.restore();delete globalThis.localStorage}
+});
+await check('the format and look last chosen open the next card; a stored value that is not offered is ignored; a refused card redraws nothing',async()=>{
+  globalThis.localStorage={getItem:()=>JSON.stringify({format:'square',look:'night'}),setItem(){}};
+  let ui=await shareUi({...fileShare,provider:pickemProvider()});
+  try{
+    const canvases=watchCanvases();await ui.open('survivor');
+    assert.deepEqual([pressed(ui,'data-studio-format'),pressed(ui,'data-studio-look')],[['square'],['night']]);assert.deepEqual([canvases[0].width,canvases[0].height],[1080,1080]);
+    ui.byText('Share graphic').fire('click');await flush();assert.equal(ui.doc.shares[0].files[0].name,'nfl-pool-center-survivor-2026-week-5-square.png');
+  }finally{ui.doc.restore()}
+  for(const stored of ['{not json',JSON.stringify({format:'poster',look:'neon'}),JSON.stringify([1,2]),'null']){
+    globalThis.localStorage={getItem:()=>stored,setItem(){throw new Error('quota')}};
+    ui=await shareUi({...fileShare,provider:pickemProvider()});
+    try{
+      await ui.open();assert.deepEqual([pressed(ui,'data-studio-format'),pressed(ui,'data-studio-look')],[['post'],['paper']],stored);
+      ui.byText('Story').fire('click');await flush();assert.deepEqual(pressed(ui,'data-studio-format'),['story'],'storage that refuses does not stop the Studio');assert.equal(ui.image().hidden,false);
+    }finally{ui.doc.restore()}
+  }
+  delete globalThis.localStorage;
+  ui=await shareUi({...fileShare,provider:()=>({ready:false,reason:'Scores for this week are still loading.'})});
+  try{
+    await ui.open();ui.byText('Square').fire('click');await flush();
+    assert.equal(ui.doc.created.length,0,'no PNG is made for a card that was not made');assert.equal(ui.actions().hidden,true);assert.match(ui.message().textContent,/still loading/);
+    assert.deepEqual(pressed(ui,'data-studio-format'),['square'],'the choice is kept for the next card');
+  }finally{ui.doc.restore()}
+});
+await check('a PNG that cannot be drawn in a new format is reported like any other; the link and the summary still copy',async()=>{
+  const ui=await shareUi({...fileShare,clipboard:()=>{},provider:pickemProvider()});
+  try{
+    await ui.open();
+    const create=globalThis.document.createElement;globalThis.document.createElement=tag=>{const node=create(tag);if(tag==='canvas')node.getContext=()=>null;return node};
+    ui.byText('Story').fire('click');await flush();
+    assert.match(ui.message().textContent,/^The image could not be created on this device \(this browser has no canvas drawing\)\./);assert.equal(ui.byText('Share graphic').hidden,true);assert.equal(ui.byText('Download PNG').hidden,true);
+    await ui.click('Copy link');assert.equal(ui.status().textContent,'Link copied.');
+  }finally{ui.doc.restore()}
+});
+
 assert.equal(failures.length,0,`share-card regressions failed (${failures.length}):\n  ${failures.join('\n  ')}`);
-console.log('share-card snapshot checks, truthful status (FINAL, LIVE, DELAYED, stale, unavailable, on hold, under review), privacy, deep links, summaries, layout and text fitting, the combined dashboard card and the Home share menu, native file sharing, cancel, download and copy fallbacks and PNG failure regressions passed');
+console.log('share-card snapshot checks, truthful status (FINAL, LIVE, DELAYED, stale, unavailable, on hold, under review), privacy, deep links, summaries, layout and text fitting, the combined dashboard card and the Home share menu, native file sharing, cancel, download and copy fallbacks, PNG failure, and the Share Studio’s card, format and look choices regressions passed');
