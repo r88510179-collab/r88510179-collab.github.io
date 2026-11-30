@@ -89,7 +89,8 @@ await check('the page says one thing, the most serious first: failed to load, no
 await check('boot marks the page’s state, shows the line only when there is something to say, and its one button reloads or presses Refresh',()=>{
   const listeners={},windowListeners={},made=[];let reloads=0,refreshes=0,seasonAnswer={ready:false,reason:"no Pick'em week is on screen"},pickemAnswer=null;
   const node={hidden:true,dataset:{},children:[],append(...c){this.children.push(...c)}};
-  const doc={body:{dataset:{}},getElementById:id=>id==='appStatus'?node:id==='refresh'?{click:()=>{refreshes++}}:null,
+  const lead={textContent:'D.C.',dataset:{}};
+  const doc={body:{dataset:{}},getElementById:id=>id==='appStatus'?node:id==='refresh'?{click:()=>{refreshes++}}:id==='leaderName'?lead:null,
     createElement:tag=>{const el={tag,hidden:false,textContent:'',className:'',listeners:[],addEventListener(t,f){this.listeners.push(f)},click(){for(const f of this.listeners)f()}};made.push(el);return el},
     addEventListener:(type,fn)=>{(listeners[type]||=[]).push(fn)},dispatchEvent:event=>{for(const fn of listeners[event.type]||[])fn(event);return true}};
   doc.addEventListener('poolcenter:season',e=>{if(e.detail.op==='state')e.detail.result=seasonAnswer});
@@ -104,6 +105,12 @@ await check('boot marks the page’s state, shows the line only when there is so
     assert.deepEqual([text.className,button.className,button.type],['pc-status-text','pc-status-action','button']);
     seasonAnswer={ready:true};pickemAnswer={ready:true,feed:{failed:false}};update();
     assert.deepEqual([doc.body.dataset.poolState,node.hidden,text.textContent,button.hidden],['ready',true,'',true],'a normal week shows no line');
+    assert.equal(lead.dataset.fit,'short','one name is a headline');assert.equal(doc.body.dataset.groupLevel,'false');
+    pickemAnswer={ready:true,feed:{failed:false},entries:[{name:'D.C.',leader:true},{name:'JC',leader:true}]};update();assert.equal(doc.body.dataset.groupLevel,'true','a level group has no leader to mark in red');
+    pickemAnswer={ready:true,feed:{failed:false},entries:[{name:'D.C.',leader:true},{name:'JC',leader:false}]};update();assert.equal(doc.body.dataset.groupLevel,'false');
+    pickemAnswer={ready:true,feed:{failed:false},entries:[{name:'D.C.',leader:true}]};update();assert.equal(doc.body.dataset.groupLevel,'false','one entry alone is its own leader');pickemAnswer={ready:true,feed:{failed:false}};update();
+    lead.textContent='D.C. / JC';update();assert.equal(lead.dataset.fit,'short');lead.textContent='D.C. / JC / DJS';update();assert.equal(lead.dataset.fit,'mid');
+    lead.textContent='D.C. / JC / DJS / Thaddeus';update();assert.equal(lead.dataset.fit,'long','a lead four entries share is set smaller');lead.textContent='D.C.';update();
     doc.dispatchEvent({type:'poolcenter:update',detail:{contest:'survivor'}});
     pickemAnswer={ready:true,feed:{failed:true}};update();
     assert.deepEqual([node.hidden,button.hidden,button.textContent,node.dataset.tone],[false,false,'Refresh scores','warn']);

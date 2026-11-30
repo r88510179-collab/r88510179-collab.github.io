@@ -14,13 +14,22 @@ The app does **not** collect new participant picks, operate the organizer's cont
 
 | Screen | What you see | What to do |
 | --- | --- | --- |
-| **Home** | At-a-glance results, our tracked group, live standings, group-vs-field position, games and Survivor archive status | Open the sections you care about; Customize can rearrange/hide sections; Share makes a summary |
-| **Standings** | Our entries' wins/losses, group order, published full-field position, wins back, tiebreak and season record | Choose a week at the top; compare our entries with all published competitors |
-| **Games** | Verified NFL scores, whether each matchup is upcoming/live/final, and what is unresolved or under review | Use Refresh to request the latest official-score feed |
+| **Home** | The group leader, **the field line** (where each of our four entries sits among every stored entry, first place to last), live standings, the games in progress, Pool Alerts, and Survivor archive status | Open the sections you care about; **Share** (top right of the first section) makes a card; **Customize Home** (also in the ••• menu, the only place on a phone) picks a layout or rearranges/hides sections |
+| **Standings** | Our entries' wins/losses, group order, published full-field position, wins back, tiebreak and season record; the optional **Field Report** | Choose a week at the top; compare our entries with all published competitors; open the Field Report only if you want the deeper reading |
+| **Games** | Verified NFL scores, whether each matchup is upcoming/live/final, what is unresolved or under review, and the **Swing Games** board | Use Refresh to request the latest official-score feed; the line under it jumps to the rooting guide while Swing Games remain |
 | **Picks** | Which team each of the four entries chose in each published matchup, correct/incorrect marks, ownership percentages where the full pool was published | Filter tracked entries; use Disagreements only; open/close kickoff slates; scroll the table within its panel |
 | **Archive** | Past Survivor selections, attrition and results for our eliminated group, with wider-field historical statistics | Review published old weeks; don't expect new tracked Survivor predictions |
 
 The week dropdown shows **published weeks**, not the entire NFL calendar. A missing Week 9, for example, normally means the external organizer's Week 9 sheet hasn't been published into this tracker yet.
+
+### Appearance, layouts, sharing and the optional insights
+
+- **Appearance** (••• menu): Auto follows the phone or computer; Light and Dark override it on this browser only. Nothing about the pool changes.
+- **Customize Home:** four ready-made layouts (Standard, Game day, Analyst, Essentials) or your own order, with sections shown, hidden, expanded or collapsed and a compact or detailed density. Saved in this browser only; **Restore default layout** undoes everything. The Quick Overview can never be hidden.
+- **Share (the Share Studio):** five cards — Standings, Weekly Results, Swings, Survivor and Combined — each as a Post (4:5), a Story (9:16) or a Square, on Paper or at Night. A card is a still picture of what the page verified at that moment, so a week in progress is stamped **AS OF** the time shown instead of LIVE, and the Weekly Results card is offered **only once every game is final and verified**. Cards name only our four tracked entries; everything about the rest of the pool is a count or a share. If the phone cannot share an image directly, Download PNG, Copy link and Copy summary still work.
+- **Swing Games board (Games):** the games our entries disagree on. The **rooting guide** is one table (games down, entries across, the side each is on and the field's share of it). Each game then shows who is on which side as short marks (DC, JC, DJS, TH; a struck, hollow mark is an entry already out of the race); **What each result does** opens the detail. A dagger (†) marks a pick against the grain: 35% of the field or less made it.
+- **Field Report (Standings, and folded on Home):** how the whole pool's win totals are spread, how the field's favorites have done, and what each open game would do to our entries' full-pool ranks. It is optional, it is drawn only from the validated published sheet, and its projections pause in words whenever the scores, rulings or publication are not verified.
+- **Reading the colours:** red fills mark only what is in progress and the current leader (no red when the group is level); selection and the main button are black (white at night); green is a correct pick or an entry still alive; gold is "against the grain" and always carries the dagger.
 
 ### How to read the numbers
 
@@ -89,7 +98,12 @@ A revision is an explicit replacement of the same week. The current system reche
 | \`index.html\` | The public Pool Center page and controls |
 | \`weekly-app.js\` | Loads published Pick'em weeks, checks live NFL facts, computes the current weekly view, handles refresh/week switching |
 | \`public-math.js\` / \`contest-rulings.js\` | Pick'em scoring, ranks, tiebreaks and documented hold/void decisions |
-| \`picks-mobile.js\` / \`home-dashboard.js\` | Mobile Picks filters/cards and the Home dashboard |
+| \`picks-mobile.js\` / \`home-dashboard.js\` | Mobile Picks filters/cards and the Home dashboard (sections, layouts, saved preferences) |
+| \`pool-center.css\` / \`theme.js\` / \`assets/fonts/\` | The design system (loaded last; the older stylesheets keep their bytes), the Appearance choice, and the three self-hosted open-licence typefaces |
+| \`app-status.js\` | The one page-level status line (loading, offline, feed unavailable) with its Reload or Refresh button |
+| \`share-ui.js\` / \`share-render.js\` / \`share-card.js\` / \`swing-card.js\` / \`results-card.js\` | The Share Studio: what each card may say (checked against the page's own snapshots), and how it is drawn |
+| \`insights.js\` / \`swing-board.js\` / \`entry-marks.js\` | The Field Report and the field line, the Swing Games board, and the short marks that stand for our entries. Presentation only: they read snapshots the page already answers, and fetch, grade and rank nothing |
+| \`test-support/shell-v43/\` | Exact copies of five files as shipped at shell v43, so the service-worker history tests keep testing what was really shipped |
 | \`season-record.js\` | Read-only history across published Pick'em weeks |
 | \`week-date-range.js\` | Read-only historical week-header correction from already-verified Eastern kickoff times; no new API request |
 | \`survivor-app.js\` / \`survivor-math.js\` | Survivor history, eligibility, reused teams, results and the archive |
@@ -116,7 +130,7 @@ A revision is an explicit replacement of the same week. The current system reche
 
 Use **GitHub → Actions** in this repository. Look for:
 
-- **NFL Pool Tests:** 20 approved Node.js test suites (the job label still says “12-suite” for historical branch-protection reasons), SQL behavior/race checks on disposable PostgreSQL 17.11 (including the full-field publication guard that refuses a four-entry-only locked week from any client, even a stale cached Admin page, and the Pool Alerts capture, backup-compatibility and rollback checks), the \`push-alerts-isolated\` end-to-end sender scenarios, and syntax checks. No production database writes.
+- **NFL Pool Tests:** 26 approved Node.js test suites (the job label still says “12-suite” for historical branch-protection reasons), SQL behavior/race checks on disposable PostgreSQL 17.11 (including the full-field publication guard that refuses a four-entry-only locked week from any client, even a stale cached Admin page, and the Pool Alerts capture, backup-compatibility and rollback checks), the \`push-alerts-isolated\` end-to-end sender scenarios, and syntax checks. No production database writes.
 - **Pool Alerts Browser Acceptance:** the Pool Alerts card and notifications in Chrome at 375, 390 and 430 px (push subscription simulated; real phones are checked with \`push/ACCEPTANCE.md\`).
 - **Pool Alerts maintenance:** run by hand for \`status\`, \`notify\`, \`pause\`, \`resume\`, \`retry-failed\`, a device test or the enrollment mode. Needs the \`POOL_ALERTS_OWNER_TOKEN\` secret; changing actions need the confirmation box.
 - **Pool live score parity (read-only):** Manually run for the actual season and week range; compares deployed \`nflscores2\` with fresh ESPN final scores. This checks feed parity, not whether ESPN itself is infallible.

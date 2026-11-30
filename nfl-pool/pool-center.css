@@ -57,7 +57,8 @@ body:before,.stadium-glow,.hero-stadium:before,.hero-stadium:after{display:none}
 .brand-copy b::before{content:"";position:absolute;left:0;top:.06em;bottom:.1em;width:.2em;background:var(--pc-accent)}
 .league-line{display:none}
 .feed{gap:7px;max-width:none;padding:0;border:0;border-radius:0;background:none;color:var(--pc-ink-2);font:600 12px/1.2 var(--pc-text);letter-spacing:.01em;text-transform:none;font-variant-numeric:tabular-nums slashed-zero}
-.feed span:last-child{max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.header-actions,.feed{min-width:0}
+.feed span:last-child{max-width:min(170px,32vw);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dot{width:8px;height:8px;box-shadow:none}
 .app-menu summary{border:0;border-radius:2px;background:none;color:var(--pc-ink);font-size:20px;letter-spacing:.06em}
 .app-menu summary:hover{background:var(--pc-sunken)}
@@ -87,7 +88,7 @@ body:before,.stadium-glow,.hero-stadium:before,.hero-stadium:after{display:none}
 .share-close{border:1px solid var(--pc-hair);border-radius:2px;background:none;color:var(--pc-ink)}
 /* A head's Share control keeps its own width; the copy beside it wraps instead of running under the button. */
 .share-slot{flex:0 0 auto}
-input[type="checkbox"],input[type="radio"]{accent-color:var(--pc-ink)}
+input[type="checkbox"],input[type="radio"],.dash-panel input[type="checkbox"],.dash-panel input[type="radio"],.pm-dialog input[type="checkbox"],.pa-body input[type="checkbox"]{accent-color:var(--pc-ink)}
 
 /* ---- Status stamps (never pills) */
 .dash-status,.status-pill,.pm-status,.pm-flag,.pm-slate-pill,.rules-incident-head .rules-status,.survivor-feed,.pa-tag,.pa-count{padding:3px 7px;border:1px solid var(--pc-hair);border-radius:2px;background:none;color:var(--pc-ink-2);font:700 11px/1.2 var(--pc-text);letter-spacing:.07em;text-transform:uppercase}
@@ -141,6 +142,10 @@ input[type="checkbox"],input[type="radio"]{accent-color:var(--pc-ink)}
 .hero-main{padding:2px 0 12px}
 .leader{gap:4px 12px;margin-top:5px;align-items:baseline}
 .leader-name{font:400 clamp(52px,16vw,80px)/.9 var(--pc-display);letter-spacing:.008em;text-transform:uppercase;overflow-wrap:anywhere}
+/* A shared lead names several entries: it is set smaller (app-status.js says how long the lead is). */
+.leader-name[data-fit="mid"]{font-size:clamp(40px,11.5vw,60px)}
+.leader-name[data-fit="long"]{font-size:clamp(28px,8.2vw,44px);line-height:.98}
+.leader-name[data-fit="long"]+.record,.leader-name[data-fit="mid"]+.record{font-size:clamp(30px,8.6vw,44px)}
 .record{align-self:center;padding:.04em .16em .07em;background:var(--pc-accent);color:var(--pc-on-accent);font:400 clamp(40px,12.4vw,62px)/1 var(--pc-display)}
 .hero-main .kicker{color:var(--pc-accent-ink)}
 .page-title p,.field-pulse-caption,.field-pulse-empty p{font-family:var(--pc-serif);font-style:italic;font-weight:400}
@@ -187,6 +192,10 @@ body[data-pool-state="ready"] .dash-contest-pickem .dash-contest-facts{display:n
 .home-field{order:3}
 .home-record{order:4;min-width:2.3em;padding:.05em .22em .09em;background:var(--pc-ink);color:var(--pc-bg);font:400 28px/1 var(--pc-display);text-align:center}
 .home-standing-row.lead .home-record{background:var(--pc-accent);color:var(--pc-on-accent)}
+/* A level group has no leader to mark (app-status.js says when every tracked entry is level). */
+body[data-group-level="true"] :is(.record,.home-standing-row.lead .home-record,.fl-mark.is-lead b,.fl-span.is-lead){background:var(--pc-ink);color:var(--pc-bg)}
+body[data-group-level="true"] .home-standing-row.lead{box-shadow:none}
+body[data-group-level="true"] .home-standing-row.lead .home-rank,body[data-group-level="true"] .hero-main .kicker{color:var(--pc-ink-2)}
 .home-left{color:var(--pc-ink-3);font-size:12px}
 .home-field b{color:var(--pc-ink);font-size:13px;font-weight:700}
 .home-field small{margin-top:3px;color:var(--pc-ink-3);font-size:11px;line-height:1.3;white-space:normal;max-width:190px}
@@ -289,8 +298,11 @@ tbody tr:first-child td{border-top:0}
 .standings td.entry{font-size:15px}
 .standings td.w,.standings td.l{font:400 28px/1 var(--pc-display)}
 .leadrow td{background:none}
+/* Wins and losses are told by their columns, not by colour; only the leader's wins are red. */
+.standings td.w{color:var(--pc-ink)}
+.standings td.l{color:var(--pc-ink-2)}
 .leadrow td:first-child{box-shadow:inset 3px 0 0 var(--pc-accent);color:var(--pc-accent-ink)}
-.leadrow td.w{color:var(--pc-accent-ink)}
+.standings .leadrow td.w{color:var(--pc-accent-ink)}
 .standing-overall{color:var(--pc-ink);font-weight:700}
 .standing-sub{margin-top:2px;color:var(--pc-ink-3);font-size:11px;font-weight:500;white-space:nowrap}
 .field-unavailable{color:var(--pc-ink-3)}

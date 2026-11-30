@@ -34,11 +34,18 @@ export function boot(doc=document,win=globalThis){
   let action=null;
   button.addEventListener('click',()=>{if(action==='reload')win.location.reload();else if(action==='refresh')doc.getElementById('refresh')?.click()});
   const render=()=>{
-    const status=pageStatus({season:ask(doc,'poolcenter:season',{op:'state'}).result??null,pickem:ask(doc,'poolcenter:share',{contest:'pickem',snapshot:null}).snapshot,online:win.navigator?.onLine!==false});
+    const pickem=ask(doc,'poolcenter:share',{contest:'pickem',snapshot:null}).snapshot;
+    const status=pageStatus({season:ask(doc,'poolcenter:season',{op:'state'}).result??null,pickem,online:win.navigator?.onLine!==false});
+    // Red marks a leader only while someone trails: a group that is level has none (the share cards follow the same rule).
+    const entries=Array.isArray(pickem?.entries)?pickem.entries:[];
+    doc.body.dataset.groupLevel=String(entries.length>1&&entries.every(e=>e?.leader===true));
     doc.body.dataset.poolState=status.state;
     action=status.action;
     text.textContent=status.text;node.hidden=!status.text;node.dataset.tone=status.tone||'';
     button.hidden=!status.action;button.textContent=status.action?ACTIONS[status.action]:'';
+    // The lead is set by how much it has to say: one name is a headline; a shared lead, which names several, is set smaller.
+    const lead=doc.getElementById('leaderName');
+    if(lead?.dataset){const length=[...String(lead.textContent||'')].length;lead.dataset.fit=length>20?'long':length>10?'mid':'short'}
     return status;
   };
   doc.addEventListener('poolcenter:update',event=>{if(event?.detail?.contest==='pickem')render()});
