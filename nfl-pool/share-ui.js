@@ -12,7 +12,7 @@
 import {buildCard,shareSupport,sharePayload} from './share-card.js?v=2';
 import {buildSwingCard} from './swing-card.js?v=1';
 import {buildResultsCard} from './results-card.js?v=1';
-import {drawStudioCard,FORMATS,LOOKS,FONT_FACES,isFormat,isLook,altFor} from './share-render.js?v=1';
+import {drawStudioCard,FORMATS,LOOKS,FONT_FACES,isFormat,isLook,asShared} from './share-render.js?v=1';
 
 const TITLES={pickem:"Share Pick'em standings",results:'Share weekly results',swings:'Share Swing Games',survivor:'Share Survivor results',dashboard:'Share combined dashboard card'};
 // The Studio's card switcher, in this order, whichever button opened it.
@@ -140,7 +140,8 @@ async function openCard(contest,opener){
   if(!view.dialog.open){if(typeof view.dialog.showModal==='function')view.dialog.showModal();else view.dialog.setAttribute('open','')}
   // The one snapshot of this card: everything below is built from it, whatever the page does next.
   const snapshot=snapshotFor(contest),options={now:Date.now(),href:location.href};
-  const card=cardFor(contest,snapshot,options);
+  // The card as it is shared: its text and description say "in progress" and when, never LIVE (share-render.js).
+  const card=asShared(cardFor(contest,snapshot,options));
   if(!card.ok){
     view.message.textContent=card.reason;view.actions.hidden=true;
     // Weekly results wait for the week to end, which is not "a moment" away; the other cards return on their own.
@@ -161,7 +162,7 @@ async function paint(id){
     current.url=URL.createObjectURL(blob);current.fileName=fileNameFor(card,format);
     try{current.file=new File([blob],current.fileName,{type:'image/png'})}catch{current.file=null}
     current.support=shareSupport(navigator,current.file);
-    view.image.src=current.url;view.image.alt=altFor(card);view.image.hidden=false;view.message.hidden=true;
+    view.image.src=current.url;view.image.alt=card.alt;view.image.hidden=false;view.message.hidden=true;
     view.buttons.download.disabled=false;
     if(current.support.files)view.buttons.share.disabled=false;
     else{

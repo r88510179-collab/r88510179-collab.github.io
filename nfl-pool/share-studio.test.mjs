@@ -9,7 +9,7 @@ import {readFileSync} from 'node:fs';
 import {buildCard,MAX_ROWS} from './share-card.js';
 import {buildSwingCard} from './swing-card.js';
 import {buildResultsCard} from './results-card.js';
-import {drawStudioCard,FORMATS,LOOKS,FONT_FACES,CARD_KINDS,SWING_ROWS,MARGIN,MIN_TYPE,isFormat,isLook,altFor} from './share-render.js';
+import {drawStudioCard,FORMATS,LOOKS,FONT_FACES,CARD_KINDS,SWING_ROWS,MARGIN,MIN_TYPE,isFormat,isLook,altFor,asShared,snapshotWords} from './share-render.js';
 
 const failures=[];
 const check=async(name,fn)=>{try{await fn()}catch(error){failures.push(`${name}: [${error?.code||error?.name}] ${error?.message||error}`)}};
@@ -150,7 +150,7 @@ await check('a card says what its model says: the week, the status, the leader, 
   assert.deepEqual(roles(L,'headline'),['D.C.']);assert.deepEqual(roles(L,'second'),['LEADS THE GROUP AT 10–2']);
   assert.deepEqual(roles(L,'name'),['D.C.','JC','DJS','Thaddeus']);assert.deepEqual(roles(L,'record'),['10–2','9–3','9–3','7–5']);assert.deepEqual(roles(L,'place'),['1ST','T-2','T-2','4']);
   assert.deepEqual(roles(L,'overall'),['#3','T-8','T-8','T-41']);assert.deepEqual(roles(L,'overall-of'),Array(4).fill('of 87 overall'));
-  assert.equal(roles(L,'dek').join(' · '),'#3 of 87 in the full pool · 12 of 16 games final · 2 live','the dek wraps between its parts, never mid-phrase');assert.deepEqual(roles(L,'pool'),['87 entries in the published pool']);
+  assert.equal(roles(L,'dek').join(' · '),'#3 of 87 in the full pool · 12 of 16 games final · 2 in progress','the dek wraps between its parts, never mid-phrase; a snapshot says in progress, not live');assert.deepEqual(roles(L,'pool'),['87 entries in the published pool']);
   assert.match(roles(L,'snapshot')[0],/^SNAPSHOT OCT 11, 2026, 3:42 PM EDT · REVISION 2$/);
   const r=draw(cards.results(),{format:'post',look:'night'}).layout;
   assert.deepEqual([roles(r,'kicker'),roles(r,'stamp'),roles(r,'headline'),roles(r,'second')],[['WEEKLY RESULTS'],['FINAL'],['D.C.'],['WINS THE GROUP AT 12–4']]);
@@ -184,6 +184,38 @@ await check('every record is a reverse slug in one column; the leader’s is red
   // An entry still alive in Survivor is outlined in the win colour: red blocks are for what is in progress and for the leader.
   const sv=draw(cards.survivor(),{format:'post',look:'paper'});assert.equal(sv.layout.texts.find(t=>t.text==='ALIVE').fill,LOOKS.paper.win);
 });
+await check('what leaves the page is a snapshot: the picture, the text sent with it, the copied summary and the description say in progress and when, never LIVE',()=>{
+  const built=buildCard('pickem',pickem(),OPTS),live=asShared(built);
+  assert.equal(built.status.label,'LIVE');assert.equal(live.status.label,'LIVE','the card’s own status is untouched; the page may say LIVE, because the page keeps updating');
+  // The text sent with a share: in progress, and the snapshot's date, time and time zone.
+  const [first,link]=live.shareText.split('\n');
+  assert.match(first,/^2026 Week 5 Pick'em Standings · IN PROGRESS · snapshot [A-Z][a-z]{2} \d{1,2}, 2026, \d{1,2}:\d{2} [AP]M \S+$/);
+  assert.equal(first.endsWith(built.snapshot),true,'the time is the card’s own snapshot label');assert.equal(link,built.link);
+  // The copied summary and the description.
+  assert.match(live.summary,/^IN PROGRESS — 12 of 16 games final · 2 in progress$/m);assert.match(live.summary,new RegExp(`^Snapshot ${built.snapshot.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}`,'m'));
+  assert.match(live.alt,/^Pick'em Standings card, 2026 Week 5: IN PROGRESS — /);
+  for(const text of [first,live.alt,...live.summary.split('\n').filter(line=>!/^https?:/.test(line))])assert.doesNotMatch(text,/\blive\b/i,text);
+  // An address is left exactly as it is, whatever words it holds.
+  const there=asShared(buildCard('pickem',pickem(),{...OPTS,href:'https://live.example/nfl-pool/?view=home'}));
+  assert.equal(there.shareText.split('\n').at(-1).startsWith('https://live.example/nfl-pool/'),true);assert.equal(there.summary.split('\n').at(-1).startsWith('https://live.example/'),true);
+  // A Survivor entry whose game is being played, in the words and on the picture.
+  const playing=survivor({tracked:[tracked('D.C.','LIVE','KC','KC leads 14–10'),tracked('DJS','ALIVE','SF','SF won')]}),sv=asShared(buildCard('survivor',playing,OPTS));
+  assert.equal(sv.ok,true);assert.match(sv.summary,/^D\.C\.: IN PROGRESS · KC — KC leads 14–10$/m);assert.match(sv.summary,/^DJS: ALIVE · SF/m,'ALIVE is a different word and stays');
+  const picture=draw(sv,{format:'post',look:'paper'}).layout,stamps=roles(picture,'stamp');
+  assert(stamps.includes('IN PROGRESS'),'the entry’s row on the picture');assert.equal(stamps.includes('LIVE'),false);assert(stamps.includes('ALIVE'));
+  // Without a clock the stamp still does not say LIVE.
+  assert.deepEqual(roles(draw({...built,snapshot:''},{format:'post',look:'paper'}).layout,'stamp').filter(t=>/live|progress/i.test(t)),['IN PROGRESS']);
+  // A finished week keeps its word and gains the snapshot time; the combined card says it for each contest.
+  assert.match(asShared(buildCard('pickem',allFinal(),OPTS)).shareText,/^2026 Week 5 Pick'em Standings · FINAL · snapshot /);
+  const both=asShared(buildCard('dashboard',{pickem:pickem(),survivor:survivor()},OPTS));
+  assert.match(both.shareText,/^2026 Weekly Dashboard · Pick'em Week 5 IN PROGRESS · Survivor Week 5 IN PROGRESS · snapshot /);
+  assert.match(both.alt,/^Weekly Dashboard card, 2026: Pick'em Week 5 IN PROGRESS, /);
+  const swingWords=asShared(buildSwingCard(swings([swing(14,'DEN','KC',31)]),OPTS));
+  assert.match(swingWords.shareText,/ · 1 remaining · (IN PROGRESS|FINAL) · snapshot /);assert.doesNotMatch(swingWords.shareText.split('\n')[0],/\bLIVE\b/);
+  // A card that was refused is passed on as it is; and the helper is exact about whole words.
+  assert.deepEqual(asShared({ok:false,reason:'This week is LIVE'}),{ok:false,reason:'This week is LIVE'});
+  assert.equal(snapshotWords('LIVE · 2 live · Live now · ALIVE · delivered · olive'),'IN PROGRESS · 2 in progress · In progress now · ALIVE · delivered · olive');
+});
 await check('worst cases stay sound: the longest names, the longest status, the most rows, no published field, a no-pick row and an entry under review',()=>{
   const long='Bartholomew Featherstonehaugh-Worthington III';
   const crowd=pickem({publishedStale:true,rulingsStale:true,feed:{...pickem().feed,incomplete:true,warnings:3,review:true,fetchedAt:iso(NOW-90000)},
@@ -202,7 +234,7 @@ await check('worst cases stay sound: the longest names, the longest status, the 
   }
   const L=draw(worst.pickem,{format:'post',look:'paper'}).layout;
   assert.equal(roles(L,'name').length,MAX_ROWS.pickem);assert(roles(L,'note').includes('No picks submitted'));assert.deepEqual(roles(L,'stamp'),['INCOMPLETE'],'one stamp: the most serious state');
-  assert.equal(roles(L,'dek').join(' · '),'UNDER REVIEW · PUBLISHED DATA STALE · RULINGS STALE · DELAYED · 3 feed warnings · unverified feed data is not counted · 12 of 16 games final · 2 live · scores as of 3:40 PM','every other state rides along and the detail is spelled out in full, as of when included');
+  assert.equal(roles(L,'dek').join(' · '),'UNDER REVIEW · PUBLISHED DATA STALE · RULINGS STALE · DELAYED · 3 feed warnings · unverified feed data is not counted · 12 of 16 games final · 2 in progress · scores as of 3:40 PM','every other state rides along and the detail is spelled out in full, as of when included');
   assert.equal(roles(L,'dek').length,3,'a qualified status takes up to three lines');
   const combined=draw(worst.dashboard,{format:'post',look:'paper'}).layout;
   assert.deepEqual(roles(combined,'stamp').slice(0,2).sort(),['PUBLISHED DATA STALE','RULINGS STALE']);assert.equal(roles(combined,'dek').length,2,'on the combined card each qualified contest says why under its own headline');

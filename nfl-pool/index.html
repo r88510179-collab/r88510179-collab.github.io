@@ -57,7 +57,7 @@ body[data-survivor-archived="true"] #svFeed{display:none!important}
         <summary aria-label="Open settings">•••</summary>
         <div class="menu-popover">
           <button type="button" data-install-app hidden>Install Pool Center</button>
-          <div class="pc-theme" role="group" aria-labelledby="pcThemeLabel"><span class="pc-theme-label" id="pcThemeLabel">Appearance</span><div class="pc-seg"><button type="button" data-theme-choice="system" aria-pressed="true">Auto</button><button type="button" data-theme-choice="light" aria-pressed="false">Light</button><button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button></div></div>
+          <div class="pc-theme" role="group" aria-labelledby="pcThemeLabel"><span class="pc-theme-label" id="pcThemeLabel">Appearance</span><div class="pc-seg"><button type="button" data-theme-choice="system" aria-pressed="true">System</button><button type="button" data-theme-choice="light" aria-pressed="false">Light</button><button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button></div></div>
           <button type="button" data-dash-customize aria-haspopup="dialog" hidden>Customize Home</button>
           <a href="admin/">Admin</a>
           <span>Live scores refresh every 20 sec</span>
@@ -77,6 +77,11 @@ body[data-survivor-archived="true"] #svFeed{display:none!important}
 
   <div class="view-stack" id="main" tabindex="-1">
     <section class="view-panel" data-view-panel="home">
+      <aside class="release-notice" id="releaseNotice" aria-label="Official release" hidden>
+        <span class="pa-tag" id="releaseNoticeTag">New</span>
+        <a class="rn-text" id="releaseNoticeLink"><b id="releaseNoticeTitle"></b><span id="releaseNoticeMeta"></span></a>
+        <button type="button" class="rn-dismiss" id="releaseNoticeDismiss" aria-label="Dismiss this notice"><span aria-hidden="true">×</span></button>
+      </aside>
       <div class="dash-toolbar">
         <div class="dash-toolbar-copy"><span class="section-kicker">Pool Center</span><h1 class="dash-heading">Home Dashboard</h1></div>
         <div class="dash-tools">

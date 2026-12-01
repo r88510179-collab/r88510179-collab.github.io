@@ -2657,4 +2657,69 @@ console.log('weekly V1.3 mobile UX regressions passed: the Picks snapshot is the
   assert.equal(waiting.snapshot.ready,false);assert.match(waiting.snapshot.reason,/still loading/);
 }
 
+
+// Held and postponed games through the parts that read the page's snapshots (swing-board.js, insights.js, the Swing Games
+// card and the words that leave with it), from the page's own answers and no stand-in data. A postponed game shows the
+// status the page gives it and never its original kickoff time; nothing is projected from it; a contest on hold is not a
+// week with games still to kick off; and the week is never called resolved while a game is held.
+{
+  const cfg={schemaVersion:1,season:2026,week:3,tiebreakGameIndex:0,fullFieldReady:true,competitionSize:6,fullFieldEntryCount:4,
+    games:[{away:'DEN',home:'KC',awayNumber:1,homeNumber:2,date:'2026-09-27'},{away:'BUF',home:'MIA',awayNumber:3,homeNumber:4,date:'2026-09-27'},{away:'SEA',home:'SF',awayNumber:5,homeNumber:6,date:'2026-09-28'}],
+    participants:[{id:'dc',displayName:'D.C.',pickNumbers:[1,3,5],tiebreak:41},{id:'djs',displayName:'DJS',pickNumbers:[2,4,6],tiebreak:44}],
+    fieldEntries:[{id:'field-001',pickNumbers:[1,3,5],tiebreak:40},{id:'field-002',pickNumbers:[2,4,6],tiebreak:45},{id:'field-003',pickNumbers:[2,3,6],tiebreak:42},{id:'field-004',pickNumbers:[2,3,5],tiebreak:50}]};
+  const at=(away,home,type,date)=>{const e=game({away,home,awayScore:'0',homeScore:'0'});e.status={type};e.date=date;return e};
+  const pre=(away,home,date)=>at(away,home,{name:'STATUS_SCHEDULED',state:'pre',completed:false,shortDetail:'9/28 - 4:25 PM EDT',detail:'Sun, September 28th at 4:25 PM EDT'},date);
+  const postponed=(away,home,date)=>at(away,home,{name:'STATUS_POSTPONED',state:'pre',completed:false,shortDetail:'Postponed',detail:'Postponed'},date);
+  const final=game({away:'DEN',home:'KC',awayScore:'24',homeScore:'17'});
+  // The modules boot themselves on a page that has their containers; only their models and markup are used here.
+  const page=globalThis.document;delete globalThis.document;
+  const {swingBoardModel,swingBoardHtml}=await import('./swing-board.js'),{insightsModel,insightsHtml}=await import('./insights.js'),{asShared}=await import('./share-render.js'),{buildSwingCard}=await import('./swing-card.js');
+  globalThis.document=page;
+  const OPT={now:Date.now(),href:'https://example.test/nfl-pool/?view=games',timeZone:'America/New_York'};
+  const reader=v=>{const ask=(type,contest)=>{const detail={contest,snapshot:null};v.doc.dispatchEvent({type,detail});return detail.snapshot};
+    return()=>({swings:ask('poolcenter:share','swings'),picks:ask('poolcenter:picks','pickem'),insights:ask('poolcenter:insights','pickem')})};
+
+  // ---- One game postponed, one simply scheduled.
+  const v=await view({weekConfig:cfg,initialScorePayload:{events:[final,pre('BUF','MIA','2026-09-28T20:25Z'),postponed('SEA','SF','2026-09-28T20:05Z')]}});
+  const read=reader(v);
+  assert.match(v.warning(),/SEA-SF: game halted \(STATUS_POSTPONED\), not graded/);
+  const snap=read();
+  assert.deepEqual(snap.picks.games.map(g=>[g.kind,g.status,g.kickoff,g.issue!==null]),[['final','FINAL',null,false],['upcoming','9/28 - 4:25 PM EDT','2026-09-28T20:25Z',false],['upcoming','Postponed','2026-09-28T20:05Z',true]],
+    'the page still carries the postponed game’s original kickoff; what marks it is its status and the feed issue');
+  const board=swingBoardModel(snap,OPT),game1=board.games.find(g=>g.index===1),game2=board.games.find(g=>g.index===2);
+  assert.equal(board.state,'ready');assert.notEqual(board.claim,'LIVE','a week with a halted game is not cleanly live');
+  assert.deepEqual([game1.status,game1.kickoff],['9/28 - 4:25 PM EDT','Mon, 4:25 PM EDT'],'a game that is simply scheduled shows its kickoff');
+  assert.deepEqual([game2.status,game2.kickoff],['Postponed',null],'a postponed game keeps the status the page gives it');
+  const html=swingBoardHtml(board);
+  assert(html.includes('<span class="sb-at">at</span><span class="sb-status">Postponed</span>'),'on its own game');
+  assert(html.includes('<b>SEA–SF</b><small>Postponed</small>'),'and on its row of the rooting guide');
+  assert.equal(html.includes('4:05 PM'),false,'the original kickoff time of the postponed game is printed nowhere');
+  assert(html.includes('The board shows the last verified picture.'),'and the board says the week is not cleanly live');
+  // The Field Report: nothing is projected, and the week is not called resolved.
+  const report=insightsModel(snap.insights),reportHtml=insightsHtml(report,{mode:'full'});
+  assert.equal(report.state,'ready');assert.deepEqual([report.verified,report.open],[false,2]);assert(snap.insights.games.every(g=>g.swing===null),'no projection while a game is halted');
+  assert.match(reportHtml,/Projections pause until the scores, the rulings and the publication are all verified/);assert.doesNotMatch(reportHtml,/Every game is resolved/);assert.match(reportHtml,/· not verified<\/p>/);
+  // The Swing Games card and the words that leave with it.
+  const card=buildSwingCard(snap.swings,OPT),words=asShared(card);
+  assert.equal(card.ok,true);assert.equal(card.games.find(g=>g.index===2).status,'Postponed');
+  assert.match(words.summary,/SEA vs SF · Postponed/);assert.doesNotMatch(words.shareText.split('\n')[0],/\bLIVE\b/);assert.match(words.shareText,/ · snapshot [A-Z][a-z]{2} \d{1,2}, 20\d\d, \d{1,2}:\d{2} [AP]M E[SD]T\n/);
+  // Rescheduled: once the feed calls it an ordinary scheduled game again, it shows a kickoff again.
+  v.setPayload({events:[final,pre('BUF','MIA','2026-09-28T20:25Z'),pre('SEA','SF','2026-09-29T00:15Z')]});await v.refresh();
+  const again=swingBoardModel(read(),OPT).games.find(g=>g.index===2);
+  assert.equal(v.warning(),'');assert.deepEqual([again.status,again.kickoff],['9/28 - 4:25 PM EDT','Mon, 8:15 PM EDT']);
+
+  // ---- The contest on hold (the rulings cannot be read) with every game actually played.
+  const done=[final,game({away:'BUF',home:'MIA',awayScore:'20',homeScore:'10'}),game({away:'SEA',home:'SF',awayScore:'13',homeScore:'30'})];
+  const held=await view({weekConfig:cfg,initialScorePayload:{events:done},store:pickemStore({nfl_incident_rulings:503})});
+  assert.equal(held.$('leaderKicker').textContent,'ON HOLD');
+  const heldSnap=reader(held)(),heldBoard=swingBoardModel(heldSnap,OPT);
+  assert(heldSnap.picks.games.every(g=>g.kind==='hold'&&/^HOLD · /.test(g.status)),'the page holds every game');
+  if(heldBoard.state==='ready'){
+    assert(heldBoard.games.every(g=>g.kickoff===null&&g.status==='HOLD'),'a held game shows HOLD, never a kickoff time');
+    const heldHtml=swingBoardHtml(heldBoard);assert.doesNotMatch(heldHtml,/\d{1,2}:\d{2} [AP]M/);assert(heldHtml.includes('The board shows the last verified picture.'));
+  }else assert.match(heldBoard.reason,/hold|ruling/i,'or the board is not drawn at all, and says why');
+  const heldReport=insightsModel(heldSnap.insights);
+  assert.equal(heldReport.state,'unavailable');assert.match(heldReport.reason,/on hold/);
+  assert.doesNotMatch(insightsHtml(heldReport,{mode:'full'}),/Every game is resolved/);
+}
 console.log('Week 9 full-field elimination, outage, tiebreak and field-insights snapshot regressions passed');

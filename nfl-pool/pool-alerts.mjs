@@ -76,6 +76,24 @@ export function bootPoolAlerts(doc=globalThis.document,storage,win=globalThis){
   // Nothing is written until a week is actually viewed (merely opening Home never marks anything read).
   const save=()=>{try{if(seen)storage?.setItem(STORAGE_KEY,seen);storage?.setItem(WEEKS_KEY,JSON.stringify(weeks))}catch{}};
 
+  // The release notice: one line at the top of Home that is there only while the newest official release is unread, so
+  // the news comes first without the whole Pool Alerts card living at the top of the page. Viewing the picks clears it,
+  // as it clears the unread mark; so does Dismiss, which is the reader saying they have seen it.
+  const notice=doc.getElementById('releaseNotice');
+  const part=id=>notice?doc.getElementById(id):null;
+  const noticeTag=part('releaseNoticeTag'),noticeTitle=part('releaseNoticeTitle'),noticeMeta=part('releaseNoticeMeta'),noticeLink=part('releaseNoticeLink'),noticeDismiss=part('releaseNoticeDismiss');
+  const showNotice=(release,fresh)=>{
+    if(!notice)return;
+    if(!release||!fresh){notice.hidden=true;return}
+    const updated=fresh==='updated';
+    if(noticeTag){noticeTag.textContent=updated?'Updated':'New';noticeTag.className='pa-tag'+(updated?' pa-updated':'')}
+    if(noticeTitle)noticeTitle.textContent='Week '+release.week+' official picks '+(updated?'updated':'published');
+    // One line on a phone: the release time without its year (the section below gives the full date) and the revision.
+    if(noticeMeta)noticeMeta.textContent=publicationTime(release).replace(/, \d{4},/,',')+' · revision '+release.revision;
+    if(noticeLink)noticeLink.href='./?view=picks&season='+release.season+'&week='+release.week;
+    notice.hidden=false;
+  };
+
   // Optional richer layer (history, share, badge) when the page offers a full DOM; the core card works without it.
   const card=typeof doc.querySelector==='function'&&typeof doc.createElement==='function'?doc.querySelector('[aria-label="Pool Alerts"]'):null;
   let extras=null,latestShown=null;
@@ -121,7 +139,7 @@ export function bootPoolAlerts(doc=globalThis.document,storage,win=globalThis){
       title.textContent=state?.ready||state?.failed?'Publication status unavailable':'Checking official picks…';
       note.textContent='The latest release has not been verified. Try again when connected.';
       link.hidden=true;link.removeAttribute('href');
-      latestShown=null;
+      latestShown=null;showNotice(null);
       if(extras){extras.share.hidden=true;extras.history.hidden=true}
       return;
     }
@@ -143,6 +161,7 @@ export function bootPoolAlerts(doc=globalThis.document,storage,win=globalThis){
     link.href='./?view=picks&season='+latest.season+'&week='+latest.week;
     link.hidden=false;
     latestShown=latest;
+    showNotice(latest,seen===key?null:readState(latest,weeks)==='updated'?'updated':'new');
     // The newest release is unread exactly while the title says "New"; older weeks by their per-week read state.
     const unread=unreadCount(list.slice(1),weeks)+(seen===key?0:1);
     badge(unread);
@@ -163,6 +182,15 @@ export function bootPoolAlerts(doc=globalThis.document,storage,win=globalThis){
   };
   doc.addEventListener('poolcenter:update',event=>{if(event.detail?.contest==='pickem')render()});
   doc.addEventListener('poolcenter:viewchange',event=>{if(event.detail?.view!=='survivor')render()});
+  noticeDismiss?.addEventListener?.('click',()=>{
+    const release=latestShown;
+    if(!release||!weeks)return;
+    weeks.weeks[weekKey(release)]=release.revision;seen=publicationKey(release);save();
+    doc.dispatchEvent(new CustomEvent('poolalerts:seen',{detail:{season:release.season,week:release.week,revision:release.revision}}));
+    render();
+    // The notice is gone; the keyboard goes on from the top of the page's content instead of from nowhere.
+    doc.getElementById('main')?.focus?.();
+  });
   // A notification tapped while Pool Center is already open: the service worker asks this page to open the week.
   try{
     win.navigator?.serviceWorker?.addEventListener?.('message',event=>{

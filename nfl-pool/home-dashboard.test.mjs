@@ -639,7 +639,7 @@ await check('the Home share menu runs through share-ui.js: each contest’s own 
   p.answers.pickem=()=>pickemFresh();p.update('pickem');
   menu.setAttribute('open','');card('dashboard').click();await flush();
   assert.equal(dialog.querySelector('#shareTitle').textContent,'Share combined dashboard card');
-  assert.match(dialog.querySelector('.share-image').alt,/^Weekly Dashboard card, 2026: Pick'em Week 5 LIVE, D\.C\. 10–2 first of the tracked group; Survivor Week 5 LIVE, 42 of 120 entries remaining\.$/);
+  assert.match(dialog.querySelector('.share-image').alt,/^Weekly Dashboard card, 2026: Pick'em Week 5 IN PROGRESS, D\.C\. 10–2 first of the tracked group; Survivor Week 5 IN PROGRESS, 42 of 120 entries remaining\.$/,'what leaves the page is a snapshot: in progress, never LIVE');
   dialog.close();
   p.doc.querySelector('[data-share-link]').click();await flush();
   assert.equal(p.text('[data-share-link-status]'),'Couldn’t copy automatically. Press and hold to copy the link:\nhttps://example.test/nfl-pool/?view=home&season=2026&week=5&sw=5','no clipboard here: the link itself is shown');

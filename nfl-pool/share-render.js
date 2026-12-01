@@ -75,7 +75,10 @@ function stamp(ctx,L,T,label,tone,xRight,baseline,{size=28,max=520}={}){
 }
 // What a status is stamped as on a still picture: a week in progress shows the time of the picture.
 const clock=card=>{const parts=String(card.snapshot||'').split(', ');return parts.length>=3?parts[parts.length-1]:''};
-const stampOf=(card,status=card.status)=>status.label==='LIVE'&&clock(card)?{...status,label:`As of ${clock(card)}`}:status;
+// ---- Words that leave the page. The page may say LIVE, because the page keeps updating. A card, the text sent with it
+// and its description are a snapshot: they say "in progress" and when the snapshot was taken, never LIVE.
+export const snapshotWords=text=>typeof text==='string'?text.replace(/\bLIVE\b/g,'IN PROGRESS').replace(/\bLive\b/g,'In progress').replace(/\blive\b/g,'in progress'):text;
+const stampOf=(card,status=card.status)=>status.label==='LIVE'?{...status,label:clock(card)?`As of ${clock(card)}`:'In progress'}:{...status,label:snapshotWords(status.label)};
 
 // ---- The page furniture: nameplate, kicker and stamp, headline, dek, dateline.
 function nameplate(ctx,L,T,F,issue){
@@ -112,7 +115,7 @@ function lede(ctx,L,T,F,y,{kicker,status,headline,second=null,dek=null,dekLines=
   }
   return at+26;
 }
-const statusDek=st=>[...(st.flags||[]),st.detail].filter(Boolean).join(' · ');
+const statusDek=st=>snapshotWords([...(st.flags||[]),st.detail].filter(Boolean).join(' · '));
 // A status that is anything but a clean LIVE or FINAL: its qualifiers and its detail are then the dek, on up to three lines.
 const qualified=st=>st.tone==='warn'||st.tone==='bad'||(st.flags||[]).length>0;
 
@@ -164,7 +167,7 @@ function survivorTable(ctx,L,T,F,rows,top,bottom,{maxRow=140}={}){
   rows.forEach((r,i)=>{
     const y=top+i*rowH,base=y+Math.round(rowH*(roomy?0.5:0.66)),nameSize=Math.min(64,Math.round(rowH*(roomy?0.34:0.44))),noteSize=Math.max(20,Math.min(30,Math.round(rowH*0.18)));
     if(i)rule(ctx,MARGIN,y,W-2*MARGIN,2,T.hair);
-    const sw=stamp(ctx,L,T,r.status,SURVIVOR_TONE[r.status]||'warn',W-MARGIN,base+(roomy?4:0),{size:Math.max(18,Math.min(34,Math.round(rowH*(roomy?0.2:0.3)))),max:240});
+    const sw=stamp(ctx,L,T,snapshotWords(r.status),SURVIVOR_TONE[r.status]||'warn',W-MARGIN,base+(roomy?4:0),{size:Math.max(18,Math.min(34,Math.round(rowH*(roomy?0.2:0.3)))),max:240});
     put(ctx,L,r.team||'No pick',W-MARGIN-sw-26,base+(roomy?Math.round(rowH*0.08):0),{size:r.team?Math.min(110,Math.round(rowH*(roomy?0.5:0.6))):Math.min(34,Math.round(rowH*(roomy?0.24:0.3))),family:r.team?DISPLAY:TEXT,weight:r.team?400:700,color:r.team?T.ink:T.ink3,align:'right',max:200,role:'team'});
     put(ctx,L,r.name,MARGIN+4,base,{size:nameSize,weight:700,family:TEXT,color:T.ink,max:470,min:Math.max(26,Math.round(nameSize*0.6)),role:'name'});
     if(r.note&&roomy)put(ctx,L,r.note,MARGIN+4,base+Math.round(noteSize*1.5),{size:noteSize,weight:500,family:TEXT,color:T.ink3,max:W-2*MARGIN-8,min:16,role:'note'});
@@ -226,14 +229,14 @@ function pickemCard(ctx,L,T,F,card){
   const y=nameplate(ctx,L,T,F,`${card.season} · Week ${card.week}`),bottom=dateline(ctx,L,T,F,card),lead=groupLead(card),first=card.rows.find(r=>r.leader);
   const second=lead.all?`at ${lead.record}`:`${lead.many?'lead':'leads'} the group at ${lead.record}`;
   const q=qualified(card.status),at=lede(ctx,L,T,F,y,{kicker:'Pick’em standings',status:stampOf(card),headline:lead.names,second,dekLines:q?3:2,
-    dek:q?statusDek(card.status):[first?.overall&&!lead.all?`${first.overall} ${first.overallOf} in the full pool`:null,card.status.detail].filter(Boolean).join(' · ')});
+    dek:q?statusDek(card.status):snapshotWords([first?.overall&&!lead.all?`${first.overall} ${first.overallOf} in the full pool`:null,card.status.detail].filter(Boolean).join(' · '))});
   const end=standingsTable(ctx,L,T,F,card.rows,at,bottom-(F.id==='square'?44:64),{maxRow:ROW_MAX[F.id]});
   put(ctx,L,card.fieldNote||`${card.fieldSize} entries in the published pool`,MARGIN,Math.min(end+40,bottom-18),{size:24,weight:500,family:TEXT,color:T.ink3,max:F.width-2*MARGIN,min:16,role:'pool'});
 }
 function resultsCard(ctx,L,T,F,card){
   const y=nameplate(ctx,L,T,F,`${card.season} · Week ${card.week}`),bottom=dateline(ctx,L,T,F,card);
   const second=card.level?`at ${card.record}`:`${card.winners.length>1?'share the group lead':'wins the group'} at ${card.record}`;
-  const at=lede(ctx,L,T,F,y,{kicker:'Weekly results',status:stampOf(card),headline:card.headline,second,dek:[card.overall&&!card.level&&card.winners.length===1?card.overall:null,card.status.detail].filter(Boolean).join(' · ')});
+  const at=lede(ctx,L,T,F,y,{kicker:'Weekly results',status:stampOf(card),headline:card.headline,second,dek:snapshotWords([card.overall&&!card.level&&card.winners.length===1?card.overall:null,card.status.detail].filter(Boolean).join(' · '))});
   const end=standingsTable(ctx,L,T,F,card.rows,at,bottom-(F.id==='square'?44:64),{maxRow:ROW_MAX[F.id]});
   put(ctx,L,card.fieldNote||`${card.fieldSize} entries in the published pool`,MARGIN,Math.min(end+40,bottom-18),{size:24,weight:500,family:TEXT,color:T.ink3,max:F.width-2*MARGIN,min:16,role:'pool'});
 }
@@ -281,6 +284,17 @@ export const CARD_KINDS=Object.freeze(Object.keys(PAINT));
 export const altFor=card=>card?.contest==='swings'&&typeof card.alt==='string'
   ?card.alt.replace('Game matchups, tracked picks, field ownership and rooting impact shown.',card.games?.some(g=>g.away?.field||g.home?.field)?'Game matchups, tracked picks and the field’s split shown.':'Game matchups and tracked picks shown.')
   :card?.alt??'';
+// A card as it is shared: the same card, with its words made a snapshot's. The first line of the share text also says
+// when the snapshot was taken, in the device's own time zone with its name; the summary already ends with that line.
+// An address is left exactly as it is.
+export function asShared(card){
+  if(!card||card.ok!==true)return card;
+  const words=text=>typeof text==='string'?text.split('\n').map(line=>/^https?:\/\//.test(line)?line:snapshotWords(line)).join('\n'):text;
+  const when=typeof card.snapshot==='string'&&card.snapshot.trim()?card.snapshot.trim():'';
+  const [first='',...rest]=String(card.shareText??'').split('\n');
+  const head=words(first)+(when&&!first.includes(when)?` · snapshot ${when}`:'');
+  return{...card,shareText:[head,...rest].join('\n'),summary:words(card.summary),alt:words(altFor(card))};
+}
 // Draws a built card (card.ok true) on a Canvas 2D context of the format's size and returns what was drawn.
 export function drawStudioCard(ctx,card,{format='post',look='paper'}={}){
   const F=isFormat(format)?FORMATS[format]:FORMATS.post,T=isLook(look)?LOOKS[look]:LOOKS.paper,paint=listed(PAINT,card?.contest)?PAINT[card.contest]:null;

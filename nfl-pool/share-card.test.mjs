@@ -642,7 +642,7 @@ await check('the Share buttons stay hidden until share-ui.js runs, then each pre
     assert.deepEqual(ui.doc.buttons.map(b=>b.hidden),[false,false]);
     await ui.open('survivor');
     assert.equal(ui.dialog().open,true);assert.equal(ui.title().textContent,'Share Survivor results');
-    assert.match(ui.image().alt,/^Survivor Pool card, 2026 Week 5: LIVE — /);
+    assert.match(ui.image().alt,/^Survivor Pool card, 2026 Week 5: IN PROGRESS — /,'the card as shared is a snapshot: in progress, never LIVE');
     assert.equal(ui.doc.blobType,'image/png');
   }finally{ui.doc.restore()}
 });
@@ -769,13 +769,13 @@ await check('the Home share menu: Share combined dashboard card previews both co
     assert.deepEqual([ui.doc.dashboardButton.hidden,ui.doc.linkButton.hidden,...ui.doc.buttons.map(b=>b.hidden)],[false,false,false,false],'every menu button is shown once share-ui.js runs');
     await ui.open('dashboard');
     assert.equal(ui.dialog().open,true);assert.equal(ui.title().textContent,'Share combined dashboard card');
-    assert.equal(ui.image().hidden,false);assert.match(ui.image().alt,/^Weekly Dashboard card, 2026: Pick'em Week 5 LIVE, D\.C\. 10–2 first of the tracked group; Survivor Week 5 LIVE, 42 of 120 entries remaining\.$/);
+    assert.equal(ui.image().hidden,false);assert.match(ui.image().alt,/^Weekly Dashboard card, 2026: Pick'em Week 5 IN PROGRESS, D\.C\. 10–2 first of the tracked group; Survivor Week 5 IN PROGRESS, 42 of 120 entries remaining\.$/);
     ui.byText('Share graphic').fire('click');await flush();
     const [{files:[file],title,text}]=ui.doc.shares;
     assert.deepEqual([file.name,file.type],['nfl-pool-center-dashboard-2026-week-5.png','image/png']);
-    assert.equal(title,'NFL Pool Center · 2026 Week 5 Weekly Dashboard');assert.match(text,/^2026 Weekly Dashboard · Pick'em Week 5 LIVE · Survivor Week 5 LIVE\nhttps:\/\/example\.test\/nfl-pool\/\?view=home&season=2026&week=5&sw=5$/);
+    assert.equal(title,'NFL Pool Center · 2026 Week 5 Weekly Dashboard');assert.match(text,/^2026 Weekly Dashboard · Pick'em Week 5 IN PROGRESS · Survivor Week 5 IN PROGRESS · snapshot [A-Z][a-z]{2} \d{1,2}, 2026, \d{1,2}:\d{2} [AP]M [A-Z0-9+:-]{2,8}\nhttps:\/\/example\.test\/nfl-pool\/\?view=home&season=2026&week=5&sw=5$/,'the text sent with the picture says in progress and when the snapshot was taken, with its time zone');
     await ui.click('Copy link');assert.deepEqual(ui.doc.copies,['https://example.test/nfl-pool/?view=home&season=2026&week=5&sw=5']);
-    await ui.click('Copy summary');assert.match(ui.doc.copies[1],/^NFL Pool Center · 2026 Weekly Dashboard\nPick'em Week 5 · LIVE — [\s\S]*\nSurvivor Week 5 · LIVE — /);
+    await ui.click('Copy summary');assert.match(ui.doc.copies[1],/^NFL Pool Center · 2026 Weekly Dashboard\nPick'em Week 5 · IN PROGRESS — [\s\S]*\nSurvivor Week 5 · IN PROGRESS — /);assert.doesNotMatch(ui.doc.copies[1],/\blive\b/i,'no LIVE of any case in the copied summary');assert.match(ui.doc.copies[1],/\nSnapshot [A-Z][a-z]{2} \d{1,2}, 2026, \d{1,2}:\d{2} [AP]M [A-Z0-9+:-]{2,8}/,'and the summary carries the snapshot’s date, time and zone');
     ui.dialog().close();
     await ui.copyLink();
     assert.equal(ui.doc.copies[2],'https://example.test/nfl-pool/?view=home&season=2026&week=5&sw=5');assert.deepEqual([ui.doc.linkStatus.textContent,ui.doc.linkStatus.className],['Dashboard link copied.','share-status']);
@@ -805,7 +805,7 @@ await check('the combined card is one snapshot: both weeks changing while the pr
     await ui.open('dashboard');
     pk=pickem({week:6,revision:1});sv=survivor({week:6,revision:1});
     await ui.click('Copy summary');
-    assert.match(ui.doc.copies[0],/Pick'em Week 5 · LIVE[\s\S]*Survivor Week 5 · LIVE[\s\S]*Pick'em revision 2 · Survivor revision 7/);assert.match(ui.doc.copies[0],/&week=5&sw=5$/);
+    assert.match(ui.doc.copies[0],/Pick'em Week 5 · IN PROGRESS[\s\S]*Survivor Week 5 · IN PROGRESS[\s\S]*Pick'em revision 2 · Survivor revision 7/);assert.match(ui.doc.copies[0],/&week=5&sw=5$/);
     await ui.open('dashboard');await ui.click('Copy link');assert.match(ui.doc.copies[1],/&week=6&sw=6$/,'reopening Share takes a new snapshot of both');
   }finally{ui.doc.restore()}
 });
@@ -915,7 +915,7 @@ await check('a finished week’s results are a card of their own: the Results PN
     assert.equal(ui.image().hidden,false);assert.match(ui.image().alt,/^Weekly Results card, 2026 Week 5: D\.C\. wins the group at 12–4\. /);
     ui.byText('Share graphic').fire('click');await flush();
     const [{files:[file],title,text}]=ui.doc.shares;
-    assert.deepEqual([file.name,file.type,title],['nfl-pool-center-results-2026-week-5.png','image/png','NFL Pool Center · 2026 Week 5 Weekly Results']);assert.match(text,/^2026 Week 5 results · D\.C\. wins the group at 12–4\n/);
+    assert.deepEqual([file.name,file.type,title],['nfl-pool-center-results-2026-week-5.png','image/png','NFL Pool Center · 2026 Week 5 Weekly Results']);assert.match(text,/^2026 Week 5 results · D\.C\. wins the group at 12–4 · snapshot [A-Z][a-z]{2} \d{1,2}, 2026, \d{1,2}:\d{2} [AP]M [A-Z0-9+:-]{2,8}\n/);
     await ui.click('Copy summary');assert.match(ui.doc.copies[0],/^NFL Pool Center · 2026 Week 5 · Weekly Results\nFINAL — All 16 games final\nD\.C\. wins the group at 12–4/);
   }finally{ui.doc.restore()}
 });
