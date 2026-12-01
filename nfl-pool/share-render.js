@@ -269,9 +269,13 @@ function dashboardCard(ctx,L,T,F,card){
     if(second)put(ctx,L,second,MARGIN+h.width+22,base,{size:Math.round(size*0.5),upper:true,color:T.accentInk,max:W-2*MARGIN-h.width-22,min:20,role:'second'});
     // A contest that is not cleanly LIVE or FINAL says why, on its own line under its own headline.
     if(!qualified(sub.status))return base+(F.id==='square'?14:22);
-    const ds=F.id==='square'?22:26;
-    put(ctx,L,statusDek(sub.status),MARGIN,base+Math.round(ds*1.5),{size:ds,weight:500,family:TEXT,color:T.ink2,max:W-2*MARGIN,min:ds-4,role:'dek'});
-    return base+Math.round(ds*1.5)+(F.id==='square'?12:18);
+    const ds=F.id==='square'?22:26,face={weight:500,family:TEXT},room=W-2*MARGIN,dek=statusDek(sub.status);
+    // The status is spelled out in full: one line, set a little smaller if need be; where it still does not fit, two
+    // lines broken between its parts (the wrapping the other cards use) rather than cut with an ellipsis.
+    let dekSize=ds,floor=ds-4,lines=[dek];
+    if(fit(ctx,dek,{size:ds,...face,max:room,min:floor}).truncated){dekSize=floor;ctx.font=fontOf(face,dekSize);lines=wrapText(ctx,dek,room,2)}
+    lines.forEach((line,i)=>put(ctx,L,line,MARGIN,base+Math.round(ds*1.5)+i*Math.round(dekSize*1.3),{size:dekSize,...face,color:T.ink2,max:room,min:floor,role:'dek'}));
+    return base+Math.round(ds*1.5)+(lines.length-1)*Math.round(dekSize*1.3)+(F.id==='square'?12:18);
   };
   const lead=groupLead(card.pickem),pk=part(y,split,'Pick’em',card.pickem,lead.names,lead.all?`at ${lead.record}`:lead.record);
   standingsTable(ctx,L,T,F,card.pickem.rows,pk,split-16,{maxRow:F.id==='story'?170:96});
@@ -301,11 +305,27 @@ function namesWithTheWord(card){
   walk(card,0);
   return[...found].sort((a,b)=>b.length-a.length);
 }
+// The page's line of totals ("8 of 14 games final · 2 live") counts the games the feed describes as in progress, and
+// the feed describes a suspended game so. That count is the page's and stays as it is there (HDC-11). On a card,
+// which leaves the page, the games the feed has halted and the games the page will not count for another reason are
+// said apart from the games being played. games: the snapshot's own counts; with none to say apart, or counts that
+// do not add up, the line is returned as it was.
+export function apartFromPlaying(text,games){
+  const some=n=>Number.isInteger(n)&&n>0?n:0;
+  const live=games?.live,halted=some(games?.halted),unverified=some(games?.unverified);
+  if(typeof text!=='string'||!Number.isInteger(live)||halted+unverified<1||halted+unverified>live)return text;
+  const playing=live-halted-unverified,said=[playing?`${playing} live`:'',halted?`${halted} halted`:'',unverified?`${unverified} unverified`:''].filter(Boolean).join(' · ');
+  return text.replace(new RegExp(`(\\d+ of \\d+ games final(?: · \\d+ void)?) · ${live} live\\b`),`$1 · ${said}`);
+}
 // A card as it is shared: the same card, with its words made a snapshot's. The first line of the share text also says
 // when the snapshot was taken, in the device's own time zone with its name; the summary already ends with that line.
 // An address is left exactly as it is.
-export function asShared(card){
+// snapshot (optional): what the card was built from; its game counts let the line of totals say halted games apart.
+export function asShared(card,snapshot=null){
   if(!card||card.ok!==true)return card;
+  const games=card.contest==='dashboard'?snapshot?.pickem?.games:snapshot?.games,apart=text=>apartFromPlaying(text,games);
+  const status=st=>st&&typeof st.detail==='string'&&apart(st.detail)!==st.detail?{...st,detail:apart(st.detail)}:st;
+  if(games){card={...card,...(card.status?{status:status(card.status)}:{}),summary:apart(card.summary),alt:apart(card.alt)};if(card.pickem?.status)card.pickem={...card.pickem,status:status(card.pickem.status)}}
   const keep=namesWithTheWord(card);
   // A line's words are a snapshot's, except inside an entry's name, which is left as its owner wrote it.
   const snapshotLine=line=>{

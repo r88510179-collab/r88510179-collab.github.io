@@ -664,7 +664,10 @@ function shareSnapshot(){
     return{name:p.name,w:p.w,l:p.l,left:p.left,groupRank:rank,leader:tiedWith(p,lead,t),noPicks:p.noSubmission===true,tiebreakDelta:Number.isFinite(p.diff)?p.diff:null,field:fm?{rank:fm.rank,tieCount:fm.tieCount,label:fieldRankLabel(fm),topPercent:fm.topPercent,behind:fm.behind}:null};
   });
   return{ready:true,contest:'pickem',season:PUB.season,week:PUB.week,revision:PUB.revision,
-    games:{total:M.length,final:nflFinals,void:voids,live:G.filter(g=>g.state==='in'&&!g.completed).length,remaining:M.length-nflFinals-voids},
+    // live is the feed's own count of games in progress and stays so (HDC-11). halted and unverified say how many of
+    // those the page does not treat as being played: the feed halted them, or the page reports another problem with
+    // them or holds them. A card, which leaves the page, says those apart; the page's own counts do not change.
+    games:{total:M.length,final:nflFinals,void:voids,live:G.filter(g=>g.state==='in'&&!g.completed).length,remaining:M.length-nflFinals-voids,...stoppedCounts()},
     fieldSize:field?field.size:null,tiebreak:{final:t.final,void:tiebreakVoid()},entries,
     feed:{fetchedAt:feed.fetchedAt,failed:feed.failed,incomplete:feed.incomplete,warnings:feed.warnings,review:feed.review},
     hold:rulingsUnavailable(),rulingsStale:rulingsStale(),publishedStale:PUB_STALE!==null,
@@ -764,6 +767,14 @@ document.addEventListener('poolcenter:insights',event=>{if(event?.detail?.contes
 // built with a poolcenter:rules event.
 function teamFacts(code){const team=norm(String(code||'').toUpperCase());return{code:team,color:TEAM_COLORS[team]||'#33465f',logo:teamLogoUrl(team)}}
 function pickGrade(pick,g){if(g.void)return'void';if(g.hold)return'hold';if(!g.completed)return'pending';if(!g.winner)return'tie';return pick===g.winner?'correct':'incorrect'}
+// Of the games the feed describes as in progress: how many it has halted, and how many others the page reports a
+// problem with or holds. Each is given only when there is one, so an ordinary week's snapshot is exactly as it was.
+function stoppedCounts(){
+  const halts=new Set(FEED_ISSUES.filter(x=>x.halted===true).map(x=>x.i)),troubled=new Set(FEED_ISSUES.filter(reportableIssue).map(x=>x.i));
+  const playing=G.map((g,i)=>g.state==='in'&&!g.completed?i:-1).filter(i=>i>=0);
+  const halted=playing.filter(i=>halts.has(i)).length,unverified=playing.filter(i=>!halts.has(i)&&(troubled.has(i)||!!G[i].hold)).length;
+  return{...(halted?{halted}:{}),...(unverified?{unverified}:{})};
+}
 function picksSnapshot(){
   if(!CFG||!PUB)return{ready:false,reason:"Pick'em picks have not loaded yet."};
   if(switching)return{ready:false,reason:'Another week is loading. The picks follow once it is on screen.'};

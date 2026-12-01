@@ -9,6 +9,7 @@
 // no rendered text, computes no result, and starts no timer: each app says when its snapshot may have changed
 // (poolcenter:update) and the dashboard re-reads it then.
 import {pickemStatus,survivorStatus} from './share-card.js?v=2';
+import {apartFromPlaying} from './share-render.js?v=1';
 
 // Preferences live under one versioned key; anything stored under it that does not validate falls back to the defaults.
 // Version 2 added the Pool Alerts and Field Report sections and the layout presets. Version 1's key is read whenever
@@ -120,8 +121,34 @@ export function contestStatus(contest,snapshot,{now=Date.now()}={}){
     const reason=typeof snapshot.reason==='string'&&snapshot.reason.trim()?snapshot.reason:`${name} has nothing to show yet.`,loading=LOADING.test(reason);
     return{label:loading?'LOADING':'UNAVAILABLE',tone:loading?'muted':'bad',detail:reason,flags:[],ready:false};
   }
-  try{return{...(contest==='pickem'?pickemStatus(snapshot,{now}):survivorStatus(snapshot,{now})),ready:true}}
-  catch{return{label:'UNAVAILABLE',tone:'bad',detail:`The ${name} snapshot could not be read.`,flags:[],ready:false}}
+  try{
+    if(contest==='pickem'){
+      // The line of totals says a halted game, or one the page will not count, apart from the games being played, as the
+      // card does (share-render.js), so Home and the cards still never disagree. The feed's own count stays in the snapshot.
+      const status=pickemStatus(snapshot,{now});
+      return{...status,detail:apartFromPlaying(status.detail,snapshot.games),ready:true};
+    }
+    return{...survivorStatus(snapshot,{now}),ready:true};
+  }catch{return{label:'UNAVAILABLE',tone:'bad',detail:`The ${name} snapshot could not be read.`,flags:[],ready:false}}
+}
+// The page's own "Live" figure is the feed's count of games in progress, and a game the feed has halted is among them
+// (HDC-11 keeps that figure exactly as the feed gives it). Under it Home says how many of those are not being played, in
+// the words of the cards. Empty when there are none, which is the case in an ordinary week.
+export function liveNote(snapshot){
+  const g=snapshot?.ready===true?snapshot.games:null,some=n=>Number.isInteger(n)&&n>0?n:0;
+  if(!g||!Number.isInteger(g.live))return'';
+  const halted=some(g.halted),unverified=some(g.unverified);
+  if(halted+unverified<1||halted+unverified>g.live)return'';
+  return`incl. ${[halted?`${halted} halted`:'',unverified?`${unverified} unverified`:''].filter(Boolean).join(' · ')}`;
+}
+// The games in progress as Home's lines of totals say them: "2 live", or, when the snapshot says some of those are not
+// being played, "1 live · 1 halted" (a game with nothing being played gives only the other words). Parts, to be joined.
+export function gamesInPlay(g){
+  const some=n=>Number.isInteger(n)&&n>0?n:0,halted=some(g?.halted),unverified=some(g?.unverified);
+  if(!g||!Number.isInteger(g.live)||g.live<1)return[];
+  if(halted+unverified<1||halted+unverified>g.live)return[`${g.live} live`];
+  const playing=g.live-halted-unverified;
+  return[playing?`${playing} live`:'',halted?`${halted} halted`:'',unverified?`${unverified} unverified`:''].filter(Boolean);
 }
 export function leaderText(pk){
   const leaders=(pk.entries||[]).filter(e=>e.leader===true);
@@ -188,7 +215,7 @@ export function sectionSummary(id,{pickem=null,survivor=null}={},{now=Date.now()
     case'pulse':{
       if(!pk)return pendingText('pickem',pickem);
       const g=pk.games;
-      return[`${g.final}/${g.total} final`,g.live?`${g.live} live`:'',g.void?`${g.void} void`:'',!g.live&&g.remaining?`${g.remaining} left`:''].filter(Boolean).join(' · ');
+      return[`${g.final}/${g.total} final`,...gamesInPlay(g),g.void?`${g.void} void`:'',!g.live&&g.remaining?`${g.remaining} left`:''].filter(Boolean).join(' · ');
     }
     case'scenarios':{
       if(!pk)return pendingText('pickem',pickem);
@@ -212,7 +239,7 @@ export function overviewHtml({pickem=null,survivor=null}={},{now=Date.now()}={})
   if(pk.ready){
     const s=pickem,g=s.games;
     pkLine=`Week ${s.week} · revision ${s.revision} · data ${formatAge(Date.parse(s.feed.fetchedAt),now)}`;
-    pkFacts=`<span>Leader <b>${esc(leaderText(s))}</b></span><span>${s.fieldSize===null?'Field <b>not published</b>':`Field <b>${s.fieldSize}</b> entries`}</span><span>Games <b>${g.final}/${g.total}</b> final${g.live?` · ${g.live} live`:''}${g.void?` · ${g.void} void`:''}</span>`;
+    pkFacts=`<span>Leader <b>${esc(leaderText(s))}</b></span><span>${s.fieldSize===null?'Field <b>not published</b>':`Field <b>${s.fieldSize}</b> entries`}</span><span>Games <b>${g.final}/${g.total}</b> final${gamesInPlay(g).map(part=>` · ${part}`).join('')}${g.void?` · ${g.void} void`:''}</span>`;
   }
   let svLine='—',svFacts='';
   if(sv.ready){
@@ -274,6 +301,8 @@ export function boot(){
     if(contests)contests.innerHTML=overviewHtml(snapshots,{now});
     if(survivor)survivor.innerHTML=survivorQuickViewHtml(snapshots.survivor,{density:prefs.density,now});
     if(fieldPulse)fieldPulse.innerHTML=groupFieldPulseHtml(snapshots.pickem,{now});
+    const note=document.getElementById('liveNote');
+    if(note){const text=liveNote(snapshots.pickem);if(note.textContent!==text)note.textContent=text;note.hidden=!text}
     for(const [id,node] of sections){const summary=node.querySelector('[data-dash-summary]');if(summary)summary.textContent=sectionSummary(id,snapshots,{now})}
   }
   function setCollapsed(id,collapsed){

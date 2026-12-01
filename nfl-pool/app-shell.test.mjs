@@ -185,7 +185,12 @@ await check('on a phone the status is said whole, the week line is two lines, an
   assert(narrow.includes('.standings thead,.standings tbody td:nth-child(6){position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}'));
   assert.doesNotMatch(narrow,/display:none/);
   assert(narrow.includes('.standings tbody td:nth-child(8){grid-column:2/4}'),'the field outlook under the name');
-  assert(narrow.includes('.standings tbody td:nth-child(7)::before{content:"Back"}')&&narrow.includes('.standings tbody td:nth-child(9)::before{content:"TB"}'),'the two small figures keep their headings');
+  // Every figure has its label above it: W and L over the record, Back and TB under it. A figure with no label sits over
+  // the next one's ("8, BACK, —" reads as "8 back"). The labels are kept out of what a screen reader says where the
+  // browser knows the alternative-text syntax, and fall back to the plain declaration where it does not.
+  for(const [cell,label] of [['.w','W'],['.l','L'],[':nth-child(7)','Back'],[':nth-child(9)','TB']])
+    assert(narrow.includes(`.standings tbody td${cell}::before{content:"${label}";content:"${label}" / ""}`),`${label} is labelled above its figure`);
+  assert(narrow.includes('.standings tbody td.w::before,.standings tbody td.l::before,.standings tbody td:nth-child(7)::before,.standings tbody td:nth-child(9)::before{display:block;'),'one style for the four labels');
   assert(css.includes('.standings table{min-width:660px}'),'wider screens keep the table as it was');
 });
 await check('both themes define every colour token; the dark theme is the same whether the device or the visitor asked for it; the browser colours are the page backgrounds',()=>{

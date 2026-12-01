@@ -2729,6 +2729,18 @@ console.log('weekly V1.3 mobile UX regressions passed: the Picks snapshot is the
   const stopCard=buildSwingCard(stopSnap.swings,OPT);
   assert.equal(stopCard.ok,true,stopCard.reason);assert.deepEqual(stopCard.games.map(g=>[g.index,g.live,g.halted]),[[1,true,false],[2,true,true]],'the card carries the flag to its renderer');
   assert.match(asShared(stopCard).summary,/SEA vs SF · Suspended 7–13/);assert.doesNotMatch(asShared(stopCard).shareText,/\bLIVE\b/);
+  // The count that leaves the page says the suspended game apart from the one being played; the page's own line keeps
+  // the feed's count, and an ordinary week's snapshot has neither of the two new counts.
+  assert.deepEqual([stopSnap.swings.games.live,stopSnap.swings.games.halted,stopSnap.swings.games.unverified],[2,1,undefined]);
+  assert.match(stopCard.status.detail,/1 of 3 games final · 2 live$/,'the card as the page’s own builder makes it carries the feed’s count');
+  assert.match(asShared(stopCard,stopSnap.swings).status.detail,/1 of 3 games final · 1 live · 1 halted$/,'the line of totals drawn on the Swings card that is shared');
+  const {buildCard:standingsCard,pickemStatus:homeLine}=await import('./share-card.js');
+  const stopPickem={...stopSnap.swings,contest:'pickem'},stopStandings=asShared(standingsCard('pickem',stopPickem,OPT),stopPickem);
+  assert.equal(stopStandings.ok,true,stopStandings.reason);
+  assert.match(stopStandings.summary,/1 of 3 games final · 1 in progress · 1 halted/);assert.doesNotMatch(stopStandings.summary,/2 in progress/);
+  assert.match(stopStandings.alt,/1 of 3 games final · 1 in progress · 1 halted/);
+  assert.match(homeLine(stopPickem).detail,/1 of 3 games final · 2 live$/,'Home’s line is the feed’s own count');
+  assert.deepEqual(Object.keys(snap.swings.games).filter(key=>key==='halted'||key==='unverified'),[],'a week with no game in progress has neither count');
   assert.deepEqual(stopSnap.swings.swingGames.map(g=>[g.index,g.halted,g.stopped]),[[1,false,false],[2,true,true]],'a halted game is a stopped one');
   // ---- A game in progress that the feed then describes twice. The page keeps what it last verified and reports the
   // problem; that is not a halt, and the game is still not drawn as being played, on the board or on the card.
@@ -2744,6 +2756,8 @@ console.log('weekly V1.3 mobile UX regressions passed: the Picks snapshot is the
   assert.deepEqual(twiceBoard.games.map(g=>[g.index,g.live,g.stopped]),[[1,true,false],[2,false,true]]);
   assert.equal(twiceCard.ok,true,twiceCard.reason);
   assert.deepEqual(twiceCard.games.map(g=>[g.index,g.live,g.halted,g.stopped]),[[1,true,false,false],[2,true,false,true]],'the card and the board agree on which game is being played');
+  assert.deepEqual([twiceSnap.swings.games.live,twiceSnap.swings.games.halted,twiceSnap.swings.games.unverified],[2,undefined,1]);
+  assert.match(asShared(twiceCard,twiceSnap.swings).status.detail,/1 of 3 games final · 1 live · 1 unverified$/);
 
   // ---- The contest on hold (the rulings cannot be read) with every game actually played.
   const done=[final,game({away:'BUF',home:'MIA',awayScore:'20',homeScore:'10'}),game({away:'SEA',home:'SF',awayScore:'13',homeScore:'30'})];

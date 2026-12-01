@@ -9,7 +9,7 @@ import {readFileSync} from 'node:fs';
 import {buildCard,MAX_ROWS} from './share-card.js';
 import {buildSwingCard} from './swing-card.js';
 import {buildResultsCard} from './results-card.js';
-import {drawStudioCard,FORMATS,LOOKS,FONT_FACES,CARD_KINDS,SWING_ROWS,MARGIN,MIN_TYPE,isFormat,isLook,altFor,asShared,snapshotWords} from './share-render.js';
+import {drawStudioCard,FORMATS,LOOKS,FONT_FACES,CARD_KINDS,SWING_ROWS,MARGIN,MIN_TYPE,isFormat,isLook,altFor,asShared,snapshotWords,apartFromPlaying} from './share-render.js';
 
 const failures=[];
 const check=async(name,fn)=>{try{await fn()}catch(error){failures.push(`${name}: [${error?.code||error?.name}] ${error?.message||error}`)}};
@@ -184,6 +184,58 @@ await check('every record is a reverse slug in one column; the leader’s is red
   // An entry still alive in Survivor is outlined in the win colour: red blocks are for what is in progress and for the leader.
   const sv=draw(cards.survivor(),{format:'post',look:'paper'});assert.equal(sv.layout.texts.find(t=>t.text==='ALIVE').fill,LOOKS.paper.win);
 });
+await check('on a card a game the feed has halted, or the page will not count, is said apart from the games in progress; the page’s own builder and count are untouched',()=>{
+  const LINE='12 of 16 games final · 2 live';
+  assert.equal(apartFromPlaying(LINE,{live:2,halted:1}),'12 of 16 games final · 1 live · 1 halted');
+  assert.equal(apartFromPlaying(LINE,{live:2,unverified:1}),'12 of 16 games final · 1 live · 1 unverified');
+  assert.equal(apartFromPlaying(LINE,{live:2,halted:1,unverified:1}),'12 of 16 games final · 1 halted · 1 unverified','no "0 live" when none is being played');
+  assert.equal(apartFromPlaying(LINE,{live:2,halted:2}),'12 of 16 games final · 2 halted');
+  assert.equal(apartFromPlaying('INCOMPLETE — 2 feed warnings · 11 of 16 games final · 1 void · 2 live\nnext line',{live:2,halted:1}),'INCOMPLETE — 2 feed warnings · 11 of 16 games final · 1 void · 1 live · 1 halted\nnext line');
+  // Nothing to say apart, counts that do not add up, a line that is not the line of totals: returned as it was.
+  for(const games of [null,undefined,{},{live:2},{live:2,halted:0,unverified:0},{live:2,halted:3},{live:2,halted:2,unverified:1},{live:2,halted:-1},{live:2,halted:1.5},{live:2,halted:'1'},{live:'2',halted:1},{live:3,halted:1}])
+    assert.equal(apartFromPlaying(LINE,games),LINE,JSON.stringify(games));
+  assert.equal(apartFromPlaying('All 16 games final',{live:2,halted:1}),'All 16 games final');
+  assert.deepEqual([apartFromPlaying(null,{live:2,halted:1}),apartFromPlaying(undefined,{live:2,halted:1})],[null,undefined]);
+  // A week with two games the feed calls in progress, one of them suspended.
+  const week=pickem({games:{total:16,final:12,void:0,live:2,remaining:4,halted:1}}),built=buildCard('pickem',week,OPTS);
+  assert.equal(built.ok,true,built.reason);
+  assert.equal(built.status.detail,LINE,'the page’s own builder is not changed: it gives the feed’s count');
+  const shared=asShared(built,week);
+  assert.equal(shared.status.detail,'12 of 16 games final · 1 live · 1 halted');
+  assert.match(shared.summary,/^IN PROGRESS — 12 of 16 games final · 1 in progress · 1 halted$/m);
+  assert.match(shared.alt,/IN PROGRESS — 12 of 16 games final · 1 in progress · 1 halted\./);
+  for(const text of [shared.summary,shared.alt])assert.doesNotMatch(text,/2 in progress|2 live/);
+  // On the picture: the line under the headline.
+  const drawn=draw(shared,{format:'post',look:'paper'}).layout.texts.map(t=>t.text).join(' | ');
+  assert.match(drawn,/1 in progress · 1 halted/i);assert.doesNotMatch(drawn,/2 in progress/i);
+  // Prepared without what it was built from (an older caller), the card is as before, and the given card is not changed.
+  assert.match(asShared(built).summary,/12 of 16 games final · 2 in progress/);assert.equal(built.status.detail,LINE);
+  // The combined card and the Swing Games card rest on the same line.
+  const both={pickem:week,survivor:survivor()},built2=buildCard('dashboard',both,OPTS),combined=asShared(built2,both);
+  assert.equal(combined.ok,true,combined.reason);assert.equal(combined.pickem.status.detail,'12 of 16 games final · 1 live · 1 halted');
+  assert.deepEqual(Object.keys(combined),Object.keys(built2),'no key is added to or lost from the combined card');
+  assert.equal(built2.pickem.status.detail,LINE,'and the card it was made from is not changed');
+  const swingsOf={...swings([swing(14,'DEN','KC',31)]),games:{...swings([swing(14,'DEN','KC',31)]).games,live:1,halted:1}};
+  const swingCard=asShared(buildSwingCard(swingsOf,OPTS),swingsOf);
+  assert.equal(swingCard.ok,true,swingCard.reason);assert.match(swingCard.status.detail,/games final · 1 halted$/);
+});
+await check('the combined card spells out a long status over two lines, in every format and look, and never cuts it',()=>{
+  // The longest line an ordinary qualified week gives: warnings, the totals and a halted game said apart.
+  const week=pickem({games:{total:16,final:12,void:0,live:2,remaining:4,halted:1},feed:{...pickem().feed,incomplete:true,warnings:2}});
+  const both={pickem:week,survivor:survivor()};
+  for(const format of Object.keys(FORMATS))for(const look of Object.keys(LOOKS)){
+    const card=asShared(buildCard('dashboard',both,OPTS),both);assert.equal(card.ok,true,card.reason);
+    const d=draw(card,{format,look}),deks=d.layout.texts.filter(t=>t.role==='dek');
+    assert.equal(deks.some(t=>t.truncated),false,`${format} ${look}: nothing in the status is cut`);
+    // The break falls between two facts and the middle dot at it is dropped: the words are all there, in order.
+    const words=text=>text.replace(/ · /g,' ').replace(/\s+/g,' ');
+    assert.equal(words(deks.slice(0,2).map(t=>t.text).join(' ')),words('2 feed warnings · unverified feed data is not counted · 12 of 16 games final · 1 in progress · 1 halted'),`${format} ${look}: the whole line, in two pieces`);
+    assert.equal(deks.slice(0,2).every(t=>t.size>=MIN_TYPE),true);assertSound(d.layout,`combined ${format} ${look}`);
+  }
+  // The rows under the status still all fit: the four tracked entries are drawn, none counted away.
+  const post=draw(asShared(buildCard('dashboard',both,OPTS),both),{format:'post',look:'paper'}).layout;
+  assert.equal(roles(post,'name').length>=4,true,'the four tracked entries are on the card');assert.equal(roles(post,'more-own').length,0,'and none is left to a “more” line');
+});
 await check('what leaves the page is a snapshot: the picture, the text sent with it, the copied summary and the description say in progress and when, never LIVE',()=>{
   const built=buildCard('pickem',pickem(),OPTS),live=asShared(built);
   assert.equal(built.status.label,'LIVE');assert.equal(live.status.label,'LIVE','the card’s own status is untouched; the page may say LIVE, because the page keeps updating');
@@ -251,8 +303,10 @@ await check('worst cases stay sound: the longest names, the longest status, the 
   assert.equal(roles(L,'dek').join(' · '),'UNDER REVIEW · PUBLISHED DATA STALE · RULINGS STALE · DELAYED · 3 feed warnings · unverified feed data is not counted · 12 of 16 games final · 2 in progress · scores as of 3:40 PM','every other state rides along and the detail is spelled out in full, as of when included');
   assert.equal(roles(L,'dek').length,3,'a qualified status takes up to three lines');
   const combined=draw(worst.dashboard,{format:'post',look:'paper'}).layout;
-  assert.deepEqual(roles(combined,'stamp').slice(0,2).sort(),['PUBLISHED DATA STALE','RULINGS STALE']);assert.equal(roles(combined,'dek').length,2,'on the combined card each qualified contest says why under its own headline');
-  assert.match(roles(combined,'dek')[0],/^Newest publication not verified · revision 2 shown/);assert.match(roles(combined,'dek')[1],/^Rulings not refreshed/);
+  assert.deepEqual(roles(combined,'stamp').slice(0,2).sort(),['PUBLISHED DATA STALE','RULINGS STALE']);assert.equal(roles(combined,'dek').length,3,'on the combined card each qualified contest says why under its own headline; the longest takes two lines');
+  assert.deepEqual(roles(combined,'dek').slice(0,2),['Newest publication not verified · revision 2 shown · 12 of 16 games final','2 in progress'],'spelled out in full, broken between its parts');
+  assert.match(roles(combined,'dek')[2],/^Rulings not refreshed/);
+  assert.equal(combined.texts.filter(t=>t.role==='dek').some(t=>t.truncated),false,'no status line is cut with an ellipsis');
   assert.deepEqual(roles(draw(cards.dashboard(),{format:'post',look:'paper'}).layout,'dek'),[],'a contest that is cleanly live or final needs no such line');
   const nf=draw(worst.nofield,{format:'square',look:'night'}).layout;
   assert.deepEqual([roles(nf,'overall'),roles(nf,'pool')],[[],['Full-field ranks are not published for this week.']],'no rank and no pool size are invented');

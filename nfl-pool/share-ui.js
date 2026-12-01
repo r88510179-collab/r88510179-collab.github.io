@@ -141,7 +141,7 @@ async function openCard(contest,opener){
   // The one snapshot of this card: everything below is built from it, whatever the page does next.
   const snapshot=snapshotFor(contest),options={now:Date.now(),href:location.href};
   // The card as it is shared: its text and description say "in progress" and when, never LIVE (share-render.js).
-  const card=asShared(cardFor(contest,snapshot,options));
+  const card=asShared(cardFor(contest,snapshot,options),snapshot);
   if(!card.ok){
     view.message.textContent=card.reason;view.actions.hidden=true;
     // Weekly results wait for the week to end, which is not "a moment" away; the other cards return on their own.

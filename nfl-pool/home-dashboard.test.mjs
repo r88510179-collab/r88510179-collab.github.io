@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {STORAGE_KEY,LEGACY_STORAGE_KEY,PREFERENCES_VERSION,SECTIONS,DENSITIES,PRESETS,SPOTLIGHT_ENTRANT,defaultPreferences,presetPreferences,matchingPreset,migrateLegacy,normalizePreferences,readPreferences,writePreferences,
-  formatAge,contestStatus,leaderText,groupFieldPulse,groupFieldPulseHtml,spotlightText,sectionSummary,overviewHtml,survivorQuickViewHtml} from './home-dashboard.js';
+  formatAge,contestStatus,liveNote,gamesInPlay,leaderText,groupFieldPulse,groupFieldPulseHtml,spotlightText,sectionSummary,overviewHtml,survivorQuickViewHtml} from './home-dashboard.js';
 
 const failures=[];
 const check=async(name,fn)=>{try{await fn()}catch(error){failures.push(`${name}: [${error?.code||error?.name}] ${error?.message||error}`)}};
@@ -121,6 +121,32 @@ await check('layout presets: four named arrangements of the same preferences, ea
 });
 
 // ---- Statuses and summaries.
+await check('in a week with a halted game Home says it apart from the games being played, as the cards do; the feed’s own count stays under the Live figure and is annotated there',()=>{
+  const games=o=>({games:{total:16,final:12,void:0,live:2,remaining:4,...o}});
+  // The chip's line of totals: the same split the cards make, on the page's own word "live".
+  assert.equal(contestStatus('pickem',pickem(games({halted:1})),{now:NOW}).detail,'12 of 16 games final · 1 live · 1 halted');
+  assert.equal(contestStatus('pickem',pickem(games({unverified:1})),{now:NOW}).detail,'12 of 16 games final · 1 live · 1 unverified');
+  assert.equal(contestStatus('pickem',pickem(games({halted:2})),{now:NOW}).detail,'12 of 16 games final · 2 halted');
+  assert.equal(contestStatus('pickem',pickem(games({halted:1,unverified:1})),{now:NOW}).detail,'12 of 16 games final · 1 halted · 1 unverified');
+  // An ordinary week is exactly as it was, with the counts absent or zero, and Survivor is not touched.
+  for(const o of [{},{halted:0},{halted:0,unverified:0}])assert.equal(contestStatus('pickem',pickem(games(o)),{now:NOW}).detail,'12 of 16 games final · 2 live',JSON.stringify(o));
+  assert.equal(contestStatus('survivor',survivor(),{now:NOW}).detail,contestStatus('survivor',survivor({}),{now:NOW}).detail);
+  // Counts that do not add up are not acted on: the feed's line stands.
+  for(const o of [{halted:3},{halted:2,unverified:1},{halted:-1},{halted:1.5},{halted:'1'}])assert.equal(contestStatus('pickem',pickem(games(o)),{now:NOW}).detail,'12 of 16 games final · 2 live',JSON.stringify(o));
+  // The note under the page's Live figure, which keeps the feed's number.
+  assert.deepEqual([liveNote(pickem(games({halted:1}))),liveNote(pickem(games({unverified:1}))),liveNote(pickem(games({halted:1,unverified:1}))),liveNote(pickem(games({halted:2})))],
+    ['incl. 1 halted','incl. 1 unverified','incl. 1 halted · 1 unverified','incl. 2 halted']);
+  for(const snap of [null,undefined,{},{ready:false},pickem(),pickem(games({halted:0})),pickem(games({halted:3})),pickem(games({halted:1,live:'2'}))])assert.equal(liveNote(snap),'',JSON.stringify(snap)?.slice(0,60));
+  // Home's other lines of totals say the same: the Quick Overview's facts and Pool Status's collapsed line.
+  assert.deepEqual([gamesInPlay({live:2}),gamesInPlay({live:2,halted:1}),gamesInPlay({live:2,halted:2}),gamesInPlay({live:3,halted:1,unverified:1}),gamesInPlay({live:2,halted:3}),gamesInPlay({live:0}),gamesInPlay({live:2,halted:0}),gamesInPlay(null)],
+    [['2 live'],['1 live','1 halted'],['2 halted'],['1 live','1 halted','1 unverified'],['2 live'],[],['2 live'],[]]);
+  const held=pickem(games({halted:1})),facts=overviewHtml({pickem:held,survivor:survivor()},{now:NOW});
+  assert.match(facts,/Games <b>12\/16<\/b> final · 1 live · 1 halted<\/span>/);assert.doesNotMatch(facts,/final · 2 live/);
+  assert.equal(sectionSummary('pulse',{pickem:held,survivor:survivor()},{now:NOW}),'12/16 final · 1 live · 1 halted');
+  assert.equal(sectionSummary('pulse',{pickem:pickem(),survivor:survivor()},{now:NOW}),'12/16 final · 2 live','an ordinary week is as it was');
+  // The page ships a place for it, hidden until there is something to say.
+  assert(HOME_PANEL.includes('<div class="metric"><span>Live</span><b id="liveCount">0</b><small class="metric-note" id="liveNote" hidden></small></div>'));
+});
 await check('a contest’s chip: the share card’s own status when the snapshot is ready, LOADING or UNAVAILABLE with the app’s reason when not, UNAVAILABLE when no app answered',()=>{
   assert.deepEqual(contestStatus('pickem',null),{label:'UNAVAILABLE',tone:'bad',detail:"Pick'em has not answered. Reload the page to try again.",flags:[],ready:false});
   assert.deepEqual(contestStatus('survivor',undefined).label,'UNAVAILABLE');
@@ -400,6 +426,19 @@ await check('a group whose Survivor run has ended boots with Survivor Quick View
   assert.deepEqual(p.prefs(),{...defaultPreferences(ARCHIVED),collapsed:DEFAULT_COLLAPSED});
   const kept=await page({survivorArchived:true,stored:{...defaultPreferences(),order:DEFAULT_ORDER,collapsed:[]}});
   assert.deepEqual(kept.order(),DEFAULT_ORDER,'an arrangement the participant saved is kept as saved');assert.equal(kept.body('survivor').hidden,false);
+});
+await check('the page part annotates the Live figure and the Pick’em chip with a halted game as the apps announce it, and clears them when it is over',async()=>{
+  const p=await page();
+  const note=()=>p.doc.getElementById('liveNote');
+  assert.deepEqual([note().textContent,note().hidden],['',true],'an ordinary week: nothing under the Live figure');
+  p.answers.pickem=()=>pickemFresh({games:{total:16,final:12,void:0,live:2,remaining:4,halted:1}});p.update('pickem');
+  assert.deepEqual([note().textContent,note().hidden],['incl. 1 halted',false]);
+  assert.equal(p.text('[data-dash-contest="pickem"] .dash-contest-facts'),'Leader D.C. 10–2Field 87 entriesGames 12/16 final · 1 live · 1 halted');
+  assert.equal(p.summary('pulse'),'12/16 final · 1 live · 1 halted');
+  assert.equal(p.doc.getElementById('liveCount').textContent,'0','the Live figure itself is the page’s: this module leaves its text as the page wrote it');
+  p.answers.pickem=()=>pickemFresh();p.update('pickem');
+  assert.deepEqual([note().textContent,note().hidden],['',true],'the game is over or resumed: the note goes');
+  assert.equal(p.summary('pulse'),'12/16 final · 2 live');
 });
 await check('the Quick Overview and the Survivor Quick View show the snapshots the apps answer with, each contest its own, and follow each app’s poolcenter:update',async()=>{
   const p=await page();
