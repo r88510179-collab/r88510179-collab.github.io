@@ -40,8 +40,12 @@ export const ALL_SLATES='all';
 export const SLATES_KEY='poolcenter.picks.slates.v1';
 export const SLATES_VERSION=1;
 export const SLATE_NAME=/^(?:(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)-(?:morning|early|late|night|tbd)|tbd)$/;
-const EXCEPTIONAL=new Set(['void','hold']);
-const KIND_LABEL={void:'VOID',hold:'HOLD',final:'FINAL',tie:'FINAL TIE',live:'LIVE',upcoming:'UPCOMING'};
+// Two more states a card can be in, beyond the snapshot's kinds: HALTED (the feed has halted the game: postponed, suspended,
+// canceled or forfeit) and NOT VERIFIED (the game was in progress and the page cannot verify it now). Like VOID and HOLD
+// they are never hidden by a status filter, and none of the four is counted as final, live or upcoming.
+const STOPPED=new Set(['halted','unverified']);
+const EXCEPTIONAL=new Set(['void','hold',...STOPPED]);
+const KIND_LABEL={void:'VOID',hold:'HOLD',halted:'HALTED',unverified:'NOT VERIFIED',final:'FINAL',tie:'FINAL TIE',live:'LIVE',upcoming:'UPCOMING'};
 const EMPTY={all:'No games are published for this week.',final:'No games are final yet.',live:'No games are live right now.',upcoming:'No games are still to come.'};
 const esc=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 
@@ -183,17 +187,38 @@ export function slatesFallbackNote(shown){
   return`${names.length<3?names.join(' and '):`${names.slice(0,-1).join(', ')} and ${names[names.length-1]}`} ${names.length===1?'is':'are'} not on this week's schedule · showing All Slates`;
 }
 
-// ---- Status filter. VOID and HOLD games stay in every filter, so a ruling state never disappears behind a category.
+// ---- What a game is, as its card says it. The snapshot's kind is the NFL fact as the Games grid states it, and the grid
+// calls a suspended game live and a postponed one upcoming. The page also says what more it knows of a game: haltedAs, the
+// word the feed gave a game it has halted, and stopped, that the page reports a problem with the game or holds it. A game the
+// feed has halted is HALTED whatever the grid says; one that was in progress and that the page cannot verify is NOT VERIFIED,
+// never LIVE; every other game is its kind. A snapshot that carries neither fact (an older page's) is read as it always was.
+export function effectiveKind(game){
+  const kind=game?.kind;
+  if(kind==='void'||kind==='hold')return kind;
+  if(typeof game?.haltedAs==='string'&&game.haltedAs)return'halted';
+  if(kind==='live'&&game?.stopped===true)return'unverified';
+  return kind;
+}
+// The one word a card leads with, said aloud and drawn: the feed's own word for a halted game (POSTPONED, SUSPENDED...).
+const labelOf=(game,kind)=>kind==='halted'?String(game?.haltedAs||'Halted').toUpperCase():KIND_LABEL[kind];
+
+// ---- Status filter. VOID, HOLD, HALTED and NOT VERIFIED games stay in every filter, so a ruling state, a halt or a game the
+// page cannot verify never disappears behind a category (and is never listed as live or upcoming).
 export function matchesStatus(kind,status){
   if(EXCEPTIONAL.has(kind)||status==='all'||!STATUS_FILTERS.includes(status))return true;
   if(status==='final')return kind==='final'||kind==='tie';
   return kind===status;
 }
-export function filterGames(games,status){return(games||[]).filter(g=>matchesStatus(g?.kind,status))}
+export function filterGames(games,status){return(games||[]).filter(g=>matchesStatus(effectiveKind(g),status))}
+// halted and unverified are given only when there is one, so an ordinary week's counts are exactly as they were.
 export function statusCounts(games){
-  const c={all:0,final:0,live:0,upcoming:0,exceptions:0};
-  for(const g of games||[]){c.all++;if(EXCEPTIONAL.has(g?.kind))c.exceptions++;else if(g?.kind==='final'||g?.kind==='tie')c.final++;else if(g?.kind==='live')c.live++;else c.upcoming++}
-  return c;
+  const c={all:0,final:0,live:0,upcoming:0,exceptions:0};let halted=0,unverified=0;
+  for(const g of games||[]){
+    const kind=effectiveKind(g);c.all++;
+    if(EXCEPTIONAL.has(kind)){c.exceptions++;if(kind==='halted')halted++;else if(kind==='unverified')unverified++}
+    else if(kind==='final'||kind==='tie')c.final++;else if(kind==='live')c.live++;else c.upcoming++;
+  }
+  return{...c,...(halted?{halted}:{}),...(unverified?{unverified}:{})};
 }
 
 // ---- Slate expansion (the V1.4 collapsible slate groups). On the board each kickoff slate is a disclosure whose heading is
@@ -239,8 +264,10 @@ export function setSlateOpen(states,keys,open){
 // TIE, UPCOMING, VOID, HOLD), then the games under review and the unverified results, and whether the tiebreak game is among
 // them, so a collapsed slate still shows what needs a look.
 export function slateSummary(group){
-  const games=(group?.games||[]).map(x=>x?.game),kinds=games.map(kindOf),count=kind=>kinds.filter(k=>k===kind).length;
-  return{all:games.length,live:count('live'),final:count('final'),tie:count('tie'),upcoming:count('upcoming'),void:count('void'),hold:count('hold'),review:games.filter(g=>!!g?.underReview).length,issue:games.filter(g=>!!g?.issue).length,tiebreak:games.some(g=>g?.tiebreak===true)};
+  const games=(group?.games||[]).map(x=>x?.game),kinds=games.map(kindOf),count=kind=>kinds.filter(k=>k===kind).length,halted=count('halted');
+  // halted is given only when there is one. A halted game says what is wrong with it by its own word, so it is not also counted
+  // as NOT VERIFIED; a game that was in progress and is not verified is (its card says NOT VERIFIED).
+  return{all:games.length,live:count('live'),final:count('final'),tie:count('tie'),upcoming:count('upcoming'),void:count('void'),hold:count('hold'),...(halted?{halted}:{}),review:games.filter(g=>!!g?.underReview).length,issue:games.filter((g,i)=>!!g?.issue&&kinds[i]!=='halted').length,tiebreak:games.some(g=>g?.tiebreak===true)};
 }
 
 // ---- Entrant selection: any 1 to all of the tracked entries, in the published order, never empty.
@@ -324,7 +351,7 @@ export function disagreement(game,selected){
 }
 export function filterDisagreements(games,selected,on){
   const all=games||[];
-  return on===true?all.filter(g=>EXCEPTIONAL.has(g?.kind)||disagreement(g,selected)):all.slice();
+  return on===true?all.filter(g=>EXCEPTIONAL.has(effectiveKind(g))||disagreement(g,selected)):all.slice();
 }
 // The empty state of Disagreements only: who was compared, and the status and the slates (named as a phrase) that narrowed it.
 export function emptyDisagreements(names,selected,status='all',slateLabel=''){
@@ -356,7 +383,7 @@ function pickHtml(pick,result){
   if(!pick?.team)return`<li class="pm-pick ${cls} no-pick-row"><span class="pm-name">${esc(pick?.name)}</span><span class="pm-pick-team no-pick">NO PICK</span><span class="pm-result">${result==='pending'?'Pending':result==='correct'?'✓':result==='incorrect'||result==='tie'?'✕ No pick':word}</span></li>`;
   return`<li class="pm-pick ${cls}"><span class="pm-name">${esc(pick.name)}</span><span class="pm-pick-team">${badge(pick.teamInfo,'mini')}<span>${esc(pick.team)}</span></span><span class="pm-result">${word}</span></li>`;
 }
-const kindOf=game=>KINDS.includes(game?.kind)?game.kind:'upcoming';
+const kindOf=game=>{const kind=effectiveKind(game);return STOPPED.has(kind)||KINDS.includes(kind)?kind:'upcoming'};
 const selectedPicks=(game,selected)=>{
   const away=game.away||{},home=game.home||{},teamInfo={[away.code]:away,[home.code]:home};
   return(game.picks||[]).filter(p=>selected.includes(p.name)).map(p=>({...p,teamInfo:teamInfo[p.team]||{code:p.team}}));
@@ -369,13 +396,16 @@ const selectedPicks=(game,selected)=>{
 export function summaryHtml(game,selected,{time=null,labels=null}={}){
   const kind=kindOf(game),away=game.away||{},home=game.home||{},scored=Number.isInteger(game.awayScore)&&Number.isInteger(game.homeScore);
   const winner=kind==='final'?game.winner:null;
-  const moment=kind==='live'?(game.detail||'LIVE'):time?time:kind==='upcoming'?(game.detail||'Kickoff TBD'):'';
+  // A halted game shows no time: the kickoff it had is one it will not keep (postponed, canceled) or is not its clock
+  // (suspended), and its status is its word. A game that was in progress and is not verified keeps the clock last verified.
+  const moment=kind==='live'?(game.detail||'LIVE'):kind==='unverified'?(game.detail||''):kind==='halted'?'':time?time:kind==='upcoming'?(game.detail||'Kickoff TBD'):'';
   const detail=kind==='final'||kind==='tie'?(game.detail&&!/^final$/i.test(game.detail)?game.detail:''):kind==='void'||kind==='hold'?(game.note||(kind==='void'?'Commissioner ruling':'Ruling data unavailable')):'';
-  const flags=[game.underReview?'<span class="pm-flag pm-flag-review">UNDER REVIEW</span>':'',kind==='hold'&&game.hold?'<span class="pm-flag pm-flag-issue">NOT GRADED</span>':'',game.issue?'<span class="pm-flag pm-flag-issue">NOT VERIFIED</span>':'',game.tiebreak?'<span class="pm-flag pm-flag-tiebreak">TIEBREAK</span>':''].filter(Boolean).join('');
+  // The pill of a halted or unverified game already says what is wrong, so no flag says it again; a halted game is not graded.
+  const flags=[game.underReview?'<span class="pm-flag pm-flag-review">UNDER REVIEW</span>':'',(kind==='hold'&&game.hold)||kind==='halted'?'<span class="pm-flag pm-flag-issue">NOT GRADED</span>':'',game.issue&&!STOPPED.has(kind)?'<span class="pm-flag pm-flag-issue">NOT VERIFIED</span>':'',game.tiebreak?'<span class="pm-flag pm-flag-tiebreak">TIEBREAK</span>':''].filter(Boolean).join('');
   const side=(team,isHome)=>`<span class="pm-side ${isHome?'pm-home':'pm-away'}${winner&&winner===team.code?' pm-winner':''}">${isHome?'':badge(team)}${isHome&&scored?`<span class="pm-score">${game.homeScore}</span>`:''}<span class="pm-code">${esc(team.code)}</span>${!isHome&&scored?`<span class="pm-score">${game.awayScore}</span>`:''}${isHome?badge(team):''}</span>`;
   const picks=selectedPicks(game,selected),map=labels instanceof Map?labels:null,tokens=picks.map(p=>tokenHtml(p,p.result,map?map.get(p.name)??null:null)).join('');
   const results=`<span class="pm-results${picks.length>=DENSE_FROM?' is-dense':''}${map?' is-grid':''}" style="--pm-cols:${Math.max(1,picks.length)}">`;
-  return`<span class="pm-top">${moment?`<span class="pm-moment">${esc(moment)}</span>`:''}<span class="pm-status pm-status-${kind}">${KIND_LABEL[kind]}</span>${flags}${detail?`<span class="pm-detail">${esc(detail)}</span>`:''}<span class="pm-chevron" aria-hidden="true"></span></span><span class="pm-matchup">${side(away,false)}<span class="pm-at">@</span>${side(home,true)}</span>${results}${tokens||'<span class="pm-token pending"><span class="pm-token-name">No entry selected</span></span>'}</span>`;
+  return`<span class="pm-top">${moment?`<span class="pm-moment">${esc(moment)}</span>`:''}<span class="pm-status pm-status-${kind}">${esc(labelOf(game,kind))}</span>${flags}${detail?`<span class="pm-detail">${esc(detail)}</span>`:''}<span class="pm-chevron" aria-hidden="true"></span></span><span class="pm-matchup">${side(away,false)}<span class="pm-at">@</span>${side(home,true)}</span>${results}${tokens||'<span class="pm-token pending"><span class="pm-token-name">No entry selected</span></span>'}</span>`;
 }
 // The expanded part: each selected entry's pick with the grade the table gives it, the full-field ownership of each side
 // when the field is published, and the explanations behind the compact flags in the page's own words.
@@ -385,20 +415,22 @@ export function detailsHtml(game,selected){
   const ownership=game.ownership?`<div class="pm-ownership" aria-label="Full-field pick ownership"><span${game.ownership.away.pct<=35?' class="contrarian"':''}>${esc(away.code)} ${game.ownership.away.pct}%</span><small>of ${game.ownership.away.total} entries</small><span${game.ownership.home.pct<=35?' class="contrarian"':''}>${game.ownership.home.pct}% ${esc(home.code)}</span></div>`:'';
   const notes=[kind==='void'?`<span class="pm-why pm-why-void"><b>Void</b>${esc(game.note||'Commissioner ruling')} · removed from scoring · listed in every status filter</span>`:'',
     kind==='hold'?`<span class="pm-why pm-why-issue"><b>Not graded</b>${esc(game.hold||game.note||'Ruling data unavailable')} · listed in every status filter</span>`:'',
+    kind==='halted'?`<span class="pm-why pm-why-issue"><b>${esc(game.haltedAs)}</b>${esc(game.issue||'The feed reports this game halted')} · not graded · listed in every status filter</span>`:'',
+    kind==='unverified'?`<span class="pm-why pm-why-issue"><b>Not verified</b>${esc(game.issue||'The page cannot verify this game')} · shown as last verified, not as being played · listed in every status filter</span>`:'',
     game.underReview?`<span class="pm-why pm-why-review"><b>Under review</b>${esc(game.underReview)}</span>`:'',
-    game.issue?`<span class="pm-why pm-why-issue"><b>Not verified</b>${esc(game.issue)}</span>`:'',
+    game.issue&&!STOPPED.has(kind)?`<span class="pm-why pm-why-issue"><b>Not verified</b>${esc(game.issue)}</span>`:'',
     game.tiebreak?`<span class="pm-why pm-why-tiebreak"><b>Tiebreak game</b>activates when this game is final</span>`:''].filter(Boolean).join('');
   return`<ul class="pm-picks">${picks||'<li class="pm-pick pending"><span class="pm-name">No entry selected</span></li>'}</ul>${ownership}${notes?`<div class="pm-whys">${notes}</div>`:''}`;
 }
 export function cardHtml(game,selected,{time=null,expanded=false,labels=null}={}){
   const kind=kindOf(game),away=game.away||{},home=game.home||{},i=esc(game.index),on=expanded===true;
-  return`<article class="pm-card pm-kind-${kind}${on?' is-expanded':''}" data-game="${i}" aria-label="${esc(`${away.code} at ${home.code}, ${KIND_LABEL[kind]}`)}"><button type="button" class="pm-summary" data-picks-expand="${i}" aria-expanded="${on}" aria-controls="pm-details-${i}">${summaryHtml(game,selected,{time,labels})}</button><div class="pm-details" id="pm-details-${i}"${on?'':' hidden'}>${detailsHtml(game,selected)}</div></article>`;
+  return`<article class="pm-card pm-kind-${kind}${on?' is-expanded':''}" data-game="${i}" aria-label="${esc(`${away.code} at ${home.code}, ${labelOf(game,kind)}`)}"><button type="button" class="pm-summary" data-picks-expand="${i}" aria-expanded="${on}" aria-controls="pm-details-${i}">${summaryHtml(game,selected,{time,labels})}</button><div class="pm-details" id="pm-details-${i}"${on?'':' hidden'}>${detailsHtml(game,selected)}</div></article>`;
 }
 // One kickoff slate: a heading whose one control is the disclosure button, named by the slate, its date and game count and,
 // while collapsed, the compact summary pills, with aria-expanded and the id of the body it controls; then the body with the
 // slate's cards. The id is the slate key with every character outside letters, digits, - and _ replaced.
 const slateId=key=>`pm-slate-${String(key).replace(/[^A-Za-z0-9_-]/g,'-')}`;
-const PILLS=[['live','LIVE'],['final','FINAL'],['tie','FINAL TIE'],['upcoming','UPCOMING'],['void','VOID'],['hold','HOLD'],['review','UNDER REVIEW'],['issue','NOT VERIFIED']];
+const PILLS=[['live','LIVE'],['final','FINAL'],['tie','FINAL TIE'],['upcoming','UPCOMING'],['void','VOID'],['hold','HOLD'],['halted','HALTED'],['review','UNDER REVIEW'],['issue','NOT VERIFIED']];
 export function slateSummaryHtml(group){
   const s=slateSummary(group),pill=(tone,text)=>`<span class="pm-slate-pill pm-slate-pill-${tone}">${text}</span>`;
   return[...PILLS.map(([field,label])=>s[field]?pill(field,`${s[field]} ${field==='tie'&&s[field]!==1?'FINAL TIES':label}`):''),s.tiebreak?pill('tiebreak','TIEBREAK'):''].join('');
@@ -459,7 +491,10 @@ export function filterNote(names,selected,status,counts,shown,notice='',slateLab
   const all=names||[],chosen=selected||all;
   const who=chosen.length===all.length?`All ${all.length} entries`:chosen.join(' + ');
   const games=`${shown} of ${counts.all} game${counts.all===1?'':'s'}${status!=='all'?` · ${STATUS_LABELS[status]}`:''}${disagree===true?' · Disagreements only':''}`;
-  return[notice,[who,slateLabel,games].filter(Boolean).join(' · '),counts.exceptions?`${counts.exceptions} VOID/HOLD shown in every ${disagree===true?'filter':'status filter'}`:''].filter(Boolean).join(' · ');
+  // The games shown whatever the filter: VOID and HOLD (named together, as they always were), then HALTED and NOT VERIFIED
+  // when there are any (counts says so only then), so the note names each state that is there and no other.
+  const ruled=counts.exceptions-(counts.halted||0)-(counts.unverified||0),named=[ruled>0?'VOID/HOLD':'',counts.halted?'HALTED':'',counts.unverified?'NOT VERIFIED':''].filter(Boolean).join('/')||'VOID/HOLD';
+  return[notice,[who,slateLabel,games].filter(Boolean).join(' · '),counts.exceptions?`${counts.exceptions} ${named} shown in every ${disagree===true?'filter':'status filter'}`:''].filter(Boolean).join(' · ');
 }
 
 // ---- Rules & rulings: what the collapsed card says and what stays visible while it is collapsed, from the app's own

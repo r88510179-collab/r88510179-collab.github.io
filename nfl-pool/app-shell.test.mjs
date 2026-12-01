@@ -80,7 +80,7 @@ await check('the page says one thing, the most serious first: failed to load, no
   const offline=pageStatus({season,pickem:pk({feed:{failed:true}}),online:false});
   assert.deepEqual([offline.state,offline.tone,offline.action],['ready','warn',null]);assert.match(offline.text,/^This device is offline\. The week on screen is the last one loaded here/);
   const feed=pageStatus({season,pickem:pk({feed:{failed:true}})});
-  assert.deepEqual([feed.state,feed.tone,feed.action],['ready','warn','refresh']);assert.match(feed.text,/^Live scores are not reaching this page\. Standings show the last verified results/);
+  assert.deepEqual([feed.state,feed.tone,feed.action],['ready','warn','refresh']);assert.match(feed.text,/^Scores are not reaching this page\. Standings show the last verified results/);
   const never=pageStatus({season,pickem:{ready:false,reason:'Scores for this week could not be loaded, so there are no standings to share yet.'}});
   assert.deepEqual([never.state,never.action],['ready','refresh']);assert.match(never.text,/nothing is graded/);
   assert.deepEqual(pageStatus({season,pickem:{ready:false,reason:'Scores for this week are still loading.'}}),{state:'ready',tone:null,text:'',action:null},'scores still arriving is ordinary');
@@ -107,7 +107,7 @@ await check('boot marks the page’s state, shows the line only when there is so
     assert.deepEqual([doc.body.dataset.poolState,node.hidden,text.textContent,button.hidden],['ready',true,'',true],'a normal week shows no line');
     // The line is a live region: a refresh that changes nothing writes nothing, so nothing is announced again.
     {let writes=0,value=text.textContent;Object.defineProperty(text,'textContent',{configurable:true,get:()=>value,set:v=>{value=v;writes++}});
-      pickemAnswer={ready:true,feed:{failed:true}};update();update();update();assert.deepEqual([writes,value.startsWith('Live scores are not reaching this page.')],[1,true],'three refreshes with the same outage say it once');
+      pickemAnswer={ready:true,feed:{failed:true}};update();update();update();assert.deepEqual([writes,value.startsWith('Scores are not reaching this page.')],[1,true],'three refreshes with the same outage say it once');
       pickemAnswer={ready:true,feed:{failed:false}};update();update();assert.deepEqual([writes,value],[2,'']);Object.defineProperty(text,'textContent',{configurable:true,writable:true,value})}
     assert.equal(lead.dataset.fit,'short','one name is a headline');assert.equal(doc.body.dataset.groupLevel,'false');
     pickemAnswer={ready:true,feed:{failed:false},entries:[{name:'D.C.',leader:true},{name:'JC',leader:true}]};update();assert.equal(doc.body.dataset.groupLevel,'true','a level group has no leader to mark in red');
@@ -270,8 +270,18 @@ await check('focus is always visible, motion follows the device, the typefaces a
     assert.match(css,rule,String(rule));
   assert.match(css,/\.pc-skip:focus\{top:8px\}/);assert.match(css,/@media print\{/);
 });
+await check('the page’s own words say LIVE only of a game being played: the feed is about scores, the Standings title starts plain and the status line never calls the feed live',()=>{
+  // Static copy: the menu and the Games header describe the feed's cadence, which does not depend on a game being played.
+  assert(page.includes('<span>Scores refresh every 20 sec</span>')&&page.includes('<div class="meta">Scores · final results · 20 sec refresh</div>'));
+  assert.equal(/Live scores/.test(page.replace('<span>Pool Center · ESPN live scoreboard</span>','')),false,'no static line calls the feed live (the footer names ESPN’s own product)');
+  // Before the page knows the week, the Standings section carries no claim about it; home-dashboard.js writes the week's own.
+  assert(page.includes('<span class="dash-title" id="dash-standings-title">Standings</span>'));assert.equal(page.includes('Live Standings'),false);
+  // The status line (app-status.js) says what it did: the scores are not arriving.
+  const feed=pageStatus({season:{ready:true},pickem:{ready:true,feed:{failed:true}}});
+  assert.equal(feed.text,'Scores are not reaching this page. Standings show the last verified results until they do.');assert.doesNotMatch(feed.text,/\blive\b/i);
+});
 await check('the page loads the design system last, preloads its typefaces, applies a saved theme before the first paint, and carries the shell’s landmarks',()=>{
-  const sheet=page.indexOf('<link rel="stylesheet" href="pool-center.css?v=1">'),lastOther=Math.max(...[...page.matchAll(/<link rel="stylesheet" href="(?!pool-center)[^"]+">/g)].map(m=>m.index));
+  const sheet=page.indexOf('<link rel="stylesheet" href="pool-center.css?v=2">'),lastOther=Math.max(...[...page.matchAll(/<link rel="stylesheet" href="(?!pool-center)[^"]+">/g)].map(m=>m.index));
   assert(sheet>lastOther&&sheet>page.indexOf('</style>'),'pool-center.css is the last stylesheet, after the page’s own style block');
   for(const face of ['league-gothic','public-sans'])assert.equal(page.split(`<link rel="preload" href="assets/fonts/${face}.woff2" as="font" type="font/woff2" crossorigin>`).length,2,`${face} is preloaded`);
   assert.equal(page.includes('gelasio-italic.woff2'),false,'the italic is not preloaded: it is used under the fold');
@@ -287,7 +297,7 @@ await check('the page loads the design system last, preloads its typefaces, appl
   assert.match(page,/<a class="pc-skip" href="#main">Skip to content<\/a>\n<a class="pc-skip" href="#tabs">Skip to the tabs<\/a>\n/);
   assert.deepEqual([...page.matchAll(/<button type="button" data-view-target="(\w+)"(?: aria-current="page")?><span class="nav-icon">/g)].map(m=>m[1]),['home','standings','games','picks','survivor']);
   assert.equal(/league-shield|hero-nfl-shield|teamlogos\/leagues/.test(page),false,'the page no longer requests a league mark');
-  for(const module of ['theme.js?v=1','app-status.js?v=1','insights.js?v=1','swing-board.js?v=1'])assert.equal(page.split(`<script type="module" src="${module}"></script>`).length,2,module);
+  for(const module of ['theme.js?v=1','app-status.js?v=2','insights.js?v=1','swing-board.js?v=1'])assert.equal(page.split(`<script type="module" src="${module}"></script>`).length,2,module);
 });
 
 assert.equal(failures.length,0,`App shell regressions failed (${failures.length}):\n  ${failures.join('\n  ')}\n`);

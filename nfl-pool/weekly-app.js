@@ -317,6 +317,21 @@ function fullFieldOutlookDetail(metric){
   if(metric.outlook==='FIELD WINNER')return`Final field rank ${best}`;
   return`Best-case rank ${best} · max ${metric.maxWins} wins`;
 }
+// The group leader's sentence says two facts in one notation (#N): where the leader stands in the full field, and the best
+// place it can still reach. It used to say first place three ways (Top %, "at the field lead", 1ST POSSIBLE with a best-case
+// rank). A word is kept only where it says what a rank does not: out of first place, tiebreak not yet known, the final
+// winner, nothing verified. The Standings table still has its own columns for all of these.
+function outlookPhrase(metric){
+  const best=ceilingRankLabel(metric);
+  switch(metric.outlook){
+    case'NO SUBMISSION':return'no picks submitted';
+    case'UNVERIFIED':return'NOT VERIFIED · awaiting verified scores, rulings and publication';
+    case'ELIMINATED':return`ELIMINATED · max ${metric.maxWins} wins, best case ${best}`;
+    case'TIEBREAK UNKNOWN':return`TB PENDING · best case ${best}, tiebreak not projected`;
+    case'FIELD WINNER':return'FIELD WINNER';
+    default:return`best case ${best} · up to ${metric.maxWins} wins`;
+  }
+}
 function fieldShare(gameIndex,team){
   if(!fieldAvailable())return null;
   return ownershipShare(allCompetitionEntries(),gameIndex,team,M[gameIndex]||[]);
@@ -408,7 +423,7 @@ function render(){
   deriveGames();
   // HDC-12: a void game is resolved (complete, not remaining) but is not an NFL final; held games are not resolved.
   const nflFinals=G.filter(g=>g.completed&&!g.void).length,voids=G.filter(g=>g.void).length,onHold=rulingsUnavailable(),tbVoid=tiebreakVoid();
-  const r=rows(),lead=r[0],f=nflFinals+voids,live=G.filter(g=>g.state==='in'&&!g.completed).length,t=tiebreak(),finalWinners=f===M.length?finalWinnerIndices(G,t):[],race=raceStatus(),field=fieldSnapshot();
+  const r=rows(),lead=r[0],f=nflFinals+voids,live=playingCount(),graded=nflFinals>0||f===M.length,t=tiebreak(),finalWinners=f===M.length?finalWinnerIndices(G,t):[],race=raceStatus(),field=fieldSnapshot();
   LAST_RACE=race;
   let rank=1;
   const storedSubmitted=field?allCompetitionEntries().filter(p=>p.picks.some(Boolean)).length:0;
@@ -426,7 +441,9 @@ function render(){
     let hrank=1;
     $('homeStandings').innerHTML=r.map((p,i)=>{
       if(i&&!tiedWith(p,r[i-1],t))hrank=i+1;
-      const leadTie=tiedWith(p,lead,t),fm=field?.metrics.get(p.id);
+      // Nothing is ranked until a game is final (the Group vs full pool box above says so): before then every entry is level
+      // and could still finish first, so a rank, a share of the field and an outlook would claim what nothing has decided.
+      const leadTie=tiedWith(p,lead,t),fm=graded?field?.metrics.get(p.id):null;
       const fieldHtml=fm?`<span class="home-field"><b>${fieldRankLabel(fm)} / ${field.size}</b><small>Top ${fm.topPercent}% · ${fm.behind?`${fm.behind} back`:'field lead'} · ${fullFieldOutlookLabel(fm)} · ${fullFieldOutlookDetail(fm)}</small></span>`:`<span class="home-left">${p.left} left</span>`;
       return`<div class="home-standing-row ${leadTie?'lead':''}"><span class="home-rank">${hrank}</span><span class="home-entry">${esc(p.name)}</span><span class="home-record">${p.w}–${p.l}</span>${fieldHtml}</div>`;
     }).join('');
@@ -456,8 +473,8 @@ function render(){
     $('leaderName').textContent=finalWinners.map(i=>P[i].name).join(' / ');$('leaderRecord').textContent=`${lead.w}–${lead.l}`;$('leaderKicker').textContent='Group co-winners';$('leaderNote').textContent=tbVoid?'Your tracked entries are tied. The tiebreak game was voided by commissioner ruling, so there is no tiebreak this week: tied leaders are co-winners.':'Your tracked entries are tied after the configured tiebreak.';
   }else{
     const tiedLeaders=lead?r.filter(x=>tiedWith(x,lead,t)):[],ties=tiedLeaders.length,fm=lead&&field?field.metrics.get(lead.id):null;
-    $('leaderName').textContent=ties>1?tiedLeaders.map(x=>x.name).join(' / '):(lead?.name||'—');$('leaderRecord').textContent=lead?`${lead.w}–${lead.l}`:'0–0';$('leaderKicker').textContent=f===M.length?'Group winner':f===0&&live===0&&ties>1?'Tracked entries':ties>1?'Tracked leaders':'Group leader';
-    $('leaderNote').textContent=fm?`${ties>1?`${ties} tracked entries tied · `:''}Overall ${fieldRankLabel(fm)} of ${field.size} · Top ${fm.topPercent}% · ${fm.behind?`${fm.behind} back`:'at the field lead'} · ${fullFieldOutlookLabel(fm)} · ${fullFieldOutlookDetail(fm)}.`:ties>1&&!t.final?`${ties} tracked entries are tied${tbVoid?' and there is no tiebreak this week (tiebreak game void)':''}. Full-field data is not published for this week.`:`${nflFinals} of ${M.length} games are final${voids?` · ${voids} void by commissioner ruling`:''}. Full-field data is not published for this week.`;
+    $('leaderName').textContent=ties>1?tiedLeaders.map(x=>x.name).join(' / '):(lead?.name||'—');$('leaderRecord').textContent=lead?`${lead.w}–${lead.l}`:'0–0';$('leaderKicker').textContent=f===M.length?'Group winner':!graded&&ties>1?'Tracked entries':ties>1?'Tracked leaders':'Group leader';
+    $('leaderNote').textContent=graded?(fm?`${ties>1?`${ties} tracked entries tied · `:''}Overall ${fieldRankLabel(fm)} of ${field.size} · ${outlookPhrase(fm)}.`:ties>1&&!t.final?`${ties} tracked entries are tied${tbVoid?' and there is no tiebreak this week (tiebreak game void)':''}. Full-field data is not published for this week.`:`${nflFinals} of ${M.length} games are final${voids?` · ${voids} void by commissioner ruling`:''}. Full-field data is not published for this week.`):'No game is final yet. Standings count final results only.';
   }
   $('bestWins').textContent=field?.bestWins??lead?.w??0;
   const pc=Math.round(f/M.length*100);$('progressText').textContent=`${pc}%`;$('progressBar').style.width=`${pc}%`;
@@ -515,7 +532,7 @@ function haltedStatus(e){for(const name of [e.status?.type?.name,e.competitions[
 // V1.3: the verified event's own kickoff timestamp (the feed's date, in UTC) rides along with the NFL fact so the Picks view
 // can group games by kickoff; it grades nothing, and without one the kickoff last verified for the game is kept.
 const kickoffOf=(e,old)=>typeof e?.date==='string'&&Number.isFinite(Date.parse(e.date))?e.date:(old?.kickoff??null);
-function parseEvent(e,a,h,old,tiebreakGame=false){const pair=exactCompetitorPair(e);if(!pair)return{game:old,warning:`${a}-${h}: malformed competitor data ignored`};const {away,home}=pair,st=e.status?.type?.state||'pre',done=e.status?.type?.completed===true,as=score(away.score),hs=score(home.score);if((st==='in'||done)&&(as===null||hs===null))return{game:old,warning:`${a}-${h}: invalid score ignored`};const issue=done?finalEvidenceIssue(e,away,home,as,hs):null;if(issue)return{game:old,warning:`${a}-${h}: final with contradictory ${issue} ignored`};const tied=done&&as===hs,halted=done?null:haltedStatus(e);return{halted:!!halted,game:{away:a,home:h,state:st,completed:done,winner:done&&!tied?(as>hs?a:h):null,awayScore:as,homeScore:hs,detail:String(e.status?.type?.shortDetail||e.status?.type?.detail||(done?(tied?'Final · Tie':'Final'):'Scheduled')),eventId:e.id?String(e.id):old.eventId,kickoff:kickoffOf(e,old)},warning:halted?`${a}-${h}: ${tiebreakGame?'tiebreak game':'game'} halted (${halted}), not graded; awaiting a pool ruling or official resolution`:null}}
+function parseEvent(e,a,h,old,tiebreakGame=false){const pair=exactCompetitorPair(e);if(!pair)return{game:old,warning:`${a}-${h}: malformed competitor data ignored`};const {away,home}=pair,st=e.status?.type?.state||'pre',done=e.status?.type?.completed===true,as=score(away.score),hs=score(home.score);if((st==='in'||done)&&(as===null||hs===null))return{game:old,warning:`${a}-${h}: invalid score ignored`};const issue=done?finalEvidenceIssue(e,away,home,as,hs):null;if(issue)return{game:old,warning:`${a}-${h}: final with contradictory ${issue} ignored`};const tied=done&&as===hs,halted=done?null:haltedStatus(e);return{halted:!!halted,haltedName:halted||null,game:{away:a,home:h,state:st,completed:done,winner:done&&!tied?(as>hs?a:h):null,awayScore:as,homeScore:hs,detail:String(e.status?.type?.shortDetail||e.status?.type?.detail||(done?(tied?'Final · Tie':'Final'):'Scheduled')),eventId:e.id?String(e.id):old.eventId,kickoff:kickoffOf(e,old)},warning:halted?`${a}-${h}: ${tiebreakGame?'tiebreak game':'game'} halted (${halted}), not graded; awaiting a pool ruling or official resolution`:null}}
 function eventContextWarning(e,a,h,context=CFG){
   const season=e?.season?.year,seasonType=e?.season?.type,week=e?.week?.number;
   if(season!=null&&Number(season)!==context.season)return `${a}-${h}: feed season ${season} does not match ${context.season}`;
@@ -526,12 +543,16 @@ function eventContextWarning(e,a,h,context=CFG){
 function selectEvent(events,a,h,old,context=CFG){const q=events.filter(e=>{const c=e?.competitions?.[0],competitors=Array.isArray(c?.competitors)?c.competitors:[],x=competitors.find(v=>v?.homeAway==='away'),y=competitors.find(v=>v?.homeAway==='home');return norm(x?.team?.abbreviation)===a&&norm(y?.team?.abbreviation)===h});if(!q.length)return{event:null,warning:`${a}-${h}: expected game missing from feed`,missing:true};if(q.length!==1)return{event:null,warning:`${a}-${h}: duplicate events ignored`};const e=q[0],pair=exactCompetitorPair(e);if(!pair||norm(pair.away?.team?.abbreviation)!==a||norm(pair.home?.team?.abbreviation)!==h)return{event:null,warning:`${a}-${h}: malformed competitor data ignored`};const contextWarning=eventContextWarning(e,a,h,context);if(contextWarning)return{event:null,warning:contextWarning};if(old.eventId&&e.id&&String(e.id)!==String(old.eventId))return{event:null,warning:`${a}-${h}: event identity changed`};return{event:e,warning:null}}
 // The protected feed path over one week's published games: each game is read from its own exact event, and on any problem
 // the last verified game is kept and the problem reported.
-function verifiedGames(events,matchups,facts,tiebreakIndex,context){const issues=[],next=matchups.map(([a,h],i)=>{const s=selectEvent(events,a,h,facts[i],context);if(s.warning)issues.push({i,text:s.warning,missing:s.missing===true});if(!s.event)return facts[i];const p=parseEvent(s.event,a,h,facts[i],i===tiebreakIndex);if(p.warning)issues.push({i,text:p.warning,halted:p.halted});return p.game});return{next,issues}}
+function verifiedGames(events,matchups,facts,tiebreakIndex,context){const issues=[],next=matchups.map(([a,h],i)=>{const s=selectEvent(events,a,h,facts[i],context);if(s.warning)issues.push({i,text:s.warning,missing:s.missing===true});if(!s.event)return facts[i];const p=parseEvent(s.event,a,h,facts[i],i===tiebreakIndex);if(p.warning)issues.push({i,text:p.warning,halted:p.halted,name:p.haltedName});return p.game});return{next,issues}}
 function ageSeconds(ts){const ms=Date.parse(ts);if(!Number.isFinite(ms))return null;const delta=Date.now()-ms;if(delta<-60000)return null;return Math.max(0,Math.floor(delta/1000))}
-// HDC-15: published data that could not be verified is never LIVE: it takes LIVE's (or DELAYED's) place and rides along with
-// every more serious state, which keeps its precedence.
+// HDC-15: published data that could not be verified is never presented as a clean feed: it takes the place of a clean
+// feed's "Updated ..." (or DELAYED's) and rides along with every more serious state, which keeps its precedence.
+// The line is about the feed only: how fresh it is and whether its data can be trusted. It never says what the games
+// are doing, so a week that has not started, one being played and one that is over all read the same while the feed
+// is fresh. Game status is said where games are (the grid, the Pick Board, the week's chip), in the same words.
+const agoText=age=>age<5?'just now':age<60?`${age}s ago`:age<3600?`${Math.floor(age/60)}m ago`:`${Math.floor(age/3600)}h ago`;
 function showPaused(){$('sync').textContent="PICK'EM PAUSED · refreshes on return";$('dot').style.background='var(--dim)'}
-function setSync(fetchedAt,warnings=[],{hold=false,review=false,stale=false}={}){lastFetchedAt=typeof fetchedAt==='string'?fetchedAt:null;SHARE_FEED={cfg:CFG,fetchedAt:lastFetchedAt,failed:false,incomplete:warnings.length>0,warnings:warnings.length,review};if(document.body.dataset.view==='survivor'){showPaused();announce();return}const age=ageSeconds(lastFetchedAt),delayed=age===null||age>30,incomplete=warnings.length>0,published=PUB_STALE!==null,label=hold?'ON HOLD':incomplete?'INCOMPLETE':review?'UNDER REVIEW':published?'PUBLISHED DATA STALE':delayed?'DELAYED':'LIVE',ageText=age===null?'age unknown':`data ${age}s old`;$('sync').textContent=`${label}${published&&label!=='PUBLISHED DATA STALE'?' · PUBLISHED DATA STALE':''}${stale?' · RULINGS STALE':''} · ${ageText}${warnings.length?` · ${warnings.length} warning${warnings.length===1?'':'s'}`:''}`;$('dot').style.background=hold?'var(--red)':incomplete||delayed||review||stale||published?'var(--gold)':'var(--green)';announce()}
+function setSync(fetchedAt,warnings=[],{hold=false,review=false,stale=false}={}){lastFetchedAt=typeof fetchedAt==='string'?fetchedAt:null;SHARE_FEED={cfg:CFG,fetchedAt:lastFetchedAt,failed:false,incomplete:warnings.length>0,warnings:warnings.length,review};if(document.body.dataset.view==='survivor'){showPaused();announce();return}const age=ageSeconds(lastFetchedAt),delayed=age===null||age>30,incomplete=warnings.length>0,published=PUB_STALE!==null,label=hold?'ON HOLD':incomplete?'INCOMPLETE':review?'UNDER REVIEW':published?'PUBLISHED DATA STALE':delayed?'DELAYED':'',ageText=age===null?'update time unknown':`Updated ${agoText(age)}`;$('sync').textContent=[label,published&&label!=='PUBLISHED DATA STALE'?'PUBLISHED DATA STALE':'',stale?'RULINGS STALE':'',ageText,warnings.length?`${warnings.length} warning${warnings.length===1?'':'s'}`:''].filter(Boolean).join(' · ');$('dot').style.background=hold?'var(--red)':incomplete||delayed||review||stale||published?'var(--gold)':'var(--green)';announce()}
 // HDC-15: the score feed (headers and body) is time-limited and abandoned with its refresh, like the publication reads. One
 // that runs out of time fails as a timeout, which the refresh reports as FEED UNAVAILABLE; one abandoned because a newer
 // refresh or week took over fails as an abort, which update() reports nothing for. So a timeout is told apart by which
@@ -664,10 +685,10 @@ function shareSnapshot(){
     return{name:p.name,w:p.w,l:p.l,left:p.left,groupRank:rank,leader:tiedWith(p,lead,t),noPicks:p.noSubmission===true,tiebreakDelta:Number.isFinite(p.diff)?p.diff:null,field:fm?{rank:fm.rank,tieCount:fm.tieCount,label:fieldRankLabel(fm),topPercent:fm.topPercent,behind:fm.behind}:null};
   });
   return{ready:true,contest:'pickem',season:PUB.season,week:PUB.week,revision:PUB.revision,
-    // live is the feed's own count of games in progress and stays so (HDC-11). halted and unverified say how many of
-    // those the page does not treat as being played: the feed halted them, or the page reports another problem with
-    // them or holds them. A card, which leaves the page, says those apart; the page's own counts do not change.
-    games:{total:M.length,final:nflFinals,void:voids,live:G.filter(g=>g.state==='in'&&!g.completed).length,remaining:M.length-nflFinals-voids,...stoppedCounts()},
+    // live is the feed's own count of games in progress, kept whole so nothing is lost. halted and unverified say how many
+    // of those are not being played: the feed halted them, or the page reports another problem with them or holds them.
+    // The page's Live figure (playingCount), Home and the cards all say those apart from the games being played.
+    games:{total:M.length,final:nflFinals,void:voids,live:G.filter(g=>g.state==='in'&&!g.completed).length,remaining:M.length-nflFinals-voids,...stoppedCounts(),...unstartedFact(nflFinals,voids)},
     fieldSize:field?field.size:null,tiebreak:{final:t.final,void:tiebreakVoid()},entries,
     feed:{fetchedAt:feed.fetchedAt,failed:feed.failed,incomplete:feed.incomplete,warnings:feed.warnings,review:feed.review},
     hold:rulingsUnavailable(),rulingsStale:rulingsStale(),publishedStale:PUB_STALE!==null,
@@ -686,8 +707,8 @@ function swingShareSnapshot(){
       field:f?{pct:f.pct,total:f.total}:null,impact:impactOnce(index,team,LAST_RACE)};
   };
   // halted: the protected feed path reports this game as halted (suspended, postponed, canceled, forfeit). The page's own
-  // grid and counts are unchanged by that (HDC-11); the flag only lets the Swing board and the card not draw a game
-  // that is stopped in the colour of a game being played.
+  // grid markup is unchanged by that (HDC-11); the flag lets the Swing board and the card not draw a game that is
+  // stopped in the colour of a game being played.
   // stopped: the page reports any problem with this game (a halt, or a fault in what the feed says about it) or holds
   // it: the two facts the Picks snapshot gives as issue and hold, so the card and the board cannot disagree.
   const halted=new Set(FEED_ISSUES.filter(x=>x.halted===true).map(x=>x.i)),troubled=new Set(FEED_ISSUES.filter(reportableIssue).map(x=>x.i));
@@ -775,10 +796,30 @@ function stoppedCounts(){
   const halted=playing.filter(i=>halts.has(i)).length,unverified=playing.filter(i=>!halts.has(i)&&(troubled.has(i)||!!G[i].hold)).length;
   return{...(halted?{halted}:{}),...(unverified?{unverified}:{})};
 }
+// The games being played right now: the ones the feed describes as in progress, less the ones it has halted and the ones the
+// page reports a problem with or holds (stoppedCounts), which are said apart. The snapshots keep the feed's own count
+// (games.live) beside those two counts, so nothing is lost; the page's Live figure is the games actually being played.
+// A void does not say whether its game was played, so the counts alone would call a week "started" because of one (a game canceled
+// and voided before the rest begin). Where the feed shows that no game has kicked off or finished, the share snapshot says so
+// (started:false), and only then; without the key a void counts as a game decided.
+function unstartedFact(nflFinals,voids){
+  return voids>0&&nflFinals===0&&!G.some(g=>g.state==='in'&&!g.completed)&&!NFL.some(x=>x.state==='in'||x.completed)?{started:false}:{};
+}
+function playingCount(){const s=stoppedCounts();return Math.max(0,G.filter(g=>g.state==='in'&&!g.completed).length-(s.halted||0)-(s.unverified||0))}
+// The word the feed gives a halted game, from the status name it used (a closed set: no feed text is shown), by game.
+function haltedWords(){
+  const word=name=>/POSTPON/i.test(name)?'Postponed':/SUSPEND/i.test(name)?'Suspended':/CANCEL/i.test(name)?'Canceled':/FORFEIT/i.test(name)?'Forfeit':'Halted';
+  return new Map(FEED_ISSUES.filter(x=>x.halted===true&&reportableIssue(x)).map(x=>[x.i,word(String(x.name||''))]));
+}
 function picksSnapshot(){
   if(!CFG||!PUB)return{ready:false,reason:"Pick'em picks have not loaded yet."};
   if(switching)return{ready:false,reason:'Another week is loading. The picks follow once it is on screen.'};
-  const field=fieldAvailable(),issues=new Map(FEED_ISSUES.filter(reportableIssue).map(x=>[x.i,x.text]));
+  // kind is the NFL fact as the Games grid states it, which calls a suspended game live and a postponed one upcoming. Two
+  // facts say what more the page knows: haltedAs, the word the feed gave a game it has halted (Postponed, Suspended,
+  // Canceled, Forfeit; null for any other game), and stopped, that the page reports a problem with the game or holds it
+  // (the same fact the Swings snapshot gives). The Pick Board says such a game by its own word, never as live or upcoming;
+  // nothing about its grade, the standings or the page's grid changes.
+  const field=fieldAvailable(),issues=new Map(FEED_ISSUES.filter(reportableIssue).map(x=>[x.i,x.text])),halts=haltedWords();
   return{ready:true,contest:'pickem',season:PUB.season,week:PUB.week,revision:PUB.revision,fieldSize:field?P.length+F.length:null,tiebreakIndex:TIEBREAK_INDEX,
     entrants:P.map(p=>({name:p.name,noSubmission:p.noSubmission===true})),
     games:M.map(([away,home],i)=>{
@@ -788,7 +829,7 @@ function picksSnapshot(){
       return{index:i,away:teamFacts(away),home:teamFacts(home),kickoff:fact.kickoff||null,date:CFG.games[i].date||CFG.games[i].sourceDate||null,
         kind,status:g.void||g.hold?`${g.void?'VOID':'HOLD'} · ${note}`:state(g),note,detail:fact.detail||null,
         awayScore:show?score(fact.awayScore):null,homeScore:show?score(fact.homeScore):null,winner:g.winner||null,
-        void:g.void===true,hold:g.hold?String(g.hold):null,underReview:g.underReview||null,tiebreak:i===TIEBREAK_INDEX,issue:issues.get(i)||null,
+        void:g.void===true,hold:g.hold?String(g.hold):null,underReview:g.underReview||null,tiebreak:i===TIEBREAK_INDEX,issue:issues.get(i)||null,haltedAs:halts.get(i)||null,stopped:issues.has(i)||!!g.hold,
         ownership:awayShare&&homeShare?{away:share(awayShare),home:share(homeShare)}:null,
         picks:P.map(p=>({name:p.name,team:p.picks[i]||null,result:pickGrade(p.picks[i],g)}))};
     })};

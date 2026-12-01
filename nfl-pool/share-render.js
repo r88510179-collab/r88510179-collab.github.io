@@ -33,8 +33,9 @@ export const MARGIN=64;
 export const MIN_TYPE=18;
 // How many Swing Games a card lists before the rest are counted in one line.
 export const SWING_ROWS=Object.freeze({post:5,story:8,square:3});
-// A stamp's ink by tone. 'ok' (a week in progress) and 'final' are filled; 'good' is an entry still alive.
-const TONE={ok:'accent',good:'win',final:'ink',warn:'warn',bad:'loss'};
+// A stamp's ink by tone. 'ok' (a week in progress) and 'final' are filled; 'good' is an entry still alive; 'idle' (a week that
+// has not started) is outlined in plain ink.
+const TONE={ok:'accent',good:'win',final:'ink',warn:'warn',bad:'loss',idle:'ink2'};
 
 // ---- Type. One helper sets, fits and records every string.
 const fontOf=(o,size)=>`${o.italic?'italic ':''}${o.weight||400} ${size}px ${o.family||DISPLAY}`;
@@ -77,7 +78,25 @@ function stamp(ctx,L,T,label,tone,xRight,baseline,{size=28,max=520}={}){
 const clock=card=>{const parts=String(card.snapshot||'').split(', ');return parts.length>=3?parts[parts.length-1]:''};
 // ---- Words that leave the page. The page may say LIVE, because the page keeps updating. A card, the text sent with it
 // and its description are a snapshot: they say "in progress" and when the snapshot was taken, never LIVE.
-export const snapshotWords=text=>typeof text==='string'?text.replace(/\bLIVE\b/g,'IN PROGRESS').replace(/\bLive\b/g,'In progress').replace(/\blive\b/g,'in progress'):text;
+// idle: the Pick'em week this text is about has not started, so its status (the one LIVE the card builder says of a clean,
+// unfinished week) is NOT STARTED, not "in progress". On the combined card only Pick'em's LIVE is that one.
+export const snapshotWords=(text,{idle=false,dashboard=false}={})=>{
+  if(typeof text!=='string')return text;
+  const said=!idle?text:dashboard?text.replace(/(\b(?:Pick|PICK)['’](?:em|EM)(?: Week \d+)?(?: ·)?) LIVE\b/g,'$1 NOT STARTED'):text.replace(/\bLIVE\b/g,'NOT STARTED');
+  return said.replace(/\bLIVE\b/g,'IN PROGRESS').replace(/\bLive\b/g,'In progress').replace(/\blive\b/g,'in progress');
+};
+// ---- The week's state, in the words every surface uses. The card builder (share-card.js) calls any clean, unfinished week LIVE,
+// whether or not a game has been played, and a clean finished one FINAL; every other state it names is already specific
+// (INCOMPLETE, DELAYED, ON HOLD, UNDER REVIEW, ...STALE, FEED UNAVAILABLE). A week has not started while nothing in it is final
+// and nothing is in progress (a game the feed has halted is counted in `live`, and a week with one is INCOMPLETE anyway). A void does
+// not say whether its game was played, so a week with a void and nothing else decided has not started only when the page says so
+// (started:false: the feed shows no game kicked off or finished); a page that does not say counts a void as a game decided.
+export const notStarted=games=>!!games&&[games.total,games.final,games.void,games.live,games.remaining].every(n=>Number.isInteger(n))&&games.total>0&&games.final===0&&games.live===0&&games.remaining>0&&(games.void===0||games.started===false);
+// A status as the page says it: LIVE becomes NOT STARTED or IN PROGRESS; any other status is returned as it is.
+export function weekStatus(status,games){
+  if(!status||status.label!=='LIVE')return status;
+  return notStarted(games)?{...status,label:'NOT STARTED',tone:'idle'}:{...status,label:'IN PROGRESS'};
+}
 const stampOf=(card,status=card.status)=>status.label==='LIVE'?{...status,label:clock(card)?`As of ${clock(card)}`:'In progress'}:{...status,label:snapshotWords(status.label)};
 
 // ---- The page furniture: nameplate, kicker and stamp, headline, dek, dateline.
@@ -326,12 +345,16 @@ export function asShared(card,snapshot=null){
   const games=card.contest==='dashboard'?snapshot?.pickem?.games:snapshot?.games,apart=text=>apartFromPlaying(text,games);
   const status=st=>st&&typeof st.detail==='string'&&apart(st.detail)!==st.detail?{...st,detail:apart(st.detail)}:st;
   if(games){card={...card,...(card.status?{status:status(card.status)}:{}),summary:apart(card.summary),alt:apart(card.alt)};if(card.pickem?.status)card.pickem={...card.pickem,status:status(card.pickem.status)}}
+  // A Pick'em week that has not started is said so: its stamp is outlined NOT STARTED, not "as of" a time in the red of a
+  // week in progress, and its words never call it in progress. Survivor's own status is left as the card builder made it.
+  const dash=card.contest==='dashboard',idle=card.contest!=='survivor'&&notStarted(games)&&(dash?card.pickem?.status:card.status)?.label==='LIVE';
+  if(idle){const said=st=>({...st,label:'NOT STARTED',tone:'idle'});card=dash?{...card,pickem:{...card.pickem,status:said(card.pickem.status)}}:{...card,status:said(card.status)}}
   const keep=namesWithTheWord(card);
   // A line's words are a snapshot's, except inside an entry's name, which is left as its owner wrote it.
   const snapshotLine=line=>{
     let parts=[line];
     for(const name of keep)parts=parts.flatMap(part=>typeof part!=='string'?[part]:part.split(name).flatMap((piece,i)=>i?[{name},piece]:[piece]));
-    return parts.map(part=>typeof part==='string'?snapshotWords(part):part.name).join('');
+    return parts.map(part=>typeof part==='string'?snapshotWords(part,{idle,dashboard:dash}):part.name).join('');
   };
   const words=text=>typeof text==='string'?text.split('\n').map(line=>/^https?:\/\//.test(line)?line:snapshotLine(line)).join('\n'):text;
   const when=typeof card.snapshot==='string'&&card.snapshot.trim()?card.snapshot.trim():'';

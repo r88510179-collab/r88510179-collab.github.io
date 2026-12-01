@@ -472,7 +472,7 @@ await check('time limits: a history read that never answers is abandoned after 1
   assert.equal(v.homeNotes()[0],'Loading the season record…','Week 1 is still loading');
   let from=v.calls.length;await v.refresh();
   assert.deepEqual(lane(v,from).row,[],'the read still waiting is not started a second time');
-  assert.match(v.$('sync').textContent,/^LIVE · /,'the page’s own refresh completed');
+  assert.match(v.$('sync').textContent,/^Updated /,'the page’s own refresh completed');
   await clock.advance(READ_TIMEOUT_MS);
   assert.deepEqual(v.homeNotes(),['Season record incomplete: Week 1 could not be loaded (timed out). It returns once every published week is verified.']);
   delete v.net.hooks.row;from=v.calls.length;await v.refresh();

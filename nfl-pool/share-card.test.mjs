@@ -901,7 +901,7 @@ await check('the Studio’s card switcher: all five cards, the open one pressed;
     await ui.click('Copy link');assert.match(ui.doc.copies[0],/\?view=survivor&season=2026&sw=5$/,'the actions act on the card on screen');
     // A card that cannot be made truthfully says why, offers nothing, and another card still works.
     ui.byText('Results').fire('click');await flush();
-    assert.equal(ui.title().textContent,'Share weekly results');assert.equal(ui.message().textContent,'Weekly results can be shared once every game is final and verified. This week is LIVE; the Pick’em standings can be shared meanwhile.');
+    assert.equal(ui.title().textContent,'Share weekly results');assert.equal(ui.message().textContent,'Weekly results can be shared once every game is final and verified. This week is IN PROGRESS; the Pick’em standings can be shared meanwhile.');
     assert.equal(ui.actions().hidden,true);assert.equal(ui.image().hidden,true);assert.deepEqual(pressed(ui,'data-studio-kind'),['results']);
     ui.byText('Standings').fire('click');await flush();
     assert.equal(ui.actions().hidden,false);assert.equal(ui.image().hidden,false);assert.equal(ui.title().textContent,"Share Pick'em standings");

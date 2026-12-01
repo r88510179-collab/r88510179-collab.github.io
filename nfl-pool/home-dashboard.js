@@ -1,4 +1,4 @@
-// Pool Center Home dashboard: the Home view's eight collapsible sections (Quick Overview, Live Standings, Pool Alerts,
+// Pool Center Home dashboard: the Home view's eight collapsible sections (Quick Overview, Standings, Pool Alerts,
 // Survivor Quick View, Game Watch, Group Scenarios, Pool Status, Field Report), shown, hidden, reordered, expanded or
 // collapsed as the participant prefers and remembered in this browser only; the Customize Dashboard dialog with its four
 // layout presets; the Survivor summary and both contests' status chips; and the Share menu's housekeeping (share-ui.js does
@@ -9,7 +9,7 @@
 // no rendered text, computes no result, and starts no timer: each app says when its snapshot may have changed
 // (poolcenter:update) and the dashboard re-reads it then.
 import {pickemStatus,survivorStatus} from './share-card.js?v=2';
-import {apartFromPlaying} from './share-render.js?v=1';
+import {apartFromPlaying,weekStatus} from './share-render.js?v=2';
 
 // Preferences live under one versioned key; anything stored under it that does not validate falls back to the defaults.
 // Version 2 added the Pool Alerts and Field Report sections and the layout presets. Version 1's key is read whenever
@@ -20,7 +20,7 @@ export const LEGACY_STORAGE_KEY='poolcenter.home.dashboard.v1';
 export const PREFERENCES_VERSION=2;
 export const SECTIONS=Object.freeze([
   Object.freeze({id:'overview',title:'Quick Overview',required:true,expanded:true}),
-  Object.freeze({id:'standings',title:'Live Standings',required:false,expanded:true}),
+  Object.freeze({id:'standings',title:'Standings',required:false,expanded:true}),
   Object.freeze({id:'games',title:'Game Watch',required:false,expanded:true}),
   Object.freeze({id:'alerts',title:'Pool Alerts',required:false,expanded:true}),
   Object.freeze({id:'survivor',title:'Survivor Quick View',required:false,expanded:true}),
@@ -125,21 +125,29 @@ export function contestStatus(contest,snapshot,{now=Date.now()}={}){
     if(contest==='pickem'){
       // The line of totals says a halted game, or one the page will not count, apart from the games being played, as the
       // card does (share-render.js), so Home and the cards still never disagree. The feed's own count stays in the snapshot.
+      // The chip says the week as it is: the card builder's LIVE is NOT STARTED until a game has been played, then IN
+      // PROGRESS (weekStatus, the same words the cards use); FINAL and every qualified state are said as they were.
       const status=pickemStatus(snapshot,{now});
-      return{...status,detail:apartFromPlaying(status.detail,snapshot.games),ready:true};
+      return{...weekStatus(status,snapshot.games),detail:apartFromPlaying(status.detail,snapshot.games),ready:true};
     }
     return{...survivorStatus(snapshot,{now}),ready:true};
   }catch{return{label:'UNAVAILABLE',tone:'bad',detail:`The ${name} snapshot could not be read.`,flags:[],ready:false}}
 }
-// The page's own "Live" figure is the feed's count of games in progress, and a game the feed has halted is among them
-// (HDC-11 keeps that figure exactly as the feed gives it). Under it Home says how many of those are not being played, in
-// the words of the cards. Empty when there are none, which is the case in an ordinary week.
+// The page's own "Live" figure is the games being played: the feed's count of games in progress, less a game the feed has
+// halted and one the page will not count for another reason (weekly-app.js playingCount). Under it Home says how many of
+// those it left out, in the words of the cards. Empty when there are none, which is the case in an ordinary week.
 export function liveNote(snapshot){
   const g=snapshot?.ready===true?snapshot.games:null,some=n=>Number.isInteger(n)&&n>0?n:0;
   if(!g||!Number.isInteger(g.live))return'';
   const halted=some(g.halted),unverified=some(g.unverified);
   if(halted+unverified<1||halted+unverified>g.live)return'';
-  return`incl. ${[halted?`${halted} halted`:'',unverified?`${unverified} unverified`:''].filter(Boolean).join(' · ')}`;
+  return[halted?`${halted} halted`:'',unverified?`${unverified} unverified`:''].filter(Boolean).join(' · ');
+}
+// The Standings section's title follows the week: Live Standings while it is in progress, Final Standings once every game is
+// resolved, and plain Standings otherwise (before a game, or while the week is qualified: incomplete, delayed, on hold...).
+export function standingsTitle(snapshot,{now=Date.now()}={}){
+  const label=contestStatus('pickem',snapshot,{now}).label;
+  return label==='IN PROGRESS'?'Live Standings':label==='FINAL'?'Final Standings':'Standings';
 }
 // The games in progress as Home's lines of totals say them: "2 live", or, when the snapshot says some of those are not
 // being played, "1 live · 1 halted" (a game with nothing being played gives only the other words). Parts, to be joined.
@@ -180,7 +188,7 @@ export function groupFieldPulse(snapshot,{now=Date.now()}={}){
     bestLabel:Number.isInteger(best.field.tieCount)&&best.field.tieCount>1?`T-${best.field.rank}`:`#${best.field.rank}`,
     bestPercent:percent(best),
     topQuarter:submitted.filter(e=>percent(e)<=25).length,
-    delayed:status.label!=='LIVE'&&status.label!=='FINAL',status:status.label
+    delayed:!['IN PROGRESS','NOT STARTED','FINAL'].includes(status.label),status:status.label
   };
 }
 export function groupFieldPulseHtml(snapshot,{now=Date.now()}={}){
@@ -234,12 +242,13 @@ const pill=status=>{const s=String(status||'').toUpperCase(),cls=s==='RULING'?'p
 export function overviewHtml({pickem=null,survivor=null}={},{now=Date.now()}={}){
   const pk=contestStatus('pickem',pickem,{now}),sv=contestStatus('survivor',survivor,{now});
   // The chip's detail is shown under the facts only while it says more than they do: a warning, a reason, a failure.
-  const panel=(contest,st,line,facts)=>`<div class="dash-contest dash-contest-${contest}" data-dash-contest="${contest}"><div class="dash-contest-head"><span class="dash-contest-name">${esc(NAME[contest])}</span>${chip(st)}</div><div class="dash-contest-line">${esc(line)}</div>${facts?`<div class="dash-contest-facts">${facts}</div>`:''}${st.tone==='ok'||st.tone==='final'?'':`<div class="dash-contest-note">${esc(st.detail)}</div>`}</div>`;
+  const panel=(contest,st,line,facts)=>`<div class="dash-contest dash-contest-${contest}" data-dash-contest="${contest}"><div class="dash-contest-head"><span class="dash-contest-name">${esc(NAME[contest])}</span>${chip(st)}</div><div class="dash-contest-line">${esc(line)}</div>${facts?`<div class="dash-contest-facts">${facts}</div>`:''}${st.tone==='ok'||st.tone==='final'||st.tone==='idle'?'':`<div class="dash-contest-note">${esc(st.detail)}</div>`}</div>`;
   let pkLine='—',pkFacts='';
   if(pk.ready){
     const s=pickem,g=s.games;
     pkLine=`Week ${s.week} · revision ${s.revision} · data ${formatAge(Date.parse(s.feed.fetchedAt),now)}`;
-    pkFacts=`<span>Leader <b>${esc(leaderText(s))}</b></span><span>${s.fieldSize===null?'Field <b>not published</b>':`Field <b>${s.fieldSize}</b> entries`}</span><span>Games <b>${g.final}/${g.total}</b> final${gamesInPlay(g).map(part=>` · ${part}`).join('')}${g.void?` · ${g.void} void`:''}</span>`;
+    // Nothing is graded until a game is final, so before then nobody leads: the entries are named as tracked, as the page's own heading does.
+    pkFacts=`<span>${g.final>0||g.remaining===0?'Leader':'Tracked'} <b>${esc(leaderText(s))}</b></span><span>${s.fieldSize===null?'Field <b>not published</b>':`Field <b>${s.fieldSize}</b> entries`}</span><span>Games <b>${g.final}/${g.total}</b> final${gamesInPlay(g).map(part=>` · ${part}`).join('')}${g.void?` · ${g.void} void`:''}</span>`;
   }
   let svLine='—',svFacts='';
   if(sv.ready){
@@ -303,6 +312,9 @@ export function boot(){
     if(fieldPulse)fieldPulse.innerHTML=groupFieldPulseHtml(snapshots.pickem,{now});
     const note=document.getElementById('liveNote');
     if(note){const text=liveNote(snapshots.pickem);if(note.textContent!==text)note.textContent=text;note.hidden=!text}
+    // The title is written only when it changes, so the section's accessible name is not re-announced on every refresh.
+    const title=document.getElementById('dash-standings-title');
+    if(title){const text=standingsTitle(snapshots.pickem,{now});if(title.textContent!==text)title.textContent=text}
     for(const [id,node] of sections){const summary=node.querySelector('[data-dash-summary]');if(summary)summary.textContent=sectionSummary(id,snapshots,{now})}
   }
   function setCollapsed(id,collapsed){

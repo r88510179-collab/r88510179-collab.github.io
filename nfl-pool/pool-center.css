@@ -101,7 +101,7 @@ input[type="checkbox"],input[type="radio"],.dash-panel input[type="checkbox"],.d
 .dash-status.tone-final{color:var(--pc-ink);border-color:var(--pc-ink)}
 .dash-status.tone-warn,.status-pill.survivor-live,.status-pill.survivor-review,.survivor-feed.warn{color:var(--pc-warn);border-color:currentColor;background:none}
 .dash-status.tone-bad,.status-pill.survivor-out{color:var(--pc-loss);border-color:currentColor;background:none}
-.dash-status.tone-muted,.status-pill.survivor-pending{color:var(--pc-ink-3)}
+.dash-status.tone-muted,.dash-status.tone-idle,.status-pill.survivor-pending{color:var(--pc-ink-3)}
 .status-pill.clinched,.status-pill.winner{color:var(--pc-bg);border-color:var(--pc-ink);background:var(--pc-ink)}
 .status-pill.survivor-hold{color:var(--pc-hold);border-color:currentColor;background:none}
 .dash-contest-facts .status-pill{margin-left:4px;padding:2px 6px;font-size:11px}
@@ -408,14 +408,16 @@ td.void .pick-result,td.hold .pick-result{font-size:11px;font-weight:700}
 .pm-kind-live .pm-moment{padding:3px 6px 2px;border:0;background:var(--pc-accent);color:var(--pc-on-accent)}
 .pm-slate-pill-final,.pm-status-final,.pm-slate-pill-upcoming,.pm-status-upcoming{color:var(--pc-ink-3);border-color:var(--pc-hair)}
 .pm-slate-pill-void,.pm-status-void{color:var(--pc-info);border-color:currentColor}
-.pm-slate-pill-hold,.pm-status-hold{color:var(--pc-hold);border-color:currentColor}
+.pm-slate-pill-hold,.pm-status-hold,.pm-slate-pill-halted,.pm-status-halted{color:var(--pc-hold);border-color:currentColor}
+.pm-status-unverified{color:var(--pc-loss);border-color:currentColor}
 .pm-slate-pill-tie,.pm-slate-pill-review,.pm-status-tie,.pm-flag-review{color:var(--pc-warn);border-color:currentColor}
 .pm-slate-pill-issue,.pm-flag-issue{color:var(--pc-loss);border-color:currentColor}
 .pm-slate-pill-tiebreak,.pm-flag-tiebreak{color:var(--pc-ink);border-color:var(--pc-ink)}
 .pm-card,.pm-card.pm-kind-live,.pm-card.pm-kind-tie,.pm-card.pm-kind-void,.pm-card.pm-kind-hold,.pm-card.is-expanded{border:0;border-top:1px solid var(--pc-hair);border-radius:0;background:none;box-shadow:none;overflow:visible}
 .pm-card.pm-kind-live{border-top-color:transparent;box-shadow:inset 0 3px 0 var(--pc-accent)}
-/* A card the page draws as live while it reports a problem on that game (a suspension, a fault in the feed) carries the
-   page's own flag for it. Such a game is not being played: no red rule, no red chip, and no LIVE beside the flag. */
+/* A snapshot from a page that does not say which games are halted or stopped (haltedAs, stopped) still draws a game it reports
+   a problem on as live, with the page's own flag. Such a game is not being played: no red rule, no red chip, and no LIVE
+   beside the flag. The page now says it (picks-mobile.js effectiveKind): its card is HALTED or NOT VERIFIED and has no live look. */
 .pm-card.pm-kind-live:has(.pm-flag-issue){border-top-color:var(--pc-hair);box-shadow:none}
 .pm-card.pm-kind-live:has(.pm-flag-issue) .pm-moment{padding:0;background:none;color:var(--pc-hold)}
 .pm-card.pm-kind-live:has(.pm-flag-issue) .pm-status-live{display:none}

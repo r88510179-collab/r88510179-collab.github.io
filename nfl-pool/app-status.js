@@ -1,6 +1,6 @@
 // Pool Center page status: one plain line under the week band that says, on every view, when the page is not showing a
 // normal, current week, and what to do about it. Loading while the week first arrives; the weekly data could not be loaded
-// (with Try again); no week published yet; the device is offline; live scores are not arriving (with Refresh scores). It
+// (with Try again); no week published yet; the device is offline; scores are not arriving (with Refresh scores). It
 // also marks <body> with the state (data-pool-state: loading, ready, failed) so the first paint can show placeholders
 // instead of zeros. Presentation only: the state is read from what weekly-app.js already answers (its season state says
 // whether the week loaded or why not; its share snapshot says whether this page's own scores have arrived or failed) and
@@ -20,7 +20,7 @@ export function pageStatus({season=null,pickem=null,online=true}={}){
   const loaded=season?.ready===true||season?.switching===true;
   if(!loaded)return{state:'loading',tone:'info',text:'Loading the published week…',action:null};
   if(online===false)return{state:'ready',tone:'warn',text:'This device is offline. The week on screen is the last one loaded here; scores and new publications need a connection.',action:null};
-  if(pickem?.ready===true&&pickem.feed?.failed===true)return{state:'ready',tone:'warn',text:'Live scores are not reaching this page. Standings show the last verified results until they do.',action:'refresh'};
+  if(pickem?.ready===true&&pickem.feed?.failed===true)return{state:'ready',tone:'warn',text:'Scores are not reaching this page. Standings show the last verified results until they do.',action:'refresh'};
   if(pickem&&pickem.ready!==true&&/could not be loaded/i.test(pickem.reason||''))return{state:'ready',tone:'warn',text:'Scores for this week could not be loaded yet, so nothing is graded. The page keeps trying.',action:'refresh'};
   return{state:'ready',tone:null,text:'',action:null};
 }

@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {STORAGE_KEY,LEGACY_STORAGE_KEY,PREFERENCES_VERSION,SECTIONS,DENSITIES,PRESETS,SPOTLIGHT_ENTRANT,defaultPreferences,presetPreferences,matchingPreset,migrateLegacy,normalizePreferences,readPreferences,writePreferences,
-  formatAge,contestStatus,liveNote,gamesInPlay,leaderText,groupFieldPulse,groupFieldPulseHtml,spotlightText,sectionSummary,overviewHtml,survivorQuickViewHtml} from './home-dashboard.js';
+  formatAge,contestStatus,liveNote,standingsTitle,gamesInPlay,leaderText,groupFieldPulse,groupFieldPulseHtml,spotlightText,sectionSummary,overviewHtml,survivorQuickViewHtml} from './home-dashboard.js';
 
 const failures=[];
 const check=async(name,fn)=>{try{await fn()}catch(error){failures.push(`${name}: [${error?.code||error?.name}] ${error?.message||error}`)}};
@@ -41,7 +41,7 @@ const SUMMARISED=['overview','standings','survivor','games','scenarios','pulse']
 // ---- Preferences.
 await check('the defaults: eight sections in order, none hidden, the three deeper ones collapsed, compact; the Quick Overview is the one required section; an ended Survivor run goes last and folded',()=>{
   assert.equal(STORAGE_KEY,'poolcenter.home.dashboard.v2');assert.equal(LEGACY_STORAGE_KEY,'poolcenter.home.dashboard.v1');assert.equal(PREFERENCES_VERSION,2);assert.deepEqual(DENSITIES,['compact','detailed']);assert.equal(SPOTLIGHT_ENTRANT,'DJS');
-  assert.deepEqual(SECTIONS.map(s=>[s.id,s.title,s.required,s.expanded]),[['overview','Quick Overview',true,true],['standings','Live Standings',false,true],['games','Game Watch',false,true],['alerts','Pool Alerts',false,true],['survivor','Survivor Quick View',false,true],
+  assert.deepEqual(SECTIONS.map(s=>[s.id,s.title,s.required,s.expanded]),[['overview','Quick Overview',true,true],['standings','Standings',false,true],['games','Game Watch',false,true],['alerts','Pool Alerts',false,true],['survivor','Survivor Quick View',false,true],
     ['scenarios','Group Scenarios',false,false],['pulse','Pool Status',false,false],['insights','Field Report',false,false]]);
   assert.deepEqual(defaultPreferences(),{version:2,order:DEFAULT_ORDER,hidden:[],collapsed:DEFAULT_COLLAPSED,density:'compact'});
   assert.deepEqual(defaultPreferences(ARCHIVED),{version:2,order:ARCHIVED_ORDER,hidden:[],collapsed:['survivor',...DEFAULT_COLLAPSED],density:'compact'});
@@ -135,7 +135,7 @@ await check('in a week with a halted game Home says it apart from the games bein
   for(const o of [{halted:3},{halted:2,unverified:1},{halted:-1},{halted:1.5},{halted:'1'}])assert.equal(contestStatus('pickem',pickem(games(o)),{now:NOW}).detail,'12 of 16 games final · 2 live',JSON.stringify(o));
   // The note under the page's Live figure, which keeps the feed's number.
   assert.deepEqual([liveNote(pickem(games({halted:1}))),liveNote(pickem(games({unverified:1}))),liveNote(pickem(games({halted:1,unverified:1}))),liveNote(pickem(games({halted:2})))],
-    ['incl. 1 halted','incl. 1 unverified','incl. 1 halted · 1 unverified','incl. 2 halted']);
+    ['1 halted','1 unverified','1 halted · 1 unverified','2 halted']);
   for(const snap of [null,undefined,{},{ready:false},pickem(),pickem(games({halted:0})),pickem(games({halted:3})),pickem(games({halted:1,live:'2'}))])assert.equal(liveNote(snap),'',JSON.stringify(snap)?.slice(0,60));
   // Home's other lines of totals say the same: the Quick Overview's facts and Pool Status's collapsed line.
   assert.deepEqual([gamesInPlay({live:2}),gamesInPlay({live:2,halted:1}),gamesInPlay({live:2,halted:2}),gamesInPlay({live:3,halted:1,unverified:1}),gamesInPlay({live:2,halted:3}),gamesInPlay({live:0}),gamesInPlay({live:2,halted:0}),gamesInPlay(null)],
@@ -157,7 +157,7 @@ await check('a contest’s chip: the share card’s own status when the snapshot
   assert.deepEqual(contestStatus('survivor',{ready:false,reason:'Survivor is not published yet: No published Survivor weeks found'}).label,'UNAVAILABLE');
   assert.deepEqual(contestStatus('pickem',{ready:false}).detail,"Pick'em has nothing to show yet.");
   const pk=contestStatus('pickem',pickem(),{now:NOW});
-  assert.deepEqual([pk.label,pk.tone,pk.detail,pk.ready],['LIVE','ok','12 of 16 games final · 2 live',true]);
+  assert.deepEqual([pk.label,pk.tone,pk.detail,pk.ready],['IN PROGRESS','ok','12 of 16 games final · 2 live',true]);
   assert.deepEqual(contestStatus('pickem',pickem({games:{total:16,final:16,void:0,live:0,remaining:0},entries:pickem().entries.map(e=>({...e,left:0,w:e.w+4}))}),{now:NOW}).label,'FINAL');
   assert.equal(contestStatus('pickem',pickem({feed:{...pickem().feed,fetchedAt:iso(NOW-45000)}}),{now:NOW}).label,'DELAYED');
   assert.equal(contestStatus('pickem',pickem({hold:true}),{now:NOW}).label,'ON HOLD');
@@ -184,7 +184,7 @@ await check('ages, leaders and the spotlight game read as the page says them',()
 });
 await check('the collapsed summaries come from the same snapshots as the expanded sections: both chips, the leader, the field’s counts with the spotlight entrant, the slate, the race and the game',()=>{
   const both={pickem:pickem(),survivor:survivor()},o={now:NOW};
-  assert.deepEqual(SUMMARISED.map(id=>sectionSummary(id,both,o)),["Pick'em LIVE · Survivor LIVE",'D.C. 10–2','42 of 120 remaining · 8 pending · DJS OUT','KC 17–14 BUF · 3rd 7:41','D.C. ALIVE · JC ALIVE · DJS ALIVE · Thaddeus OUT','12/16 final · 2 live']);
+  assert.deepEqual(SUMMARISED.map(id=>sectionSummary(id,both,o)),["Pick'em IN PROGRESS · Survivor LIVE",'D.C. 10–2','42 of 120 remaining · 8 pending · DJS OUT','KC 17–14 BUF · 3rd 7:41','D.C. ALIVE · JC ALIVE · DJS ALIVE · Thaddeus OUT','12/16 final · 2 live']);
   assert.deepEqual(['alerts','insights'].map(id=>sectionSummary(id,both,o)),['',''],'Pool Alerts and the Field Report write their own lines');
   assert.equal(sectionSummary('pulse',{pickem:pickem({games:{total:16,final:11,void:1,live:0,remaining:4}})},o),'11/16 final · 1 void · 4 left');
   assert.equal(sectionSummary('pulse',{pickem:pickem({games:{total:16,final:16,void:0,live:0,remaining:0}})},o),'16/16 final');
@@ -199,9 +199,9 @@ await check('the collapsed summaries come from the same snapshots as the expande
 });
 await check('the Quick Overview markup: each contest its own panel, chip, week and revision, facts and (only when it says more) the chip’s detail; names are escaped',()=>{
   const html=overviewHtml({pickem:pickem(),survivor:survivor()},{now:NOW});
-  assert.match(html,/^<div class="dash-contest dash-contest-pickem" data-dash-contest="pickem"><div class="dash-contest-head"><span class="dash-contest-name">Pick&#39;em<\/span><span class="dash-status tone-ok">LIVE<\/span><\/div><div class="dash-contest-line">Week 5 · revision 2 · data 8s ago<\/div><div class="dash-contest-facts"><span>Leader <b>D.C. 10–2<\/b><\/span><span>Field <b>87<\/b> entries<\/span><span>Games <b>12\/16<\/b> final · 2 live<\/span><\/div><\/div>/);
+  assert.match(html,/^<div class="dash-contest dash-contest-pickem" data-dash-contest="pickem"><div class="dash-contest-head"><span class="dash-contest-name">Pick&#39;em<\/span><span class="dash-status tone-ok">IN PROGRESS<\/span><\/div><div class="dash-contest-line">Week 5 · revision 2 · data 8s ago<\/div><div class="dash-contest-facts"><span>Leader <b>D.C. 10–2<\/b><\/span><span>Field <b>87<\/b> entries<\/span><span>Games <b>12\/16<\/b> final · 2 live<\/span><\/div><\/div>/);
   assert.match(html,/<div class="dash-contest dash-contest-survivor" data-dash-contest="survivor"><div class="dash-contest-head"><span class="dash-contest-name">Survivor<\/span><span class="dash-status tone-ok">LIVE<\/span><\/div><div class="dash-contest-line">Week 5 · revision 7 · results 6s ago<\/div><div class="dash-contest-facts"><span>Remaining <b>42<\/b> of 120<\/span><span>Pending <b>8<\/b><\/span><span>DJS <span class="status-pill survivor-out">OUT<\/span><\/span><\/div><\/div>$/);
-  assert(!html.includes('dash-contest-note'),'a clean LIVE adds no note');
+  assert(!html.includes('dash-contest-note'),'a clean IN PROGRESS adds no note');
   const warned=overviewHtml({pickem:pickem({feed:{...pickem().feed,failed:true}}),survivor:survivor({publishedStale:true})},{now:NOW});
   assert.match(warned,/tone-bad">FEED UNAVAILABLE<\/span>[\s\S]*<div class="dash-contest-note">Score feed unavailable · last verified \d{1,2}:\d{2} [AP]M · 12 of 16 games final · 2 live<\/div>/,'the page shows the time in the device’s own zone');
   assert.match(warned,/tone-warn">PUBLISHED DATA STALE<\/span>[\s\S]*<div class="dash-contest-note">Newest publication not verified · revision 7 shown · 8 entries pending<\/div>/);
@@ -432,7 +432,7 @@ await check('the page part annotates the Live figure and the Pick’em chip with
   const note=()=>p.doc.getElementById('liveNote');
   assert.deepEqual([note().textContent,note().hidden],['',true],'an ordinary week: nothing under the Live figure');
   p.answers.pickem=()=>pickemFresh({games:{total:16,final:12,void:0,live:2,remaining:4,halted:1}});p.update('pickem');
-  assert.deepEqual([note().textContent,note().hidden],['incl. 1 halted',false]);
+  assert.deepEqual([note().textContent,note().hidden],['1 halted',false]);
   assert.equal(p.text('[data-dash-contest="pickem"] .dash-contest-facts'),'Leader D.C. 10–2Field 87 entriesGames 12/16 final · 1 live · 1 halted');
   assert.equal(p.summary('pulse'),'12/16 final · 1 live · 1 halted');
   assert.equal(p.doc.getElementById('liveCount').textContent,'0','the Live figure itself is the page’s: this module leaves its text as the page wrote it');
@@ -442,13 +442,13 @@ await check('the page part annotates the Live figure and the Pick’em chip with
 });
 await check('the Quick Overview and the Survivor Quick View show the snapshots the apps answer with, each contest its own, and follow each app’s poolcenter:update',async()=>{
   const p=await page();
-  assert.equal(p.text('[data-dash-contest="pickem"] .dash-status'),'LIVE');
+  assert.equal(p.text('[data-dash-contest="pickem"] .dash-status'),'IN PROGRESS');
   assert.match(p.text('[data-dash-contest="pickem"] .dash-contest-line'),/^Week 5 · revision 2 · data (just now|\ds ago)$/);
   assert.equal(p.text('[data-dash-contest="pickem"] .dash-contest-facts'),'Leader D.C. 10–2Field 87 entriesGames 12/16 final · 2 live');
   assert.equal(p.text('[data-dash-contest="survivor"] .dash-status'),'LIVE');
   assert.match(p.text('[data-dash-contest="survivor"] .dash-contest-line'),/^Week 5 · revision 7 · results (just now|\ds ago)$/);
   assert.equal(p.text('[data-dash-contest="survivor"] .dash-contest-facts'),'Remaining 42 of 120Pending 8DJS OUT');
-  assert.deepEqual(SUMMARISED.map(id=>p.summary(id)),["Pick'em LIVE · Survivor LIVE",'D.C. 10–2','42 of 120 remaining · 8 pending · DJS OUT','KC 17–14 BUF · 3rd 7:41','D.C. ALIVE · JC ALIVE · DJS ALIVE · Thaddeus OUT','12/16 final · 2 live']);
+  assert.deepEqual(SUMMARISED.map(id=>p.summary(id)),["Pick'em IN PROGRESS · Survivor LIVE",'D.C. 10–2','42 of 120 remaining · 8 pending · DJS OUT','KC 17–14 BUF · 3rd 7:41','D.C. ALIVE · JC ALIVE · DJS ALIVE · Thaddeus OUT','12/16 final · 2 live']);
   const sv=p.doc.getElementById('dashSurvivor');
   assert.deepEqual(sv.querySelectorAll('.dash-metric b').map(b=>b.textContent),['120','42','8','50']);
   assert.deepEqual(sv.querySelectorAll('.dash-entrant').map(r=>[r.querySelector('.dash-entrant-name').textContent,r.querySelector('.dash-entrant-pick').textContent,r.querySelector('.status-pill').textContent]),[['D.C.','KC','ALIVE'],['DJS','BUF','OUT'],['Thaddeus','SF','PENDING']]);
@@ -460,13 +460,13 @@ await check('the Quick Overview and the Survivor Quick View show the snapshots t
   assert.match(p.text('[data-dash-contest="survivor"] .dash-contest-line'),/^Week 6 · revision 1/);
   assert.match(p.text('[data-dash-contest="pickem"] .dash-contest-line'),/^Week 5 · revision 2/,"Pick'em keeps its own week");
   assert.equal(p.summary('survivor'),'30 of 120 remaining · 8 pending · DJS ALIVE');
-  assert.equal(p.summary('overview'),"Pick'em LIVE · Survivor LIVE");
+  assert.equal(p.summary('overview'),"Pick'em IN PROGRESS · Survivor LIVE");
   assert.deepEqual(sv.querySelectorAll('.dash-entrant .status-pill').map(x=>x.textContent),['OUT','ALIVE','OUT']);
   // Pick'em moves to a later week on its own.
   p.answers.pickem=()=>pickemFresh({week:6,revision:1,games:{total:14,final:0,void:0,live:0,remaining:14},entries:pickem().entries.map((e,i)=>({...e,w:0,l:0,left:14,groupRank:1,leader:true,field:null})),fieldSize:null,spotlight:{away:'DEN',home:'KC',status:'Sun 4:25 PM',live:false,final:false,awayScore:null,homeScore:null}});
   p.update('pickem');
   assert.match(p.text('[data-dash-contest="pickem"] .dash-contest-line'),/^Week 6 · revision 1/);
-  assert.equal(p.text('[data-dash-contest="pickem"] .dash-contest-facts'),'Leader D.C. / JC / DJS / Thaddeus 0–0Field not publishedGames 0/14 final');
+  assert.equal(p.text('[data-dash-contest="pickem"] .dash-contest-facts'),'Tracked D.C. / JC / DJS / Thaddeus 0–0Field not publishedGames 0/14 final','nothing is final, so the entries are tracked: nobody leads yet');
   assert.deepEqual([p.summary('standings'),p.summary('pulse'),p.summary('games')],['D.C. / JC / DJS / Thaddeus 0–0','0/14 final · 14 left','DEN @ KC · Sun 4:25 PM']);
   assert.match(p.text('[data-dash-contest="survivor"] .dash-contest-line'),/^Week 6 · revision 1/,'Survivor keeps its own');
   p.doc.dispatchEvent(new CustomEvent('poolcenter:update',{detail:{contest:'admin'}}));
@@ -477,7 +477,7 @@ await check('Survivor failing, not yet loaded or absent leaves the Pick’em sec
   assert.equal(p.text('[data-dash-contest="survivor"] .dash-status'),'LOADING');assert.equal(p.text('[data-dash-contest="survivor"] .dash-contest-note'),'Survivor results are still loading.');
   assert.equal(p.doc.getElementById('dashSurvivor').querySelectorAll('.dash-metric').length,0,'no counts, so no zeros');
   assert.equal(p.text('#dashSurvivor .dash-status'),'LOADING');assert.equal(p.text('#dashSurvivor p'),'Survivor results are still loading.');
-  assert.deepEqual([p.summary('overview'),p.summary('survivor'),p.summary('standings')],["Pick'em LIVE · Survivor LOADING",'Loading…','D.C. 10–2']);
+  assert.deepEqual([p.summary('overview'),p.summary('survivor'),p.summary('standings')],["Pick'em IN PROGRESS · Survivor LOADING",'Loading…','D.C. 10–2']);
   p.answers.survivor=()=>({ready:false,reason:'Survivor results for this week could not be loaded, so there is nothing to share yet.'});p.update('survivor');
   assert.equal(p.text('[data-dash-contest="survivor"] .dash-status'),'UNAVAILABLE');assert.equal(p.summary('survivor'),'Unavailable');
   p.answers.survivor=()=>null;p.update('survivor');
@@ -487,7 +487,7 @@ await check('Survivor failing, not yet loaded or absent leaves the Pick’em sec
   p.answers.survivor=()=>survivorFresh({feed:{at:Date.now()-2000,failed:true,interval:60000}});p.update('survivor');
   assert.equal(p.text('[data-dash-contest="survivor"] .dash-status'),'RESULT FEED UNAVAILABLE');
   assert.deepEqual(p.doc.getElementById('dashSurvivor').querySelectorAll('.dash-metric b').map(b=>b.textContent),['120','42','8','50'],'the last verified counts stay, labelled');
-  assert.equal(p.text('[data-dash-contest="pickem"] .dash-status'),'LIVE','Pick’em throughout');
+  assert.equal(p.text('[data-dash-contest="pickem"] .dash-status'),'IN PROGRESS','Pick’em throughout');
   const q=await page({pickemAnswer:()=>({ready:false,reason:'Scores for this week are still loading.'})});
   assert.equal(q.text('[data-dash-contest="pickem"] .dash-status'),'LOADING');
   assert.deepEqual([q.summary('standings'),q.summary('pulse'),q.summary('scenarios'),q.summary('games'),q.summary('survivor')],['Loading…','Loading…','Loading…','Loading…','42 of 120 remaining · 8 pending · DJS OUT']);
@@ -524,7 +524,7 @@ await check('a tap on a section header collapses or expands it: presentation onl
   assert.equal(p.body('standings').hidden,false);assert.equal(t.getAttribute('aria-expanded'),'true');assert.deepEqual(p.prefs().collapsed,DEFAULT_COLLAPSED);
   p.toggle('pulse').click();assert.equal(p.body('pulse').hidden,false);assert.deepEqual(p.prefs().collapsed,['scenarios','insights']);
   p.toggle('alerts').click();assert.equal(p.body('alerts').hidden,true);assert(p.doc.getElementById('poolAlertsTitle').closest('[hidden]')===null,'folding Pool Alerts keeps its headline');p.toggle('alerts').click();
-  p.toggle('overview').click();assert.equal(p.body('overview').hidden,true);assert.equal(p.summary('overview'),"Pick'em LIVE · Survivor LIVE",'the overview collapsed still says both statuses');
+  p.toggle('overview').click();assert.equal(p.body('overview').hidden,true);assert.equal(p.summary('overview'),"Pick'em IN PROGRESS · Survivor LIVE",'the overview collapsed still says both statuses');
   assert(p.writes.length>=4&&p.writes.every(([k])=>k===STORAGE_KEY),'only the dashboard key is written');assert.equal(p.store.size,1);
   p.answers.survivor=()=>survivorFresh({counts:{...survivor().counts,active:41,out:79}});p.update('survivor');
   assert.equal(p.summary('survivor'),'41 of 120 remaining · 8 pending · DJS OUT','a collapsed or expanded section keeps following the apps');
@@ -669,7 +669,7 @@ await check('the Home share menu runs through share-ui.js: each contest’s own 
   // Weekly results are refused while the week is live, saying what can be shared instead; the menu still closes.
   menu.setAttribute('open','');card('results').click();await flush();
   assert.equal(dialog.querySelector('#shareTitle').textContent,'Share weekly results');assert.equal(menu.hasAttribute('open'),false);
-  assert.equal(dialog.querySelector('.share-placeholder').textContent,'Weekly results can be shared once every game is final and verified. This week is LIVE; the Pick’em standings can be shared meanwhile.');
+  assert.equal(dialog.querySelector('.share-placeholder').textContent,'Weekly results can be shared once every game is final and verified. This week is IN PROGRESS; the Pick’em standings can be shared meanwhile.');
   assert.equal(dialog.querySelector('.share-actions').hidden,true);assert.equal(dialog.querySelector('.share-image').hidden,true);dialog.close();
   p.answers.pickem=()=>pickemFresh({games:{total:16,final:16,void:0,live:0,remaining:0},entries:pickem().entries.map(e=>({...e,w:e.w+2,l:e.l+2,left:0})),tiebreak:{final:true,void:false},spotlight:null});p.update('pickem');
   card('results').click();await flush();
@@ -754,6 +754,71 @@ await check('Home group-versus-field strip reuses Pick\'em snapshots, responds t
   p.answers.pickem=()=>pickemFresh();
   p.update('pickem');
   assert.match(el.innerHTML,/#3 <small>of 87/);
+});
+
+// The Quick Overview names a leader only once something is graded; before that it says whose entries these are.
+await check('the Quick Overview calls the group leader a leader only once a game is final',()=>{
+  const facts=g=>overviewHtml({pickem:pickem({games:{total:16,void:0,live:0,...g}}),survivor:survivor()},{now:NOW}).match(/<div class="dash-contest-facts"><span>([A-Za-z]+) <b>([^<]*)<\/b><\/span>/).slice(1);
+  assert.deepEqual(facts({final:12,remaining:4}),['Leader','D.C. 10–2'],'a week with finals: the leader');
+  assert.deepEqual(facts({final:0,remaining:16}),['Tracked','D.C. 10–2'],'nothing final: the entries are tracked, nobody leads yet');
+  assert.deepEqual(facts({final:0,remaining:0,void:16}),['Leader','D.C. 10–2'],'a week all of whose games are resolved is graded');
+  assert.equal(overviewHtml({pickem:pickem({games:{total:16,final:0,void:1,live:0,remaining:15}}),survivor:survivor()},{now:NOW}).includes('<span>Tracked <b>'),true,'a void alone grades nothing');
+});
+// ---- The week as Home says it (the report's decision 7): NOT STARTED, IN PROGRESS, FINAL or a qualified state, never LIVE.
+await check('the Pick’em chip says the week as it is: NOT STARTED until a game has been played, IN PROGRESS from then until the last is final, FINAL, and every qualified state as the card builder gave it',()=>{
+  const week=(o,snap={})=>pickem({games:{total:16,final:0,void:0,live:0,remaining:16,...o},...snap});
+  const said=snap=>{const st=contestStatus('pickem',snap,{now:NOW});return[st.label,st.tone,st.detail]};
+  assert.deepEqual(said(week({})),['NOT STARTED','idle','0 of 16 games final'],'nothing played');
+  assert.deepEqual(said(week({live:2})),['IN PROGRESS','ok','0 of 16 games final · 2 live'],'two kicked off');
+  assert.deepEqual(said(week({final:3,remaining:13})),['IN PROGRESS','ok','3 of 16 games final'],'between games: one has been played');
+  assert.deepEqual(said(week({void:1,remaining:15})),['IN PROGRESS','ok','0 of 16 games final · 1 void'],'a game voided is a game decided, and a page that does not say nothing was played is read that way');
+  assert.deepEqual(said(week({void:1,remaining:15,started:false})),['NOT STARTED','idle','0 of 16 games final · 1 void'],'where the page says nothing was played (a game canceled and voided before the rest begin), the week has not started');
+  assert.equal(standingsTitle(week({void:1,remaining:15,started:false}),{now:NOW}),'Standings');assert.equal(standingsTitle(week({void:1,remaining:15}),{now:NOW}),'Live Standings');
+  assert.deepEqual(said(week({final:16,remaining:0})),['FINAL','final','All 16 games final']);
+  const feed=o=>({feed:{fetchedAt:iso(NOW-8000),failed:false,incomplete:false,warnings:0,review:false,...o}});
+  assert.equal(said(week({},feed({incomplete:true,warnings:1})))[0],'INCOMPLETE','a qualified week is not called by its progress');
+  assert.equal(said(week({live:1,halted:1},feed({incomplete:true,warnings:1})))[0],'INCOMPLETE');
+  assert.equal(said(week({},feed({fetchedAt:iso(NOW-90000)})))[0],'DELAYED','a feed behind is DELAYED, whatever the games');
+  assert.equal(said(week({},feed({failed:true})))[0],'FEED UNAVAILABLE');assert.equal(said(week({},{hold:true}))[0],'ON HOLD');
+  assert.equal(said(week({},{publishedStale:true}))[0],'PUBLISHED DATA STALE');assert.equal(said(week({},{rulingsStale:true}))[0],'RULINGS STALE');
+  assert.equal(said(week({},feed({review:true})))[0],'UNDER REVIEW');
+  for(const o of [{},{live:2},{final:3,remaining:13},{final:16,remaining:0}])assert.doesNotMatch(said(week(o))[0],/\bLIVE\b/,`${JSON.stringify(o)}: Pick’em is never LIVE`);
+  assert.equal(contestStatus('survivor',survivor(),{now:NOW}).label,'LIVE','Survivor’s own chip is its own');
+  assert.equal(sectionSummary('overview',{pickem:week({}),survivor:survivor()},{now:NOW}),"Pick'em NOT STARTED · Survivor LIVE");
+});
+await check('the Standings title follows the week; the field box only calls a week delayed when it is; the quiet chip says all it has to say',()=>{
+  const week=(o,snap={})=>pickem({games:{total:16,final:12,void:0,live:2,remaining:4,...o},...snap});
+  assert.equal(standingsTitle(week({final:0,live:0,remaining:16}),{now:NOW}),'Standings','before a game: nothing is live yet');
+  assert.equal(standingsTitle(week({}),{now:NOW}),'Live Standings','while the week is in progress');
+  assert.equal(standingsTitle(week({final:16,live:0,remaining:0}),{now:NOW}),'Final Standings','when the week is over');
+  assert.equal(standingsTitle(week({live:1,halted:1},{feed:{...pickem().feed,incomplete:true,warnings:1}}),{now:NOW}),'Standings','a qualified week is not called live or final');
+  for(const snap of [null,{ready:false,reason:'Pick’em standings have not loaded yet.'},undefined])assert.equal(standingsTitle(snap,{now:NOW}),'Standings','nothing to say yet');
+  assert.equal(SECTIONS.find(x=>x.id==='standings').title,'Standings','the Customize list names the section, not its week');
+  // A week in progress, not started or final is not "last verified": only a feed that is behind, or a qualified week, is.
+  for(const o of [{final:0,live:0,remaining:16},{},{final:16,live:0,remaining:0}]){
+    const pulse=groupFieldPulse(week(o),{now:NOW});
+    assert.equal(pulse.delayed??false,false,`${JSON.stringify(o)}: not delayed`);
+  }
+  const behind=groupFieldPulse(week({},{feed:{...pickem().feed,fetchedAt:iso(NOW-90000)}}),{now:NOW});
+  assert.deepEqual([behind.state,behind.delayed,behind.status],['ready',true,'DELAYED']);
+  assert.match(groupFieldPulseHtml(week({},{feed:{...pickem().feed,fetchedAt:iso(NOW-90000)}}),{now:NOW}),/Last verified standings \(DELAYED\)\./);
+  assert.doesNotMatch(groupFieldPulseHtml(week({}),{now:NOW}),/Last verified standings/,'an ordinary week in progress carries no such caption');
+  // The chip of a week that has not started is quiet: it adds no note under facts that already say it.
+  const html=overviewHtml({pickem:pickem({games:{total:16,final:0,void:0,live:0,remaining:16}}),survivor:survivor()},{now:NOW});
+  assert(html.includes('<span class="dash-status tone-idle">NOT STARTED</span>')&&!html.slice(0,html.indexOf('data-dash-contest="survivor"')).includes('dash-contest-note'),'no second line repeating the facts');
+});
+await check('the page part writes the Standings title as the week changes, and only when it changes',async()=>{
+  const p=await page();
+  const title=()=>p.doc.getElementById('dash-standings-title');
+  assert.equal(title().textContent,'Live Standings','a week in progress');
+  const writes=[];let value=title().textContent;Object.defineProperty(title(),'textContent',{get:()=>value,set:v=>{writes.push(v);value=v},configurable:true});
+  p.update('pickem');p.update('pickem');assert.deepEqual(writes,[],'refreshes that change nothing write nothing, so the heading is not announced again');
+  p.answers.pickem=()=>pickemFresh({games:{total:16,final:0,void:0,live:0,remaining:16}});p.update('pickem');
+  assert.equal(title().textContent,'Standings');assert.equal(p.text('[data-dash-contest="pickem"] .dash-status'),'NOT STARTED');
+  p.answers.pickem=()=>pickemFresh({games:{total:16,final:16,void:0,live:0,remaining:0}});p.update('pickem');
+  assert.equal(title().textContent,'Final Standings');assert.equal(p.text('[data-dash-contest="pickem"] .dash-status'),'FINAL');
+  assert.deepEqual(writes,['Standings','Final Standings'],'one write for each change');
+  assert.equal(p.doc.querySelector('[data-dash-section="standings"]').getAttribute('aria-labelledby'),'dash-standings-title','the section is still named by its heading');
 });
 
 assert.equal(failures.length,0,`Home dashboard regressions failed (${failures.length}):\n  ${failures.join('\n  ')}`);

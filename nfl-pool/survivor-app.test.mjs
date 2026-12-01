@@ -1839,7 +1839,7 @@ function virtualClock(){
       const from=p.seen.length,sent=p.life.length;
       p.click('home');const C=p.clock.now();
       await p.clock.advance(2*PERIOD);
-      assert.deepEqual(p.pickemSettled(from).map(d=>[(d.t-C)/S,d.sync]),[[24,'LIVE · data 0s old']],`Pick’em's refresh completes; requests: ${p.life.slice(sent).map(r=>`${r.app}.${r.kind}@${(r.sent-C)/S}-${r.ended===null?'open':(r.ended-C)/S}:${r.how}`).join(' ')}`);
+      assert.deepEqual(p.pickemSettled(from).map(d=>[(d.t-C)/S,d.sync]),[[24,'Updated just now']],`Pick’em's refresh completes; requests: ${p.life.slice(sent).map(r=>`${r.app}.${r.kind}@${(r.sent-C)/S}-${r.ended===null?'open':(r.ended-C)/S}:${r.how}`).join(' ')}`);
       assert.deepEqual(p.life.slice(sent).filter(r=>r.app==='survivor'&&!scheduleRequest(r.app,r.kind,r)).map(r=>r.kind).sort(),['rulings','rulings','rulings','score'],'Survivor: only the refresh already on its way continues (its score feed and rulings)');
       assert.deepEqual(p.aborted(sent),[],'nothing is abandoned');
     });
@@ -2018,7 +2018,7 @@ console.log('survivor share-card regressions passed: the share snapshot is the r
       assert.deepEqual(p.tally(from),{pickem:FULLP,survivor:FULLP,token:0},'a minute later: both, each once');
       from=p.calls.length;p.tickAll();await flush();p.tickAll();await flush();
       assert.deepEqual(p.tally(from),{pickem:{index:2,row:0,rulings:6,score:2},survivor:NONEP,token:0},'the next two ticks: Pick’em alone');
-      assert.equal(p.$('svFeed').textContent,'LIVE · NFL results');assert.match(p.$('sync').textContent,/^LIVE/);
+      assert.equal(p.$('svFeed').textContent,'LIVE · NFL results');assert.match(p.$('sync').textContent,/^Updated /);
       p.click('standings');await flush();
       await clock.advance(HOME);from=p.calls.length;p.tickAll();await flush();
       assert.deepEqual(p.tally(from),{pickem:FULLP,survivor:NONEP,token:0},'Standings active: Pick’em alone, however old the Survivor results');

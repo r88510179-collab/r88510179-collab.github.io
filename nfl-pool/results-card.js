@@ -1,9 +1,11 @@
 // Shareable Weekly Results card (Share Studio): the finished week as a recap. It is the Pick'em standings card's own
 // snapshot and checks (buildCard validates the publication, the records, the ranks, the feed, the rulings), and it adds one
-// rule of its own: a result is shared only once the week is FINAL with nothing qualifying it. A week that is still live,
-// delayed, on hold, stale or under review has standings, not results, and the refusal says so. No DOM, no network, no
-// scoring: every name, record and rank is the standings card's.
+// rule of its own: a result is shared only once the week is FINAL with nothing qualifying it. A week that has not started,
+// is in progress, delayed, on hold, stale or under review has standings, not results, and the refusal says so in the words
+// the page uses for the week (share-render.js weekStatus). No DOM, no network, no scoring: every name, record and rank is
+// the standings card's.
 import {buildCard,shareLink} from './share-card.js?v=2';
+import {weekStatus} from './share-render.js?v=2';
 
 const refuse=reason=>({ok:false,reason});
 export function buildResultsCard(snapshot,options={}){
@@ -11,7 +13,7 @@ export function buildResultsCard(snapshot,options={}){
   const base=buildCard('pickem',snapshot,options);
   if(!base.ok)return base;
   if(base.status.label!=='FINAL'||base.status.flags.length)
-    return refuse(`Weekly results can be shared once every game is final and verified. This week is ${[base.status.label,...base.status.flags].join(' · ')}; the Pick’em standings can be shared meanwhile.`);
+    return refuse(`Weekly results can be shared once every game is final and verified. This week is ${[weekStatus(base.status,snapshot.games).label,...base.status.flags].join(' · ')}; the Pick’em standings can be shared meanwhile.`);
   const winners=base.rows.filter(r=>r.leader),level=winners.length===base.rows.length&&base.rows.length>1,first=winners[0];
   const names=winners.map(r=>r.name),joined=names.length>2?`${names.slice(0,-1).join(', ')} and ${names[names.length-1]}`:names.join(' and ');
   // The headline says who finished first in the tracked group, never who won the organizer's contest.

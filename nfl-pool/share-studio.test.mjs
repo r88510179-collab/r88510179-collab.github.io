@@ -9,7 +9,7 @@ import {readFileSync} from 'node:fs';
 import {buildCard,MAX_ROWS} from './share-card.js';
 import {buildSwingCard} from './swing-card.js';
 import {buildResultsCard} from './results-card.js';
-import {drawStudioCard,FORMATS,LOOKS,FONT_FACES,CARD_KINDS,SWING_ROWS,MARGIN,MIN_TYPE,isFormat,isLook,altFor,asShared,snapshotWords,apartFromPlaying} from './share-render.js';
+import {drawStudioCard,FORMATS,LOOKS,FONT_FACES,CARD_KINDS,SWING_ROWS,MARGIN,MIN_TYPE,isFormat,isLook,altFor,asShared,snapshotWords,apartFromPlaying,weekStatus,notStarted} from './share-render.js';
 
 const failures=[];
 const check=async(name,fn)=>{try{await fn()}catch(error){failures.push(`${name}: [${error?.code||error?.name}] ${error?.message||error}`)}};
@@ -74,7 +74,7 @@ const F0=FORMATS.post;
 // ---- The Weekly Results card.
 await check('weekly results are the standings card’s own checks plus one rule: FINAL, with nothing qualifying it',()=>{
   const live=buildResultsCard(pickem(),OPTS);
-  assert.deepEqual(live,{ok:false,reason:'Weekly results can be shared once every game is final and verified. This week is LIVE; the Pick’em standings can be shared meanwhile.'});
+  assert.deepEqual(live,{ok:false,reason:'Weekly results can be shared once every game is final and verified. This week is IN PROGRESS; the Pick’em standings can be shared meanwhile.'});
   assert.match(buildResultsCard(allFinal({feed:{...pickem().feed,fetchedAt:iso(NOW-90000)}}),OPTS).reason,/This week is DELAYED;/);
   assert.match(buildResultsCard(allFinal({publishedStale:true,rulingsStale:true}),OPTS).reason,/This week is PUBLISHED DATA STALE · RULINGS STALE;/);
   assert.match(buildResultsCard(allFinal({hold:true}),OPTS).reason,/This week is ON HOLD;/);
@@ -281,6 +281,57 @@ await check('what leaves the page is a snapshot: the picture, the text sent with
   // A card that was refused is passed on as it is; and the helper is exact about whole words.
   assert.deepEqual(asShared({ok:false,reason:'This week is LIVE'}),{ok:false,reason:'This week is LIVE'});
   assert.equal(snapshotWords('LIVE · 2 live · Live now · ALIVE · delivered · olive'),'IN PROGRESS · 2 in progress · In progress now · ALIVE · delivered · olive');
+});
+await check('a week that has not started is NOT STARTED on every card: an outlined stamp, never "as of" in the red of a week in progress, and words that call it neither in progress nor LIVE',()=>{
+  const idle=pickem({games:{total:16,final:0,void:0,live:0,remaining:16},entries:pickem().entries.map(e=>({...e,w:0,l:0,left:16,groupRank:1,leader:true}))}),SURVIVOR=survivor();
+  const built=buildCard('pickem',idle,OPTS),shared=asShared(built,idle);
+  assert.equal(built.ok,true,built.reason);assert.equal(built.status.label,'LIVE','the card builder is untouched: it calls any clean, unfinished week LIVE');
+  assert.deepEqual([shared.status.label,shared.status.tone,shared.status.detail],['NOT STARTED','idle','0 of 16 games final']);
+  const [first]=shared.shareText.split('\n');
+  assert.match(first,/^2026 Week 5 Pick'em Standings · NOT STARTED · snapshot [A-Z][a-z]{2} \d{1,2}, 2026, \d{1,2}:\d{2} [AP]M \S+$/);
+  assert.match(shared.summary,/^NOT STARTED — 0 of 16 games final$/m);assert.match(shared.alt,/^Pick'em Standings card, 2026 Week 5: NOT STARTED — 0 of 16 games final/);
+  for(const text of [first,shared.alt,...shared.summary.split('\n').filter(line=>!/^https?:/.test(line))])assert.doesNotMatch(text,/IN PROGRESS|\bLIVE\b/i,text);
+  // The picture: an outlined stamp in plain ink; a week in progress is the filled red one, stamped with its time.
+  const stamp=layout=>layout.texts.find(t=>t.role==='stamp');
+  for(const look of ['paper','night']){
+    const picture=draw(shared,{format:'post',look}).layout,mark=stamp(picture);
+    assert.deepEqual([mark.text,mark.fill],['NOT STARTED',LOOKS[look].ink2],`${look}: outlined in plain ink`);
+    const playing=stamp(draw(asShared(buildCard('pickem',pickem(),OPTS),pickem()),{format:'post',look}).layout);
+    assert.deepEqual([/^AS OF \d/.test(playing.text),playing.fill],[true,LOOKS[look].onAccent],`${look}: a week in progress keeps its filled stamp and its time`);
+  }
+  // The same on every format, and the picture stays sound.
+  for(const format of Object.keys(FORMATS)){const layout=draw(shared,{format,look:'paper'}).layout;assertSound(layout,`NOT STARTED ${format}`);assert.deepEqual(roles(layout,'stamp'),['NOT STARTED']);}
+  // Weekly results are refused for a week that has not started, in the same words.
+  assert.equal(buildResultsCard(idle,OPTS).reason,'Weekly results can be shared once every game is final and verified. This week is NOT STARTED; the Pick’em standings can be shared meanwhile.');
+  assert.match(buildResultsCard(pickem(),OPTS).reason,/This week is IN PROGRESS;/);
+  // The combined card: only Pick'em's status is that of a week not started; Survivor says its own.
+  const both={pickem:idle,survivor:SURVIVOR},combined=asShared(buildCard('dashboard',both,OPTS),both);
+  assert.equal(combined.ok,true,combined.reason);
+  assert.deepEqual([combined.pickem.status.label,combined.pickem.status.tone,combined.survivor.status.label],['NOT STARTED','idle','LIVE'],'Survivor’s status is left as its builder made it');
+  assert.match(combined.shareText,/^2026 Weekly Dashboard · Pick'em Week 5 NOT STARTED · Survivor Week 5 IN PROGRESS · snapshot /);
+  assert.match(combined.summary,/^Pick'em Week 5 · NOT STARTED — 0 of 16 games final$/m);assert.match(combined.summary,/^Survivor Week 5 · IN PROGRESS — /m);
+  assert.match(combined.alt,/^Weekly Dashboard card, 2026: Pick'em Week 5 NOT STARTED, .*; Survivor Week 5 IN PROGRESS, /);
+  for(const text of [combined.shareText.split('\n')[0],combined.alt,combined.summary])assert.doesNotMatch(text,/\bLIVE\b|Pick'em Week 5 (?:· )?IN PROGRESS/,text);
+  assert.equal(stamp(draw(combined,{format:'post',look:'paper'}).layout).text,'NOT STARTED','the first contest on the picture');
+  // A week that has started, a Survivor card and a refused card are as they were.
+  const started=asShared(buildCard('pickem',pickem(),OPTS),pickem());assert.deepEqual([started.status.label,started.status.tone],['LIVE','ok']);
+  const sv=asShared(buildCard('survivor',SURVIVOR,OPTS),SURVIVOR);assert.deepEqual([sv.status.label,sv.status.tone],['LIVE','ok']);assert.match(sv.shareText,/ · IN PROGRESS · snapshot /);
+  const lone=asShared(buildCard('pickem',idle,OPTS));assert.equal(lone.status.label,'LIVE','without the snapshot there is no way to know the week has not started, so it is said as it always was');
+  // The helpers: a week has not started while nothing in it is final or void and nothing is in progress.
+  const g=(o={})=>({total:16,final:0,void:0,live:0,remaining:16,...o});
+  assert.equal(notStarted(g()),true);
+  assert.equal(notStarted(g({void:1,remaining:15,started:false})),true,'a void is all that was decided and the page says nothing was played');
+  assert.equal(notStarted(g({started:false})),true,'the word changes nothing where there is no void');
+  for(const [name,o] of [['a game in progress',{live:1}],['a final',{final:1,remaining:15}],['a void, where the page does not say nothing was played',{void:1,remaining:15}],['a void with started: true',{void:1,remaining:15,started:true}],['a void with a word that is not false',{void:1,remaining:15,started:'no'}],['a void and a game in progress',{void:1,live:1,remaining:14,started:false}],['a void and a final',{void:1,final:1,remaining:14,started:false}],['finished',{final:16,remaining:0}],['bad counts',{total:'16'}],['no games',{total:0,remaining:0}]])assert.equal(notStarted(g(o)),false,name);
+  for(const x of [null,undefined,{},[],'x'])assert.equal(notStarted(x),false);
+  const clean={label:'LIVE',tone:'ok',detail:'x',flags:[]};
+  assert.deepEqual(weekStatus(clean,g()),{label:'NOT STARTED',tone:'idle',detail:'x',flags:[]});assert.deepEqual(weekStatus(clean,g({live:2})),{label:'IN PROGRESS',tone:'ok',detail:'x',flags:[]});
+  for(const label of ['FINAL','INCOMPLETE','DELAYED','ON HOLD','UNDER REVIEW','PUBLISHED DATA STALE','RULINGS STALE','FEED UNAVAILABLE']){const st={label,tone:'warn',detail:'y',flags:[]};assert.equal(weekStatus(st,g()),st,`${label} is said as it was`)}
+  assert.equal(weekStatus(null,g()),null);
+  assert.equal(snapshotWords('LIVE · 2 live · Live',{idle:true}),'NOT STARTED · 2 in progress · In progress','a week that has not started: its status, and only its status');
+  assert.equal(snapshotWords("Pick'em Week 5 · LIVE — x\nSurvivor Week 5 · LIVE — y",{idle:true,dashboard:true}),"Pick'em Week 5 · NOT STARTED — x\nSurvivor Week 5 · IN PROGRESS — y");
+  assert.equal(snapshotWords("PICK'EM LIVE · SURVIVOR LIVE",{idle:true,dashboard:true}),"PICK'EM NOT STARTED · SURVIVOR IN PROGRESS");
+  assert.equal(snapshotWords('LIVE · 2 live · Live'),'IN PROGRESS · 2 in progress · In progress','without the option it is as it always was');
 });
 await check('worst cases stay sound: the longest names, the longest status, the most rows, no published field, a no-pick row and an entry under review',()=>{
   const long='Bartholomew Featherstonehaugh-Worthington III';
