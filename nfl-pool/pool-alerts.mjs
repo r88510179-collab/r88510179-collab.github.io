@@ -188,8 +188,9 @@ export function bootPoolAlerts(doc=globalThis.document,storage,win=globalThis){
     weeks.weeks[weekKey(release)]=release.revision;seen=publicationKey(release);save();
     doc.dispatchEvent(new CustomEvent('poolalerts:seen',{detail:{season:release.season,week:release.week,revision:release.revision}}));
     render();
-    // The notice is gone; the keyboard goes on from the top of the page's content instead of from nowhere.
-    doc.getElementById('main')?.focus?.();
+    // The notice is gone; the keyboard goes on from the top of the page's content instead of from nowhere. The page
+    // itself stays where it is: taking the focus must not also scroll the nameplate off a phone's screen.
+    doc.getElementById('main')?.focus?.({preventScroll:true});
   });
   // A notification tapped while Pool Center is already open: the service worker asks this page to open the week.
   try{

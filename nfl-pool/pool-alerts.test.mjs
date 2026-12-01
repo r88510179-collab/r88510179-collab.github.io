@@ -51,7 +51,7 @@ await group('the release notice at the top of Home is there only while the newes
   const page = () => {
     const clicks = new Map(), focused = [];
     const nodes = Object.fromEntries(ids.map(id => [id, {textContent: '', hidden: id === 'releaseNotice', className: '', removeAttribute(k) { delete this[k]; }, addEventListener(t, f) { clicks.set(id, f); }}]));
-    nodes.main = {focus() { focused.push('main'); }};
+    nodes.main = {focus(options) { focused.push(options?.preventScroll === true ? 'main' : 'main (and the page scrolled)'); }};
     const handlers = new Map(), saved = new Map(), seenEvents = [];
     const page = {nodes, saved, seenEvents, focused, current: {...state([w11, w12]), current: {week: w11}}, view: 'home'};
     const doc = {body: {dataset: {get view() { return page.view; }}}, getElementById: id => nodes[id], addEventListener: (t, f) => handlers.set(t, f),
