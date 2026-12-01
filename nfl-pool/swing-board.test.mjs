@@ -3,6 +3,7 @@
 // Picks snapshot (team colours, logos, kickoffs) only when those are the same published week. The rooting guide, the
 // against-the-grain marks, the states the board says in words, the markup and its escaping, and the page part.
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {swingBoardModel,swingBoardSummary,swingBoardHtml,swingJumpText} from './swing-board.js';
 import {monograms,markMap} from './entry-marks.js';
 
@@ -138,6 +139,23 @@ await check('the markup: the lead line, the rooting guide as one table (games do
   assert.equal(swingJumpText(swingBoardModel(all({swings:swings({swingGames:swings().swingGames.filter(g=>!g.live),games:{total:16,final:12,void:0,live:0,remaining:4}})}),OPTS)),'2 Swing Games left · rooting guide ↓');
   assert.deepEqual([swingJumpText(swingBoardModel(all({swings:swings({swingGames:[]})}),OPTS)),swingJumpText({state:'loading'})],['',''],'nothing to lead to: no line');
 });
+await check('a game that is stopped is not live, even where the feed still says it is under way: its score as it stood, no live colour, not counted live',()=>{
+  const live=swingBoardModel(all(),OPTS).games.find(g=>g.index===12);
+  assert.deepEqual([live.live,live.stopped,live.score],[true,false,{away:14,home:10}]);
+  // Three ways the page says a game is stopped: the feed halted it, the page reports a problem with it, it is on hold.
+  const cases=[['halted by the feed',{swings:swings({swingGames:swings().swingGames.map(g=>g.index===12?{...g,status:'Suspended',halted:true}:g)})}],
+    ['a feed issue on the game',{swings:swings({swingGames:swings().swingGames.map(g=>g.index===12?{...g,status:'Suspended'}:g)}),picks:picks({games:picks().games.map(g=>g.index===12?{...g,issue:'NYJ-NE: game halted (STATUS_SUSPENDED), not graded; awaiting a pool ruling or official resolution'}:g)})}],
+    ['on hold',{swings:swings({swingGames:swings().swingGames.map(g=>g.index===12?{...g,status:'Suspended'}:g)}),picks:picks({games:picks().games.map(g=>g.index===12?{...g,hold:'incident'}:g)})}]];
+  for(const [label,patch] of cases){
+    const model=swingBoardModel(all(patch),OPTS),game=model.games.find(g=>g.index===12),html=swingBoardHtml(model);
+    assert.deepEqual([model.state,game.live,game.stopped,game.score,game.status,model.live],['ready',false,true,{away:14,home:10},'Suspended',0],label);
+    assert(html.includes('<article class="sb-game" data-game="12" aria-label="NYJ at NE, Suspended">'),`${label}: the game is not marked live`);
+    assert(html.includes('<span class="sb-score">14–10</span><span class="sb-status">Suspended</span>'),`${label}: the score as it stood, the status in plain ink`);
+    assert(html.includes('<tr><th scope="row"><b>NYJ–NE</b><small>Suspended</small></th>'),`${label}: and on its row of the rooting guide`);
+    assert.doesNotMatch(html,/is-live/,`${label}: nothing on the board is in the live colour`);
+    assert.equal(swingJumpText(model),'3 Swing Games left · rooting guide ↓',`${label}: no game is counted live`);
+  }
+});
 await check('a kickoff time stands in for the status only of a game that is simply scheduled: on hold, postponed or with a feed issue, the page’s own status is shown',()=>{
   const lac=(status,facts={})=>{
     const model=swingBoardModel(all({swings:swings({swingGames:swings().swingGames.map(g=>g.index===13?{...g,status}:g)}),picks:picks({games:picks().games.map(g=>g.index===13?{...g,...facts}:g)})}),OPTS);
@@ -191,6 +209,30 @@ await check('boot asks the three snapshots, draws the board and marks the card; 
     assert.equal(root.hidden,false);assert.match(root.innerHTML,/No Swing Games remain/);
     globalThis.document={getElementById:()=>null};assert.equal(boot(),null);
   }finally{globalThis.setInterval=realSetInterval;delete globalThis.document;delete globalThis.location}
+});
+await check('in the page’s own games grid a game the page reports as stopped loses the live mark; the grid’s markup is otherwise left as the page drew it',async()=>{
+  const listeners={},root={hidden:true,html:'',get innerHTML(){return this.html},set innerHTML(v){this.html=v},closest:()=>null,querySelectorAll:()=>[]};
+  // Three rows the page drew as live: one being played, one the feed halted, one on hold.
+  const row=(away,home)=>{const classes=new Set(['game','live']);return{away,home,classes,classList:{toggle:(name,on)=>{if(on)classes.add(name);else classes.delete(name)}},
+    querySelectorAll:sel=>sel==='.abbr'?[{textContent:away},{textContent:` ${home} `}]:[]}};
+  const rows=[row('NYJ','NE'),row('LAC','LV'),row('TB','CAR')],grid={asked:[],querySelectorAll(sel){this.asked.push(sel);return rows}};
+  let games=picks().games.map(g=>g.index===13?{...g,issue:'LAC-LV: game halted (STATUS_SUSPENDED), not graded; awaiting a pool ruling or official resolution'}:g.index===15?{...g,hold:'incident'}:g);
+  globalThis.document={getElementById:id=>id==='swingBoard'?root:id==='gamegrid'?grid:null,addEventListener:(type,fn)=>{(listeners[type]||=[]).push(fn)},dispatchEvent:event=>{for(const fn of listeners[event.type]||[])fn(event);return true}};
+  globalThis.location={href:'https://example.test/nfl-pool/?view=games'};
+  document.addEventListener('poolcenter:share',event=>{if(event.detail.contest==='swings')event.detail.snapshot=swings({feed:{...swings().feed,fetchedAt:iso(Date.now()-2000)}})});
+  document.addEventListener('poolcenter:insights',event=>{event.detail.snapshot=insights()});
+  document.addEventListener('poolcenter:picks',event=>{event.detail.snapshot=picks({games})});
+  try{
+    await import('./swing-board.js?page=3');
+    assert.deepEqual(grid.asked,['.game.live'],'only rows the page drew as live are looked at');
+    assert.deepEqual(rows.map(r=>[r.away,[...r.classes].join(' ')]),[['NYJ','game live'],['LAC','game live is-stopped'],['TB','game live is-stopped']]);
+    // The feed calls the game ordinary again: the mark goes with the next announcement.
+    games=picks().games;document.dispatchEvent({type:'poolcenter:update',detail:{contest:'pickem'}});
+    assert.deepEqual(rows.map(r=>[...r.classes].join(' ')),['game live','game live','game live']);
+  }finally{delete globalThis.document;delete globalThis.location}
+  const css=readFileSync(new URL('./pool-center.css',import.meta.url),'utf8');
+  assert(css.includes('.game.live.is-stopped{padding-top:9px;border-top-color:var(--pc-hair);box-shadow:none}'),'no live rule over a stopped game');
+  assert(css.includes('.game.live.is-stopped .status{min-width:76px;padding:0;background:none;color:var(--pc-hold);font-weight:700}'),'and its status is not the red chip');
 });
 await check('a refresh that changes nothing writes nothing, a changed board keeps the opened game and the keyboard’s place, and nothing is worked out while another view is shown',async()=>{
   const listeners={},writes=[],asked=[];let focused=0;

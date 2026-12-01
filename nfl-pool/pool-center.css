@@ -255,6 +255,11 @@ body[data-group-level="true"] .home-standing-row.lead .home-rank,body[data-group
 .status{min-width:76px;color:var(--pc-ink-3);font:600 11px/1.25 var(--pc-text);letter-spacing:.05em;text-transform:uppercase}
 .game.live .status{justify-self:center;min-width:0;padding:4px 7px 3px;background:var(--pc-accent);color:var(--pc-on-accent);font-weight:700}
 .game.live .score{font-size:40px}
+/* A game the page reports as stopped (the feed halted it, or it has a feed problem or a hold on it) is not a game being
+   played: swing-board.js marks it, and it loses the live rule and colour. Its score stays, as it stood. */
+.game.live.is-stopped{padding-top:9px;border-top-color:var(--pc-hair);box-shadow:none}
+.game.live.is-stopped .status{min-width:76px;padding:0;background:none;color:var(--pc-hold);font-weight:700}
+.game.live.is-stopped .score{font-size:34px;color:var(--pc-ink-2)}
 .game.final .team:not(.winner) .abbr,.game.final .team:not(.winner) .score{color:var(--pc-ink-3)}
 .game.final .winner .abbr,.game.final .winner .score{color:var(--pc-ink)}
 .game.final.tie .status,.neutral{color:var(--pc-warn)}

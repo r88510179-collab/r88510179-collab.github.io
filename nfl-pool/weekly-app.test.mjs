@@ -2708,6 +2708,28 @@ console.log('weekly V1.3 mobile UX regressions passed: the Picks snapshot is the
   const again=swingBoardModel(read(),OPT).games.find(g=>g.index===2);
   assert.equal(v.warning(),'');assert.deepEqual([again.status,again.kickoff],['9/28 - 4:25 PM EDT','Mon, 8:15 PM EDT']);
 
+  // ---- A game suspended while it was being played. The page's own grid and counts are as HDC-11 leaves them (the game
+  // as the feed last described it); the Swing board and the card do not draw it in the colour of a game being played.
+  const suspended=(away,home,date)=>{const e=at(away,home,{name:'STATUS_SUSPENDED',state:'in',completed:false,shortDetail:'Suspended',detail:'Suspended'},date);
+    for(const c of e.competitions[0].competitors)c.score=c.homeAway==='home'?'13':'7';return e};
+  const live=(away,home,date)=>{const e=at(away,home,{name:'STATUS_IN_PROGRESS',state:'in',completed:false,shortDetail:'3rd 7:41',detail:'3rd Quarter'},date);
+    for(const c of e.competitions[0].competitors)c.score=c.homeAway==='home'?'10':'14';return e};
+  const stop=await view({weekConfig:cfg,initialScorePayload:{events:[final,live('BUF','MIA','2026-09-28T20:25Z'),suspended('SEA','SF','2026-09-28T20:05Z')]}});
+  assert.match(stop.warning(),/SEA-SF: game halted \(STATUS_SUSPENDED\), not graded/);
+  const stopSnap=reader(stop)();
+  assert.deepEqual(stopSnap.swings.swingGames.map(g=>[g.index,g.status,g.live,g.halted,g.awayScore,g.homeScore]),[[1,'3rd 7:41',true,false,14,10],[2,'Suspended',true,true,7,13]],
+    'the page says which game the feed halted, and nothing else about it changes');
+  assert.equal(stop.$('liveCount').textContent,'2','the page’s own count is HDC-11’s: the game as the feed last described it');
+  const stopBoard=swingBoardModel(stopSnap,OPT),stopHtml=swingBoardHtml(stopBoard);
+  assert.deepEqual(stopBoard.games.map(g=>[g.index,g.live,g.stopped,g.status,g.score]),[[1,true,false,'3rd 7:41',{away:14,home:10}],[2,false,true,'Suspended',{away:7,home:13}]]);
+  assert.equal(stopBoard.live,1,'one game is being played');
+  assert(stopHtml.includes('<span class="sb-score">7–13</span><span class="sb-status">Suspended</span>'),'the suspended game: its score as it stood, in plain ink');
+  assert(stopHtml.includes('<span class="sb-score">14–10</span><span class="sb-status is-live">3rd 7:41</span>'),'the game being played: in the live colour');
+  assert.equal((stopHtml.match(/class="sb-game is-live"/g)||[]).length,1);
+  const stopCard=buildSwingCard(stopSnap.swings,OPT);
+  assert.equal(stopCard.ok,true,stopCard.reason);assert.deepEqual(stopCard.games.map(g=>[g.index,g.live,g.halted]),[[1,true,false],[2,true,true]],'the card carries the flag to its renderer');
+  assert.match(asShared(stopCard).summary,/SEA vs SF · Suspended 7–13/);assert.doesNotMatch(asShared(stopCard).shareText,/\bLIVE\b/);
+
   // ---- The contest on hold (the rulings cannot be read) with every game actually played.
   const done=[final,game({away:'BUF',home:'MIA',awayScore:'20',homeScore:'10'}),game({away:'SEA',home:'SF',awayScore:'13',homeScore:'30'})];
   const held=await view({weekConfig:cfg,initialScorePayload:{events:done},store:pickemStore({nfl_incident_rulings:503})});

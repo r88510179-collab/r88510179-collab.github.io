@@ -42,7 +42,10 @@ export function swingBoardModel({swings=null,insights=null,picks=null}={},{now=D
       return{code:s.team,color:typeof team?.color==='string'&&/^#[0-9a-f]{3,8}$/i.test(team.color)?team.color:null,logo:typeof team?.logo==='string'&&team.logo.startsWith('https://')?team.logo:null,
         pickers:s.pickers.map(p=>({name:p.name,out:p.out})),pct:s.field?s.field.pct:null,total:s.field?s.field.total:null,against:!!s.field&&s.field.pct<=contrarian,impact:s.impact,ranks};
     };
-    return{index:g.index,away:side('away',g.away),home:side('home',g.home),status:g.status,live:g.live,score:g.live?{away:g.awayScore,home:g.homeScore}:null,
+    // A game that is stopped (the feed halted it, the page reports a problem with it, or it is on hold) is not live,
+    // even where the feed still says it is under way: it keeps its status and the score as it stood, in plain ink.
+    const stopped=g.halted===true||!!facts?.issue||!!facts?.hold;
+    return{index:g.index,away:side('away',g.away),home:side('home',g.home),status:g.status,live:g.live&&!stopped,stopped,score:g.live?{away:g.awayScore,home:g.homeScore}:null,
       kickoff:scheduled(g,facts)?kickoffText(facts.kickoff,timeZone):null,tiebreak:facts?.tiebreak===true,tieImpact:g.tieImpact};
   });
   // Rooting interests: each tracked entry's side in every remaining Swing Game, in the games' order.
@@ -75,7 +78,7 @@ function campHtml(s,home){
   return`<div class="sb-camp${home?' sb-home':''}"><span class="sb-label">On ${esc(s.code)}</span><div class="sb-marks">${marks}</div></div>`;
 }
 function gameHtml(g){
-  const a=g.away,h=g.home,mid=g.live?`<span class="sb-score">${g.score.away??'—'}–${g.score.home??'—'}</span><span class="sb-status is-live">${esc(g.status)}</span>`:`<span class="sb-at">at</span><span class="sb-status">${esc(g.kickoff||g.status)}</span>`;
+  const a=g.away,h=g.home,mid=g.score?`<span class="sb-score">${g.score.away??'—'}–${g.score.home??'—'}</span><span class="sb-status${g.live?' is-live':''}">${esc(g.status)}</span>`:`<span class="sb-at">at</span><span class="sb-status">${esc(g.kickoff||g.status)}</span>`;
   const pct=s=>`<span class="sb-pct${s.against?' is-against':''}">${s.pct}%${s.against?`<sup aria-hidden="true">${DAGGER}</sup>`:''}</span>`;
   const own=a.pct!==null&&h.pct!==null?`<div class="sb-own" aria-label="Full-field pick ownership: ${esc(a.code)} ${a.pct}%, ${esc(h.code)} ${h.pct}% of ${a.total} entries">${pct(a)}<span class="sb-bar" aria-hidden="true"><i style="width:${a.pct}%"></i></span>${pct(h)}</div>`
     :'<p class="sb-noown">Full-field ownership was not published for this week.</p>';
@@ -95,7 +98,7 @@ function guideHtml(m){
       const n=e.needs.find(x=>x.index===g.index);
       return n?`<td class="sb-cell${n.against?' is-against':''}"><b>${esc(n.team)}</b>${n.pct===null?'':`<small>${n.pct}%${n.against?`<sup aria-hidden="true">${DAGGER}</sup><span class="pc-sr"> against the grain</span>`:''}</small>`}</td>`:'<td class="sb-cell is-none">—</td>';
     }).join('');
-    return`<tr${g.live?' class="is-live"':''}><th scope="row"><b>${esc(g.away.code)}–${esc(g.home.code)}</b><small>${esc(g.live?g.status:g.kickoff||g.status)}</small></th>${cells}</tr>`;
+    return`<tr${g.live?' class="is-live"':''}><th scope="row"><b>${esc(g.away.code)}–${esc(g.home.code)}</b><small>${esc(g.score?g.status:g.kickoff||g.status)}</small></th>${cells}</tr>`;
   }).join('');
   const against=m.hasField&&m.guide.some(e=>e.needs.some(n=>n.against));
   return`<section class="sb-guide" aria-label="Rooting guide"><h3 class="sb-h">Rooting guide</h3><p class="sb-dek">The side each entry is on in the Swing Games still to be decided${m.hasField?', with the share of the field on that side':''}.</p>
@@ -122,11 +125,25 @@ export function boot(){
   if(!root)return null;
   const card=root.closest?.('.swings')||null,jump=document.getElementById('swingJump'),view=root.closest?.('[data-view-panel]')||null;
   let last=null;
+  // The page's own games grid marks a game live from the feed's state alone, and HDC-11 keeps that markup exactly as it
+  // is. After it is drawn, a game the page itself reports as stopped (a feed problem on it, or a hold) is marked here,
+  // so the stylesheet does not give it the colour of a game being played. Nothing but that one class is touched.
+  const grid=document.getElementById('gamegrid');
+  const markStopped=picks=>{
+    if(typeof grid?.querySelectorAll!=='function')return;
+    const stopped=new Set((picks?.ready===true&&Array.isArray(picks.games)?picks.games:[]).filter(g=>g&&(g.issue||g.hold)).map(g=>`${g.away?.code}|${g.home?.code}`));
+    for(const row of grid.querySelectorAll('.game.live')){
+      const codes=[...row.querySelectorAll('.abbr')].map(node=>String(node.textContent||'').trim());
+      row.classList?.toggle?.('is-stopped',stopped.has(codes.join('|')));
+    }
+  };
   const render=()=>{
     // The board lives in Games and its model costs a ranking of the field for every game on it. While another view is
     // shown nothing is worked out for it; it is drawn when Games is next shown.
     if(view?.hidden===true)return null;
-    const model=swingBoardModel({swings:ask('poolcenter:share','swings'),insights:ask('poolcenter:insights','pickem'),picks:ask('poolcenter:picks','pickem')},{now:Date.now(),href:location.href});
+    const swings=ask('poolcenter:share','swings'),insights=ask('poolcenter:insights','pickem'),picks=ask('poolcenter:picks','pickem');
+    markStopped(picks);
+    const model=swingBoardModel({swings,insights,picks},{now:Date.now(),href:location.href});
     const ready=model.state==='ready',html=ready?swingBoardHtml(model):'';
     // Until the board can be drawn the page's own list stays: the board never replaces it with a loading message.
     root.hidden=!ready;

@@ -194,6 +194,9 @@ await check('what leaves the page is a snapshot: the picture, the text sent with
   // The copied summary and the description.
   assert.match(live.summary,/^IN PROGRESS — 12 of 16 games final · 2 in progress$/m);assert.match(live.summary,new RegExp(`^Snapshot ${built.snapshot.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}`,'m'));
   assert.match(live.alt,/^Pick'em Standings card, 2026 Week 5: IN PROGRESS — /);
+  assert.equal(live.alt.endsWith(` Snapshot ${built.snapshot}.`),true,'the description read to someone who cannot see the picture ends with the snapshot time the picture carries');
+  assert.equal(live.alt.match(/Snapshot /g).length,1);assert.equal(asShared(live).alt,live.alt,'and says it once, however often the card is prepared for sharing');
+  for(const made of [buildCard('survivor',survivor(),OPTS),buildSwingCard(swings([swing(14,'DEN','KC',31)]),OPTS)]){const out=asShared(made);assert.equal(out.alt.endsWith(` Snapshot ${made.snapshot}.`),true,out.alt)}
   for(const text of [first,live.alt,...live.summary.split('\n').filter(line=>!/^https?:/.test(line))])assert.doesNotMatch(text,/\blive\b/i,text);
   // An address is left exactly as it is, whatever words it holds.
   const there=asShared(buildCard('pickem',pickem(),{...OPTS,href:'https://live.example/nfl-pool/?view=home'}));
@@ -278,6 +281,11 @@ await check('Swing Games: who is on each side as the entries’ marks under each
   assert.deepEqual(marks.slice(0,4).map(t=>t.fill),[LOOKS.paper.bg,LOOKS.paper.bg,LOOKS.paper.ink3,LOOKS.paper.bg]);
   assert.deepEqual(roles(L,'versus'),[],'a game without published ownership has no bar and no share');assert.deepEqual(roles(L,'status'),['Sun 4:25 PM EDT','14–10 · 3rd 7:41']);
   assert.equal(L.texts.find(t=>t.text==='14–10 · 3rd 7:41').fill,LOOKS.paper.accentInk,'a game in progress is said in red');
+  assert.equal(d.rects.filter(r=>r.fill===LOOKS.paper.accent&&r.h===5).length,1,'and has the red rule over its row');
+  // A game the feed has halted is not being played: its score as it stood, in the grey ink, and no red rule.
+  const stopped=draw(buildSwingCard(swings([swing(14,'DEN','KC',31),swing(15,'NYJ','NE',null,{status:'Suspended',live:true,halted:true,awayScore:14,homeScore:10})]),OPTS),{format:'post',look:'paper'});
+  assert.equal(stopped.layout.texts.find(t=>t.text==='14–10 · Suspended').fill,LOOKS.paper.ink3);
+  assert.equal(stopped.rects.filter(r=>r.fill===LOOKS.paper.accent&&r.h===5).length,0);
   const contrarian=d.texts.find(t=>t.text==='31%');assert.equal(contrarian.fill,LOOKS.paper.warn,'35% of the field or less is marked');
   const track=d.rects.find(r=>r.fill===LOOKS.paper.ink3&&r.w>300),bar=d.rects.find(r=>r.fill===LOOKS.paper.ink&&r.x===track.x&&r.y===track.y&&r.h===track.h);
   assert(track&&bar,'the away side in ink over the home side in grey');assert.equal(Math.round((bar.w+3)/track.w*100),31,'the ink is the away side’s share of the field');

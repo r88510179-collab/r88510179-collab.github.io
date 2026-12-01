@@ -769,7 +769,7 @@ await check('the Home share menu: Share combined dashboard card previews both co
     assert.deepEqual([ui.doc.dashboardButton.hidden,ui.doc.linkButton.hidden,...ui.doc.buttons.map(b=>b.hidden)],[false,false,false,false],'every menu button is shown once share-ui.js runs');
     await ui.open('dashboard');
     assert.equal(ui.dialog().open,true);assert.equal(ui.title().textContent,'Share combined dashboard card');
-    assert.equal(ui.image().hidden,false);assert.match(ui.image().alt,/^Weekly Dashboard card, 2026: Pick'em Week 5 IN PROGRESS, D\.C\. 10–2 first of the tracked group; Survivor Week 5 IN PROGRESS, 42 of 120 entries remaining\.$/);
+    assert.equal(ui.image().hidden,false);assert.match(ui.image().alt,/^Weekly Dashboard card, 2026: Pick'em Week 5 IN PROGRESS, D\.C\. 10–2 first of the tracked group; Survivor Week 5 IN PROGRESS, 42 of 120 entries remaining\. Snapshot [A-Z][a-z]{2} \d{1,2}, 20\d\d, \d{1,2}:\d{2} [AP]M \S+\.$/);
     ui.byText('Share graphic').fire('click');await flush();
     const [{files:[file],title,text}]=ui.doc.shares;
     assert.deepEqual([file.name,file.type],['nfl-pool-center-dashboard-2026-week-5.png','image/png']);

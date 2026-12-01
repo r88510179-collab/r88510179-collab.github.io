@@ -682,9 +682,13 @@ function swingShareSnapshot(){
     return{team,pickers:P.filter(p=>p.picks[index]===team).map(p=>({name:p.name,out:statuses.get(p.name)==='OUT'})),
       field:f?{pct:f.pct,total:f.total}:null,impact:impactOnce(index,team,LAST_RACE)};
   };
+  // halted: the protected feed path reports this game as halted (suspended, postponed, canceled, forfeit). The page's own
+  // grid and counts are unchanged by that (HDC-11); the flag only lets the Swing board and the card not draw a game
+  // that is stopped in the colour of a game being played.
+  const halted=new Set(FEED_ISSUES.filter(x=>x.halted===true).map(x=>x.i));
   return{...base,contest:'swings',swingGames:swingIndexes(true).map(index=>{
     const g=G[index],live=g.state==='in';
-    return{index,status:state(g),live,awayScore:live?score(g.awayScore):null,homeScore:live?score(g.homeScore):null,
+    return{index,status:state(g),live,halted:halted.has(index),awayScore:live?score(g.awayScore):null,homeScore:live?score(g.homeScore):null,
       away:side(index,g.away),home:side(index,g.home),tieImpact:impactOnce(index,null,LAST_RACE)};
   })};
 }

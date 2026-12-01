@@ -203,7 +203,9 @@ function swingRows(ctx,L,T,F,games,top,bottom,limit){
   shown.forEach((g,i)=>{
     const y=top+i*rowH,base=y+Math.round(rowH*0.46),a=g.away,h=g.home,markY=base+Math.round(rowH*0.1),barY=base-Math.round(code*0.5);
     if(i)rule(ctx,MARGIN,y,span,2,T.hair);
-    if(g.live)rule(ctx,MARGIN,y+(i?2:3),span,5,T.accent);
+    // The live colour is for a game being played: a game the feed has halted keeps its score as it stood, in plain ink.
+    const playing=g.live&&g.halted!==true;
+    if(playing)rule(ctx,MARGIN,y+(i?2:3),span,5,T.accent);
     put(ctx,L,a.team,MARGIN,base,{size:code,color:T.ink,max:230,role:'team'});
     put(ctx,L,h.team,W-MARGIN,base,{size:code,color:T.ink,align:'right',max:230,role:'team'});
     const leftEnd=camp(a,MARGIN,markY,1),rightStart=camp(h,W-MARGIN,markY,-1),room=2*Math.min(W/2-leftEnd,rightStart-W/2)-28;
@@ -214,7 +216,7 @@ function swingRows(ctx,L,T,F,games,top,bottom,limit){
       rule(ctx,barX,barY,barW,barH,T.ink3);rule(ctx,barX,barY,Math.max(0,cut-3),barH,T.ink);rule(ctx,barX+Math.round(barW/2)-2,barY-7,4,barH+14,T.bg);rule(ctx,barX+Math.round(barW/2)-1,barY-7,2,barH+14,T.ink2);
     }
     const state=g.live?`${g.awayScore??'—'}–${g.homeScore??'—'} · ${g.status}`:g.status;
-    put(ctx,L,state,W/2,markY+Math.round(markH*0.72),{size:Math.round(small*1.15),weight:700,family:TEXT,color:g.live?T.accentInk:T.ink3,align:'center',max:Math.max(160,room),min:14,role:'status'});
+    put(ctx,L,state,W/2,markY+Math.round(markH*0.72),{size:Math.round(small*1.15),weight:700,family:TEXT,color:playing?T.accentInk:T.ink3,align:'center',max:Math.max(160,room),min:14,role:'status'});
   });
   let end=top+shown.length*rowH;rule(ctx,MARGIN,end,span,2,T.hair);
   if(more){put(ctx,L,`+ ${more} more Swing ${more===1?'Game':'Games'} at Pool Center`,MARGIN,end+38,{size:24,weight:700,family:TEXT,track:.05,upper:true,color:T.ink2,max:span,min:16,role:'more'});end+=54}
@@ -293,7 +295,9 @@ export function asShared(card){
   const when=typeof card.snapshot==='string'&&card.snapshot.trim()?card.snapshot.trim():'';
   const [first='',...rest]=String(card.shareText??'').split('\n');
   const head=words(first)+(when&&!first.includes(when)?` · snapshot ${when}`:'');
-  return{...card,shareText:[head,...rest].join('\n'),summary:words(card.summary),alt:words(altFor(card))};
+  // The description read to someone who cannot see the picture ends with the snapshot time the picture carries.
+  const said=words(altFor(card)),alt=when&&typeof said==='string'&&!said.includes(when)?`${said}${/[.!?]$/.test(said)?'':'.'} Snapshot ${when}.`:said;
+  return{...card,shareText:[head,...rest].join('\n'),summary:words(card.summary),alt};
 }
 // Draws a built card (card.ok true) on a Canvas 2D context of the format's size and returns what was drawn.
 export function drawStudioCard(ctx,card,{format='post',look='paper'}={}){
