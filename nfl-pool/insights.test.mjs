@@ -3,7 +3,8 @@
 // summary, the markup of both forms, and the page part on a small stand-in document. Presentation only: nothing here grades
 // or ranks; the numbers are the snapshot's.
 import assert from 'node:assert/strict';
-import {SWING_PREVIEW,LABEL_GAP,labelWidth,rankMove,moveText,insightsModel,insightsSummary,insightsHtml,fieldLineModel,fieldLineHtml} from './insights.js';
+import {readFileSync} from 'node:fs';
+import {SWING_PREVIEW,LABEL_GAP,labelWidth,rankMove,moveText,insightsModel,insightsSummary,insightsHtml,fieldLineModel,fieldLineHtml,factsOf,keepFactsWhole} from './insights.js';
 
 const failures=[];
 const check=async(name,fn)=>{try{await fn()}catch(error){failures.push(`${name}: [${error?.code||error?.name}] ${error?.message||error}`)}};
@@ -179,6 +180,26 @@ await check('the field line: every tracked entry on one line from first place to
   assert.match(fieldLineHtml(level),/<p class="fl-none">No picks: DJS<\/p><\/figure>$/);assert.match(fieldLineHtml(level),/<b>DC · JC<\/b><small>T-5<\/small>/);
   const evil=fieldLineHtml(fieldLineModel(insightsModel(snapshot({entries:snapshot().entries.map((e,i)=>i?e:{...e,name:'<img src=x>',label:'<b>T-3</b>'})}))));
   assert.equal(evil.includes('<img src=x>')||evil.includes('<b>T-3</b>'),false,'names and places reach the page as text');
+});
+await check('the line under the leader keeps each of its facts whole: the page’s words, in pieces a narrow screen breaks between and never inside',()=>{
+  const SENTENCE='Overall T-1 of 269 · Top 1% · at the field lead · 1ST POSSIBLE · Best-case rank #1 · max 14 wins.';
+  assert.deepEqual(factsOf(SENTENCE),['Overall T-1 of 269','Top 1%','at the field lead','1ST POSSIBLE','Best-case rank #1','max 14 wins.']);
+  assert.deepEqual([factsOf('Standings update automatically as games go final.'),factsOf(''),factsOf(null)],[[],[],[]]);
+  // A stand-in for the note: plain text as the page writes it, then whatever is put in its place.
+  const made=[],doc={createElement:tag=>{const node={tag,className:'',textContent:''};made.push(node);return node}};
+  const note=text=>({kids:[text],get children(){return this.kids.filter(kid=>typeof kid!=='string')},get textContent(){return this.kids.map(kid=>typeof kid==='string'?kid:kid.textContent).join('')},replaceChildren(...kids){this.kids=kids}});
+  const leader=note(SENTENCE);
+  assert.equal(keepFactsWhole(leader,doc),true);
+  assert.equal(leader.textContent,SENTENCE,'not a word, a space or a middot is changed');
+  assert.deepEqual(leader.children.map(piece=>[piece.tag,piece.className,piece.textContent]),[['span','fact','Overall T-1 of 269 ·'],['span','fact','Top 1% ·'],['span','fact','at the field lead ·'],
+    ['span','fact','1ST POSSIBLE ·'],['span','fact','Best-case rank #1 ·'],['span','fact','max 14 wins.']],'a middot stays with the fact before it, so no line begins with one');
+  // Already in pieces: left alone until the page writes the sentence again.
+  const before=made.length;assert.equal(keepFactsWhole(leader,doc),false);assert.equal(made.length,before);
+  // One fact, nothing to keep apart; and nothing breaks where the page, or the element, is not what was expected.
+  const plain=note('Standings update automatically as games go final.');assert.equal(keepFactsWhole(plain,doc),false);assert.deepEqual(plain.kids,['Standings update automatically as games go final.']);
+  assert.deepEqual([keepFactsWhole(null,doc),keepFactsWhole({textContent:SENTENCE},doc),keepFactsWhole(note(SENTENCE),{})],[false,false,false]);
+  const css=readFileSync(new URL('./pool-center.css',import.meta.url),'utf8');
+  assert(css.includes('#leaderNote .fact{display:inline-block}'),'a piece moves to the next line whole, and still wraps inside itself if it is longer than the line');
 });
 await check('boot fills each container in its own form, writes the collapsed line, follows weekly-app.js and keeps an opened Show all open',async()=>{
   const listeners={},node=(mode)=>({dataset:{insights:mode},innerHTML:'',more:null,querySelector(sel){return sel==='.fr-more'?this.more:null}});

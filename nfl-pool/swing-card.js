@@ -27,7 +27,8 @@ export function buildSwingCard(snapshot,options={}){
   for(const game of games){
     if(!game||!integer(game.index)||game.index>=snapshot.games.total||indices.has(game.index)||
       !text(game.status,100)||typeof game.live!=='boolean'||!score(game.awayScore)||!score(game.homeScore)||
-      !text(game.tieImpact,500))return reject('The Swing Games data is incomplete or inconsistent.');
+      !text(game.tieImpact,500)||!['halted','stopped'].every(flag=>game[flag]===undefined||typeof game[flag]==='boolean'))
+      return reject('The Swing Games data is incomplete or inconsistent.');
     indices.add(game.index);
     if(!game.live&&(game.awayScore!==null||game.homeScore!==null))
       return reject('The Swing Games score state is inconsistent.');

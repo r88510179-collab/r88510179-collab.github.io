@@ -180,6 +180,21 @@ export function fieldLineHtml(line){
     <div class="fl-scale" aria-hidden="true"><span>1st</span><span>Top 25%</span><span>Middle</span><span></span><span>${ordinal(line.fieldSize)}</span></div>${line.without.length?`<p class="fl-none">No picks: ${line.without.map(esc).join(', ')}</p>`:''}</figure>`;
 }
 
+// ---- The line under the leader on Home. It is the page's own sentence, facts joined by middots, and its words are not
+// changed here. Each fact is put in a piece of its own, so a narrow screen breaks the line between two facts and never
+// inside one ("1ST" at the end of a line and "POSSIBLE" at the start of the next).
+export const factsOf=text=>typeof text==='string'&&text.includes(' · ')?text.split(' · '):[];
+export function keepFactsWhole(note,doc=globalThis.document){
+  if(!note||typeof note.replaceChildren!=='function'||typeof doc?.createElement!=='function')return false;
+  const facts=factsOf(note.textContent);
+  // Nothing to keep apart, or already in pieces (the page writes the sentence again as plain text when it changes it).
+  if(facts.length<2||note.children?.length)return false;
+  note.replaceChildren(...facts.flatMap((fact,i)=>{
+    const piece=doc.createElement('span');piece.className='fact';piece.textContent=i<facts.length-1?`${fact} ·`:fact;
+    return i?[' ',piece]:[piece];
+  }));
+  return true;
+}
 // ---- The page part.
 function requestSnapshot(){const detail={contest:'pickem',snapshot:null};document.dispatchEvent(new CustomEvent('poolcenter:insights',{detail}));return detail.snapshot}
 export function boot(){
@@ -214,6 +229,7 @@ export function boot(){
     // The field line is drawn only from a report that holds together; otherwise its place is simply empty.
     const line=fieldLineHtml(fieldLineModel(model));
     for(const node of lines){if(last.get(node)!==line){node.innerHTML=line;last.set(node,line)}node.hidden=!line}
+    keepFactsWhole(document.getElementById?.('leaderNote'));
     return model;
   };
   document.addEventListener('poolcenter:update',event=>{if(event?.detail?.contest==='pickem')render()});

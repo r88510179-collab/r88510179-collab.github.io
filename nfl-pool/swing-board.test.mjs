@@ -210,29 +210,47 @@ await check('boot asks the three snapshots, draws the board and marks the card; 
     globalThis.document={getElementById:()=>null};assert.equal(boot(),null);
   }finally{globalThis.setInterval=realSetInterval;delete globalThis.document;delete globalThis.location}
 });
-await check('in the page’s own games grid a game the page reports as stopped loses the live mark; the grid’s markup is otherwise left as the page drew it',async()=>{
+await check('in the page’s own game rows (the games grid, and Home’s Game Watch) a game the page reports as stopped loses the live mark on every view; the markup is otherwise left as the page drew it',async()=>{
   const listeners={},root={hidden:true,html:'',get innerHTML(){return this.html},set innerHTML(v){this.html=v},closest:()=>null,querySelectorAll:()=>[]};
   // Three rows the page drew as live: one being played, one the feed halted, one on hold.
   const row=(away,home)=>{const classes=new Set(['game','live']);return{away,home,classes,classList:{toggle:(name,on)=>{if(on)classes.add(name);else classes.delete(name)}},
     querySelectorAll:sel=>sel==='.abbr'?[{textContent:away},{textContent:` ${home} `}]:[]}};
   const rows=[row('NYJ','NE'),row('LAC','LV'),row('TB','CAR')],grid={asked:[],querySelectorAll(sel){this.asked.push(sel);return rows}};
+  // Home's Game Watch is the same rows drawn a second time: live games first, so the stopped one leads it.
+  const watch=[row('LAC','LV'),row('NYJ','NE')],preview={asked:[],querySelectorAll(sel){this.asked.push(sel);return watch}},view={hidden:false},asked=[];
   let games=picks().games.map(g=>g.index===13?{...g,issue:'LAC-LV: game halted (STATUS_SUSPENDED), not graded; awaiting a pool ruling or official resolution'}:g.index===15?{...g,hold:'incident'}:g);
-  globalThis.document={getElementById:id=>id==='swingBoard'?root:id==='gamegrid'?grid:null,addEventListener:(type,fn)=>{(listeners[type]||=[]).push(fn)},dispatchEvent:event=>{for(const fn of listeners[event.type]||[])fn(event);return true}};
+  root.closest=sel=>sel==='[data-view-panel]'?view:null;
+  globalThis.document={getElementById:id=>id==='swingBoard'?root:id==='gamegrid'?grid:id==='homeGamePreview'?preview:null,addEventListener:(type,fn)=>{(listeners[type]||=[]).push(fn)},dispatchEvent:event=>{for(const fn of listeners[event.type]||[])fn(event);return true}};
   globalThis.location={href:'https://example.test/nfl-pool/?view=games'};
-  document.addEventListener('poolcenter:share',event=>{if(event.detail.contest==='swings')event.detail.snapshot=swings({feed:{...swings().feed,fetchedAt:iso(Date.now()-2000)}})});
-  document.addEventListener('poolcenter:insights',event=>{event.detail.snapshot=insights()});
-  document.addEventListener('poolcenter:picks',event=>{event.detail.snapshot=picks({games})});
+  document.addEventListener('poolcenter:share',event=>{asked.push('swings');if(event.detail.contest==='swings')event.detail.snapshot=swings({feed:{...swings().feed,fetchedAt:iso(Date.now()-2000)}})});
+  document.addEventListener('poolcenter:insights',event=>{asked.push('insights');event.detail.snapshot=insights()});
+  document.addEventListener('poolcenter:picks',event=>{asked.push('picks');event.detail.snapshot=picks({games})});
+  const update=()=>document.dispatchEvent({type:'poolcenter:update',detail:{contest:'pickem'}});
   try{
     await import('./swing-board.js?page=3');
-    assert.deepEqual(grid.asked,['.game.live'],'only rows the page drew as live are looked at');
+    assert.deepEqual([grid.asked,preview.asked],[['.game.live'],['.game.live']],'only rows the page drew as live are looked at');
     assert.deepEqual(rows.map(r=>[r.away,[...r.classes].join(' ')]),[['NYJ','game live'],['LAC','game live is-stopped'],['TB','game live is-stopped']]);
+    assert.deepEqual(watch.map(r=>[r.away,[...r.classes].join(' ')]),[['LAC','game live is-stopped'],['NYJ','game live']],'the same game is marked where Home shows it');
     // The feed calls the game ordinary again: the mark goes with the next announcement.
-    games=picks().games;document.dispatchEvent({type:'poolcenter:update',detail:{contest:'pickem'}});
-    assert.deepEqual(rows.map(r=>[...r.classes].join(' ')),['game live','game live','game live']);
+    games=picks().games;update();
+    assert.deepEqual([...rows,...watch].map(r=>[...r.classes].join(' ')),['game live','game live','game live','game live','game live']);
+    // Home is the view on screen, as it is when the page opens. The page still draws both sets of rows, so they are
+    // marked all the same, from the light Picks snapshot alone: nothing that costs a ranking is asked for.
+    view.hidden=true;asked.length=0;
+    games=picks().games.map(g=>g.index===13?{...g,issue:'LAC-LV: game halted (STATUS_SUSPENDED), not graded'}:g);update();
+    assert.deepEqual(asked,['picks']);
+    assert.deepEqual(watch.map(r=>[r.away,[...r.classes].join(' ')]),[['LAC','game live is-stopped'],['NYJ','game live']]);
+    assert.deepEqual(rows.map(r=>[...r.classes].join(' ')),['game live','game live is-stopped','game live']);
   }finally{delete globalThis.document;delete globalThis.location}
   const css=readFileSync(new URL('./pool-center.css',import.meta.url),'utf8');
   assert(css.includes('.game.live.is-stopped{padding-top:9px;border-top-color:var(--pc-hair);box-shadow:none}'),'no live rule over a stopped game');
   assert(css.includes('.game.live.is-stopped .status{min-width:76px;padding:0;background:none;color:var(--pc-hold);font-weight:700}'),'and its status is not the red chip');
+  assert.doesNotMatch(css,/#gamegrid \.game\.live\.is-stopped/,'the rule is not tied to the grid: Home’s rows take it too');
+  // The Pick Board's card for such a game carries the page's own flag; the stylesheet reads it, so no script has to
+  // mark a card the board redraws on every update.
+  assert(css.includes('.pm-card.pm-kind-live:has(.pm-flag-issue){border-top-color:var(--pc-hair);box-shadow:none}'));
+  assert(css.includes('.pm-card.pm-kind-live:has(.pm-flag-issue) .pm-moment{padding:0;background:none;color:var(--pc-hold)}'));
+  assert(css.includes('.pm-card.pm-kind-live:has(.pm-flag-issue) .pm-status-live{display:none}'));
 });
 await check('a refresh that changes nothing writes nothing, a changed board keeps the opened game and the keyboard’s place, and nothing is worked out while another view is shown',async()=>{
   const listeners={},writes=[],asked=[];let focused=0;

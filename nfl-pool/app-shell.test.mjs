@@ -163,6 +163,31 @@ const tokens=block=>Object.fromEntries([...block.matchAll(/--(pc-[a-z0-9-]+):(#[
 const light=tokens(/^:root\{([\s\S]*?)\n\}/m.exec(css)[1]);
 const darkDevice=tokens(/@media\(prefers-color-scheme:dark\)\{:root:not\(\[data-theme="light"\]\)\{([\s\S]*?)\n\}\}/.exec(css)[1]);
 const darkForced=tokens(/\n:root\[data-theme="dark"\]\{([\s\S]*?)\n\}/.exec(css)[1]);
+await check('on a phone the status is said whole, the week line is two lines, and Standings is two lines an entry instead of a table that scrolls sideways',()=>{
+  const phone=css.slice(css.indexOf('@media(max-width:760px){\n  .week-strip .eyebrow{display:none}'));
+  // The status has the line under the nameplate to itself, and is never cut with an ellipsis there.
+  assert(phone.includes('.header-actions{display:contents}'));
+  assert(phone.includes('.feed{order:3;flex:0 0 100%;align-items:baseline;padding:0 0 3px;white-space:normal}'));
+  assert(phone.includes('.feed span:last-child{max-width:none;overflow:visible;text-overflow:clip;white-space:normal}'));
+  assert(phone.includes('.week{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;white-space:normal;overflow:hidden;text-overflow:clip;line-height:1.3}'));
+  // Standings below 600px. The rules count the table's columns, so the order of its head and of a row is pinned here
+  // with them: if the page's table ever gains, loses or moves a column, this fails before a label sits on the wrong cell.
+  const head=[.../<table><thead><tr>(.*?)<\/tr><\/thead><tbody id="standings">/.exec(page)[1].matchAll(/<th[^>]*>([^<]*)<\/th>/g)].map(m=>m[1]);
+  assert.deepEqual(head,['Group','Entry','Overall','W','L','Left','Back','Field outlook','TB']);
+  const app=readFileSync(new URL('./weekly-app.js',import.meta.url),'utf8');
+  assert(app.includes('<td>${rank}</td><td class="entry">${esc(p.name)}</td><td class="c"><span class="standing-overall">${overall}</span>${overallSub}</td><td class="c w">${p.w}</td><td class="c l">${p.l}</td><td class="c">${p.left}</td><td class="c">${back}</td><td class="c"><span class="standing-overall">${ceiling}</span>${ceilingSub}</td><td class="c">${tb}${tbDelta}</td></tr>'),
+    'a row is the nine cells the head names, in that order');
+  const narrow=/@media\(max-width:600px\)\{\n  \.standings \.table-wrap\{overflow:visible;background:none\}[\s\S]*?\n\}/.exec(css)?.[0]||'';
+  assert(narrow,'the phone layout of Standings');
+  assert(narrow.includes('.standings tbody tr{display:grid;grid-template-columns:28px minmax(0,1fr) auto 40px 40px;'));
+  // To a screen reader it is still the table: the head and "Left" are out of sight, not removed, so each cell keeps
+  // its place under its own column's heading. (Chromium and WebKit both keep the table's roles under this layout.)
+  assert(narrow.includes('.standings thead,.standings tbody td:nth-child(6){position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}'));
+  assert.doesNotMatch(narrow,/display:none/);
+  assert(narrow.includes('.standings tbody td:nth-child(8){grid-column:2/4}'),'the field outlook under the name');
+  assert(narrow.includes('.standings tbody td:nth-child(7)::before{content:"Back"}')&&narrow.includes('.standings tbody td:nth-child(9)::before{content:"TB"}'),'the two small figures keep their headings');
+  assert(css.includes('.standings table{min-width:660px}'),'wider screens keep the table as it was');
+});
 await check('both themes define every colour token; the dark theme is the same whether the device or the visitor asked for it; the browser colours are the page backgrounds',()=>{
   const names=['pc-bg','pc-surface','pc-sunken','pc-ink','pc-ink-2','pc-ink-3','pc-hair','pc-rule','pc-accent','pc-accent-ink','pc-on-accent','pc-win','pc-loss','pc-warn','pc-info','pc-hold','pc-focus','pc-track'];
   assert.deepEqual(Object.keys(light).sort(),[...names].sort());assert.deepEqual(Object.keys(darkDevice).sort(),[...names].sort());

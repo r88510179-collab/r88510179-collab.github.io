@@ -1,4 +1,4 @@
-// Pool Center appearance: Auto (the device's own light or dark setting), Light or Dark, chosen under Appearance in the menu
+// Pool Center appearance: System (the device's own light or dark setting), Light or Dark, chosen under Appearance in the menu
 // and remembered in this browser only. One line in index.html applies a saved choice before the first paint, so the page
 // never flashes the other theme; this module runs the control and keeps the browser's theme colour, the control's pressed
 // state and other open tabs in step. It reads and writes one storage key and nothing else, and a browser that refuses
@@ -11,7 +11,7 @@ export const normalizeChoice=value=>value==='light'||value==='dark'?value:'syste
 export function readChoice(storage){
   try{return normalizeChoice((storage??globalThis.localStorage)?.getItem(STORAGE_KEY))}catch{return'system'}
 }
-// Auto is the absence of a choice, so it removes the key rather than storing a third value.
+// System is the absence of a choice, so it removes the key rather than storing a third value.
 export function writeChoice(choice,storage){
   try{
     const s=storage??globalThis.localStorage;if(!s)return false;
@@ -19,7 +19,7 @@ export function writeChoice(choice,storage){
     return true;
   }catch{return false}
 }
-// The theme on screen: the choice, or the device's setting when the choice is Auto.
+// The theme on screen: the choice, or the device's setting when the choice is System.
 export const resolvedTheme=(choice,prefersDark)=>normalizeChoice(choice)==='system'?(prefersDark?'dark':'light'):choice;
 export function applyChoice(doc,choice){
   const value=normalizeChoice(choice),root=doc.documentElement;

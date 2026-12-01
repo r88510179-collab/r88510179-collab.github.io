@@ -44,7 +44,7 @@ export function swingBoardModel({swings=null,insights=null,picks=null}={},{now=D
     };
     // A game that is stopped (the feed halted it, the page reports a problem with it, or it is on hold) is not live,
     // even where the feed still says it is under way: it keeps its status and the score as it stood, in plain ink.
-    const stopped=g.halted===true||!!facts?.issue||!!facts?.hold;
+    const stopped=g.halted===true||g.stopped===true||!!facts?.issue||!!facts?.hold;
     return{index:g.index,away:side('away',g.away),home:side('home',g.home),status:g.status,live:g.live&&!stopped,stopped,score:g.live?{away:g.awayScore,home:g.homeScore}:null,
       kickoff:scheduled(g,facts)?kickoffText(facts.kickoff,timeZone):null,tiebreak:facts?.tiebreak===true,tieImpact:g.tieImpact};
   });
@@ -125,22 +125,26 @@ export function boot(){
   if(!root)return null;
   const card=root.closest?.('.swings')||null,jump=document.getElementById('swingJump'),view=root.closest?.('[data-view-panel]')||null;
   let last=null;
-  // The page's own games grid marks a game live from the feed's state alone, and HDC-11 keeps that markup exactly as it
-  // is. After it is drawn, a game the page itself reports as stopped (a feed problem on it, or a hold) is marked here,
-  // so the stylesheet does not give it the colour of a game being played. Nothing but that one class is touched.
-  const grid=document.getElementById('gamegrid');
+  // The page's own game rows mark a game live from the feed's state alone, and HDC-11 keeps that markup exactly as it
+  // is. The page draws them twice in the same pass, whichever view is shown: the games grid, and the first three again
+  // as Home's Game Watch. After they are drawn, a game the page itself reports as stopped (a feed problem on it, or a
+  // hold) is marked here in both, so the stylesheet does not give it the colour of a game being played. Nothing but
+  // that one class is touched. (The Pick Board's cards say the same thing in their own markup, a flag, and the
+  // stylesheet reads that.)
+  const boxes=['gamegrid','homeGamePreview'].map(id=>document.getElementById(id)).filter(box=>typeof box?.querySelectorAll==='function');
   const markStopped=picks=>{
-    if(typeof grid?.querySelectorAll!=='function')return;
+    if(!boxes.length)return;
     const stopped=new Set((picks?.ready===true&&Array.isArray(picks.games)?picks.games:[]).filter(g=>g&&(g.issue||g.hold)).map(g=>`${g.away?.code}|${g.home?.code}`));
-    for(const row of grid.querySelectorAll('.game.live')){
+    for(const box of boxes)for(const row of box.querySelectorAll('.game.live')){
       const codes=[...row.querySelectorAll('.abbr')].map(node=>String(node.textContent||'').trim());
       row.classList?.toggle?.('is-stopped',stopped.has(codes.join('|')));
     }
   };
   const render=()=>{
     // The board lives in Games and its model costs a ranking of the field for every game on it. While another view is
-    // shown nothing is worked out for it; it is drawn when Games is next shown.
-    if(view?.hidden===true)return null;
+    // shown nothing is worked out for it; it is drawn when Games is next shown. Only the Picks snapshot is read then,
+    // the light one the Pick Board itself reads on every update, and only to mark the rows above.
+    if(view?.hidden===true){if(boxes.length)markStopped(ask('poolcenter:picks','pickem'));return null}
     const swings=ask('poolcenter:share','swings'),insights=ask('poolcenter:insights','pickem'),picks=ask('poolcenter:picks','pickem');
     markStopped(picks);
     const model=swingBoardModel({swings,insights,picks},{now:Date.now(),href:location.href});

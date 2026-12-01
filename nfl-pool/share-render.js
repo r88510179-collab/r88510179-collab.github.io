@@ -203,8 +203,9 @@ function swingRows(ctx,L,T,F,games,top,bottom,limit){
   shown.forEach((g,i)=>{
     const y=top+i*rowH,base=y+Math.round(rowH*0.46),a=g.away,h=g.home,markY=base+Math.round(rowH*0.1),barY=base-Math.round(code*0.5);
     if(i)rule(ctx,MARGIN,y,span,2,T.hair);
-    // The live colour is for a game being played: a game the feed has halted keeps its score as it stood, in plain ink.
-    const playing=g.live&&g.halted!==true;
+    // The live colour is for a game being played: a game the feed has halted, or the page reports a problem with or
+    // holds, keeps its score as it stood, in plain ink.
+    const playing=g.live&&g.halted!==true&&g.stopped!==true;
     if(playing)rule(ctx,MARGIN,y+(i?2:3),span,5,T.accent);
     put(ctx,L,a.team,MARGIN,base,{size:code,color:T.ink,max:230,role:'team'});
     put(ctx,L,h.team,W-MARGIN,base,{size:code,color:T.ink,align:'right',max:230,role:'team'});
@@ -286,12 +287,33 @@ export const CARD_KINDS=Object.freeze(Object.keys(PAINT));
 export const altFor=card=>card?.contest==='swings'&&typeof card.alt==='string'
   ?card.alt.replace('Game matchups, tracked picks, field ownership and rooting impact shown.',card.games?.some(g=>g.away?.field||g.home?.field)?'Game matchups, tracked picks and the field’s split shown.':'Game matchups and tracked picks shown.')
   :card?.alt??'';
+// The names on a card that hold the word a snapshot must not say (an entry called "Live Wire"), longest first. A name
+// that is nothing but that word cannot be told from the status in a line of text, so it is not kept: the status wins.
+function namesWithTheWord(card){
+  const found=new Set();
+  const walk=(node,depth)=>{
+    if(!node||typeof node!=='object'||depth>6)return;
+    for(const [key,value] of Array.isArray(node)?node.entries():Object.entries(node)){
+      if(key==='name'&&typeof value==='string'&&/\blive\b/i.test(value)&&!/^\s*live\s*$/i.test(value))found.add(value);
+      else if(value&&typeof value==='object')walk(value,depth+1);
+    }
+  };
+  walk(card,0);
+  return[...found].sort((a,b)=>b.length-a.length);
+}
 // A card as it is shared: the same card, with its words made a snapshot's. The first line of the share text also says
 // when the snapshot was taken, in the device's own time zone with its name; the summary already ends with that line.
 // An address is left exactly as it is.
 export function asShared(card){
   if(!card||card.ok!==true)return card;
-  const words=text=>typeof text==='string'?text.split('\n').map(line=>/^https?:\/\//.test(line)?line:snapshotWords(line)).join('\n'):text;
+  const keep=namesWithTheWord(card);
+  // A line's words are a snapshot's, except inside an entry's name, which is left as its owner wrote it.
+  const snapshotLine=line=>{
+    let parts=[line];
+    for(const name of keep)parts=parts.flatMap(part=>typeof part!=='string'?[part]:part.split(name).flatMap((piece,i)=>i?[{name},piece]:[piece]));
+    return parts.map(part=>typeof part==='string'?snapshotWords(part):part.name).join('');
+  };
+  const words=text=>typeof text==='string'?text.split('\n').map(line=>/^https?:\/\//.test(line)?line:snapshotLine(line)).join('\n'):text;
   const when=typeof card.snapshot==='string'&&card.snapshot.trim()?card.snapshot.trim():'';
   const [first='',...rest]=String(card.shareText??'').split('\n');
   const head=words(first)+(when&&!first.includes(when)?` · snapshot ${when}`:'');

@@ -2729,6 +2729,21 @@ console.log('weekly V1.3 mobile UX regressions passed: the Picks snapshot is the
   const stopCard=buildSwingCard(stopSnap.swings,OPT);
   assert.equal(stopCard.ok,true,stopCard.reason);assert.deepEqual(stopCard.games.map(g=>[g.index,g.live,g.halted]),[[1,true,false],[2,true,true]],'the card carries the flag to its renderer');
   assert.match(asShared(stopCard).summary,/SEA vs SF · Suspended 7–13/);assert.doesNotMatch(asShared(stopCard).shareText,/\bLIVE\b/);
+  assert.deepEqual(stopSnap.swings.swingGames.map(g=>[g.index,g.halted,g.stopped]),[[1,false,false],[2,true,true]],'a halted game is a stopped one');
+  // ---- A game in progress that the feed then describes twice. The page keeps what it last verified and reports the
+  // problem; that is not a halt, and the game is still not drawn as being played, on the board or on the card.
+  const twice=await view({weekConfig:cfg,initialScorePayload:{events:[final,live('BUF','MIA','2026-09-28T20:25Z'),live('SEA','SF','2026-09-28T20:05Z')]}});
+  twice.setPayload({events:[final,live('BUF','MIA','2026-09-28T20:25Z'),live('SEA','SF','2026-09-28T20:05Z'),live('SEA','SF','2026-09-28T20:05Z')]});await twice.refresh();
+  const twiceSnap=reader(twice)();
+  assert.equal(twice.warning(),'Some feed data was ignored to protect standings: SEA-SF: duplicate events ignored');
+  assert.deepEqual(twiceSnap.swings.swingGames.map(g=>[g.index,g.status,g.live,g.halted,g.stopped]),[[1,'3rd 7:41',true,false,false],[2,'3rd 7:41',true,false,true]],
+    'not halted, and still stopped: the one fact the card has is the two the Picks snapshot gives the board');
+  assert.deepEqual(twiceSnap.picks.games.map(g=>[g.index,g.kind,g.issue,g.hold]),[[0,'final',null,null],[1,'live',null,null],[2,'live','SEA-SF: duplicate events ignored',null]]);
+  assert.equal(twice.$('liveCount').textContent,'2','the page’s own count is unchanged, as HDC-11 leaves it');
+  const twiceBoard=swingBoardModel(twiceSnap,OPT),twiceCard=buildSwingCard(twiceSnap.swings,OPT);
+  assert.deepEqual(twiceBoard.games.map(g=>[g.index,g.live,g.stopped]),[[1,true,false],[2,false,true]]);
+  assert.equal(twiceCard.ok,true,twiceCard.reason);
+  assert.deepEqual(twiceCard.games.map(g=>[g.index,g.live,g.halted,g.stopped]),[[1,true,false,false],[2,true,false,true]],'the card and the board agree on which game is being played');
 
   // ---- The contest on hold (the rulings cannot be read) with every game actually played.
   const done=[final,game({away:'BUF',home:'MIA',awayScore:'20',homeScore:'10'}),game({away:'SEA',home:'SF',awayScore:'13',homeScore:'30'})];
@@ -2736,10 +2751,11 @@ console.log('weekly V1.3 mobile UX regressions passed: the Picks snapshot is the
   assert.equal(held.$('leaderKicker').textContent,'ON HOLD');
   const heldSnap=reader(held)(),heldBoard=swingBoardModel(heldSnap,OPT);
   assert(heldSnap.picks.games.every(g=>g.kind==='hold'&&/^HOLD · /.test(g.status)),'the page holds every game');
-  if(heldBoard.state==='ready'){
-    assert(heldBoard.games.every(g=>g.kickoff===null&&g.status==='HOLD'),'a held game shows HOLD, never a kickoff time');
-    const heldHtml=swingBoardHtml(heldBoard);assert.doesNotMatch(heldHtml,/\d{1,2}:\d{2} [AP]M/);assert(heldHtml.includes('The board shows the last verified picture.'));
-  }else assert.match(heldBoard.reason,/hold|ruling/i,'or the board is not drawn at all, and says why');
+  // The board is drawn, from the last verified picture, and says so. (One outcome, stated: a board that was refused
+  // here instead would fail this test rather than pass it another way.)
+  assert.deepEqual([heldBoard.state,heldBoard.games.length],['ready',3]);
+  assert(heldBoard.games.every(g=>g.kickoff===null&&g.status==='HOLD'),'a held game shows HOLD, never a kickoff time');
+  const heldHtml=swingBoardHtml(heldBoard);assert.doesNotMatch(heldHtml,/\d{1,2}:\d{2} [AP]M/);assert(heldHtml.includes('The board shows the last verified picture.'));
   const heldReport=insightsModel(heldSnap.insights);
   assert.equal(heldReport.state,'unavailable');assert.match(heldReport.reason,/on hold/);
   assert.doesNotMatch(insightsHtml(heldReport,{mode:'full'}),/Every game is resolved/);

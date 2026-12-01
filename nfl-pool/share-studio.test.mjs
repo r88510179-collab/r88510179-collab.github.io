@@ -215,6 +215,17 @@ await check('what leaves the page is a snapshot: the picture, the text sent with
   assert.match(both.alt,/^Weekly Dashboard card, 2026: Pick'em Week 5 IN PROGRESS, /);
   const swingWords=asShared(buildSwingCard(swings([swing(14,'DEN','KC',31)]),OPTS));
   assert.match(swingWords.shareText,/ · 1 remaining · (IN PROGRESS|FINAL) · snapshot /);assert.doesNotMatch(swingWords.shareText.split('\n')[0],/\bLIVE\b/);
+  // An entry's name is its owner's own words. One that holds the word is left exactly as written, in the text sent,
+  // the copied summary and the description, while the status beside it is still a snapshot's.
+  const base=pickem(),named=asShared(buildCard('pickem',{...base,entries:base.entries.map((e,i)=>i===0?{...e,name:'Live Wire'}:i===1?{...e,name:'The Live Wires'}:e)},OPTS));
+  assert.equal(named.ok,true,named.reason);
+  for(const text of [named.summary,named.alt]){assert.match(text,/Live Wire/);assert.match(text,/The Live Wires/);assert.doesNotMatch(text,/In progress Wire/i)}
+  assert.match(named.summary,/^IN PROGRESS — /m,'the status is still said as a snapshot');
+  assert.doesNotMatch(named.summary.replace(/The Live Wires|Live Wire/g,''),/\blive\b/i,'and no other LIVE is left');
+  assert.match(named.shareText.split('\n')[0],/ · IN PROGRESS · snapshot /);
+  // A name that is nothing but the word cannot be told from the status in a line of text: the status wins there.
+  const bare=asShared(buildCard('pickem',{...base,entries:base.entries.map((e,i)=>i===0?{...e,name:'LIVE'}:e)},OPTS));
+  assert.equal(bare.ok,true,bare.reason);assert.doesNotMatch(bare.summary,/\bLIVE\b/);
   // A card that was refused is passed on as it is; and the helper is exact about whole words.
   assert.deepEqual(asShared({ok:false,reason:'This week is LIVE'}),{ok:false,reason:'This week is LIVE'});
   assert.equal(snapshotWords('LIVE · 2 live · Live now · ALIVE · delivered · olive'),'IN PROGRESS · 2 in progress · In progress now · ALIVE · delivered · olive');
@@ -286,6 +297,13 @@ await check('Swing Games: who is on each side as the entries’ marks under each
   const stopped=draw(buildSwingCard(swings([swing(14,'DEN','KC',31),swing(15,'NYJ','NE',null,{status:'Suspended',live:true,halted:true,awayScore:14,homeScore:10})]),OPTS),{format:'post',look:'paper'});
   assert.equal(stopped.layout.texts.find(t=>t.text==='14–10 · Suspended').fill,LOOKS.paper.ink3);
   assert.equal(stopped.rects.filter(r=>r.fill===LOOKS.paper.accent&&r.h===5).length,0);
+  // The same for a game the page reports another problem with, or holds: the board does not draw it as being played
+  // (it reads the page's issue and hold), and the card has the one fact that says so.
+  const troubled=draw(buildSwingCard(swings([swing(14,'DEN','KC',31),swing(15,'NYJ','NE',null,{status:'3rd 2:00',live:true,halted:false,stopped:true,awayScore:14,homeScore:10})]),OPTS),{format:'post',look:'paper'});
+  assert.equal(troubled.layout.texts.find(t=>t.text==='14–10 · 3rd 2:00').fill,LOOKS.paper.ink3);
+  assert.equal(troubled.rects.filter(r=>r.fill===LOOKS.paper.accent&&r.h===5).length,0);
+  // Either fact, where given, is true or false and nothing else.
+  for(const flag of ['halted','stopped'])assert.deepEqual(buildSwingCard(swings([swing(14,'DEN','KC',31,{[flag]:'yes'})]),OPTS),{ok:false,reason:'The Swing Games data is incomplete or inconsistent.'},flag);
   const contrarian=d.texts.find(t=>t.text==='31%');assert.equal(contrarian.fill,LOOKS.paper.warn,'35% of the field or less is marked');
   const track=d.rects.find(r=>r.fill===LOOKS.paper.ink3&&r.w>300),bar=d.rects.find(r=>r.fill===LOOKS.paper.ink&&r.x===track.x&&r.y===track.y&&r.h===track.h);
   assert(track&&bar,'the away side in ink over the home side in grey');assert.equal(Math.round((bar.w+3)/track.w*100),31,'the ink is the away side’s share of the field');
