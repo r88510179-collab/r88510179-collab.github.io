@@ -434,3 +434,14 @@ comes from `dist/_headers`, generated from the same build by the same `contentSe
    CSP, the rate limits and the proxy's refusals, then promote.
 6. Repeat the browser and device matrix of `FRONTEND_INTEGRATION_RUNBOOK.md`, including its Auth proxy checks,
    against the hosted origin.
+
+## Pool Alerts route (added with the Pool Alerts release candidate)
+
+When the Pool Alerts release is approved, the site gains one more narrowly scoped function, `netlify/functions/alerts.mjs`
+(core: `server/alerts-proxy-core.mjs`), serving only `POST /api/alerts/dispatch`, `/api/alerts/test` and `/api/alerts/ack`
+for the pages' Pool Alerts card (docs/POOL_ALERTS.md). It forwards to one fixed Neon Function origin named by the
+server-only variable `POOL_PLATFORM_ALERTS_SENDER_URL`, never carries a cookie, and answers 404 to everything until that
+variable and live mode are set. It adds no code-based rate-limit rule (the Free plan's two belong to the Auth functions:
+netlify-adapter.test.mjs Q); it limits each instance itself. The pages' Content-Security-Policy is unchanged
+(`connect-src 'self'` plus the Data API), the build output gains only the five icon files, and the Auth functions,
+adapter and core are untouched.

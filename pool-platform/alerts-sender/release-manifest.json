@@ -1,0 +1,31 @@
+{
+  "app": "commercial",
+  "note": "Exact files of this release and the catalog fingerprint (ops/alerts/fingerprint.sql) the database shows after each. Kept honest by alerts-sender/release.spec.mjs (fingerprints on a fresh disposable database) and alerts-sender/release.test.mjs (digests). Prerequisite: the Commissioner Workspace release (PR #24) is live.",
+  "fingerprintBefore": "b22df4321003682b7f66856e0e558fc3008e657597f5371d17659c775f510956",
+  "migrations": [
+    {
+      "id": "20261127",
+      "file": "migrations/20261127_pool_alerts.sql",
+      "sha256": "82565ba3f117d2b8ec2746e650d3fc70d130f4f9769e6fa7f47bea53f0c56515",
+      "rollback": "ops/alerts/rollback-20261127-pool-alerts.sql",
+      "rollbackSha256": "110dc7ce54aa44a2a0eb9dbf45e8649c6579f005dc617ba92b098e07af944401",
+      "fingerprintAfter": "777ed003571dafde126b80adc50922f88fea6e48d6b1c7cd45ff152e5ea2ec73"
+    },
+    {
+      "id": "20261128",
+      "file": "migrations/20261128_pool_alerts_device_tests.sql",
+      "sha256": "d2dd8dfafb3594a2fd79f024e2b1c5fe858f3b1dd4fd2c27976b79b2f6a5e9ed",
+      "rollback": "ops/alerts/rollback-20261128-pool-alerts-device-tests.sql",
+      "rollbackSha256": "912fbd68c3bf8ba2cf15b77b17a75452a95e6e811f94ec6a4d54a4a6e87f5cc2",
+      "fingerprintAfter": "e0bf397ad85815be5fb23a674d743fac410bcd6ff67b0f712216afeac8ddef8a"
+    },
+    {
+      "id": "20261129",
+      "file": "migrations/20261129_pool_alerts_device_checks.sql",
+      "sha256": "f6399caaa6d1ae16040cc9e046ec87847ee107a872cf8d703bab3145012cc70e",
+      "rollback": "ops/alerts/rollback-20261129-pool-alerts-device-checks.sql",
+      "rollbackSha256": "7ee1a69cf902bd04f2098d5e5b7cbb53279dc04acf4b0c0561c367203adadf9e",
+      "fingerprintAfter": "9f3e52c199a3fe67f10fd62a40eddae66bbd43a70fc9b031983dd173ac212d38"
+    }
+  ]
+}

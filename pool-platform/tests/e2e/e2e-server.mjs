@@ -41,6 +41,11 @@ const TYPES={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=
 // The browser-callable RPCs these checks use, with the argument types the migrations declare. The legacy
 // five-argument attestation RPC is listed on purpose: the database, not this list, must refuse it.
 export const RPCS=Object.freeze({
+  // Pool Alerts announcements (migrations/20261127_pool_alerts.sql). Only the G2 check installs that schema; on any other
+  // database these answer "not found", as the Data API does for a function the database does not have.
+  pool_platform_alerts_post_announcement:[['p_pool_id','uuid'],['p_title','text'],['p_body','text']],
+  pool_platform_alerts_withdraw_announcement:[['p_pool_id','uuid'],['p_announcement_id','uuid']],
+  pool_platform_alerts_announcements:[['p_pool_id','uuid']],
   pool_platform_list_commissioner_pools:[],
   pool_platform_create_email_invite:[['p_entry_id','uuid'],['p_email','text'],['p_expires_hours','integer']],
   pool_platform_claim_email_invite:[['p_entry_id','uuid']],

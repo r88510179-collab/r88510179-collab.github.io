@@ -106,7 +106,7 @@ test('Netlify join rewrite bootstraps root-relative resources under base-uri non
   // A base element cannot be relied upon: the emitted CSP disallows one.
   assert.doesNotMatch(html,/<base\b/i);
   const join=participantInviteUrl(page,pool,entry);
-  const required=['/manifest.webmanifest','/styles.css','/','/participant.js'];
+  const required=['/manifest.webmanifest','/apple-touch-icon.png','/styles.css','/','/participant.js'];
   const urls=[...html.matchAll(/<(?:a|link|script)\b[^>]*\b(?:href|src)="([^"]+)"/g)].map(m=>m[1]);
   assert.deepEqual(urls.sort(),required.sort());
   for(const url of urls){

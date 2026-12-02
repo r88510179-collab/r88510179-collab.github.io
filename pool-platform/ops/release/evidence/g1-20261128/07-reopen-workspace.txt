@@ -1,0 +1,10 @@
+script /tmp/claude-0/-home-user/eff659af-0de6-5036-b87d-7de295f0f912/scratchpad/g1/src/pool-platform/ops/release/workspace/reopen-workspace.sql
+mode READ WRITE transaction, isolation READ COMMITTED
+variables {"expected_project":"fancy-brook-65396623","expected_branch":"br-purple-shadow-b5lvvadc"}
+flattened_sha256 877e0fd11a796bbf2d114c477ed1d1e1dfc0b938f17f79b279d764efd07b54ec (98238 chars)
+statements 23 {"SELECT SET_CONFIG('POOL_RELEASE.PROJECT',":1,"DO $TARGET$":1,"SET LOCAL":2,"SELECT SET_CONFIG('POOL_RELEASE.WORKSPACE_EXPECT','CLOSED',TRUE)":1,"DO $VERIFY$":2,"DO $LOCK$":1,"CREATE FUNCTION":1,"CREATE TEMP":1,"CREATE OR":10,"GRANT EXECUTE":1,"SELECT SET_CONFIG('POOL_RELEASE.WORKSPACE_EXPECT','INSTALLED',TRUE)":1,"DO $UNCHANGED$":1}
+http 200 in 393 ms
+RESULT COMMITTED (every statement succeeded)
+fancy-brook-65396623|br-purple-shadow-b5lvvadc
+closed|no
+installed

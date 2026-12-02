@@ -9,6 +9,7 @@ import {PRESETS,createCommissionerWorkspace,nameAlreadyUsed,workspaceAccess} fro
 import {createGameDayBoard} from './game-day-board.js';
 import {createPoolStandingsBoard} from './pool-standings-board.js';
 import {createSeasonStandingsBoard} from './season-standings-board.js';
+import {createAnnouncementsCard,dispatchAlerts,forgetThisDevice} from './pool-alerts.js';
 import {reviewFinalScores,manualAttestationFingerprint,weekAcceptsFinalScores,scheduleBlockers,finalResultErrorMessage,STALE_RESULT_REVISION} from './final-results-form.js';
 
 // Set when this page was started again because the browser's sign-in changed under it (see platform-client.js).
@@ -24,6 +25,7 @@ const state={session:null,context:null,season:null,week:null,pendingEmail:'',poo
 const standingsBoard=createPoolStandingsBoard($('poolStandingsCard'),{client});
 const seasonBoard=createSeasonStandingsBoard($('seasonStandingsCard'),{client});
 const gameDayBoard=createGameDayBoard($('scoreboardCard'),{onUpdate:event=>standingsBoard.setScores(event)});
+const announcements=createAnnouncementsCard($('poolAnnouncementsCard'),{client});
 const workspace=createCommissionerWorkspace({client,state,show,msg,esc,formatDate,reload:load,
   onInvitationChange:entryId=>{if(inviteLinkEntry===entryId)clearInviteResult()}});
 let consoleRequest=0,sessionCheck=0;
@@ -42,7 +44,7 @@ function hidePool(){
   consoleRequest++;workspace.reset();clearInvite();msg('workspaceNotice','');
   for(const id of ['newEntryCode','newEntryName','newWeekNumber','newWeekDeadline','newWeekOpening','createPoolName','createSeasonYear','importText','guidedTiebreak'])$(id).value='';
   for(const id of ['newEntryResult','newWeekResult','createPoolResult','createSeasonResult'])msg(id,'');
-  standingsBoard.hide();seasonBoard.hide();gameDayBoard.hide();for(const id of ['consoleCard','entriesCard','inviteCard','importCard','importPreview','newEntryReview','newWeekReview','scheduleReview','verifiedScheduleReview','verifiedOpenReview','verifiedScheduleSetup','createPoolReview','createSeasonReview','createPoolSetup','createSeasonSetup','finalResultAdmin'])show(id,false);state.context=null;state.season=null;state.week=null;state.preview=null;state.entryDraft=null;state.weekDraft=null;state.scheduleDraft=null}
+  standingsBoard.hide();seasonBoard.hide();gameDayBoard.hide();announcements.hide();for(const id of ['consoleCard','entriesCard','inviteCard','importCard','importPreview','newEntryReview','newWeekReview','scheduleReview','verifiedScheduleReview','verifiedOpenReview','verifiedScheduleSetup','createPoolReview','createSeasonReview','createPoolSetup','createSeasonSetup','finalResultAdmin'])show(id,false);state.context=null;state.season=null;state.week=null;state.preview=null;state.entryDraft=null;state.weekDraft=null;state.scheduleDraft=null}
 function picker(){
   hidePool();$('poolCode').value=state.poolSlug||'';
   $('authorizedPoolSelect').replaceChildren();
@@ -185,6 +187,8 @@ function clearAccount(){
   setAuth();
 }
 $('signOut').addEventListener('click',async()=>{
+  // This browser stops receiving this account's pool alerts before the account leaves it (shared browsers).
+  await forgetThisDevice(client);
   try{await client.signOut()}catch(e){msg('sessionError',authErrorMessage(e?.code||e?.message));return}
   clearAccount();
 });
@@ -366,6 +370,8 @@ function renderEntries(){
     gameDayBoard.show({poolId:state.context.pool.id,season:state.season?.season,
       week:state.week?.week,config:state.week?.config});
   }else{standingsBoard.hide();seasonBoard.hide();gameDayBoard.hide();}
+  if(client.live&&state.context)announcements.show({poolId:state.context.pool.id,canPost:!!access.contest_operations});
+  else announcements.hide();
 }
 const finalResultState={version:0,latest:null,pending:null,rendered:null};
 function invalidateFinalResultReview(){
@@ -517,6 +523,7 @@ $('finalResultConfirm').addEventListener('click',async()=>{
       expectedRevision:pending.expected_revision,results:pending.results,
       sourceSha256:digest,sourceReference:pending.source_reference,
       correctionReason:pending.correction_reason});
+    void dispatchAlerts(client);
     if(!current())return;
     await renderFinalResultControls({keepOpen:true});
     void workspace.refreshResultHistory();
@@ -732,6 +739,8 @@ $('confirmOpenVerifiedWeek').addEventListener('click',async()=>{
   msg('verifiedScheduleError','');
   try{
     await client.openVerifiedWeek({weekId:pending.weekId,digest:pending.digest});
+    // Members who turned alerts on hear about the opened week now; the sender's schedule covers a failure.
+    void dispatchAlerts(client);
     if(pending.session!==state.session)return;
     await load();msg('verifiedScheduleResult',`Week ${state.week.week} is open. Participant access remains controlled by the server opening time and deadline.`);
   }catch(e){if(pending.session===state.session)msg('verifiedScheduleError',authErrorMessage(e?.code||e?.message))}

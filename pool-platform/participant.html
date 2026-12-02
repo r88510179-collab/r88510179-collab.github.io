@@ -9,6 +9,7 @@
   <meta name="referrer" content="no-referrer">
   <title>Participant Pick Entry</title>
   <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
@@ -85,6 +86,28 @@
       <div class="standings-list" role="list" data-season-list></div>
       <p class="meta" data-season-weeks></p>
       <p class="meta">Recomputed each time from the latest final scores your commissioner recorded for every week. A correction changes these standings and the earlier record is kept. Not official NFL results.</p>
+    </section>
+
+    <section class="card hidden" id="poolAlertsCard" aria-labelledby="poolAlertsHeading">
+      <div class="card-head"><div><div class="eyebrow">Your pool</div><h2 id="poolAlertsHeading">Pool alerts and announcements</h2></div></div>
+      <p class="meta" role="status" aria-live="polite" data-alerts-status></p>
+      <div class="actions">
+        <button class="button primary hidden" type="button" data-alerts-enable>Turn on alerts on this device</button>
+        <button class="button secondary hidden" type="button" data-alerts-disable>Turn off alerts on this device</button>
+        <button class="button secondary hidden" type="button" data-alerts-test>Send a test alert to this device</button>
+        <button class="button secondary hidden" type="button" data-alerts-check>Ask for a device check</button>
+      </div>
+      <fieldset class="alert-prefs hidden" data-alerts-prefs>
+        <legend>This pool tells me when</legend>
+        <label class="alert-pref"><input type="checkbox" data-pref="weekOpen"> A week opens for picks</label>
+        <label class="alert-pref"><input type="checkbox" data-pref="picksVisible"> Everyone’s picks become visible after the deadline</label>
+        <label class="alert-pref"><input type="checkbox" data-pref="results"> Results are posted or corrected</label>
+        <label class="alert-pref"><input type="checkbox" data-pref="announcements"> My commissioner posts an announcement</label>
+      </fieldset>
+      <h3 class="announcements-heading">Announcements</h3>
+      <ol class="announcement-list" data-alerts-list></ol>
+      <p class="meta hidden" data-alerts-empty>No announcements yet.</p>
+      <p class="meta">An alert shows only the pool and the week, never picks, names or the announcement text. Read announcements here.</p>
     </section>
 
     <form id="pickForm" class="hidden" novalidate>

@@ -1,0 +1,9 @@
+script /tmp/claude-0/-home-user/eff659af-0de6-5036-b87d-7de295f0f912/scratchpad/g1/src/pool-platform/ops/release/workspace/close-workspace.sql
+mode READ WRITE transaction, isolation READ COMMITTED
+variables {"expected_project":"fancy-brook-65396623","expected_branch":"br-purple-shadow-b5lvvadc"}
+flattened_sha256 464867721d66391d810a2b41cb481c668c21bc3d693de12c7daac32e1614bf09 (74978 chars)
+statements 23 {"SELECT SET_CONFIG('POOL_RELEASE.PROJECT',":1,"DO $TARGET$":1,"SET LOCAL":2,"DO $REFUSE$":1,"DO $LOCK$":1,"CREATE FUNCTION":1,"CREATE TEMP":1,"CREATE OR":11,"REVOKE EXECUTE":1,"SELECT SET_CONFIG('POOL_RELEASE.WORKSPACE_EXPECT','CLOSED',TRUE)":1,"DO $VERIFY$":1,"DO $UNCHANGED$":1}
+http 200 in 523 ms
+RESULT COMMITTED (every statement succeeded)
+fancy-brook-65396623|br-purple-shadow-b5lvvadc
+closed|no

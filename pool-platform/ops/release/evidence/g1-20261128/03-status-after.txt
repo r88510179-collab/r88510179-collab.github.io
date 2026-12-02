@@ -1,0 +1,39 @@
+script /tmp/claude-0/-home-user/eff659af-0de6-5036-b87d-7de295f0f912/scratchpad/g1/src/pool-platform/ops/release/workspace/status.sql
+mode READ ONLY transaction, isolation READ COMMITTED
+variables {"expected_project":"fancy-brook-65396623","expected_branch":"br-purple-shadow-b5lvvadc"}
+flattened_sha256 61fcb6b159cea440268574553bb4c48b5b59fc4a0818d2eb4516effe537ef6e5 (4161 chars)
+statements 7 {"SELECT SET_CONFIG('POOL_RELEASE.PROJECT',":1,"DO $TARGET$":1,"SET LOCAL":2,"SELECT 'READ_AT'":1,"SELECT T":1,"SELECT 'RELEASED_CORE_INSTALLED'":1}
+http 200 in 608 ms
+RESULT COMMITTED (every statement succeeded)
+fancy-brook-65396623|br-purple-shadow-b5lvvadc
+read_at|2026-11-28T08:02:37Z
+postgresql|18.7 (3190d2f)
+project|fancy-brook-65396623
+branch|br-purple-shadow-b5lvvadc
+public.pool_platform_tenants|2:216d2bc1e4193bf6634d3386b60852e2
+public.pool_platform_memberships|3:9ea38b1f003947875f5f4ef57a981dd3
+public.pool_platform_pools|3:1f849d078d49305f9f1b118c1cecb3d9
+public.pool_platform_seasons|3:0b733f68516bce6ed8cb45ff37bd7708
+public.pool_platform_entries|49:330fdb5ee7517039a012722b686f3ca9
+public.pool_platform_weeks|28:727db78b505e6b9f5eb4b91b99ba8513
+public.pool_platform_submissions|61:4023f7df8f98c987d4914577cc315df2
+public.pool_platform_submission_audit|70:f14184d368e986b4d325cd5fa3cfe98f
+public.pool_platform_entry_invites|47:2d6abd22be625a4cfc1cc58df16d19b9
+pool_platform_private.auth_issuer|1:2a9b6b2b66b2167155f215a821044f79
+public.pool_platform_email_invite_grants|0:d41d8cd98f00b204e9800998ecf8427e
+public.pool_platform_verified_schedule_catalog|0:d41d8cd98f00b204e9800998ecf8427e
+public.pool_platform_week_operations_audit|0:d41d8cd98f00b204e9800998ecf8427e
+public.pool_platform_week_result_revisions|0:d41d8cd98f00b204e9800998ecf8427e
+public.pool_platform_week_result_evidence|0:d41d8cd98f00b204e9800998ecf8427e
+public.pool_platform_workspace_staff|0:d41d8cd98f00b204e9800998ecf8427e
+public.pool_platform_workspace_staff_audit|0:d41d8cd98f00b204e9800998ecf8427e
+public.pool_platform_workspace_entry_audit|0:d41d8cd98f00b204e9800998ecf8427e
+public.pool_platform_workspace_invite_audit|0:d41d8cd98f00b204e9800998ecf8427e
+public.pool_platform_workspace_entry_created|0:d41d8cd98f00b204e9800998ecf8427e
+public.pool_platform_workspace_staff_invites|0:d41d8cd98f00b204e9800998ecf8427e
+released_core_installed|true
+workspace_installed|true
+workspace_functions_a_browser_can_call|11
+pool_platform_functions|51
+functions_callable_without_sign_in|0
+original_invitation_functions_callable|true

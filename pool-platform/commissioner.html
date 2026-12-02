@@ -7,6 +7,7 @@
   <meta name="referrer" content="no-referrer">
   <title>Commissioner Workspace</title>
   <link rel="manifest" href="./manifest.webmanifest" crossorigin="use-credentials">
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png">
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
@@ -299,6 +300,21 @@
           <p class="meta" id="workspaceResultHistoryStatus" role="status"></p>
           <ul class="workspace-history" id="workspaceResultHistoryRows"></ul>
         </details>
+      </section>
+
+      <section class="card hidden" id="poolAnnouncementsCard" aria-labelledby="poolAnnouncementsHeading">
+        <div class="eyebrow">Pool alerts</div>
+        <h2 id="poolAnnouncementsHeading">Announcements</h2>
+        <form class="announce-form" data-announce-form novalidate>
+          <label class="announce-field">Title
+            <input id="announceTitle" type="text" maxlength="80" autocomplete="off" required data-announce-title></label>
+          <label class="announce-field">Message
+            <textarea id="announceBody" maxlength="1000" rows="4" required data-announce-body></textarea></label>
+          <div class="actions"><button class="button primary" type="submit" data-announce-submit>Post announcement</button></div>
+        </form>
+        <p class="meta" role="status" aria-live="polite" data-announce-status></p>
+        <ol class="announcement-list" data-announce-list></ol>
+        <p class="meta">Members who turned alerts on get “New announcement” with the pool’s name (never the text) within about 30 minutes; everyone sees it on their pool page.</p>
       </section>
     </div>
 

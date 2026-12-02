@@ -462,8 +462,12 @@ test('Q: each function\'s config is a plain literal that routes exactly the revi
     for(const pattern of [config.path,config.excludedPath??[]].flat())assert.match(pattern,/^\/[a-z0-9/-]*[a-z0-9-](?:\/\*)?$/,`${name}: ${pattern}`);
   }
   assert.ok(otpConfig.rateLimit.windowLimit/otpConfig.rateLimit.windowSize<sessionConfig.rateLimit.windowLimit/sessionConfig.rateLimit.windowSize,'the OTP limit is the stricter');
-  // Netlify's Free plan allows two code-based rate-limit rules per project: exactly these two functions, one rule each.
-  assert.deepEqual(fs.readdirSync(new URL('./netlify/functions/',import.meta.url)).sort(),['auth-otp.mjs','auth-session.mjs']);
+  // Netlify's Free plan allows two code-based rate-limit rules per project: exactly these two functions hold one rule each.
+  // The only other function is the Pool Alerts proxy (alerts-proxy-core.test.mjs), which holds no rule at all, so the
+  // project never needs a third.
+  assert.deepEqual(fs.readdirSync(new URL('./netlify/functions/',import.meta.url)).sort(),['alerts.mjs','auth-otp.mjs','auth-session.mjs']);
+  const {config:alertsConfig}=await import('./netlify/functions/alerts.mjs');
+  assert.equal(Object.hasOwn(alertsConfig,'rateLimit'),false,'the alerts function adds no rate-limit rule');
   // Routing, under URLPattern semantics for these patterns: each public route is served by exactly its owner, every
   // other path under /api/auth by auth-session alone (so the core answers it), and nothing outside /api/auth.
   for(const path of ROUTE_PATHS)assert.deepEqual(servedBy(path),[OWNER[path]],path);

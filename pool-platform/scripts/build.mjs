@@ -19,7 +19,10 @@ export const STATIC_FILES=Object.freeze([
   'game-day-core.js','game-day-board.js',
   'pool-projection.js','pool-standings-board.js','final-results-form.js',
   'results-grading.js','season-standings-core.js','season-standings-board.js',
-  'auth-core.js','submission-core.js','participant-core.js','import-core.js','commissioner-workflow.js','schedule-core.js'
+  'auth-core.js','submission-core.js','participant-core.js','import-core.js','commissioner-workflow.js','schedule-core.js',
+  'pool-alerts.js','pool-alerts-core.js',
+  // Icons (scripts/render-alert-icons.mjs): the Home Screen app, the install prompt and alert notifications.
+  'app-icon-192.png','app-icon-512.png','app-icon-maskable-512.png','apple-touch-icon.png','pool-alerts-badge-96.png'
 ]);
 export const CONFIG_FILE='platform-config.js';
 export const SDK_FILE='vendor/neon-js.js';
@@ -45,7 +48,7 @@ export function assertVulnerableLeafModulesExcluded(inputPaths){
 
 // Allow-list entries are plain names of files beside this directory's pages: no path, so none can reach elsewhere.
 for(const name of STATIC_FILES){
-  if(!/^[a-z][a-z0-9-]*\.(?:html|css|js|webmanifest)$/.test(name))throw new Error(`allow-list entry ${name} is not a plain file name`);
+  if(!/^[a-z][a-z0-9-]*\.(?:html|css|js|webmanifest|png)$/.test(name))throw new Error(`allow-list entry ${name} is not a plain file name`);
 }
 
 const sha256=body=>crypto.createHash('sha256').update(body).digest('hex');

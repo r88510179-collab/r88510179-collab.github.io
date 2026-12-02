@@ -74,6 +74,14 @@ Known platform behaviour, a reliability issue and not a demonstrated authorizati
 
 The repository configuration remains `mode:'sandbox'`: the frontend has not been connected to the live backend in any browser, and the tracked `platform-config.js` holds no live URL. The frontend is prepared for that step: `scripts/build.mjs` writes an allow-listed build into the git-ignored `dist/`, generating its `platform-config.js` from `POOL_PLATFORM_*` variables (a sandbox unless `POOL_PLATFORM_MODE=live`, which fails closed without canonical `https:` Auth and Data API URLs) and bundling the pinned `@neondatabase/neon-js` 0.7.0-beta as a same-origin module, so nothing loads from a CDN at runtime. The pages carry no inline script or style (ready for `script-src 'self'` and `style-src 'self'`), and the service worker, registered with scope `./`, never caches the configuration. The next gate, a controlled browser run against Commercial Neon from `http://localhost:4173`, is `docs/FRONTEND_INTEGRATION_RUNBOOK.md`; the later hosting design is `docs/HOSTING_ARCHITECTURE.md`. Production CORS/allowed-origin configuration is deferred until the production hosting origin is selected.
 
+## Pool Alerts (release candidate, not deployed)
+
+Opt-in notifications for pool members (week opened, picks visible after the deadline, results, commissioner
+announcements), with membership checked again just before every device is contacted and nothing private on the lock
+screen. Database: `migrations/20261127_pool_alerts.sql` (owner-approved, after the Commissioner Workspace release);
+sender: `alerts-sender/` (a Neon Function); pages: `pool-alerts.js`, `pool-alerts-core.js`. Owner's manual, deployment
+steps, operations, costs and phone acceptance: [`docs/POOL_ALERTS.md`](docs/POOL_ALERTS.md).
+
 ## Build, serve and test
 
     cd pool-platform

@@ -3,6 +3,8 @@
 // Auth and the Data API's token verification) and therefore NOT covered here.
 //
 //   E2E_BROWSERS=chromium,webkit   engines to run (default chromium); each needs its Playwright browser installed
+//   E2E_DEVICE="iPhone 15"         optional: every context also emulates that Playwright device (user agent, touch,
+//                                  mobile viewport, pixel ratio); with E2E_BROWSERS=webkit, the simulated iPhone run
 //   E2E_EVIDENCE_DIR=<dir>         optional: screenshots of the panel at each width
 //   E2E_HARDENING=0                leave out 20261112_final_attestation_hardening.sql (to reproduce the defects)
 //   E2E_APP_DIR=<pool-platform>    build another checkout's frontend (default: this checkout)
@@ -20,20 +22,40 @@ import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
 import {assertLocalDatabaseHost,DATA_API_PATH,E2E_OTP,runPsql,startE2eServer} from './e2e-server.mjs';
 import {CONFIG_UNAVAILABLE,SIGN_IN_CHANGED,SIGNED_OUT_ELSEWHERE} from '../../platform-client.js';
+import {SUPPORT_TEXT} from '../../pool-alerts-core.js';
 import {STATIC_FILES} from '../../scripts/build.mjs';
 import * as panel from './final-results-page.mjs';
 import {removedRoleProbes,staffInvitationProbes,runIssuerCheck,runSignedInAcceptance,runWorkspaceRevokedCheck,summarize} from './signed-in-acceptance-core.mjs';
+import {runWorkspaceAcceptance,whoAmI} from './workspace-acceptance-core.mjs';
+import {hostLoginCookies,hostedWindows} from './hosted-workspace-acceptance.mjs';
 
 const here=path.dirname(fileURLToPath(import.meta.url));
 const appDir=path.resolve(process.env.E2E_APP_DIR||path.join(here,'../..'));
 const hardening=process.env.E2E_HARDENING!=='0';
 const database='pool_e2e';
+// The browser-callable Pool Alerts RPCs, as the migration defines them: the database, not a list kept here, says which exist.
+// A checkout without Pool Alerts has none, and its pages call none.
+const alertsMigration=path.join(appDir,'migrations/20261127_pool_alerts.sql');
+const ALERT_RPCS=new Set(fs.existsSync(alertsMigration)?[...fs.readFileSync(alertsMigration,'utf8').matchAll(/CREATE FUNCTION public\.(pool_platform_alerts_[a-z_]+)\(/g)].map(match=>match[1]):[]);
+// The Pool Alerts RPC an address names (any name of that family, defined or not), or null.
+const alertRpcOf=url=>{try{return /\/rpc\/(pool_platform_alerts_[a-z_]+)$/.exec(new URL(url).pathname)?.[1]??null}catch{return null}};
 const adminDatabase=process.env.PGDATABASE||'postgres';
 const engines=(process.env.E2E_BROWSERS||'chromium').split(',').map(x=>x.trim()).filter(Boolean);
 const evidenceDir=process.env.E2E_EVIDENCE_DIR?path.resolve(process.env.E2E_EVIDENCE_DIR):null;
 const playwright=createRequire(import.meta.url)('playwright');
 const launchOptions=engine=>engine==='chromium' && process.env.POOL_TEST_CHROMIUM_EXECUTABLE
   ? {executablePath:process.env.POOL_TEST_CHROMIUM_EXECUTABLE} : {};
+// E2E_DEVICE=<a Playwright device name, e.g. "iPhone 15">: every browser context of every check also takes that device's
+// user agent, touch input, mobile viewport handling (the page's viewport meta tag) and pixel ratio. Each check keeps its own
+// viewport (375, 390, 430 or 1280 CSS px), so one run covers the iPhone widths with an iPhone's browser identity. With
+// E2E_BROWSERS=webkit this is the simulated iPhone run: WebKit on Linux, not Safari on an iPhone, so the physical iPhone
+// checks (ops/release/README.md) still decide, and the Push API is not part of it (it has none, as a Safari tab has none).
+const deviceName=process.env.E2E_DEVICE||'';
+const device=deviceName?playwright.devices[deviceName]:null;
+if(deviceName&&!device)throw new Error(`E2E_DEVICE names no Playwright device: ${deviceName}`);
+const emulation=Object.freeze(device?{userAgent:device.userAgent,deviceScaleFactor:device.deviceScaleFactor,isMobile:device.isMobile,hasTouch:device.hasTouch}:{});
+// The iPhone the WebKit-only check below simulates, whatever E2E_DEVICE says.
+const SIMULATED_IPHONE='iPhone 15';
 const WIDTHS=[375,390,430];
 const ALPHA='E2E Alpha Pickem',BETA='E2E Beta Survivor';
 const BETA_SEASON=Object.freeze({poolId:'b0000000-0000-4000-8000-000000000002',season:2026});
@@ -242,8 +264,10 @@ const refused=outcomes=>outcomes.filter(([,got,expected])=>got!==expected).map((
 for(const engine of engines){
   let browser;
   const problems=[];
+  // The engine, and the emulated device when E2E_DEVICE names one, in every check's name.
+  const label=deviceName?`${engine}, ${deviceName}`:engine;
   // A fresh database and a fresh, isolated browser context for every check.
-  const check=(name,body,{viewport={width:1280,height:900},season=true,workspace=false,followup=true}={})=>test(`[${engine}] ${name}`,async()=>{
+  const check=(name,body,{viewport={width:1280,height:900},season=true,workspace=false,followup=true}={})=>test(`[${label}] ${name}`,async()=>{
     resetDatabase({season,workspace,followup});
     browser??=await playwright[engine].launch(launchOptions(engine));
     const contexts=[];
@@ -257,7 +281,7 @@ for(const engine of engines){
     };
     // open(): a new, isolated browser context (another person). tab(page): another tab of the same session.
     const open=async(size=viewport)=>{
-      const context=await browser.newContext({viewport:size,ignoreHTTPSErrors:true,serviceWorkers:'block'});
+      const context=await browser.newContext({...emulation,viewport:size,ignoreHTTPSErrors:true,serviceWorkers:'block'});
       await context.addInitScript(panel.countRequests);
       contexts.push(context);
       return watch(await context.newPage());
@@ -1074,7 +1098,7 @@ for(const engine of engines){
     // that event between two pages is written to the log; where it does not, the page is brought back into view,
     // which is what a person does before using it and asks the same question of the service. Chromium must deliver it.
     const byItself=await page.locator('#authCard').waitFor({state:'visible',timeout:4000}).then(()=>true,()=>false);
-    console.log(`[${engine}] a sign-out in another tab ${byItself?'reached the open workspace by itself':'did not reach the open workspace by itself; it was brought back into view'}`);
+    console.log(`[${label}] a sign-out in another tab ${byItself?'reached the open workspace by itself':'did not reach the open workspace by itself; it was brought back into view'}`);
     if(engine==='chromium')assert.equal(byItself,true,'the open workspace follows a sign-out in another tab without being touched');
     if(!byItself)await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
     await signedOut(page);
@@ -1291,6 +1315,275 @@ for(const engine of engines){
   },{workspace:true});
 
   // What the hosted QA branch holds until the follow-up migration is applied there: the two 20261117 migrations.
+  // G2 / W0: the owner's hosted Workspace acceptance (workspace-acceptance-core.mjs) passes here with automated sign-in. It
+  // runs against the hosted staging site the same way, with a person signing in (hosted-workspace-acceptance.mjs). The
+  // roles mirror staging: the tenant's commissioner, a participant of the pool, and another tenant's commissioner, who is
+  // refused the pool, then invited, accepts, becomes Roster assistant and is removed.
+  // The G2 backend: a second pool of the same tenant whose season holds exactly 512 counted entries, as staging's capacity
+  // fixture does, and the Pool Alerts schema for announcements (installed on staging, absent from this backend otherwise).
+  const CAPACITY_SEASON='c0000000-0000-4000-8000-0000000000c1';
+  const g2Backend=async()=>{
+    await sql(`INSERT INTO public.pool_platform_pools(id,tenant_id,slug,display_name,sport,pool_type,status,rules,branding)
+        SELECT 'b0000000-0000-4000-8000-0000000000c1',tenant_id,'e2e-alpha-capacity','E2E Alpha Capacity',sport,pool_type,status,rules,branding
+        FROM public.pool_platform_pools WHERE id='${WS.pool}';
+      INSERT INTO public.pool_platform_seasons(id,pool_id,season,status,config)
+        SELECT '${CAPACITY_SEASON}','b0000000-0000-4000-8000-0000000000c1',season,status,config
+        FROM public.pool_platform_seasons WHERE id='${WS.season}';
+      INSERT INTO public.pool_platform_entries(season_id,entry_code,display_name,status)
+        SELECT '${CAPACITY_SEASON}','CAP'||g,'Synthetic capacity fixture '||g,'active' FROM generate_series(1,512) g`);
+    for(const file of ['20261127_pool_alerts.sql','20261128_pool_alerts_device_tests.sql'])
+      execFileSync('psql',['-X','-q','-v','ON_ERROR_STOP=1','-d',database,'-f',path.join(appDir,'migrations',file)],{stdio:'pipe'});
+  };
+  const counted=()=>sql(`SELECT count(*) FROM public.pool_platform_entries WHERE season_id='${CAPACITY_SEASON}' AND status IN ('active','eliminated')`);
+  const G2_ACCOUNTS=Object.freeze({commissioner:{label:'the Alpha commissioner',email:'commish.alpha@e2e.invalid'},
+    participant:{label:'Alice, a participant of the pool',email:'alice@e2e.invalid'},
+    outsider:{label:'the Beta commissioner',email:'commish.beta@e2e.invalid'}});
+  const G2_FIXTURES=Object.freeze({pool:{slug:WS.slug,name:ALPHA},capacity:{slug:'e2e-alpha-capacity',name:'E2E Alpha Capacity'}});
+  const g2SignOut=async page=>{await page.locator('#signOut').click();await page.locator('#authCard').waitFor({state:'visible'})};
+
+  check('G2: the owner\'s hosted Workspace acceptance routine passes every check against this backend',async({open})=>{
+    await g2Backend();
+    assert.equal(await counted(),'512');
+    const accounts=G2_ACCOUNTS;
+    const lines=[];
+    const result=await runWorkspaceAcceptance({session:()=>open(),origin,dataApi:DATA_API_PATH,
+      fixtures:{pool:{slug:WS.slug,name:ALPHA},capacity:{slug:'e2e-alpha-capacity',name:'E2E Alpha Capacity'}},accounts,
+      signIn:async(page,account,pagePath)=>{await signIn(page,account.email,pagePath);return{address:account.email}},
+      signOut:async page=>{await page.locator('#signOut').click();await page.locator('#authCard').waitFor({state:'visible'})},
+      widths:[375,390,430],log:line=>lines.push(line)});
+    assert.deepEqual(result.checks.filter(check=>check.status!=='PASS').map(check=>`${check.id} ${check.status}: ${check.details.at(-1)}`),[],lines.join('\n'));
+    assert.equal(result.totals.pass,result.checks.length);
+    // What the routine did is what it says it did, read back from the database it ran against.
+    assert.equal(await sql(`SELECT count(*) FROM public.pool_platform_entries WHERE season_id='c0000000-0000-4000-8000-0000000000c1' AND status IN ('active','eliminated')`),'512');
+    // A removed role keeps its row, without a role, so that it is never handed back; the audit holds the whole story.
+    assert.deepEqual(await rows(`SELECT auth_user_id,role FROM public.pool_platform_workspace_staff`),[{auth_user_id:'commish_beta',role:null}],
+      'no pool role is left in the end');
+    assert.deepEqual(await rows(`SELECT previous_role,next_role,actor_auth_user_id AS actor FROM public.pool_platform_workspace_staff_audit ORDER BY performed_at`),
+      [{previous_role:null,next_role:'viewer',actor:'commish_beta'},{previous_role:'viewer',next_role:'assistant',actor:'commish_alpha'},
+        {previous_role:'assistant',next_role:null,actor:'commish_alpha'}],'accepted by the invited person, then changed and removed by the commissioner');
+    assert.deepEqual(await rows(`SELECT role,claimed_at IS NOT NULL AS claimed FROM public.pool_platform_workspace_staff_invites`),[{role:'viewer',claimed:true}]);
+    assert.deepEqual(await rows(`SELECT count(*)::int AS live FROM pool_platform_alerts.announcements WHERE withdrawn_at IS NULL`),[{live:0}],'the announcement was withdrawn');
+    const byId=Object.fromEntries(result.checks.map(c=>[c.id,c]));
+    assert.match(byId.X0.details.at(-1),/nothing was left behind/);
+    assert.match(byId.X1.details.at(-1),/nothing was left behind/,'a passing run undid everything itself');
+  },{workspace:true});
+
+  // G2 of 2026-11-29 on hosted staging: the participant's window was the commissioner's account, the announcement was
+  // posted anyway, and its withdrawal was then blocked. Now: a window signed in as the wrong account is signed out and asked
+  // again, and while any of the three accounts is not proved, nothing at all is written.
+  check('G2: a window signed in as the wrong account is signed out and asked again, and nothing is written until all three are proved',async({open})=>{
+    await g2Backend();
+    // What an earlier run left: it must stay exactly as it is while the accounts are not all proved (X0 and X1 never run).
+    await asSubject('commish_alpha',`SELECT public.pool_platform_alerts_post_announcement('${WS.pool}','SYNTHETIC G2 acceptance earlier','Left by an interrupted run.')`);
+    await asSubject('commish_alpha',`SELECT public.pool_platform_workspace_invite_staff('${WS.pool}','commish.beta@e2e.invalid','viewer',168)`);
+    const before=await workspaceState();
+    const announcements=()=>sql(`SELECT count(*) FROM pool_platform_alerts.announcements WHERE withdrawn_at IS NULL`);
+    const asked=[];
+    const lines=[];
+    const result=await runWorkspaceAcceptance({session:()=>open(),origin,dataApi:DATA_API_PATH,fixtures:G2_FIXTURES,accounts:G2_ACCOUNTS,
+      // The person gets it wrong: the participant's window first with the commissioner's address, then right; the
+      // outsider's window every time with the participant's address.
+      signIn:async(page,account,pagePath,{attempt})=>{
+        asked.push([account.email,attempt]);
+        const used=account===G2_ACCOUNTS.participant&&attempt===1?G2_ACCOUNTS.commissioner.email
+          :account===G2_ACCOUNTS.outsider?G2_ACCOUNTS.participant.email:account.email;
+        await signIn(page,used,pagePath);
+        return{address:used};
+      },
+      signOut:g2SignOut,widths:[375],log:line=>lines.push(line)});
+    const status=Object.fromEntries(result.checks.map(c=>[c.id,c.status]));
+    assert.equal(status.U1,'PASS');
+    assert.equal(status.U2,'PASS',lines.join('\n'));
+    assert.match(result.checks.find(c=>c.id==='U2').details.at(-1),/at sign-in 2/);
+    assert.equal(status.U3,'FAIL');
+    assert.match(result.checks.find(c=>c.id==='U3').details.at(-1),/another account than the expected one \(the participant's\), 3 times: the run stops before anything is written/);
+    for(const id of ['X0','C1','C2','A1','P0','A2','A3','P1','I1','S1','S2','R1','R2','R3','V1','I2','K1','X1'])assert.equal(status[id],'BLOCKED',id);
+    assert.equal(status.Z1,'PASS');
+    assert.deepEqual(asked,[['commish.alpha@e2e.invalid',1],['alice@e2e.invalid',1],['alice@e2e.invalid',2],
+      ['commish.beta@e2e.invalid',1],['commish.beta@e2e.invalid',2],['commish.beta@e2e.invalid',3]],'each wrong sign-in is asked again, at most three times');
+    assert.equal(await workspaceState(),before,'nothing of the Workspace was written, the earlier run\'s open invitation included');
+    assert.equal(await announcements(),'1','no announcement was posted, and the earlier one was not withdrawn');
+    assert.equal(await counted(),'512','the capacity season was not touched');
+    assert.ok(!JSON.stringify(result).includes('@e2e.invalid'),'no address in the results');
+    assert.ok(!lines.join('\n').includes('@e2e.invalid'),'no address in the log');
+  },{workspace:true});
+
+  // A rerun after an interrupted one, in windows like the owner's: X0 undoes what was left (the announcement still up, an
+  // open role invitation, a role still held, an open participant invitation of an added entry); Netlify's HUD is in
+  // every page; the commissioner's window is zoomed to 90% until the person sets it back, the participant's stays zoomed.
+  check('G2: a rerun undoes what an interrupted run left, measures only at 100% zoom, and leaves Netlify\'s HUD out of the layout',async({open})=>{
+    await g2Backend();
+    // The interrupted run: an announcement up, the Beta commissioner holding a role, a later invitation open to them, and
+    // an entry it added with an open participant invitation. A G2 room entry already in the capacity season.
+    await asSubject('commish_alpha',`SELECT public.pool_platform_alerts_post_announcement('${WS.pool}','SYNTHETIC G2 acceptance earlier','Left by an interrupted run.')`);
+    await setRole('commish_beta','commish.beta@e2e.invalid','viewer');
+    await setRole('commish_beta','commish.beta@e2e.invalid','assistant');
+    await asSubject('commish_alpha',`SELECT public.pool_platform_workspace_invite_staff('${WS.pool}','commish.beta@e2e.invalid','viewer',168)`);
+    await asSubject('commish_alpha',`SELECT public.pool_platform_create_entry('${WS.season}','G2EARLIER','SYNTHETIC G2 corrected earlier')`);
+    const added=(await sql(`SELECT id FROM public.pool_platform_entries WHERE entry_code='G2EARLIER'`)).trim();
+    await asSubject('commish_alpha',`SELECT public.pool_platform_create_email_invite('${added}','g2-acceptance-earlier@acceptance.invalid',168)`);
+    await sql(`UPDATE public.pool_platform_entries SET display_name='SYNTHETIC G2 room earlier' WHERE season_id='${CAPACITY_SEASON}' AND entry_code='CAP512'`);
+    // Netlify's HUD as found on staging: a frame wider than the page, appended to the body by the host's script (here after
+    // the content, so that it widens the page without covering a control: on staging the sign-outs went through).
+    // Init scripts run in every frame, the HUD's own included: only the page itself gets one.
+    const hud=()=>{if(window.top!==window)return;addEventListener('DOMContentLoaded',()=>{const box=document.createElement('div');const frame=document.createElement('iframe');
+      frame.id='nl-hud-frame';frame.style.display='block';frame.style.width='1600px';frame.style.height='48px';
+      frame.style.border='0';box.append(frame);document.body.append(box)})};
+    // A 90% browser zoom as the page sees it (the real one, in headed Chromium, is pinned by g2-layout-guard.test.mjs).
+    const zoom=()=>{if(window.top!==window)return;window.__g2Zoom=0.9;
+      for(const name of ['innerWidth','devicePixelRatio']){
+        const real=Object.getOwnPropertyDescriptor(window,name)??Object.getOwnPropertyDescriptor(Window.prototype,name);
+        Object.defineProperty(window,name,{configurable:true,get(){const value=real.get.call(window);
+          return !window.__g2Zoom?value:name==='innerWidth'?Math.floor(value/window.__g2Zoom):value*window.__g2Zoom}});
+      }};
+    const roles=['commissioner','participant','outsider'];
+    const windows={};
+    const session=async role=>{const page=await open();await page.context().addInitScript(hud);if(role!=='outsider')await page.context().addInitScript(zoom);windows[role]=page;return page};
+    const told=[];
+    const lines=[];
+    let made=0;
+    const result=await runWorkspaceAcceptance({session:async()=>session(roles[made++]),origin,dataApi:DATA_API_PATH,fixtures:G2_FIXTURES,accounts:G2_ACCOUNTS,
+      signIn:async(page,account,pagePath)=>{await signIn(page,account.email,pagePath);return{address:account.email}},
+      signOut:g2SignOut,widths:[375,430],log:line=>lines.push(line),stamp:'rerun',expectedPixelRatio:emulation.deviceScaleFactor??1,zoomWaitMs:1500,
+      // The person sets the commissioner's window back to 100%; the participant's window is left zoomed.
+      onZoomed:async info=>{told.push(`${info.role} ${info.width}`);if(info.role==='commissioner')await windows.commissioner.evaluate(()=>{window.__g2Zoom=0})}});
+    const byId=Object.fromEntries(result.checks.map(c=>[c.id,c]));
+    assert.deepEqual(result.checks.filter(c=>c.status!=='PASS').map(c=>c.id),['P1'],lines.join('\n'));
+    assert.equal(byId.P1.status,'BLOCKED');
+    assert.match(byId.P1.details.at(-1),/^not measured at 375px: the page is laid out 416 CSS px wide for 375 px asked for \(the browser window is zoomed to 90%; devicePixelRatio [\d.]+\): the layout was not measured.*not set back to 100%.*; 430px \(not tried: the window is still zoomed\)$/);
+    assert.deepEqual(told,['commissioner 375','participant 375']);
+    assert.match(byId.C2.details.join(' '),/Netlify's HUD \(#nl-hud-frame\) was in the page, reaching past the screen, and was hidden while measuring/);
+    assert.match(byId.C2.details.at(-1),/at 100% zoom/);
+    const undone=byId.X0.details.at(-1);
+    for(const what of ['announcement "SYNTHETIC G2 acceptance earlier" withdrawn',"the outsider's open viewer invitation withdrawn",
+      "the outsider's assistant role removed",'the open invitation of "SYNTHETIC G2 corrected earlier" withdrawn'])
+      assert.ok(undone.includes(what),`${what} — ${undone}`);
+    assert.match(byId.X1.details.at(-1),/nothing was left behind/);
+    assert.deepEqual(await rows(`SELECT title FROM pool_platform_alerts.announcements WHERE withdrawn_at IS NULL`),[]);
+    assert.deepEqual(await rows(`SELECT count(*)::int AS open FROM public.pool_platform_email_invite_grants WHERE claimed_at IS NULL AND revoked_at IS NULL AND email_normalized LIKE '%@acceptance.invalid'`),[{open:0}]);
+    assert.deepEqual(await rows(`SELECT count(*)::int AS held FROM public.pool_platform_workspace_staff WHERE role IS NOT NULL`),[{held:0}]);
+    // The earlier run's room entry is the place freed for good: the fixture's own entries all stay counted.
+    assert.equal(await counted(),'512');
+    assert.deepEqual(await rows(`SELECT display_name,status FROM public.pool_platform_entries WHERE season_id='${CAPACITY_SEASON}' AND (status<>'active' OR display_name LIKE 'SYNTHETIC G2%') ORDER BY display_name`),
+      [{display_name:'SYNTHETIC G2 room earlier',status:'inactive'},{display_name:'SYNTHETIC G2 room rerun',status:'active'}]);
+  },{workspace:true});
+
+  // A sign-in code sent to the expected address that signs the window in as another account would be the application's
+  // defect: the run stops where it is, writes nothing and signs nobody out, so the sessions stay as evidence.
+  check('G2: a session that is not the address the code was sent to stops the run and is left signed in as evidence',async({open})=>{
+    await g2Backend();
+    const before=await workspaceState();
+    const windows=[];
+    const result=await runWorkspaceAcceptance({session:async()=>{const page=await open();windows.push(page);return page},origin,dataApi:DATA_API_PATH,
+      fixtures:G2_FIXTURES,accounts:G2_ACCOUNTS,
+      // Stands in for the defect: the code goes to Alice's address, and the window ends up as another account.
+      signIn:async(page,account,pagePath)=>{await signIn(page,account===G2_ACCOUNTS.participant?'helper@e2e.invalid':account.email,pagePath);return{address:account.email}},
+      signOut:g2SignOut,widths:[375]});
+    const byId=Object.fromEntries(result.checks.map(c=>[c.id,c]));
+    assert.equal(byId.U1.status,'PASS');
+    assert.equal(byId.U2.status,'FAIL');
+    assert.match(byId.U2.details.at(-1),/^IDENTITY MISMATCH: the sign-in code was sent to the expected address, but the window is signed in as another account/);
+    assert.equal(byId.Z1.status,'BLOCKED');
+    assert.match(byId.Z1.details.at(-1),/every window is left signed in/);
+    assert.deepEqual(await Promise.all(windows.map(async page=>(await whoAmI(page))?.sub)),['commish_alpha','workspace_helper'],'both windows still signed in');
+    assert.equal(await workspaceState(),before,'nothing written');
+  },{workspace:true});
+
+  // The cleanup removes only what this routine gives: an outsider role of another kind is a finding, left as it is.
+  check('G2: a pool role of the outsider that this routine never gives is left as it is, and the run writes nothing',async({open})=>{
+    await g2Backend();
+    await setRole('commish_beta','commish.beta@e2e.invalid','scorekeeper');
+    const before=await workspaceState();
+    const result=await runWorkspaceAcceptance({session:()=>open(),origin,dataApi:DATA_API_PATH,fixtures:G2_FIXTURES,accounts:G2_ACCOUNTS,
+      signIn:async(page,account,pagePath)=>{await signIn(page,account.email,pagePath);return{address:account.email}},signOut:g2SignOut,widths:[375]});
+    const byId=Object.fromEntries(result.checks.map(c=>[c.id,c]));
+    assert.deepEqual(['U1','U2','U3'].map(id=>byId[id].status),['PASS','PASS','PASS']);
+    assert.equal(byId.X0.status,'FAIL');
+    assert.match(byId.X0.details.at(-1),/the outsider holds the scorekeeper role in the pool, which this routine never gives: left as it is/);
+    assert.ok(result.checks.filter(c=>!['U1','U2','U3','X0','Z1'].includes(c.id)).every(c=>c.status==='BLOCKED'));
+    assert.deepEqual(await rows(`SELECT role FROM public.pool_platform_workspace_staff WHERE auth_user_id='commish_beta'`),[{role:'scorekeeper'}]);
+    assert.equal(await workspaceState(),before,'nothing written');
+  },{workspace:true});
+
+  // The hosted runner's own windows and prompts (hostedWindows, the code the owner runs), against this backend, with a
+  // simulated person reading the terminal: every prompt names the exact address and the window's form already holds it.
+  // The person first signs the participant's window in with the commissioner's address, as on 2026-11-29; the runner signs
+  // that window out and asks again, and the run passes once the right account is in.
+  check('G2: the hosted runner\'s own windows name the exact address, fill it in, and catch a sign-in with the wrong one',async()=>{
+    await g2Backend();
+    const accounts=Object.fromEntries(Object.entries(G2_ACCOUNTS).map(([role,account])=>[role,{...account,title:role.toUpperCase()}]));
+    const printed=[],acted=[],pages={};
+    const person=async(role,address,attempt)=>{
+      const page=pages[role];
+      // What the person sees in the window before typing anything: the expected address, already in the form.
+      acted.push([role,attempt,await page.locator('#email').inputValue()===address]);
+      if(role==='participant'&&attempt===1)await page.locator('#email').fill(accounts.commissioner.email);
+      await page.locator('#sendCode').click();
+      await page.locator('#otp').fill(E2E_OTP);
+      await page.locator('#verifyCode').click();
+    };
+    const pending=[];
+    const print=text=>{
+      printed.push(text);
+      const asked=/window \d \((\w+)\) is in front\. Sign in there as:\n\n {8}(\S+)\n/.exec(text);
+      if(asked){const role=asked[1].toLowerCase();pending.push(person(role,asked[2],acted.filter(([r])=>r===role).length+1).catch(error=>{printed.push(`PERSON ${role}: ${error.message}`)}))}
+    };
+    const hosted=hostedWindows({browser,origin,accounts,signInTimeout:60,zoomTimeout:0,print,
+      refuse:config=>config.includes(`${origin}${DATA_API_PATH}`)?null:'not the stand-in build',
+      contextOptions:{...emulation,ignoreHTTPSErrors:true,serviceWorkers:'block'}});
+    const lines=[];
+    let result;
+    try{
+      result=await runWorkspaceAcceptance({session:async role=>(pages[role]=await hosted.session(role)),origin,dataApi:DATA_API_PATH,
+        fixtures:G2_FIXTURES,accounts,signIn:hosted.signIn,signOut:hosted.signOut,widths:[375],log:line=>lines.push(line),
+        expectedPixelRatio:emulation.deviceScaleFactor??1,onZoomed:hosted.onZoomed});
+      await Promise.all(pending);
+    }finally{await hosted.close()}
+    assert.deepEqual(result.checks.filter(c=>c.status!=='PASS').map(c=>`${c.id} ${c.status}: ${c.details.at(-1)}`),[],`${lines.join('\n')}\n${printed.join('\n')}`);
+    assert.match(result.checks.find(c=>c.id==='U2').details.at(-1),/at sign-in 2/);
+    const prompts=printed.filter(text=>/Sign in there as:/.test(text));
+    assert.deepEqual(prompts.map(text=>/\n {8}(\S+)\n/.exec(text)[1]),
+      ['commish.alpha@e2e.invalid','alice@e2e.invalid','alice@e2e.invalid','commish.beta@e2e.invalid'],'every prompt names the exact address');
+    assert.match(prompts[2],/^\n>>> window 2 \(PARTICIPANT\) was signed in as another account, so it was signed out \(sign-in 2 of 3\)\./);
+    assert.deepEqual(acted,[['commissioner',1,true],['participant',1,true],['participant',2,true],['outsider',1,true]],'the form held the address each time');
+    assert.ok(printed.some(text=>/Carried to the other windows: the site's own host-login cookie\(s\) \(none\)\. Not carried: the application's session/.test(text)));
+    assert.ok(!JSON.stringify(result).includes('@e2e.invalid'),'no address in the results');
+  },{workspace:true});
+
+  // Only the host's own login crosses from one window to the next: whatever else the first window holds (above all the
+  // application's session cookie) does not, so a later window starts signed out of the application.
+  check('G2: of the first window\'s cookies, only the host-login cookie reaches the other windows; the application session never does',async({open})=>{
+    // The cause on 2026-11-29: the runner waited for locator('#authCard,#signOut').first(), which is the hidden Sign out
+    // button (it comes first in the page), so the wait ended only once someone had signed in, and the storage state taken
+    // then held that session. The runner now waits for whichever of the two is shown.
+    const fresh=await open();
+    await fresh.goto(`${origin}/commissioner.html`);
+    await fresh.locator('#authCard').waitFor({state:'visible'});
+    assert.equal(await fresh.locator('#authCard,#signOut').first().getAttribute('id'),'signOut');
+    assert.equal(await fresh.locator('#authCard,#signOut').first().isVisible(),false,'the old wait would still be waiting with the sign-in card shown');
+    assert.equal(await fresh.locator('#authCard:visible, #signOut:visible').first().getAttribute('id'),'authCard','the new wait ends at the sign-in card');
+    const first=await open();
+    await signIn(first,'commish.alpha@e2e.invalid',WS.link);
+    // A stand-in for Netlify's team-login cookie on the site's own host, and a cookie of another host.
+    await first.context().addCookies([{name:'nf_jwt',value:'host-login-stand-in',url:origin},{name:'nf_session',value:'other-host',domain:'app.netlify.test',path:'/'}]);
+    const cookies=await first.context().cookies();
+    assert.ok(cookies.some(c=>c.name==='__Host-pool-platform-session'),'the first window holds the application session');
+    const carried=hostLoginCookies(cookies,origin);
+    assert.deepEqual(carried.map(c=>c.name),['nf_jwt']);
+    const next=await open();
+    await next.context().addCookies(carried);
+    await next.goto(`${origin}${WS.link}`);
+    await next.locator('#authCard').waitFor({state:'visible'});
+    assert.equal(await whoAmI(next),null,'the next window is signed out of the application');
+    // What the earlier runner did when the first window was already signed in: the whole storage state, session included.
+    const leaky=await browser.newContext({...emulation,ignoreHTTPSErrors:true,serviceWorkers:'block',storageState:await first.context().storageState()});
+    try{
+      const page=await leaky.newPage();
+      await page.goto(`${origin}${WS.link}`);
+      assert.equal((await whoAmI(page))?.sub,'commish_alpha','a copied storage state carries the application session (what the filter prevents)');
+    }finally{await leaky.close()}
+  });
+
   check('a backend without the follow-up migration: the workspace works as before, and what needs the follow-up is not offered',async({page,open})=>{
     await signIn(page,'commish.alpha@e2e.invalid',WS.link);
     await poolOpen(page);
@@ -1958,7 +2251,7 @@ for(const engine of engines){
       await frames();
       return {supported:CSS.supports('overflow-anchor','auto'),before,after:Math.round(document.getElementById('mark').getBoundingClientRect().top)};
     });
-    console.log(`[${engine}] scroll anchoring: overflow-anchor is ${seen.supported?'':'not '}supported; a mark at y=${seen.before} was at y=${seen.after} after 500 px arrived above the screen`);
+    console.log(`[${label}] scroll anchoring: overflow-anchor is ${seen.supported?'':'not '}supported; a mark at y=${seen.before} was at y=${seen.after} after 500 px arrived above the screen`);
     assert.ok([seen.before,seen.before+500].includes(seen.after),JSON.stringify(seen));
   });
 
@@ -1997,10 +2290,10 @@ for(const engine of engines){
   // <style> element to the page; this page's style-src 'self' refuses it, and WebKit reports that refusal on the
   // console. The checks above take no screenshot, so a refusal seen there would be the page's own doing; this
   // page is not watched for console problems.
-  if(evidenceDir)test(`[${engine}] evidence only: screenshots of the 16-game panel at ${WIDTHS.join(', ')} CSS px`,async()=>{
+  if(evidenceDir)test(`[${label}] evidence only: screenshots of the 16-game panel at ${WIDTHS.join(', ')} CSS px`,async()=>{
     resetDatabase();
     browser??=await playwright[engine].launch(launchOptions(engine));
-    const context=await browser.newContext({viewport:{width:WIDTHS[0],height:850},ignoreHTTPSErrors:true,serviceWorkers:'block'});
+    const context=await browser.newContext({...emulation,viewport:{width:WIDTHS[0],height:850},ignoreHTTPSErrors:true,serviceWorkers:'block'});
     try{
       const page=await context.newPage();
       page.setDefaultTimeout(TIMEOUT);
@@ -2291,7 +2584,7 @@ for(const engine of engines){
 
   // Like the panel screenshots above: evidence for a person to look at, kept apart from the checks that watch the
   // console. Phone width, both pages.
-  if(evidenceDir)test(`[${engine}] evidence only: screenshots of the standings cards at 390 CSS px`,async()=>{
+  if(evidenceDir)test(`[${label}] evidence only: screenshots of the standings cards at 390 CSS px`,async()=>{
     resetDatabase();
     await playedSeason();
     await attestAs('commish_alpha',week.w9,0,FINALS.w9);
@@ -2300,7 +2593,7 @@ for(const engine of engines){
     await attestAs('commish_alpha',week.w11,1,{...FINALS.w11,'2026_11_DET_CHI':final(31,13)},'Final score of the second game was misread');
     browser??=await playwright[engine].launch(launchOptions(engine));
     for(const [who,email,pagePath] of [['participant','alice@e2e.invalid','/participant.html'],['commissioner','commish.alpha@e2e.invalid','/commissioner.html']]){
-      const context=await browser.newContext({viewport:{width:390,height:850},ignoreHTTPSErrors:true,serviceWorkers:'block'});
+      const context=await browser.newContext({...emulation,viewport:{width:390,height:850},ignoreHTTPSErrors:true,serviceWorkers:'block'});
       try{
         const page=await context.newPage();
         page.setDefaultTimeout(TIMEOUT);
@@ -2461,13 +2754,22 @@ for(const engine of engines){
   // F-03. This release installs no live-score gateway: nothing serves /api/nfl-scores. The pages used to ask for it on
   // every load and every week change and log a 404 each time.
   check('score gateway not installed: both pages say so, offer no refresh, and never ask for it',async({page,open})=>{
-    const asked=[],errors=[];
-    const listen=target=>{
-      target.on('request',request=>{if(new URL(request.url()).pathname.startsWith('/api/nfl-scores'))asked.push(request.url())});
+    const asked=[],errors=[],alertCalls={commissioner:new Set(),participant:new Set()};
+    const listen=(target,label)=>{
+      target.on('request',request=>{
+        if(new URL(request.url()).pathname.startsWith('/api/nfl-scores'))asked.push(request.url());
+        const alertRpc=alertRpcOf(request.url());
+        if(alertRpc)alertCalls[label].add(alertRpc);
+      });
       // This backend has no Workspace, so it has no pool role invitations either: the commissioner page's one lookup of them
-      // is answered "not found" and shows nothing. That refusal is expected and is not what this check is about.
+      // is answered "not found" and shows nothing. Pool Alerts needs the Workspace (migrations/20261127_pool_alerts.sql
+      // refuses without it), so the alert cards' reads (the RPCs that migration defines, and only those) are answered "not
+      // found" here as well. These refusals are expected and are not what this check is about; any other failed request,
+      // a misspelt alert RPC included, is still an error here.
       target.on('console',message=>{
-        if(message.type()==='error'&&!message.location().url.includes('/pool_platform_workspace_my_staff_invites'))errors.push(message.text());
+        const from=message.location().url;
+        const expected=from.includes('/pool_platform_workspace_my_staff_invites')||ALERT_RPCS.has(alertRpcOf(from));
+        if(message.type()==='error'&&!expected)errors.push(message.text());
       });
     };
     const card=async(target,name)=>{
@@ -2477,7 +2779,7 @@ for(const engine of engines){
       assert.equal(await target.locator('#scoreboardCard [data-score-refresh]').isDisabled(),true,name);
       assert.equal(await target.locator('#scoreboardCard [data-score-list] > *').count(),0,`${name}: no score row`);
     };
-    listen(page);
+    listen(page,'commissioner');
     await signIn(page,'commish.alpha@e2e.invalid','/commissioner.html?pool=e2e-alpha-pickem');
     await page.locator('#poolName').filter({hasText:ALPHA}).waitFor({state:'visible'});
     await card(page,'commissioner');
@@ -2491,7 +2793,7 @@ for(const engine of engines){
     await weekCard(page,/NFL scores unavailable\. Showing only this pool’s entries; rankings are not calculated\./);
     assert.equal((await cardRows(page,'poolStandingsCard')).length,3);
     const participant=await open();
-    listen(participant);
+    listen(participant,'participant');
     await signIn(participant,'alice@e2e.invalid','/participant.html?pool=e2e-alpha-pickem');
     await card(participant,'participant');
     await quiet(participant);
@@ -2506,14 +2808,20 @@ for(const engine of engines){
     }
     assert.deepEqual(asked,[],'no request for the score gateway');
     assert.deepEqual(errors.filter(text=>/404|nfl-scores|Failed to load resource/i.test(text)),[],'no failed request in the console');
+    // The set-aside above hides nothing it should show: each page asks only for alert RPCs that exist, and each does ask (per
+    // page: one page's card being gone must not be covered by the other's).
+    for(const [label,calls] of Object.entries(alertCalls)){
+      assert.deepEqual([...calls].filter(name=>!ALERT_RPCS.has(name)),[],`${label}: every Pool Alerts RPC the page calls is one the migration defines`);
+      assert.ok(!ALERT_RPCS.size||calls.has('pool_platform_alerts_announcements'),`${label}: the alert card is on the page and asks for the announcements`);
+    }
   });
 
-  if(evidenceDir)test(`[${engine}] evidence only: screenshots of the selectors with long names and of the score card at ${WIDTHS.join(', ')} CSS px`,async()=>{
+  if(evidenceDir)test(`[${label}] evidence only: screenshots of the selectors with long names and of the score card at ${WIDTHS.join(', ')} CSS px`,async()=>{
     resetDatabase();
     await sql(LONG_NAMES);
     browser??=await playwright[engine].launch(launchOptions(engine));
     for(const [name,email,address,selector] of SIGNED_IN){
-      const context=await browser.newContext({viewport:{width:WIDTHS[0],height:850},ignoreHTTPSErrors:true,serviceWorkers:'block'});
+      const context=await browser.newContext({...emulation,viewport:{width:WIDTHS[0],height:850},ignoreHTTPSErrors:true,serviceWorkers:'block'});
       try{
         const page=await context.newPage();
         page.setDefaultTimeout(TIMEOUT);
@@ -2531,15 +2839,73 @@ for(const engine of engines){
     }
   });
 
+  // An iPhone, simulated in WebKit with an iPhone's user agent, touch input, viewport handling and pixel ratio. A Safari tab
+  // on an iPhone has no Push API, and WebKit here has none either, so the participant's alert card must say how to use the
+  // Home Screen app, offer no button and ask the database nothing about alerts but the announcements. The Home Screen app
+  // (iOS 16.4 or later) has the Push API and the standalone display mode: an init script gives the page exactly those two
+  // facts, and the card then leaves the explanation and asks for the pool's alert settings (this backend has no Pool Alerts,
+  // so that is where it stops). In both, the page fits the phone and keeps 44 px targets. Delivery to an iPhone remains the
+  // physical check (docs/POOL_ALERTS.md, section 7).
+  if(engine==='webkit')test(`[${label}] iPhone (simulated, ${SIMULATED_IPHONE}): the alert card explains the Home Screen app in a Safari tab and goes on to the alert settings in the Home Screen app; the page fits the phone`,async()=>{
+    resetDatabase();
+    browser??=await playwright[engine].launch(launchOptions(engine));
+    const iphone=playwright.devices[SIMULATED_IPHONE];
+    // What iOS 16.4 and later give a web app opened from the Home Screen, and a Safari tab does not.
+    const homeScreenApp=()=>{
+      Object.defineProperty(Navigator.prototype,'standalone',{configurable:true,get:()=>true});
+      const media=window.matchMedia.bind(window);
+      window.matchMedia=query=>/display-mode:\s*standalone/.test(query)
+        ?{matches:true,media:query,onchange:null,addListener(){},removeListener(){},addEventListener(){},removeEventListener(){},dispatchEvent(){return false}}
+        :media(query);
+      if(!('PushManager' in window))window.PushManager=function PushManager(){};
+      if(!('Notification' in window))window.Notification=Object.assign(function Notification(){},{permission:'default',requestPermission:async()=>'default'});
+    };
+    // A Safari tab has neither, whatever a later WebKit build for Linux exposes.
+    const safariTab=()=>{delete window.PushManager;delete window.Notification};
+    for(const [mode,homeScreen] of [['Safari tab',false],['Home Screen app',true]]){
+      const context=await browser.newContext({...iphone,ignoreHTTPSErrors:true,serviceWorkers:'block'});
+      try{
+        await context.addInitScript(homeScreen?homeScreenApp:safariTab);
+        await context.addInitScript(panel.countRequests);
+        const page=await context.newPage();
+        page.setDefaultTimeout(TIMEOUT);
+        const errors=[],asked=[];
+        page.on('pageerror',error=>errors.push(error.message));
+        page.on('request',request=>{const name=alertRpcOf(request.url());if(name)asked.push(name)});
+        await signIn(page,'alice@e2e.invalid','/participant.html?pool=e2e-alpha-pickem');
+        await page.locator('#poolName').filter({hasText:ALPHA}).waitFor({state:'visible'});
+        const status=page.locator('#poolAlertsCard [data-alerts-status]');
+        if(homeScreen){
+          for(let waited=0;!asked.includes('pool_platform_alerts_config')&&waited<TIMEOUT;waited+=100)await page.waitForTimeout(100);
+          assert.ok(asked.includes('pool_platform_alerts_config'),`${mode}: the card asks for the pool's alert settings`);
+          await panel.quiet(page);
+          assert.notEqual((await status.textContent()).trim(),SUPPORT_TEXT['ios-home-screen'],`${mode}: the Safari-tab explanation is not shown`);
+        }else{
+          await status.filter({hasText:SUPPORT_TEXT['ios-home-screen']}).waitFor({state:'visible'});
+          await panel.quiet(page);
+          assert.equal(await page.locator('#poolAlertsCard [data-alerts-enable]').isVisible(),false,`${mode}: no button to turn alerts on`);
+          assert.deepEqual([...new Set(asked)],['pool_platform_alerts_announcements'],`${mode}: only the announcements are asked for`);
+        }
+        // The simulation is what it claims to be.
+        const seen=await page.evaluate(()=>({iphone:/\biPhone\b/.test(navigator.userAgent),width:innerWidth,ratio:devicePixelRatio,
+          touch:'ontouchstart' in window,coarse:matchMedia('(pointer: coarse)').matches,standalone:navigator.standalone===true,push:'PushManager' in window}));
+        assert.deepEqual(seen,{iphone:true,width:iphone.viewport.width,ratio:iphone.deviceScaleFactor,touch:true,coarse:true,standalone:homeScreen,push:homeScreen},mode);
+        assert.deepEqual(await panel.pageLayoutProblems(page,iphone.viewport.width),[],`${mode}: the participant page fits the phone`);
+        assert.deepEqual(await panel.touchTargetProblems(page),[],`${mode}: every control is at least 44 CSS px`);
+        assert.deepEqual(errors,[],`${mode}: no uncaught error`);
+      }finally{await context.close()}
+    }
+  });
+
   // Every check above blocks service workers. This one allows them, in Chromium only, and opens the page the way an
   // invited participant first does: at /join/<pool>/<entry>, which is not where the worker file is. It then cuts the
   // network: each cached role page explains why it cannot continue and recovers when it can reach configuration again.
-  if(engine==='chromium')test(`[${engine}] service worker: invitation scope, static-only cache, offline error and online recovery`,{timeout:90000},async()=>{
+  if(engine==='chromium')test(`[${label}] service worker: invitation scope, static-only cache, offline error and online recovery`,{timeout:90000},async()=>{
     resetDatabase();
     // A browser of its own: Chromium fetches a worker script from this self-signed origin only when started with
     // this switch (ignoreHTTPSErrors covers pages, not worker scripts). No other check runs in it.
     const workerBrowser=await playwright[engine].launch({...launchOptions(engine),args:['--ignore-certificate-errors']});
-    const context=await workerBrowser.newContext({viewport:{width:390,height:850},ignoreHTTPSErrors:true});
+    const context=await workerBrowser.newContext({...emulation,viewport:{width:390,height:850},ignoreHTTPSErrors:true});
     try{
       const page=await context.newPage();
       page.setDefaultTimeout(TIMEOUT);
@@ -2561,7 +2927,11 @@ for(const engine of engines){
       });
       for(const never of ['/platform-config.js','/vendor/neon-js.js'])assert.ok(!cached.includes(never),`${never} is never cached`);
       assert.ok(!cached.some(entry=>entry.startsWith('/join/')||entry.startsWith('/api/')||entry.startsWith('/rest/')),'no invitation, Auth or Data API address is cached');
-      const expected=['/',...STATIC_FILES.filter(name=>name!=='service-worker.js').map(name=>`/${name}`)];
+      // The app shell is every page, stylesheet, manifest and module the build ships, except the worker itself. The PNG icons
+      // on the allow-list are not part of it: the worker leaves them to the network, as service-worker.js and
+      // ui-contract.test.mjs (PRECACHE_FILES) define its list. Only that one kind of file is set aside: any other file the
+      // build gains is expected in the cache, so a new kind of file has to be decided here, not skipped.
+      const expected=['/',...STATIC_FILES.filter(name=>name!=='service-worker.js'&&!name.endsWith('.png')).map(name=>`/${name}`)];
       assert.deepEqual(cached.sort(),expected.sort(),'only the app shell and all its modules were cached');
       assert.deepEqual(errors,[],'no uncaught error while the network is up');
       await context.setOffline(true);
@@ -2585,7 +2955,7 @@ for(const engine of engines){
     }finally{await context.setOffline(false).catch(()=>{});await context.close();await workerBrowser.close()}
   });
 
-  test(`[${engine}] no uncaught page error and no Content-Security-Policy refusal in any check above`,()=>{
+  test(`[${label}] no uncaught page error and no Content-Security-Policy refusal in any check above`,()=>{
     assert.deepEqual(problems,[]);
   });
 }

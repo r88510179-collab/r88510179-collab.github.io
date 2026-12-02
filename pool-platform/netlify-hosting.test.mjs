@@ -385,7 +385,7 @@ test('an existing _headers is never overwritten, whatever it holds, and a symbol
 test('the build refuses to replace a dist/ that holds _headers, so a stale hosting file can never survive a rebuild',async t=>{
   const app=path.join(scratch(t),'pool-platform'),dist=path.join(app,'dist');
   fs.mkdirSync(app);
-  for(const name of fs.readdirSync(HERE))if(/\.(?:html|css|js|webmanifest)$/.test(name))fs.copyFileSync(path.join(HERE,name),path.join(app,name));
+  for(const name of fs.readdirSync(HERE))if(/\.(?:html|css|js|webmanifest|png)$/.test(name))fs.copyFileSync(path.join(HERE,name),path.join(app,name));
   await buildCommercialFrontend({appDir:app,env:LIVE,bundleSdk:realSdk});
   await writeNetlifyHeaders({appDir:HERE,dir:dist});
   assert.deepEqual(listFiles(dist),[...OUTPUT_FILES,HEADERS_FILE].sort(),'appDir/dist is the default');

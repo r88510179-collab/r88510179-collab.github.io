@@ -21,7 +21,7 @@ const tree=participant+commissioner+read('index.html')+read('platform-config.js'
 const PRECACHE_FILES=['','index.html','participant.html','commissioner.html','styles.css','sw-register.js','participant.js','commissioner.js','commissioner-workspace.js',
   'submission-core.js','participant-core.js','import-core.js','commissioner-workflow.js','schedule-core.js','auth-core.js','platform-client.js',
   'game-day-core.js','game-day-board.js','pool-projection.js','pool-standings-board.js','final-results-form.js','results-grading.js',
-  'season-standings-core.js','season-standings-board.js','manifest.webmanifest'];
+  'season-standings-core.js','season-standings-board.js','pool-alerts.js','pool-alerts-core.js','manifest.webmanifest'];
 
 test('commercial tree stays generic and synthetic',()=>{
   for(const privateName of ['Thaddeus','DJS','D.C.','JC'])assert.equal(tree.includes(privateName),false);
@@ -508,6 +508,11 @@ function dataApi(world){
       // The standings browser suite exercises these endpoints against PostgreSQL.
       return reply(404,{code:'PGRST202',message:'Could not find the function'});
     }
+    if(name.startsWith('pool_platform_alerts_')){
+      // The Pool Alerts card's reads are exercised by tests/pool-alerts-core.test.mjs, tests/pool-alerts-device.test.mjs
+      // and the SQL fixtures; here, as for the standings boards, the card finds Pool Alerts absent and stays quiet.
+      return reply(404,{code:'PGRST202',message:'Could not find the function'});
+    }
     world.calls.push({name,email,args,at:Date.now(),method:request.method(),url:request.url(),headers:request.headers(),body:request.postData()});
     const held=world.gates.find(g=>g.name===name&&!g.done);
     if(held){if(held.skip>0)held.skip--;else{held.done=true;held.seen();await held.released}}
@@ -583,7 +588,8 @@ describe(`participant and commissioner pages in headless ${engine} (opt-in)`,{sk
     catch(error){assert.fail(`POOL_PLATFORM_TEST_BROWSER is set but playwright cannot be loaded (${error.message.split('\n')[0]}); put it on NODE_PATH`)}
     server=await serveDirectory(new URL('./',import.meta.url));
     base=`http://127.0.0.1:${server.address().port}`;
-    browser=await playwright[engine].launch();
+    // Chromium resolves no host name: a request the routes do not answer fails instead of reaching a real site.
+    browser=await playwright[engine].launch(engine==='chromium'?{args:['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost']}:{});
   });
   afterEach(()=>Promise.all(contexts.splice(0).map(c=>c.close())));
   after(async()=>{

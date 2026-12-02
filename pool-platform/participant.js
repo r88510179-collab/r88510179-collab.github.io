@@ -6,6 +6,7 @@ import './sw-register.js';
 import {createGameDayBoard} from './game-day-board.js';
 import {createPoolStandingsBoard} from './pool-standings-board.js';
 import {createSeasonStandingsBoard} from './season-standings-board.js';
+import {createParticipantAlerts,forgetThisDevice} from './pool-alerts.js';
 
 const $=id=>document.getElementById(id);
 const esc=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
@@ -39,6 +40,7 @@ const state={context:null,entry:null,session:null,pendingEmail:'',sandbox:!clien
 const standingsBoard=createPoolStandingsBoard($('poolStandingsCard'),{client});
 const seasonBoard=createSeasonStandingsBoard($('seasonStandingsCard'),{client});
 const gameDayBoard=createGameDayBoard($('scoreboardCard'),{onUpdate:event=>standingsBoard.setScores(event)});
+const alertsCard=createParticipantAlerts($('poolAlertsCard'),{client});
 
 function syntheticContext(type){
   const games=[
@@ -68,7 +70,7 @@ function formatDeadline(value){
 }
 function setAuthVisible(){show('authCard',client.live&&!state.session);show('signOut',client.live&&!!state.session)}
 function resetPoolView(){
-  standingsBoard.hide();seasonBoard.hide();gameDayBoard.hide();state.context=null;state.entry=null;
+  standingsBoard.hide();seasonBoard.hide();gameDayBoard.hide();alertsCard.hide();state.context=null;state.entry=null;
   for(const id of ['entryCard','pickForm','submittedCard','emptyCard'])show(id,false);
 }
 function showPoolChoice(error=''){
@@ -204,7 +206,7 @@ $('otp').addEventListener('keydown',e=>{if(e.key==='Enter')$('verifyCode').click
 // (in page memory), so the verified invited account can claim it after signing in.
 function clearAccount(){
   client.bindSession(null);
-  standingsBoard.hide();seasonBoard.hide();gameDayBoard.hide();Object.assign(state,{session:null,context:null,entry:null,pendingEmail:'',poolSlug:'',availablePools:[],preferredEntryId:null});
+  standingsBoard.hide();seasonBoard.hide();gameDayBoard.hide();alertsCard.hide();Object.assign(state,{session:null,context:null,entry:null,pendingEmail:'',poolSlug:'',availablePools:[],preferredEntryId:null});
   for(const id of ['entryCard','pickForm','submittedCard','emptyCard','poolPickerCard','otpWrap'])show(id,false);
   for(const id of ['games','summary','entrySelect','authorizedPoolSelect'])$(id).replaceChildren();
   $('entrySelect').onchange=null;
@@ -216,6 +218,8 @@ function clearAccount(){
   setAuthVisible();
 }
 $('signOut').addEventListener('click',async()=>{
+  // This browser stops receiving this account's pool alerts before the account leaves it (shared browsers).
+  await forgetThisDevice(client);
   try{await client.signOut()}catch(e){message('sessionError',e.message);return}
   clearAccount();
 });
@@ -229,7 +233,7 @@ function accountChanged(){
 function renderContext(preferredEntryId=null){
   const c=state.context;
   if(!c||!Array.isArray(c.entries)||!c.entries.length){
-    standingsBoard.hide();seasonBoard.hide();gameDayBoard.hide();state.entry=null;show('entryCard',false);show('pickForm',false);show('submittedCard',false);
+    standingsBoard.hide();seasonBoard.hide();gameDayBoard.hide();alertsCard.hide();state.entry=null;show('entryCard',false);show('pickForm',false);show('submittedCard',false);
     $('emptyMessage').textContent='No active entry was found for this account in the selected pool. Contact your organizer.';
     show('emptyCard',true);return;
   }
@@ -246,7 +250,8 @@ function renderContext(preferredEntryId=null){
       weekId:c.week?.id,config:c.week?.config});
     void seasonBoard.show({poolId:c.pool.id,season:c.season?.season});
     gameDayBoard.show({poolId:c.pool.id,season:c.season?.season,week:c.week?.week,config:c.week?.config});
-  }else{standingsBoard.hide();seasonBoard.hide();gameDayBoard.hide();}
+    void alertsCard.show({poolId:c.pool.id});
+  }else{standingsBoard.hide();seasonBoard.hide();gameDayBoard.hide();alertsCard.hide();}
 }
 function currentAccess(){return entrySubmissionAccess(state.entry,state.context.week.status,new Date().toISOString(),state.context.week.deadline_at)}
 function renderEntry(){

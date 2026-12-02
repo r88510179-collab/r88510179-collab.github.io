@@ -16,6 +16,7 @@ export const CONFIG_UNAVAILABLE='This page could not load its configuration. Che
 // Neon Auth is reached only through the same-origin proxy (server/auth-proxy-core.mjs). The browser never names or
 // calls the Neon Auth host, and the page CSP's connect-src does not list it, so it could not even if asked to.
 export const AUTH_PROXY_PATH='/api/auth';
+export const ALERTS_PROXY_PATH='/api/alerts';
 
 // A browser holds one sign-in for all of its tabs, but the SDK answers getSession() from its own memory until the
 // token it holds expires, and nothing tells it that another tab signed out or signed someone else in (its own
@@ -265,6 +266,36 @@ export class PlatformClient{
       throw error;
     }
     return body;
+  }
+
+  // The same-origin Pool Alerts routes (server/alerts-proxy-core.mjs): 'dispatch' (an immediate delivery cycle after a
+  // commissioner action) or 'test' (a test alert to one of this account's own devices). Signed with the Data API token
+  // of the bound sign-in, asked of the server as for any write, so a page never asks on another account's behalf. No
+  // cookie is sent to these routes: the route never reads one. The one exception is a site behind its HOST's own login (a
+  // Netlify preview or staging site with team login), which answers a request that carries no cookie with its login page, a
+  // 401 that is not JSON, and never reaches the route (found on the hosted staging app: every test alert answered "sign in
+  // again"). Only then is the same request sent once more, with this origin's cookies, so the visitor's own login to the host
+  // can pass; a route that answers (always JSON, whatever the status) is asked once. Returns {status, data}; a network
+  // failure throws.
+  async alerts(route,body={}){
+    if(!this.live)throw new Error('Live backend is not configured.');
+    if(route!=='dispatch'&&route!=='test')throw new Error('Unknown Pool Alerts route.');
+    if(this.sessionEnded)throw sessionChangedError();
+    const bound=this.boundSession;
+    const token=await this.rpcToken(bound,true);
+    if(this.sessionEnded||this.boundSession!==bound)throw sessionChangedError();
+    const address=new URL(`${ALERTS_PROXY_PATH}/${route}`,location.origin).href;
+    const send=credentials=>fetch(address,{method:'POST',credentials,cache:'no-store',
+      headers:{'Authorization':`Bearer ${token}`,'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify(body)});
+    let response=await send('omit');
+    if(response.status===401&&!/^application\/json\b/i.test(response.headers.get('content-type')||'')){
+      // The account may have signed out or changed while the first request was in flight.
+      if(this.sessionEnded||this.boundSession!==bound)throw sessionChangedError();
+      response=await send('same-origin');
+    }
+    let data=null;
+    try{data=await response.json()}catch{data=null}
+    return {status:response.status,data};
   }
 
   async claimEmailInvite(entryId){

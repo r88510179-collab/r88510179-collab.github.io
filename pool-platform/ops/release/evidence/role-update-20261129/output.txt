@@ -1,0 +1,30 @@
+PostgreSQL: 18.7 (Ubuntu 18.7-1.pgdg24.04+5)   current backup-role.sql: aa0b3640
+A. After W3: the role update and every way back of the Workspace
+  production's shape today, role made by the original script (05220053)
+  W3 predeploy.sql: ok
+  backup-role.sql (post-W3 update): ok
+  verify installed: ok
+  close-workspace.sql: ok
+  verify closed: ok
+  reopen-workspace.sql: ok
+  verify installed: ok
+  remove-workspace.sql (nothing used): ok
+  verify baseline: ok
+  pool alerts fingerprint b22df4321003…  (manifest: before)
+B. The Pool Alerts migrations (what C2 stage applies), then the post-C update
+  production's shape today, role made by the original script (05220053)
+  W3 predeploy.sql: ok
+  backup-role.sql (post-W3 update): ok
+  pool alerts fingerprint b22df4321003…  (manifest: before)
+  migration 20261127_pool_alerts.sql: ok
+  pool alerts fingerprint 777ed003571d…  (manifest: after 20261127)
+  migration 20261128_pool_alerts_device_tests.sql: ok
+  pool alerts fingerprint e0bf397ad858…  (manifest: after 20261128)
+  backup-role.sql (post-C update, as W1-COMMERCIAL-BACKUP.md plans it): ok
+  pool alerts fingerprint 2df54ed0d32c…  (NO reviewed state: release.mjs stops every operation ("the Pool Alerts catalog matches no reviewed state"))
+  backup role reads 15 of 15 Pool Alerts tables and sequences
+  REVOKE the role SELECT in pool_platform_alerts: ok
+  pool alerts fingerprint e0bf397ad858…  (manifest: after 20261128)
+  backup-role.sql again: ok
+  pool alerts fingerprint 2df54ed0d32c…  (NO reviewed state: release.mjs stops every operation ("the Pool Alerts catalog matches no reviewed state"))
+done: rehearsal database and roles dropped

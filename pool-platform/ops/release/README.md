@@ -130,6 +130,18 @@ done, on an iPhone in Safari: sign in by emailed code; open an invitation link f
 a pick; read the week and season standings cards without sideways scrolling; sign out; with two tabs signed in, sign
 out in one and return to the other; in a Private tab, sign in and submit a pick.
 
+Most of these flows also run as a simulated iPhone (sign-in by code, claiming an invitation, submitting a pick, both standings
+cards without sideways scrolling, sign-out with two tabs): WebKit with an iPhone's user agent, touch input, viewport handling
+and pixel ratio, at 375, 390 and 430 CSS px (65 of 65 passed on 2026-11-28; `FINAL-RELEASE-READINESS-20261128.md`, 2.2):
+
+```sh
+E2E_BROWSERS=webkit E2E_DEVICE="iPhone 15" NODE_PATH="$(npm root -g)" node --test tests/e2e/final-results.e2e.test.mjs
+```
+
+It narrows what the phone has to show, it does not replace it: Safari's own build on iOS, Mail opening the link, changing a
+saved pick, the Private tab and the Home Screen app are only on the phone. With Pool Alerts, the iPhone's test alert (docs/POOL_ALERTS.md, section 7)
+is done in the same sitting.
+
 ## Recording and correcting final scores
 
 1. Open the intended pool, season and week. After the pick deadline, match every home and away team to its scheduled game. Check both scores in NFL Game Center once each game is marked Final. Use the official NFL Game Book to resolve a discrepancy. Keep the supporting record. [NFL Game Center](https://www.nfl.com/scores/)

@@ -251,6 +251,8 @@ test('H: a build writes exactly the allow-listed files, byte for byte, plus the 
   for(const page of PAGES)for(const m of read(page).matchAll(/\b(?:src|href)="\.\/([^"]*)"/g))wanted.add(m[1]||'index.html');
   for(const name of SCRIPTS)for(const m of read(name).matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)'\.\/([^']+)'/g))wanted.add(m[1]);
   for(const m of read('service-worker.js').matchAll(/'\.\/([^']*)'/g))wanted.add(m[1]||'index.html');
+  // The manifest asks for its icons too.
+  for(const icon of JSON.parse(read('manifest.webmanifest')).icons??[])wanted.add(String(icon.src).replace(/^\.\//,''));
   wanted.add('service-worker.js');
   assert.deepEqual([...wanted].sort(),OUTPUT_FILES);
 });

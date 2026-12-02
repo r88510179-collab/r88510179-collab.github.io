@@ -253,3 +253,21 @@ WebKit (CI runs it); the hosted staging, the hosted Data API's isolation level, 
 ### Candidate change and evidence invalidated
 - **Invalidated by the new head:** exact-head CI (until it has run on this commit); every database built from the six-file bundle of `309864b`, and any rehearsal of `verify.sql`, `close-workspace.sql` or `reopen-workspace.sql` on a hosted or staging database (redo with this revision); the frontend's signed-in acceptance (cache v10, two changed strings).
 - **Not invalidated:** the released-core rehearsal and its recorded fingerprints; the baseline schema; the five older migrations (byte-identical) and the scripts other than `verify-schema.sql`; the 512-entry guard's behaviour at `READ COMMITTED` in both states.
+
+## November 28 — release readiness round (additive)
+Record of the whole round, with the production order for all four releases: `FINAL-RELEASE-READINESS-20261128.md`.
+- **Exact-head CI:** PR #24's head `6c76b7a` was green on GitHub (run 45724926067, 2026-11-25). GitHub has started no job in
+  this private repository since 2026-11-27 12:36 UTC (billing), so on 2026-11-28 every job of the release-candidate workflow
+  was run locally on PR #26's head `31f7750`, which contains `6c76b7a` with its six migrations, `ops/release/workspace/` and
+  the Workspace rehearsal byte-identical (the pages gain the alert cards): Workspace rehearsal 35/35 on PostgreSQL
+  18.7 and 35/35 on 17.12, core rehearsal 15/15 on both, capacity under concurrent requests 7/7, the SQL fixtures, and the
+  browser job in **Chromium and WebKit** (end to end 134/134), plus a simulated iPhone run in WebKit (65/65).
+- **Hosted staging database** (`qa/pool-alerts-pr26-20261127`, a child of the PR #24 rehearsal branch), read 2026-11-28:
+  `pool_platform_create_entry` and `pool_platform_workspace_update_entry` carry both the capacity guard and the isolation
+  rule, so it was built from the current bundle, not the one `verify.sql` refuses.
+- **Production, read only, 2026-11-28 01:31 UTC:** 32 `pool_platform_*` functions, none callable without sign-in, no
+  Workspace table: the state the predeployment expects (a direct read, not `status.sql`).
+- **Still required before any production step** (unchanged): `status.sql` against the real target and `predeploy.sql`
+  rehearsed on a Neon branch of production; signed-in checks of the integrated site with real Neon Auth sessions; a current
+  encrypted backup and a verified isolated restore; separate owner approvals. New: production Neon Auth still uses the shared
+  e-mail sender and allows localhost (readiness record, A1 to A3), which the W7 smoke test's sign-ins depend on.

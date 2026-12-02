@@ -1,0 +1,22 @@
+# Hosted Commercial staging for Pool Alerts acceptance on synthetic data (README.md): the dedicated, team-login-protected
+# Netlify site pool-platform-alerts-stage-20261127 only. prepare.sh builds the site here, with the staging values only,
+# and copies this file as the upload's netlify.toml: Netlify publishes the prebuilt dist/ and bundles the functions, and
+# runs no build command (an uploaded build command does not run on this site). The production site's own settings
+# (pool-platform/netlify.toml) are untouched. No variable or value is set here: the functions read the site's variables.
+[build]
+  publish = "dist"
+
+[build.processing.html]
+  # Pretty URLs off, as in production: no post-processing rewrites the built pages or redirects their paths.
+  pretty_urls = false
+
+[functions]
+  directory = "netlify/functions"
+
+# Invitation links address an entry by its public identifier. The participant page
+# checks the signed-in recipient before claiming the entry.
+[[redirects]]
+  from = "/join/:pool/:entry"
+  to = "/participant.html"
+  status = 200
+  force = false
