@@ -328,5 +328,172 @@ export async function runIssuerCheck({newPage,origin,dataApi,account,signIn,sign
   return{results,iss:facts.iss,aud:facts.aud,valueToStore,backendAccepts};
 }
 
+// ---- a pool role that was removed --------------------------------------------------------------------------------
+// One sign-in by the account whose Commissioner Workspace role was removed, and then: does the pool stay closed to
+// it, whichever way it comes back? Run like the routine above: by CI against the stand-in backend, and by the owner
+// against the isolated QA backend, where a person signs in.
+//
+// NOTHING is written by this routine, whatever the account may do. Every call that could change something is made
+// in a form the database cannot carry out even for an account that still had the authority: a roster edit with a
+// stale-write token from the year 2000, an entry code and a week number and a season that already exist, an
+// invitation for an entry that is already claimed, a role request that names nobody, final scores that are an empty
+// object, an empty batch of picks. The ANSWER is the evidence: a refused account gets the refusal of someone without
+// access; an account that still had access would get the validation refusal instead, and the check fails.
+//
+// scenario: {pool:{id,slug,name},seasonId,season,closedWeekId,existingWeek,claimedEntry:{id,code},
+//            account:{label,ownsEntry}}. ownsEntry: the account owns an active entry in the pool. Removing a staff
+// role does not, and must not, take away what it may read as a participant, so those reads are expected to work.
+// The calls, each with the answer an account WITHOUT access gets (denied) and the answer an account WITH access
+// would get (allowed). In neither case can the database carry the call out: `allowed` is always a refusal of what
+// was asked, or a read. The hermetic suite makes every one of them as a commissioner and checks that nothing changed.
+export function removedRoleProbes(scenario){
+  const {pool,claimedEntry:entry,seasonId:season}=scenario;
+  return [
+    {what:'read the roster',name:'pool_platform_workspace_roster',args:{p_season_id:season},denied:'commissioner_required',allowed:['200']},
+    {what:'read the pool staff',name:'pool_platform_workspace_staff_context',args:{p_pool_id:pool.id},denied:'commissioner_required',allowed:['200']},
+    {what:'read the final-score revisions and evidence',name:'pool_platform_workspace_result_history',args:{p_week_id:scenario.closedWeekId},denied:'week_not_found',allowed:['200']},
+    {what:'correct an entry’s name or participation',name:'pool_platform_workspace_update_entry',args:{p_season_id:season,p_entry_id:entry.id,p_display_name:'Removed role probe',
+      p_status:'active',p_expected_updated_at:'2000-01-01T00:00:00Z',p_reason:'Removed role probe'},denied:'commissioner_required',allowed:['workspace_entry_stale']},
+    {what:'add an entry',name:'pool_platform_create_entry',args:{p_season_id:season,p_entry_code:entry.code,p_display_name:'Removed role probe'},
+      denied:'commissioner_required',allowed:['duplicate_entry_code']},
+    {what:'issue an invitation',name:'pool_platform_create_email_invite',args:{p_entry_id:entry.id,p_email:'removed-role-probe@example.invalid',p_expires_hours:1},
+      denied:'commissioner_required',allowed:['entry_unavailable']},
+    {what:'assign a pool role',name:'pool_platform_workspace_set_staff',args:{p_pool_id:pool.id,p_user_id:null,p_email:null,p_role:null,p_expected_revision:0},
+      denied:'commissioner_required',allowed:['workspace_invalid_role_request','workspace_staff_invitation_required']},
+    {what:'record final scores',name:'pool_platform_attest_week_final_results_with_source',args:{p_week_id:scenario.closedWeekId,p_expected_revision:NEVER_A_REVISION,p_results:{},
+      p_source_sha256:'b'.repeat(64),p_source_reference:'Removed role probe, nothing to record',p_correction_reason:null},denied:'week_not_found',allowed:['invalid_final_results']},
+    {what:'import picks',name:'pool_platform_submit_batch',args:{p_week_id:scenario.closedWeekId,p_source:'commissioner_import',p_items:[]},denied:'commissioner_required',allowed:['200']},
+    {what:'enter a pick for a participant',name:'pool_platform_submit_entry',args:{p_week_id:scenario.closedWeekId,p_entry_id:entry.id,p_source:'commissioner_manual',p_payload:NOT_A_PICK},
+      denied:'commissioner_required',allowed:LATE},
+    {what:'create a week',name:'pool_platform_create_draft_week',args:{p_season_id:season,p_week:scenario.existingWeek,p_deadline_at:new Date(Date.now()+30*86400000).toISOString(),p_opens_at:null},
+      denied:'commissioner_required',allowed:['duplicate_week_number']},
+    {what:'add a season',name:'pool_platform_create_season',args:{p_pool_id:pool.id,p_season:scenario.season},denied:'commissioner_required',allowed:['duplicate_season']}
+  ];
+}
+
+// Pool role invitations exist only where the consent migration is installed; where it is not, nobody can call them, which is
+// as good as a refusal. Each is made in a form the database cannot carry out even for an account that still had the authority:
+// a role that does not exist, an invitation that does not exist. (Accepting needs no probe here: it is open to any signed-in
+// account, answers every failure alike, and is covered by the hermetic suite.)
+export function staffInvitationProbes(scenario){
+  const {pool}=scenario;
+  return [
+    {what:'invite a pool role',name:'pool_platform_workspace_invite_staff',
+      args:{p_pool_id:pool.id,p_email:'removed-role-probe@example.invalid',p_role:'not-a-role',p_expires_hours:1},
+      denied:'commissioner_required',allowed:['workspace_invalid_role_request']},
+    {what:'withdraw a pool role invitation',name:'pool_platform_workspace_revoke_staff_invite',
+      args:{p_pool_id:pool.id,p_invite_id:'00000000-0000-4000-8000-000000000000'},
+      denied:'commissioner_required',allowed:['workspace_invite_stale']}
+  ];
+}
+
+export async function runWorkspaceRevokedCheck({newPage,origin,dataApi,scenario,signIn,signOut,expectedIssuer=null,requireReviewedInvite=false,timeout=15000,log=()=>{}}){
+  const results=[];
+  const record=(result,check,detail='')=>{results.push({result,check,detail});log(`${result.padEnd(7)} ${check}${detail?` — ${detail}`:''}`)};
+  const expect=(ok,check,detail='')=>{record(ok?'PASS':'FAIL',check,detail);return ok};
+  const rpc=(page,name,args,options)=>panel.rpc(page,dataApi,name,args,options);
+  const {pool,account}=scenario,saved=`/commissioner.html?pool=${pool.slug}`;
+  const anonymous=await newPage();
+  await anonymous.goto(`${origin}/commissioner.html`);
+  const withoutToken=await rpc(anonymous,'pool_platform_commissioner_context',{p_pool_slug:pool.slug},{anonymous:true});
+  expect(withoutToken.status===401,'a request without a token is refused with 401',refused(withoutToken));
+  await anonymous.close();
+
+  const page=await newPage();
+  await signIn(page,account,saved);
+  const facts=await panel.tokenFacts(page);
+  if(!expect(Boolean(facts),'the signed-in page holds a session token'))return results;
+  const originOf=value=>{try{return new URL(value).origin}catch{return null}};
+  if(expectedIssuer)expect(originOf(facts.iss)!==null&&originOf(facts.iss)===originOf(expectedIssuer),
+    'the token was issued by this backend’s own Auth',`iss ${facts.iss}`);
+  const pools=await rpc(page,'pool_platform_list_commissioner_pools',{});
+  if(pools.message==='auth_required'){
+    record('BLOCKED','the backend accepts its own Auth’s token','every RPC answers auth_required: this database does not accept this Auth as its issuer');
+    return results;
+  }
+  // Before anything else is tried: is this really an account without the role? If it is offered the pool, the rest
+  // of the routine would be probing an account that has access, so it stops here and says so.
+  if(!expect(pools.status===200&&Array.isArray(pools.body)&&!pools.body.some(p=>p.slug===pool.slug),
+    'the account is not offered the pool to manage',pools.status===200?`${pools.body.length} pool(s) of its own`:refused(pools)))return results;
+  const context=await rpc(page,'pool_platform_commissioner_context',{p_pool_slug:pool.slug});
+  if(!expect(context.message==='commissioner_required','the pool cannot be opened with the account’s own token',refused(context)))return results;
+
+  // ---- the page, every way back to it ----
+  const settle=async()=>{
+    await page.locator('#signOut').waitFor({state:'visible',timeout});
+    await page.waitForFunction(()=>['poolPickerCard','consoleCard'].some(id=>document.getElementById(id)?.getClientRects().length),null,{timeout});
+    await panel.quiet(page);
+  };
+  // What the page shows of the pool: nothing may be. The pool's name is looked for in everything on screen.
+  const closed=async(check)=>{
+    await settle();
+    const opened=await page.locator('#consoleCard').isVisible()?(await page.locator('#poolName').textContent())??'':'';
+    const named=(await page.locator('body').innerText()).includes(pool.name);
+    return expect(!opened.includes(pool.name)&&!named,check,named?'the pool is named on the page':opened?'a pool of the account’s own is shown instead':'the pool chooser is shown');
+  };
+  await closed('the saved pool link does not open the pool');
+  await page.reload();
+  await closed('a reload of the saved link does not open the pool');
+  await page.goto(`${origin}/index.html`);
+  await page.goBack();
+  await closed('returning to the saved link with the back button does not open the pool');
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  await closed('bringing the page back into view does not open the pool');
+  // The pool's code typed by hand. An account with a pool of its own is shown that pool; its chooser is one press away.
+  if(!await page.locator('#poolPickerCard').isVisible())await page.locator('#switchPool').click();
+  await page.locator('#poolCode').fill(pool.slug);
+  await page.locator('#openPool').click();
+  const told=await page.locator('#poolPickerError').waitFor({state:'visible',timeout}).then(()=>true,()=>false);
+  await panel.quiet(page);
+  expect(told&&!await page.locator('#consoleCard').isVisible()&&!(await page.locator('body').innerText()).includes(pool.name),
+    'typing the pool’s code does not open the pool, and the page says access is refused',told?(await page.locator('#poolPickerError').textContent())??'':'no message');
+
+  // ---- every call a client that skips the page could make, with the account's own live token ----
+  const season=scenario.seasonId,entry=scenario.claimedEntry;
+  for(const probe of removedRoleProbes(scenario)){
+    const answer=await rpc(page,probe.name,probe.args);
+    const got=answer.status===200?'200':answer.message??`${answer.status}`;
+    expect(got===probe.denied,`direct call refused: ${probe.what}`,got===probe.denied?got:`${got}: the account was NOT refused as an account without access is`);
+  }
+  // Revoking an invitation exists only where the follow-up migration is installed; where it is not, nobody can call it.
+  const revoke=await rpc(page,'pool_platform_workspace_revoke_invite',{p_season_id:season,p_entry_id:entry.id});
+  expect(revoke.message==='commissioner_required'||revoke.status===404,'direct call refused: revoke an invitation',
+    revoke.status===404?'not installed on this backend':refused(revoke));
+  const reviewedRevoke=await rpc(page,'pool_platform_workspace_revoke_invite',{
+    p_season_id:season,p_entry_id:entry.id,p_expected_grant_id:'00000000-0000-0000-0000-000000000000'
+  });
+  expect(reviewedRevoke.message==='commissioner_required'||(!requireReviewedInvite&&reviewedRevoke.status===404),
+    'direct call refused: revoke the reviewed invitation',reviewedRevoke.status===404?'not installed on this backend':refused(reviewedRevoke));
+  for(const probe of staffInvitationProbes(scenario)){
+    const answer=await rpc(page,probe.name,probe.args);
+    expect(answer.message===probe.denied||(!requireReviewedInvite&&answer.status===404),`direct call refused: ${probe.what}`,
+      answer.status===404?'not installed on this backend':refused(answer));
+  }
+  // What the account may read as a participant is not the role's, and is not expected to change.
+  const reads=[['the closed week’s picks','pool_platform_week_projection_snapshot',{p_week_id:scenario.closedWeekId},'week_not_found'],
+    ['the closed week’s recorded finals','pool_platform_week_result_snapshot',{p_week_id:scenario.closedWeekId},'week_not_found'],
+    ['the season standings','pool_platform_season_standings_snapshot',{p_pool_id:pool.id,p_season:scenario.season},'season_not_found']];
+  for(const [what,name,args,denied] of reads){
+    const answer=await rpc(page,name,args);
+    if(account.ownsEntry)expect(answer.status===200,`as the owner of an entry the account still reads ${what} (a participant’s access, not the role’s)`,refused(answer));
+    else expect(answer.message===denied,`with no entry of its own the account reads nothing of ${what}`,refused(answer));
+  }
+  for(const table of ['pool_platform_workspace_staff','pool_platform_workspace_staff_audit','pool_platform_workspace_entry_audit','pool_platform_email_invite_grants']){
+    const read=await panel.readTable(page,dataApi,table);
+    expect(!(read.rows>0),`a signed-in token reads no row of ${table}`,`${read.status}${read.code?` ${read.code}`:''}${read.rows===null?'':` rows=${read.rows}`}`);
+  }
+  // Nothing kept in the browser could be played back as access: names of what is stored, never a value.
+  const kept=await page.evaluate(()=>({names:[...Object.keys(localStorage),...Object.keys(sessionStorage)],cookie:document.cookie.length,
+    tokenLike:[...Object.values(localStorage),...Object.values(sessionStorage)].some(value=>/[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{6,}/.test(String(value)))}));
+  expect(!kept.tokenLike&&kept.cookie===0,'the browser keeps no token a script can read and no cookie a script can read',
+    kept.names.length?`stored names: ${kept.names.join(', ')}`:'nothing stored');
+  // And after all of it the account is still not offered the pool.
+  const after=await rpc(page,'pool_platform_list_commissioner_pools',{});
+  expect(after.status===200&&Array.isArray(after.body)&&!after.body.some(p=>p.slug===pool.slug),'after every attempt the account is still not offered the pool',refused(after));
+  await signOut(page);
+  await page.close();
+  return results;
+}
+
 export const summarize=results=>({pass:results.filter(r=>r.result==='PASS').length,fail:results.filter(r=>r.result==='FAIL').length,
   blocked:results.filter(r=>r.result==='BLOCKED').length});

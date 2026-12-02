@@ -1,6 +1,8 @@
 // A compact, two-step commissioner review of completed games.
 // This does not independently verify a provider or publish official ranks.
 // The authenticated SQL RPC validates all permissions, deadlines and finals.
+import {hasVisibleText,oneLine} from './auth-core.js';
+
 const obj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const id=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,100}$/.test(x);
 const code=x=>typeof x==='string'&&/^[A-Za-z0-9-]{2,16}$/.test(x);
@@ -31,8 +33,7 @@ export const ATTESTABLE_WEEK_STATUSES=Object.freeze(['open','locked','final']);
 // multi-line, so line breaks, tabs and other control characters become one
 // space here: what the commissioner reviews is exactly what is sent.
 export function auditText(value){
-  return String(value??'').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g,' ')
-    .replace(/\s+/g,' ').trim();
+  return oneLine(value).replace(/\s+/g,' ');
 }
 
 // Whether the final-score panel applies to this week at all. The server
@@ -75,8 +76,8 @@ export function reviewFinalScores({week,values,sourceReference,
     return error('This week does not have a complete verified game schedule.');
   if(!Number.isInteger(currentRevision)||currentRevision<0)
     return error('The stored results revision could not be confirmed.');
-  const source=auditText(sourceReference);
-  if(source.length<12||source.length>500)
+  const source=auditText(sourceReference),sourceLength=[...source].length;
+  if(sourceLength<12||sourceLength>500||!hasVisibleText(source))
     return error('Provide a 12–500 character reference to the independently checked result evidence.');
   if(Object.keys(values).length!==games.length)
     return error('Enter a score for every game.');
@@ -99,9 +100,9 @@ export function reviewFinalScores({week,values,sourceReference,
   }
   if(Object.keys(values).some(x=>!seen.has(x)))
     return error('A game outside this verified week was included.');
-  const reason=auditText(correctionReason);
+  const reason=auditText(correctionReason),reasonLength=[...reason].length;
   if(currentRevision>0){
-    if(reason.length<8||reason.length>240)
+    if(reasonLength<8||reasonLength>240||!hasVisibleText(reason))
       return error('Explain the correction in 8–240 characters.');
     // Compared game by game: the stored revision comes back with its keys in the database's order, not the
     // schedule's, so comparing two serialized objects would miss an unchanged correction.

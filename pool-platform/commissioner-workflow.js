@@ -1,6 +1,7 @@
 // Pure commissioner workflow helpers. None of these functions write or authorize database state:
 // the database remains responsible for tenant authorization, source ownership and audit history.
 import {prepareCommissionerImport} from './import-core.js';
+import {cleanDisplayName} from './auth-core.js';
 
 const gameTeams=game=>['away','home'].map(side=>{
   const raw=game?.[side];
@@ -19,10 +20,11 @@ export function chooseCommissionerPool(pools,preferredSlug=''){
 }
 export function newEntryDraft({entryCode,displayName,season,entries=[]}){
   const code=String(entryCode??'').trim().toUpperCase();
-  const name=String(displayName??'').trim();
+  // As the database judges it: 1–120 characters, one line, no control or bidirectional-override characters.
+  const name=cleanDisplayName(displayName);
   if(!season||!['setup','active'].includes(season.status))return {ok:false,error:'This season cannot accept new entries.'};
   if(!/^[A-Z0-9][A-Z0-9_-]{1,23}$/.test(code))return {ok:false,error:'Use 2–24 letters, numbers, dashes or underscores for the entry code.'};
-  if(!name||name.length>120)return {ok:false,error:'Enter a participant name of 1–120 characters.'};
+  if(!name)return {ok:false,error:'Enter a participant name of 1–120 characters, on one line.'};
   if(entries.some(e=>e.entry_code?.toUpperCase()===code))return {ok:false,error:'That entry code already exists in this season.'};
   return {ok:true,code,name,seasonId:season.id};
 }

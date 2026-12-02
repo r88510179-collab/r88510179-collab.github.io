@@ -1,10 +1,11 @@
-import {CONFIG_UNAVAILABLE,PlatformClient,SIGN_IN_CHANGED,SIGNED_OUT_ELSEWHERE,restartAfterSignInChange,takeSignInChangedMark,watchSignIn} from './platform-client.js';
+import {ACCESS_REFUSED,CONFIG_UNAVAILABLE,PlatformClient,SIGN_IN_CHANGED,SIGNED_OUT_ELSEWHERE,restartAfterSignInChange,takeSignInChangedMark,watchSignIn} from './platform-client.js';
 import {SUBMISSION_SOURCES} from './submission-core.js';
 import {describeImportError,summarizeBatchResults} from './import-core.js';
-import {participantInviteUrl,authErrorMessage,validEmail} from './auth-core.js';
+import {participantInviteUrl,authErrorMessage,cleanWorkspaceEmail,cleanDisplayName} from './auth-core.js';
 import {weekSubmission,eligibleImportEntries,survivorTeams,readableGame,sampleImport,guidedCsv,previewCommissionerImport,importErrorText,weekCanAcceptPicks,chooseCommissionerPool,newEntryDraft,newDraftWeek} from './commissioner-workflow.js';
 import {NFL_TEAMS,prepareManualSchedule} from './schedule-core.js';
 import './sw-register.js';
+import {PRESETS,createCommissionerWorkspace,nameAlreadyUsed,workspaceAccess} from './commissioner-workspace.js';
 import {createGameDayBoard} from './game-day-board.js';
 import {createPoolStandingsBoard} from './pool-standings-board.js';
 import {createSeasonStandingsBoard} from './season-standings-board.js';
@@ -23,6 +24,10 @@ const state={session:null,context:null,season:null,week:null,pendingEmail:'',poo
 const standingsBoard=createPoolStandingsBoard($('poolStandingsCard'),{client});
 const seasonBoard=createSeasonStandingsBoard($('seasonStandingsCard'),{client});
 const gameDayBoard=createGameDayBoard($('scoreboardCard'),{onUpdate:event=>standingsBoard.setScores(event)});
+const workspace=createCommissionerWorkspace({client,state,show,msg,esc,formatDate,reload:load,
+  onInvitationChange:entryId=>{if(inviteLinkEntry===entryId)clearInviteResult()}});
+let consoleRequest=0,sessionCheck=0;
+
 
 // These fixture values are strictly for disconnected local sandbox mode, never the connected staging backend.
 function syntheticContext(){
@@ -33,7 +38,11 @@ function syntheticContext(){
   ],weeks:[{id:'demo-week',week:3,status:'open',deadline_at:new Date(Date.now()+86400000).toISOString(),config:{games,tiebreakRequired:true}}]}]};
 }
 function setAuth(){show('authCard',client.live&&!state.session);show('signOut',client.live&&!!state.session)}
-function hidePool(){standingsBoard.hide();seasonBoard.hide();gameDayBoard.hide();for(const id of ['consoleCard','entriesCard','inviteCard','importCard','importPreview','newEntryReview','newWeekReview','scheduleReview','verifiedScheduleReview','verifiedOpenReview','verifiedScheduleSetup','createPoolReview','createSeasonReview','createPoolSetup','createSeasonSetup','finalResultAdmin'])show(id,false);state.context=null;state.season=null;state.week=null;state.preview=null;state.entryDraft=null;state.weekDraft=null;state.scheduleDraft=null}
+function hidePool(){
+  consoleRequest++;workspace.reset();clearInvite();msg('workspaceNotice','');
+  for(const id of ['newEntryCode','newEntryName','newWeekNumber','newWeekDeadline','newWeekOpening','createPoolName','createSeasonYear','importText','guidedTiebreak'])$(id).value='';
+  for(const id of ['newEntryResult','newWeekResult','createPoolResult','createSeasonResult'])msg(id,'');
+  standingsBoard.hide();seasonBoard.hide();gameDayBoard.hide();for(const id of ['consoleCard','entriesCard','inviteCard','importCard','importPreview','newEntryReview','newWeekReview','scheduleReview','verifiedScheduleReview','verifiedOpenReview','verifiedScheduleSetup','createPoolReview','createSeasonReview','createPoolSetup','createSeasonSetup','finalResultAdmin'])show(id,false);state.context=null;state.season=null;state.week=null;state.preview=null;state.entryDraft=null;state.weekDraft=null;state.scheduleDraft=null}
 function picker(){
   hidePool();$('poolCode').value=state.poolSlug||'';
   $('authorizedPoolSelect').replaceChildren();
@@ -47,15 +56,20 @@ function picker(){
   (state.availablePools.length?$('authorizedPoolSelect'):$('poolCode')).focus();
 }
 async function load(){
-  const session=state.session,slug=state.poolSlug;
+  const session=state.session,slug=state.poolSlug,request=++consoleRequest;
   if(client.live&&!slugValid(slug)){picker();return}
   const context=client.live?await client.commissionerContext(slug):syntheticContext();
-  if(session!==state.session||slug!==state.poolSlug)return;
+  if(session!==state.session||slug!==state.poolSlug||request!==consoleRequest)return;
   if(!context?.pool)throw new Error('This pool could not be opened. Check its code or ask the pool organizer for access.');
+  if(context.pool.id!==state.context?.pool?.id)clearInvite();
   state.context=context;show('poolPickerCard',false);renderConsole();
 }
-async function discoverCommissionerPools(){
-  const session=state.session;
+// lostAccess: the pool this page had open is no longer this account's to manage (a role was removed while the page
+// was open). Otherwise the pool asked for is the one in the address the page was opened with.
+// Either way the page is told only which pools the account may manage now. A pool that is not among them is never
+// opened or asked about, and the page says the same thing whether that pool exists or not.
+async function discoverCommissionerPools({lostAccess=false}={}){
+  const session=state.session,requested=state.poolSlug;
   let discovered;
   try{discovered=chooseCommissionerPool(await client.listCommissionerPools(),state.poolSlug)}
   catch(e){
@@ -63,25 +77,73 @@ async function discoverCommissionerPools(){
     // by the existing per-pool commissioner context; otherwise show a safe picker.
     if(session!==state.session)return;
     state.availablePools=[];
-    if(state.poolSlug){try{await load();return}catch{}}
+    if(state.poolSlug&&!lostAccess){try{await load();return}catch{}}
     picker();msg('poolPickerError','Your available pools could not be loaded. You can try a pool code from your commissioner link.');
     return;
   }
   if(session!==state.session)return;
   state.availablePools=discovered.available;
+  const unavailable=lostAccess||(!!requested&&!discovered.available.some(pool=>pool.slug===requested));
+  const why=lostAccess?'You no longer have access to the pool that was open.':'The pool in your link is not available to this account.';
   if(discovered.selected){
     state.poolSlug=discovered.selected;
-    try{await load();if(state.context)history.replaceState(null,'',`?pool=${encodeURIComponent(state.poolSlug)}`);return}
-    catch(e){msg('poolPickerError',authErrorMessage(e?.code||e?.message))}
+    try{
+      await load();
+      if(state.context){
+        history.replaceState(null,'',`?pool=${encodeURIComponent(state.poolSlug)}`);
+        if(unavailable)msg('workspaceNotice',`${why} Showing ${state.context.pool.display_name}, which you manage.`);
+      }
+      return;
+    }catch(e){msg('poolPickerError',authErrorMessage(e?.code||e?.message))}
   }
   picker();
-  if(!state.availablePools.length)msg('poolPickerError','No pools are assigned to this account. Ask your pool organizer to add you or check the account you used to sign in.');
+  if(!state.availablePools.length)msg('poolPickerError',lostAccess?`${why} No other pool is assigned to this account.`:
+    'No pools are assigned to this account. Ask your pool organizer to add you or check the account you used to sign in.');
+  else if(unavailable)msg('poolPickerError',`${why} Choose one of the pools you manage.`);
 }
-// From here on the page is this account's: anything that writes is sent only once the server has confirmed that the
-// browser is still signed in as it, and the page starts again when it is not (accountChanged).
+// Invitations to a role in a pool, made to the verified address this account signed in with. The role starts only when the
+// person accepts here. Nothing is looked up by address, so this says nothing about invitations that are not theirs, and a
+// refused or failed lookup shows nothing at all.
+let invitesRequest=0,inviteAccepting=null;
+function clearMyInvites(){invitesRequest++;inviteAccepting=null;$('myStaffInvites').replaceChildren();show('myStaffInvitesCard',false)}
+async function refreshMyInvites(){
+  const session=state.session,request=++invitesRequest;
+  if(!client.live||!session){clearMyInvites();return}
+  let invites=null;
+  try{invites=await client.myWorkspaceStaffInvites()}catch{}
+  if(session!==state.session||request!==invitesRequest)return;
+  const offered=Array.isArray(invites)?invites.filter(item=>item&&typeof item.id==='string'&&PRESETS[item.role]):[];
+  $('myStaffInvites').innerHTML=offered.map(item=>`<li><div><strong>${esc(item.pool_name)}</strong>
+    <span>${esc(PRESETS[item.role].label)}: ${esc(PRESETS[item.role].description)}</span>
+    <span>Open until ${esc(formatDate(item.expires_at))}</span></div>
+    <button type="button" class="button primary" data-staff-invite-accept="${esc(item.id)}" aria-label="Accept the ${esc(PRESETS[item.role].label)} role in ${esc(item.pool_name)}">Accept role</button></li>`).join('');
+  show('myStaffInvitesCard',offered.length>0);
+}
+$('myStaffInvites').addEventListener('click',async e=>{
+  const button=e.target.closest?.('button[data-staff-invite-accept]');
+  const session=state.session,inviteId=button?.dataset.staffInviteAccept;
+  if(!button||!session||!inviteId||inviteAccepting)return;
+  inviteAccepting=inviteId;msg('sessionError','');
+  for(const control of $('myStaffInvites').querySelectorAll('button'))control.disabled=true;
+  try{
+    const accepted=await client.acceptWorkspaceStaffInvite({inviteId});
+    if(session!==state.session)return;
+    // It is used: it leaves the panel now, whatever the pool takes to open.
+    button.closest('li')?.remove();
+    show('myStaffInvitesCard',$('myStaffInvites').children.length>0);
+    // The pool is among those this account may open now: the page asks again which they are.
+    await discoverCommissionerPools();
+    if(session===state.session)msg('workspaceNotice',`You now have the ${PRESETS[accepted?.role]?.label||'pool'} role in ${accepted?.pool_name||'this pool'}.`);
+  }catch(error){
+    if(session===state.session)msg('sessionError',authErrorMessage(error?.code||error?.message));
+  }finally{
+    if(session===state.session){inviteAccepting=null;await refreshMyInvites()}
+  }
+});
 async function openSession(notice=''){
   const session=state.session;client.bindSession(session,accountChanged);setAuth();msg('sessionError',notice);
   if(!client.live)return;
+  refreshMyInvites().catch(clearMyInvites);
   await discoverCommissionerPools();
   if(session!==state.session)return;
 }
@@ -105,7 +167,7 @@ $('openAuthorizedPool').addEventListener('click',async()=>{
 $('poolCode').addEventListener('keydown',e=>{if(e.key==='Enter')$('openPool').click()});
 $('switchPool').addEventListener('click',picker);
 function clearAccount(){
-  client.bindSession(null);
+  client.bindSession(null);sessionCheck++;clearMyInvites();
   Object.assign(state,{session:null,context:null,season:null,week:null,pendingEmail:'',poolSlug:'',availablePools:[],preview:null,entryDraft:null,weekDraft:null,verifiedPreview:null,openReview:null,poolCreateDraft:null,seasonCreateDraft:null});
   hidePool();show('poolPickerCard',false);show('otpWrap',false);show('inviteLinkWrap',false);
   for(const id of ['seasonSelect','weekSelect','entriesBody','inviteEntry','guidedEntry','resultBody','guidedGames','authorizedPoolSelect'])$(id).replaceChildren();
@@ -119,7 +181,7 @@ function clearAccount(){
   $('finalResultDetails').open=false;$('finalResultGames').replaceChildren();
   for(const id of ['finalResultSource','finalResultCorrection'])$(id).value='';
   for(const id of ['finalResultStatus','finalResultSummary'])$(id).textContent='';
-  for(const id of ['sessionError','authError','poolPickerError','inviteResult','inviteError','importError','importResult','finalResultError','finalResultSuccess'])msg(id,'');
+  for(const id of ['sessionError','authError','poolPickerError','inviteResult','inviteError','importError','importResult','finalResultError','finalResultSuccess','workspaceNotice'])msg(id,'');
   setAuth();
 }
 $('signOut').addEventListener('click',async()=>{
@@ -132,6 +194,55 @@ function accountChanged(){
   clearAccount();
   restartAfterSignInChange();
 }
+
+// Asks the Auth service and the database, not this page's memory, whether the page may still show what it shows:
+// that the session it was opened with is still the one signed in, and what that account may do in the open pool.
+// Run when the page comes back into view, when another tab of this browser signs out, and when any call is refused
+// for lack of access. Every change is checked again by the client before it is sent, whatever this found.
+let revalidation=null,revalidationQueued=null;
+function revalidateWorkspace({force=false}={}){
+  if(!client.live||!state.session||(!force&&document.visibilityState==='hidden'))return Promise.resolve();
+  // A trigger that arrives while a check is running may be about something that happened after that check asked
+  // the service (a sign-out in another tab, say): one more check follows the running one.
+  if(revalidation){revalidationQueued=revalidationQueued||force;return revalidation.then(()=>revalidation??undefined)}
+  revalidation=checkWorkspace().finally(()=>{
+    revalidation=null;
+    if(revalidationQueued!==null){const again=revalidationQueued;revalidationQueued=null;void revalidateWorkspace({force:again})}
+  });
+  return revalidation;
+}
+async function checkWorkspace(){
+  const prior=state.session,request=++sessionCheck;
+  // Core confirms the account against the same-origin Auth service and clears it on change.
+  // If the service does not answer, do not use the old session to refresh the workspace.
+  if(!await client.confirmBoundSession())return;
+  if(request!==sessionCheck||prior!==state.session)return;
+  const access=state.context?.workspace_access;
+  if(!access)return;
+  const consoleVersion=consoleRequest,slug=state.poolSlug;
+  const current=()=>request===sessionCheck&&state.session===prior&&consoleVersion===consoleRequest;
+  try{
+    const context=await client.commissionerContext(slug);
+    if(!current()||!context?.pool)return;
+    const seasonId=state.season?.id,weekId=state.week?.id;
+    const nextSeason=(context.seasons||[]).find(season=>season.id===seasonId);
+    const accessChanged=Object.keys(access).some(key=>context.workspace_access?.[key]!==access[key]);
+    const seasonChanged=seasonId&&nextSeason?.status!==state.season.status;
+    if(!accessChanged&&!seasonChanged)return;
+    hidePool();state.context=context;state.season={id:seasonId};state.week={id:weekId};
+    renderConsole();
+    msg('workspaceNotice',accessChanged?'What you may do in this pool has changed. The workspace now shows what is available to you.':
+      nextSeason?.status==='archived'?'The selected season was archived.':'The selected season’s status changed.');
+  }catch(e){
+    if(current()&&String(e?.code).includes(ACCESS_REFUSED)){
+      state.availablePools=[];picker();await discoverCommissionerPools({lostAccess:true});
+    }
+  }
+}
+// A refused pool read or write triggers a fresh role check, never a local grant.
+client.accessLost=code=>{
+  if(code===ACCESS_REFUSED&&state.context?.workspace_access)void revalidateWorkspace({force:true});
+};
 // Phase 9 onboarding: the browser only prepares a review; signed tenant-scoped
 // database functions independently authorize and enforce pool/season uniqueness.
 function cancelPoolCreation(){state.poolCreateDraft=null;show('createPoolReview',false);msg('createPoolError','')}
@@ -143,8 +254,8 @@ $('createSeasonYear').addEventListener('input',cancelSeasonCreation);
 $('cancelCreateSeason').addEventListener('click',cancelSeasonCreation);
 $('previewCreatePool').addEventListener('click',()=>{
   cancelPoolCreation();msg('createPoolResult','');
-  const name=$('createPoolName').value.trim(),type=$('createPoolType').value;
-  if(name.length<3||name.length>120){msg('createPoolError','Enter a pool name of 3–120 characters.');return}
+  const name=cleanDisplayName($('createPoolName').value),type=$('createPoolType').value;
+  if(!name||[...name].length<3){msg('createPoolError',authErrorMessage('invalid_pool_name'));return}
   if(!['pickem','survivor'].includes(type)){msg('createPoolError','Choose Pick’em or Survivor.');return}
   const tenantId=state.context?.pool?.tenant_id;
   if(!client.live||!tenantId)return;
@@ -198,28 +309,47 @@ function renderConsole(){
   const c=state.context;if(!c)return;
   const priorSeasonId=state.season?.id,priorWeekId=state.week?.id;
   $('poolName').textContent=c.pool.display_name;
-  ['consoleCard','entriesCard','inviteCard','importCard'].forEach(id=>show(id,true));
-  show('newEntryManagement',client.live);show('weekSetup',client.live);
-  show('createPoolSetup',client.live&&!!c.pool.tenant_id);
-  show('createSeasonSetup',client.live&&!!c.pool.id);
+  const access=workspaceAccess(c);
+  ['consoleCard','entriesCard'].forEach(id=>show(id,true));
+  show('weekControlsCard',client.live&&access.contest_operations);
+  show('createPoolSetup',client.live&&!!c.pool.tenant_id&&access.contest_operations&&access.role!=='co_commissioner');
+  show('createSeasonSetup',client.live&&!!c.pool.id&&access.contest_operations);
   const seasons=c.seasons||[];
   $('seasonSelect').innerHTML=seasons.map(s=>`<option value="${esc(s.id)}">${esc(s.season)}</option>`).join('');
   state.season=seasons.find(s=>s.id===priorSeasonId)||seasons.find(s=>s.status==='active')||seasons[0]||null;
   if(state.season)$('seasonSelect').value=state.season.id;
-  $('seasonSelect').onchange=()=>{state.season=seasons.find(s=>s.id===$('seasonSelect').value)||seasons[0];renderWeeks()};renderWeeks(priorWeekId);
+  $('seasonSelect').disabled=!seasons.length;
+  $('seasonSelect').onchange=()=>{clearInvite();state.season=seasons.find(s=>s.id===$('seasonSelect').value)||seasons[0];renderWeeks()};
+  renderWeeks(priorWeekId);
 }
 function renderWeeks(preferredWeekId=null){
   const weeks=state.season?.weeks||[];
   $('weekSelect').innerHTML=weeks.map(w=>`<option value="${esc(w.id)}">Week ${esc(w.week)} · ${esc(w.status)}</option>`).join('');
   state.week=weeks.find(w=>w.id===preferredWeekId)||weeks.find(w=>w.status==='open')||weeks[weeks.length-1]||null;
   if(state.week)$('weekSelect').value=state.week.id;
+  $('weekSelect').disabled=!weeks.length;
   $('weekSelect').onchange=()=>{state.week=weeks.find(w=>w.id===$('weekSelect').value)||state.week;renderEntries()};renderEntries();
 }
 function renderEntries(){
   invalidatePreview();invalidateEntryDraft();invalidateWeekDraft();invalidateScheduleDraft();renderScheduleEditor();renderVerifiedScheduleControls();const entries=state.season?.entries||[],open=weekCanAcceptPicks(state.week);
   $('weekStatus').textContent=state.week?`Week ${state.week.week} · ${open.ok?'Open for picks':open.reason} Deadline: ${formatDate(state.week.deadline_at)}.`:'No week is configured for this season.';
-  $('entriesBody').innerHTML=entries.map(e=>{const sub=currentSubmission(e),status=!sub?'Not submitted':sub.source==='participant'?'Submitted by player':'Entered by commissioner';return`<tr><td><strong>${esc(e.display_name||e.entry_code)}</strong><small>${esc(e.entry_code)}</small></td><td>${e.claimed?'Accepted':'Not accepted'}</td><td>${esc(status)}</td></tr>`}).join('')||'<tr><td colspan="3">No entries yet.</td></tr>';
-  $('inviteEntry').innerHTML=entries.map(e=>`<option value="${esc(e.id)}">${esc(e.display_name||e.entry_code)} · ${esc(e.entry_code)}</option>`).join('');
+  const access=workspaceAccess(state.context);
+  const activeSeason=seasonAcceptsChanges();
+  const managePlayers=canInvite();
+  show('newEntryManagement',client.live&&managePlayers);
+  show('inviteCard',managePlayers);
+  show('importCard',access.contest_operations&&state.season?.status!=='archived'&&!!state.week);
+  show('weekSetup',client.live&&access.contest_operations&&activeSeason);
+  const inviteEntry=$('inviteEntry');
+  const priorInvite=inviteEntry.value;
+  const invitable=entries.filter(e=>e.status==='active'&&!e.claimed);
+  if(inviteLinkEntry&&(!managePlayers||!invitable.some(e=>e.id===inviteLinkEntry)))clearInvite();
+  inviteEntry.innerHTML=invitable.map(e=>
+    `<option value="${esc(e.id)}">${esc(e.display_name||e.entry_code)} · ${esc(e.entry_code)}</option>`).join('');
+  if([...inviteEntry.options].some(option=>option.value===priorInvite))inviteEntry.value=priorInvite;
+  if(priorInvite&&inviteEntry.value!==priorInvite)clearInvite();
+  renderInviteControls();
+  $('workspaceInviteAvailability').textContent=inviteEntry.options.length?'':'No active, unclaimed entries to invite.';
   const eligible=eligibleImportEntries(entries,state.week);
   $('guidedEntry').innerHTML=eligible.map(e=>`<option value="${esc(e.id)}">${esc(e.display_name||e.entry_code)} · ${esc(e.entry_code)}</option>`).join('');
   $('guidedPreview').disabled=!open.ok||!eligible.length;
@@ -227,8 +357,9 @@ function renderEntries(){
   $('importHelp').textContent=state.context?.pool.pool_type==='survivor'?'File columns: entry_code,team. Team codes and labels must match this week.':`File columns: entry_code, one column for each scheduled game, plus tiebreak if required. Use away/home or the team name for each game.`;
   $('importText').placeholder='Use “Load example for this week” to get a file format matched to the selected schedule.';
   renderGuided();
+  workspace.showCurrent();
   void renderFinalResultControls();
-  if(client.live&&state.context){
+  if(client.live&&state.context&&access.review_picks){
     void standingsBoard.show({poolId:state.context.pool.id,season:state.season?.season,
       week:state.week?.week,weekId:state.week?.id,config:state.week?.config});
     void seasonBoard.show({poolId:state.context.pool.id,season:state.season?.season});
@@ -254,16 +385,18 @@ const finalResultWeekKey=week=>week?JSON.stringify([week.id,week.status,week.dea
 async function renderFinalResultControls({keepOpen=false}={}){
   const week=state.week,poolId=state.context?.pool?.id,session=state.session;
   const key=finalResultWeekKey(week);
+  const eligible=client.live&&session&&poolId&&week?.id&&workspaceAccess(state.context).contest_operations&&
+    ['setup','active','complete'].includes(state.season?.status)&&weekAcceptsFinalScores(week)&&
+    Array.isArray(week.config?.games)&&week.config.games.length>0;
   const shown=finalResultState.rendered;
-  if(!keepOpen&&shown&&shown.session===session&&shown.poolId===poolId&&shown.key===key
+  if(eligible&&!keepOpen&&shown&&shown.session===session&&shown.poolId===poolId&&shown.key===key
      &&!$('finalResultAdmin').classList.contains('hidden'))return;
   const token=++finalResultState.version;
   finalResultState.rendered=null;
   finalResultState.latest=null;invalidateFinalResultReview();
   show('finalResultAdmin',false);show('finalResultForm',false);
   msg('finalResultError','');msg('finalResultSuccess','');
-  if(!client.live||!session||!poolId||!week?.id||!weekAcceptsFinalScores(week)||
-     !Array.isArray(week.config?.games)||!week.config.games.length)return;
+  if(!eligible)return;
   show('finalResultAdmin',true);
   finalResultState.rendered={session,poolId,key};
   $('finalResultDetails').open=keepOpen;
@@ -329,11 +462,11 @@ const replayStandings=()=>Promise.allSettled([standingsBoard.reload(),seasonBoar
 // replay has finished the same message, if it is still the one shown, is brought on screen again.
 function announceFinalResult(id,text,after=null){
   msg(id,text);
-  $(id).scrollIntoView?.({block:'nearest'});
+  $(id).scrollIntoView?.({block:'center'});
   const session=state.session,weekId=state.week?.id;
   void after?.then(()=>{
     if(session===state.session&&weekId===state.week?.id&&$(id).textContent===text&&!$(id).classList.contains('hidden'))
-      $(id).scrollIntoView?.({block:'nearest'});
+      $(id).scrollIntoView?.({block:'center'});
   });
 }
 $('finalResultGames').addEventListener('input',invalidateFinalResultReview);
@@ -386,6 +519,7 @@ $('finalResultConfirm').addEventListener('click',async()=>{
       correctionReason:pending.correction_reason});
     if(!current())return;
     await renderFinalResultControls({keepOpen:true});
+    void workspace.refreshResultHistory();
     const replayed=replayStandings();
     if(current())
       announceFinalResult('finalResultSuccess',`Commissioner attestation revision ${written.revision} recorded. Picks were not changed. Source reference retained in the private audit record; retain the original evidence as well.`,replayed);
@@ -398,6 +532,7 @@ $('finalResultConfirm').addEventListener('click',async()=>{
     if(refusal.includes(STALE_RESULT_REVISION)){
       await renderFinalResultControls({keepOpen:true});
       if(!current())return;
+      void workspace.refreshResultHistory();
       replayed=replayStandings();
     }
     announceFinalResult('finalResultError',finalResultErrorMessage(refusal,authErrorMessage),replayed);
@@ -429,7 +564,8 @@ $('previewNewEntry').addEventListener('click',()=>{
   const draft=newEntryDraft({entryCode:$('newEntryCode').value,displayName:$('newEntryName').value,season:state.season,entries:state.season?.entries||[]});
   if(!draft.ok){msg('newEntryError',draft.error);return}
   state.entryDraft={...draft,session:state.session};
-  $('newEntryReviewText').textContent=`Create entry “${draft.name}” with code ${draft.code} for season ${state.season.season}? This does not submit picks or send an invitation.`;
+  $('newEntryReviewText').textContent=`Create entry “${draft.name}” with code ${draft.code} for season ${state.season.season}? This does not submit picks or send an invitation.`
+    +(nameAlreadyUsed(state.season?.entries,draft.name)?' Another entry already shows this name; their entry codes tell them apart.':'');
   show('newEntryReview',true);
 });
 $('confirmNewEntry').addEventListener('click',async()=>{
@@ -440,8 +576,11 @@ $('confirmNewEntry').addEventListener('click',async()=>{
   try{
     if(!client.live)throw new Error('Entry creation is available only with the connected pool service.');
     const created=await client.createEntry({seasonId:draft.seasonId,entryCode:draft.code,displayName:draft.name});
-    if(draft.session!==state.session)return;
+    if(draft.session!==state.session||draft.seasonId!==state.season?.id)return;
+    msg('newEntryResult',`Entry ${created.entry_code} created for ${created.display_name}. Refreshing the roster…`);
     await load();
+    if(draft.session!==state.session||draft.seasonId!==state.season?.id)return;
+    void workspace.refreshRoster();
     msg('newEntryResult',`Entry ${created.entry_code} created for ${created.display_name}. You can now send an invitation below.`);
   }catch(e){if(draft.session===state.session)msg('newEntryError',authErrorMessage(e?.code||e?.message))}
   finally{$('confirmNewEntry').disabled=false}
@@ -490,7 +629,7 @@ function addScheduleRow(data={}){
   $('scheduleGames').append(row);invalidateScheduleDraft();
 }
 function renderScheduleEditor(){
-  const draft=client.live&&state.week?.status==='draft'
+  const draft=client.live&&seasonAcceptsChanges()&&state.week?.status==='draft'
     &&state.week?.config?.scheduleVerification!=='verified';
   show('scheduleSetup',draft);$('scheduleGames').replaceChildren();
   if(!draft)return;
@@ -512,7 +651,7 @@ function invalidateVerifiedPreview(){
 }
 function renderVerifiedScheduleControls(){
   invalidateVerifiedPreview();
-  const week=state.week,isDraft=client.live&&week?.status==='draft';
+  const week=state.week,isDraft=client.live&&seasonAcceptsChanges()&&week?.status==='draft';
   show('verifiedScheduleSetup',isDraft);
   if(!isDraft)return;
   const verified=week?.config?.scheduleVerification==='verified';
@@ -627,18 +766,48 @@ $('confirmSchedule').addEventListener('click',async()=>{
   }catch(e){if(draft.session===state.session)msg('scheduleError',authErrorMessage(e?.code||e?.message))}
   finally{$('confirmSchedule').disabled=false}
 });
-$('createInvite').addEventListener('click',async()=>{
+let inviteSave=null,inviteLinkEntry=null;
+function seasonAcceptsChanges(){return ['setup','active'].includes(state.season?.status)}
+function canInvite(){return workspaceAccess(state.context).manage_players&&seasonAcceptsChanges()}
+function renderInviteControls(){
+  const disabled=!!inviteSave||!canInvite()||!$('inviteEntry').options.length;
+  for(const id of ['inviteEntry','inviteEmail','createInvite'])$(id).disabled=disabled;
+}
+function clearInviteResult(){
+  inviteLinkEntry=null;$('inviteLink').value='';
   msg('inviteResult','');msg('inviteError','');show('inviteLinkWrap',false);
-  const session=state.session,email=$('inviteEmail').value.trim();
-  if(!validEmail(email)){msg('inviteError','Enter the participant’s email address to restrict who can accept this invitation.');return}
-  const entryId=$('inviteEntry').value;if(!entryId){msg('inviteError','Choose a participant entry first.');return}
+}
+function clearInvite(){
+  inviteSave=null;$('inviteEmail').value='';
+  clearInviteResult();renderInviteControls();
+}
+$('inviteEntry').addEventListener('change',clearInvite);
+$('inviteEmail').addEventListener('input',clearInviteResult);
+$('createInvite').addEventListener('click',async()=>{
+  if(inviteSave||!state.context||!canInvite())return;
+  clearInviteResult();
+  const email=cleanWorkspaceEmail($('inviteEmail').value),entryId=$('inviteEntry').value;
+  // The released core's wording: a recipient is mandatory, and the person issuing the link is told why.
+  if(!email){msg('inviteError','Enter the participant’s email address to restrict who can accept this invitation.');return}
+  if(!entryId){msg('inviteError','Choose a participant entry first.');return}
+  $('inviteEmail').value=email;
+  const request={session:state.session,poolId:state.context.pool.id,slug:state.context.pool.slug,seasonId:state.season.id};
+  inviteSave=request;renderInviteControls();
+  const current=()=>inviteSave===request&&state.session===request.session&&
+    state.context?.pool?.id===request.poolId&&state.season?.id===request.seasonId;
   try{
     const result=client.live?await client.createInvite({entryId,email,expiresHours:168}):{entry_id:entryId,expires_at:new Date(Date.now()+604800000).toISOString()};
-    if(state.session!==session)return;
-    $('inviteLink').value=participantInviteUrl(new URL('./participant.html',location.href),state.context.pool.slug,result.entry_id);
+    if(!current())return;
+    inviteLinkEntry=entryId;
+    $('inviteLink').value=participantInviteUrl(new URL('./participant.html',location.href),request.slug,result.entry_id);
     show('inviteLinkWrap',true);
     msg('inviteResult',`Invitation ready for ${email}. Send the token-free link below directly to them. They must sign in with this verified email. Expires ${formatDate(result.expires_at)}.`);
-  }catch(e){if(state.session===session)msg('inviteError',authErrorMessage(e?.code||e?.message))}
+    void workspace.refreshRoster();
+  }catch(e){
+    if(current())msg('inviteError',authErrorMessage(e?.code||e?.message));
+  }finally{
+    if(current()){inviteSave=null;renderInviteControls()}
+  }
 });
 $('sampleImport').addEventListener('click',()=>{
   const text=sampleImport({poolType:state.context.pool.pool_type,entries:state.season?.entries,weekConfig:state.week?.config,week:state.week});
@@ -730,8 +899,8 @@ async function initialize(){
   $('platformFooter').textContent=client.live?'Secure pool management · connected to your configured pool service':'Local sample preview · no database connection';
   if(!client.live){setAuth();await load();return}
   state.session=await client.getSession();setAuth();
-  watchSignIn(client);
+  watchSignIn(client,{minIntervalMs:0,onCheck:force=>revalidateWorkspace({force})});
   if(state.session)await openSession(signInChanged?SIGN_IN_CHANGED:'');
-  else if(signInChanged)msg('authError',SIGNED_OUT_ELSEWHERE);
+  else if(signInChanged){msg('authError',SIGNED_OUT_ELSEWHERE);$('email').focus()}
 }
 initialize().catch(e=>msg('sessionError',authErrorMessage(e?.code||e?.message)));

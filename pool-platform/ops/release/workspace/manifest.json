@@ -1,0 +1,47 @@
+{
+  "purpose": "Commissioner Workspace release: the migrations, in the only order they are applied in, and the bundle built from them.",
+  "applied_by": "ops/release/workspace/predeploy.sql",
+  "migrations": [
+    {
+      "order": 1,
+      "file": "migrations/20261117_commissioner_workspace_access.sql",
+      "sha256": "13a2bfe0e42819e97079c6d1c265660453b0ac25388430bd0e90128f2c2b7d7b",
+      "bytes": 27008
+    },
+    {
+      "order": 2,
+      "file": "migrations/20261117_commissioner_workspace_operations.sql",
+      "sha256": "56a6a75d70b7246410485164634f082381c66cc7620a8f351d37d83b96c5f9e9",
+      "bytes": 8602
+    },
+    {
+      "order": 3,
+      "file": "migrations/20261118_commissioner_workspace_followup.sql",
+      "sha256": "b5c7eb5247ae932af43999db4661ed7b74651a9f4ce294142153fc9b70111350",
+      "bytes": 23884
+    },
+    {
+      "order": 4,
+      "file": "migrations/20261119_commissioner_workspace_review_fixes.sql",
+      "sha256": "cba336e5179ae0062eb7d29fcb6c24f0e1665bf413ad0d8d27c2bd37506ae170",
+      "bytes": 33897
+    },
+    {
+      "order": 5,
+      "file": "migrations/20261125_commissioner_workspace_lock_order.sql",
+      "sha256": "df243629de4ddd629568cbc161025218bed406b5f2ffcc81993def4d2548a284",
+      "bytes": 6634
+    },
+    {
+      "order": 6,
+      "file": "migrations/20261126_commissioner_workspace_capacity_and_staff_consent.sql",
+      "sha256": "d98dcf8b4a10e35d2029f41fdbe0deea8c8be9fe96aaadbda43cb817b3521ee6",
+      "bytes": 35420
+    }
+  ],
+  "bundle": {
+    "file": "ops/release/workspace/migrations.sql",
+    "sha256": "147075856f8c1643518c9a401a93e6a20c9dc012d456d6601ee2558904164ef7",
+    "bytes": 136608
+  }
+}

@@ -75,6 +75,12 @@ test('audit text is one line: line breaks, tabs and control characters become si
     correctionReason:'Scores were\ntransposed'});
   assert.equal(reason.correction_reason,'Scores were transposed');
 });
+test('an invisible-only evidence reference or correction reason cannot pass review',()=>{
+  const invisible='\u00ad\u061c\u180e\u200b\u200d\ufeff'.repeat(3);
+  assert.match(review({sourceReference:invisible}).reason,/reference to the independently checked result evidence/);
+  assert.match(review({currentRevision:1,correctionReason:invisible}).reason,/Explain the correction/);
+  assert.equal(review({sourceReference:'Verified scores from من‌بع بررسی شده'}).ok,true);
+});
 test('an unchanged correction is caught whatever order the stored games arrive in',()=>{
   const prior=review().results;
   const reordered=Object.fromEntries(Object.entries(prior).reverse());

@@ -26,6 +26,7 @@ export const E2E_OTP='424242';
 // Synthetic addresses under the reserved .invalid TLD: no mail can ever be sent to them.
 export const E2E_USERS=Object.freeze({
   'commish.alpha@e2e.invalid':'commish_alpha',
+  'helper@e2e.invalid':'workspace_helper',
   'cocommish.alpha@e2e.invalid':'cocommish_alpha',
   'commish.beta@e2e.invalid':'commish_beta',
   'alice@e2e.invalid':'alice',
@@ -43,6 +44,21 @@ export const RPCS=Object.freeze({
   pool_platform_list_commissioner_pools:[],
   pool_platform_create_email_invite:[['p_entry_id','uuid'],['p_email','text'],['p_expires_hours','integer']],
   pool_platform_claim_email_invite:[['p_entry_id','uuid']],
+  pool_platform_workspace_roster:[['p_season_id','uuid']],
+  pool_platform_workspace_update_entry:[['p_season_id','uuid'],['p_entry_id','uuid'],['p_display_name','text'],
+    ['p_status','text'],['p_expected_updated_at','timestamptz'],['p_reason','text']],
+  pool_platform_workspace_staff_context:[['p_pool_id','uuid']],
+  pool_platform_workspace_set_staff:[['p_pool_id','uuid'],['p_user_id','text'],['p_email','text'],['p_role','text'],['p_expected_revision','integer']],
+  pool_platform_workspace_invite_staff:[['p_pool_id','uuid'],['p_email','text'],['p_role','text'],['p_expires_hours','integer']],
+  pool_platform_workspace_revoke_staff_invite:[['p_pool_id','uuid'],['p_invite_id','uuid']],
+  pool_platform_workspace_my_staff_invites:[],
+  pool_platform_workspace_accept_staff_invite:[['p_invite_id','uuid']],
+  pool_platform_workspace_result_history:[['p_week_id','uuid']],
+  pool_platform_workspace_revoke_invite:[['p_season_id','uuid'],['p_entry_id','uuid']],
+  pool_platform_create_draft_week:[['p_season_id','uuid'],['p_week','integer'],['p_deadline_at','timestamptz'],['p_opens_at','timestamptz']],
+  pool_platform_create_season:[['p_pool_id','uuid'],['p_season','integer']],
+  pool_platform_create_pool:[['p_tenant_id','uuid'],['p_display_name','text'],['p_pool_type','text']],
+  pool_platform_create_entry:[['p_season_id','uuid'],['p_entry_code','text'],['p_display_name','text']],
   pool_platform_commissioner_context:[['p_pool_slug','text']],
   pool_platform_list_participant_pools:[],
   pool_platform_participant_context:[['p_pool_slug','text'],['p_season','integer'],['p_week','integer']],
@@ -171,12 +187,14 @@ async function dataApi(req,res,{database,env}){
   const bearer=/^Bearer (.+)$/.exec(req.headers.authorization||'');
   const subject=bearer?subjectOfTestToken(bearer[1]):null;
   if(!subject)return send(401,{code:'PGRST302',message:'missing authentication credentials: required authorization bearer token in JWT format',details:null,hint:null});
-  const params=Object.hasOwn(RPCS,name)?RPCS[name]:null;
+  let params=Object.hasOwn(RPCS,name)?RPCS[name]:null;
   if(!params)return send(404,{code:'PGRST202',message:'Could not find the function in the schema cache',details:null,hint:null});
   const chunks=[];let size=0;
   for await(const chunk of req){size+=chunk.length;if(size>65536)return send(413,{code:'PGRST000',message:'payload too large',details:null,hint:null});chunks.push(chunk)}
   let args;
   try{args=JSON.parse(Buffer.concat(chunks).toString('utf8')||'{}')}catch{return send(400,{code:'PGRST102',message:'Error in $: invalid JSON',details:null,hint:null})}
+  if(name==='pool_platform_workspace_revoke_invite'&&args&&Object.hasOwn(args,'p_expected_grant_id'))
+    params=[...params,['p_expected_grant_id','uuid']];
   if(!args||typeof args!=='object'||Array.isArray(args)||Object.keys(args).some(key=>!params.some(([p])=>p===key)))
     return send(404,{code:'PGRST202',message:'Could not find the function with the given arguments',details:null,hint:null});
   const call=`public.${name}(${params.map(([p,type])=>`${p} => ${cast(p,type)}`).join(', ')})`;

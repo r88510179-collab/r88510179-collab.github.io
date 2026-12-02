@@ -22,7 +22,7 @@ import {assertLocalDatabaseHost,DATA_API_PATH,E2E_OTP,runPsql,startE2eServer} fr
 import {CONFIG_UNAVAILABLE,SIGN_IN_CHANGED,SIGNED_OUT_ELSEWHERE} from '../../platform-client.js';
 import {STATIC_FILES} from '../../scripts/build.mjs';
 import * as panel from './final-results-page.mjs';
-import {runIssuerCheck,runSignedInAcceptance,summarize} from './signed-in-acceptance-core.mjs';
+import {removedRoleProbes,staffInvitationProbes,runIssuerCheck,runSignedInAcceptance,runWorkspaceRevokedCheck,summarize} from './signed-in-acceptance-core.mjs';
 
 const here=path.dirname(fileURLToPath(import.meta.url));
 const appDir=path.resolve(process.env.E2E_APP_DIR||path.join(here,'../..'));
@@ -60,7 +60,7 @@ execFileSync(process.execPath,['scripts/build.mjs','--out',path.join(work,'dist'
     POOL_PLATFORM_DEFAULT_POOL_SLUG:'',POOL_PLATFORM_AUTH_URL:''}});
 
 // season:false builds a backend that does not have the season standings read yet.
-function resetDatabase({season=true}={}){
+function resetDatabase({season=true,workspace=false,followup=true}={}){
   assertLocalDatabaseHost();
   const psql=(db,args)=>execFileSync('psql',['-X','-q','-v','ON_ERROR_STOP=1','-d',db,...args],{stdio:'pipe'});
   psql(adminDatabase,['-c',`DROP DATABASE IF EXISTS ${database} WITH (FORCE)`]);
@@ -69,6 +69,7 @@ function resetDatabase({season=true}={}){
   // The pick-writing functions exactly as deployed on the QA branch, so that "a pick after the deadline is refused"
   // is answered here by the same code that answers it there.
   psql(database,['-f',path.join(here,'../fixtures/deployed/qa-submission-paths-20261112.sql')]);
+  if(workspace)psql(database,['-v',`followup=${followup?1:0}`,'-f',path.join(here,'../fixtures/commissioner-workspace-schema.sql')]);
 }
 async function sql(text,vars={}){
   const result=await runPsql(text,{vars,database});
@@ -145,12 +146,105 @@ const weekCard=(page,pattern)=>cardStatus(page,'poolStandingsCard','data-standin
 const seasonCard=(page,pattern)=>cardStatus(page,'seasonStandingsCard','data-season-status',pattern);
 const seasonWeeks=(page,pattern)=>cardStatus(page,'seasonStandingsCard','data-season-weeks',pattern);
 
+// ---- Commissioner Workspace ------------------------------------------------------------------------------------
+const WS=Object.freeze({pool:'b0000000-0000-4000-8000-000000000001',season:'c0000000-0000-4000-8000-000000000001',
+  slug:'e2e-alpha-pickem',link:'/commissioner.html?pool=e2e-alpha-pickem',
+  alice:'e0000000-0000-4000-8000-000000000001',bob:'e0000000-0000-4000-8000-000000000002',unclaimed:'e0000000-0000-4000-8000-000000000003'});
+// One statement as a signed-in subject, exactly as the Data API stand-in runs it.
+const asSubject=(subject,statement)=>sql(`BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT set_config('test.uid', :'uid', true) AS uid \\gset e2e_
+${statement};
+COMMIT;`,{uid:subject});
+// The commissioner gives the account a pool role, changes it, or (role null) removes it. Someone who holds no role is
+// invited by address and accepts as themselves, exactly as the page does it; only a backend that has not installed pool role
+// invitations (the one without the follow-up migration) still gives a first role by address.
+async function setRole(subject,email,role){
+  const [row]=await rows(`SELECT role,revision FROM public.pool_platform_workspace_staff WHERE pool_id='${WS.pool}' AND auth_user_id=:'u'`,{u:subject});
+  const invitations=(await sql(`SELECT to_regprocedure('public.pool_platform_workspace_invite_staff(uuid,text,text,integer)') IS NOT NULL`))==='t';
+  if(invitations&&role&&!row?.role){
+    const invite=(await asSubject('commish_alpha',`SELECT public.pool_platform_workspace_invite_staff('${WS.pool}','${email}','${role}',168)->>'invite_id'`)).trim();
+    await asSubject(subject,`SELECT public.pool_platform_workspace_accept_staff_invite('${invite}')`);
+    return;
+  }
+  await asSubject('commish_alpha',`SELECT public.pool_platform_workspace_set_staff('${WS.pool}',${row?`'${subject}',NULL`:`NULL,'${email}'`},${role?`'${role}'`:'NULL'},${row?.revision??0})`);
+}
+// Everything a workspace action can write, as one fingerprint: a refused call must leave it as it was.
+const workspaceState=({inviteAudit=true}={})=>sql(`SELECT md5(string_agg(x,'|' ORDER BY x)) FROM (
+  SELECT 'entry:'||md5(e::text) AS x FROM public.pool_platform_entries e
+  ${inviteAudit?"UNION ALL SELECT 'inviteaudit:'||md5(a::text) FROM public.pool_platform_workspace_invite_audit a":''}
+  ${inviteAudit?"UNION ALL SELECT 'staffinvite:'||md5(i::text) FROM public.pool_platform_workspace_staff_invites i UNION ALL SELECT 'entrycreated:'||md5(c::text) FROM public.pool_platform_workspace_entry_created c":''}
+  UNION ALL SELECT 'grant:'||md5(g::text) FROM public.pool_platform_email_invite_grants g
+  UNION ALL SELECT 'staff:'||md5(s::text) FROM public.pool_platform_workspace_staff s
+  UNION ALL SELECT 'staffaudit:'||md5(a::text) FROM public.pool_platform_workspace_staff_audit a
+  UNION ALL SELECT 'entryaudit:'||md5(a::text) FROM public.pool_platform_workspace_entry_audit a
+  UNION ALL SELECT 'sub:'||md5(s::text) FROM public.pool_platform_submissions s
+  UNION ALL SELECT 'week:'||md5(w::text) FROM public.pool_platform_weeks w
+  UNION ALL SELECT 'result:'||md5(r::text) FROM public.pool_platform_week_result_revisions r
+  UNION ALL SELECT 'member:'||md5(m::text) FROM public.pool_platform_memberships m
+  UNION ALL SELECT 'season:'||md5(s::text) FROM public.pool_platform_seasons s
+  UNION ALL SELECT 'pool:'||md5(p::text) FROM public.pool_platform_pools p) t`);
+const SECTIONS=['consoleCard','entriesCard','inviteCard','workspaceWeeks','workspaceResults','workspaceStaff','workspaceSettings'];
+const visibleParts=(page,ids=SECTIONS)=>page.evaluate(list=>list.filter(id=>document.getElementById(id)?.getClientRects().length),ids);
+const sectionLinks=page=>page.getByRole('navigation',{name:'Commissioner sections'}).getByRole('link').evaluateAll(links=>
+  links.filter(link=>link.getClientRects().length).map(link=>link.textContent));
+const poolOpen=(page,name=ALPHA)=>page.locator('#poolName').filter({hasText:name}).waitFor({state:'visible'});
+// The page settled on something: a pool, the chooser, or the sign-in card.
+const settled=async page=>{
+  await page.waitForFunction(()=>['consoleCard','poolPickerCard','authCard'].some(id=>document.getElementById(id)?.getClientRects().length));
+  await panel.quiet(page);
+};
+const rosterRowOf=(page,name)=>page.getByRole('row').filter({hasText:name});
+// Every call a client that skips the page could try against the pool, with the account's own live token. Each is
+// refused for an account without that authority; week_not_found, season_not_found and commissioner_required are the
+// answers such an account gets for something that does not exist, too.
+const DIRECT_CALLS=Object.freeze([
+  ['pool_platform_commissioner_context',{p_pool_slug:WS.slug},'commissioner_required'],
+  ['pool_platform_workspace_roster',{p_season_id:WS.season},'commissioner_required'],
+  ['pool_platform_workspace_staff_context',{p_pool_id:WS.pool},'commissioner_required'],
+  ['pool_platform_workspace_result_history',{p_week_id:week.w9},'week_not_found'],
+  ['pool_platform_week_projection_snapshot',{p_week_id:week.w9},'week_not_found'],
+  ['pool_platform_week_result_snapshot',{p_week_id:week.w9},'week_not_found'],
+  ['pool_platform_season_standings_snapshot',{p_pool_id:WS.pool,p_season:2026},'season_not_found'],
+  ['pool_platform_create_entry',{p_season_id:WS.season,p_entry_code:'DIRECT1',p_display_name:'Direct call'},'commissioner_required'],
+  ['pool_platform_create_email_invite',{p_entry_id:WS.unclaimed,p_email:'outsider@e2e.invalid',p_expires_hours:168},'commissioner_required'],
+  ['pool_platform_workspace_revoke_invite',{p_season_id:WS.season,p_entry_id:WS.unclaimed},'commissioner_required'],
+  ['pool_platform_workspace_set_staff',{p_pool_id:WS.pool,p_user_id:null,p_email:'alice@e2e.invalid',p_role:'assistant',p_expected_revision:0},'commissioner_required'],
+  ['pool_platform_workspace_invite_staff',{p_pool_id:WS.pool,p_email:'outsider@e2e.invalid',p_role:'viewer',p_expires_hours:168},'commissioner_required'],
+  ['pool_platform_workspace_revoke_staff_invite',{p_pool_id:WS.pool,p_invite_id:'00000000-0000-4000-8000-000000000000'},'commissioner_required'],
+  ['pool_platform_workspace_accept_staff_invite',{p_invite_id:'00000000-0000-4000-8000-000000000000'},'workspace_invite_unavailable'],
+  ['pool_platform_attest_week_final_results_with_source',{p_week_id:week.w9,p_expected_revision:0,p_results:{'2026_09_JAX_BAL':final(1,0),'2026_09_CIN_ATL':final(1,0)},
+    p_source_sha256:'b'.repeat(64),p_source_reference:'Direct call made by the e2e runner',p_correction_reason:null},'week_not_found'],
+  ['pool_platform_submit_batch',{p_week_id:week.w10,p_source:'commissioner_import',p_items:[]},'commissioner_required'],
+  ['pool_platform_submit_entry',{p_week_id:week.w10,p_entry_id:WS.unclaimed,p_source:'commissioner_manual',p_payload:{acceptance_probe:true}},'commissioner_required'],
+  ['pool_platform_create_draft_week',{p_season_id:WS.season,p_week:20,p_deadline_at:new Date(Date.now()+30*86400000).toISOString(),p_opens_at:null},'commissioner_required'],
+  ['pool_platform_create_season',{p_pool_id:WS.pool,p_season:2031},'commissioner_required'],
+  ['pool_platform_create_pool',{p_tenant_id:'a0000000-0000-4000-8000-000000000001',p_display_name:'Direct pool',p_pool_type:'pickem'},'commissioner_required']
+]);
+// The entry's stale-write token as the table holds it, for a direct update attempt.
+const entryToken=id=>sql(`SELECT to_jsonb(updated_at)#>>'{}' FROM public.pool_platform_entries WHERE id=:'e'`,{e:id});
+async function directCalls(page,skip=[]){
+  const outcomes=[];
+  for(const [name,args,refusal] of DIRECT_CALLS){
+    if(skip.includes(name))continue;
+    const answer=await rpc(page,name,args);
+    outcomes.push([name,answer.status===200?'ALLOWED':answer.message,refusal]);
+  }
+  if(!skip.includes('pool_platform_workspace_update_entry')){
+    const update=await rpc(page,'pool_platform_workspace_update_entry',{p_season_id:WS.season,p_entry_id:WS.unclaimed,p_display_name:'Direct rename',
+      p_status:'inactive',p_expected_updated_at:await entryToken(WS.unclaimed),p_reason:'Direct call made by the e2e runner'});
+    outcomes.push(['pool_platform_workspace_update_entry',update.status===200?'ALLOWED':update.message,'commissioner_required']);
+  }
+  return outcomes;
+}
+const refused=outcomes=>outcomes.filter(([,got,expected])=>got!==expected).map(([name,got,expected])=>`${name}: ${got}, expected ${expected}`);
+
 for(const engine of engines){
   let browser;
   const problems=[];
   // A fresh database and a fresh, isolated browser context for every check.
-  const check=(name,body,{viewport={width:1280,height:900},season=true}={})=>test(`[${engine}] ${name}`,async()=>{
-    resetDatabase({season});
+  const check=(name,body,{viewport={width:1280,height:900},season=true,workspace=false,followup=true}={})=>test(`[${engine}] ${name}`,async()=>{
+    resetDatabase({season,workspace,followup});
     browser??=await playwright[engine].launch(launchOptions(engine));
     const contexts=[];
     const watch=page=>{
@@ -173,6 +267,1072 @@ for(const engine of engines){
     finally{await Promise.all(contexts.map(context=>context.close()))}
   });
   test.after(async()=>{await browser?.close()});
+
+  check('Commissioner Workspace: roster edits, verified invites, scoped staff and correction history',async({page,open})=>{
+    await attestAs('commish_alpha',week.w9,0,FINALS.w9);
+    await attestAs('commish_alpha',week.w9,1,FINALS.w9corrected,'Home score transposed');
+    await signIn(page,'commish.alpha@e2e.invalid','/commissioner.html?pool=e2e-alpha-pickem');
+    await openWeek(page,week.w9);
+    assert.deepEqual(await sectionLinks(page),
+      ['Overview','Participants','Weeks & Picks','Results & Standings','Staff & Roles','Contest Settings']);
+    const rosterRow=rosterRowOf(page,'SYNTHETIC Unclaimed');
+    await rosterRow.getByRole('button',{name:'Manage SYNTHETIC Unclaimed'}).waitFor();
+    await page.locator('#workspaceRosterSearch').fill('A3');
+    assert.match(await page.locator('#workspaceRosterCount').textContent(),/^1 of 3/);
+    await page.locator('#workspaceRosterSearch').clear();
+
+    await page.locator('#inviteEmail').fill('alice@e2e.invalid');
+    await page.locator('#createInvite').click();
+    await shown(page,'inviteResult',/Invitation ready/);
+    const link=new URL(await page.locator('#inviteLink').inputValue());
+    assert.equal(link.pathname,'/join/e2e-alpha-pickem/e0000000-0000-4000-8000-000000000003');
+    assert.deepEqual([link.search,link.hash],['','']);
+    await rosterRow.getByText('Pending',{exact:true}).waitFor();
+    await rosterRow.getByRole('button').click();
+    await page.locator('#workspaceEntryName').fill('SYNTHETIC Renamed');
+    await page.locator('#workspaceEntryStatus').selectOption('inactive');
+    await page.locator('#workspaceEntryReason').fill('Participant requested a pause');
+    await page.locator('#workspaceEntryPreview').click();
+    await shown(page,'workspaceEntryReview',/unclaimed invite is revoked/);
+    await page.locator('#workspaceEntryConfirm').click();
+    await shown(page,'workspaceRosterNotice',/Participant entry updated/);
+    const changed=rosterRowOf(page,'SYNTHETIC Renamed');
+    await changed.getByText('Not invited',{exact:true}).waitFor();
+    // The button that was pressed is gone with the editor: the keyboard continues from the entry that was changed.
+    await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Manage SYNTHETIC Renamed');
+    assert.equal(await page.locator('#inviteLinkWrap').isVisible(),false);
+    await changed.getByRole('button').click();
+    await page.locator('#workspaceEntryEditor summary').filter({hasText:'Entry change history'}).click();
+    await shown(page,'workspaceEntryHistory',/Participant requested a pause/);
+    await page.locator('#workspaceEntryCancel').click();
+
+    await page.locator('#workspaceResultHistory summary').click();
+    await shown(page,'workspaceResultHistoryRows',/Home score transposed/);
+    assert.match(await page.locator('#workspaceResultHistoryRows').textContent(),/Revision 2[\s\S]*Revision 1/);
+    // Each revision lists its scores in schedule order, whatever order the database returns their keys in.
+    assert.match(await page.locator('#workspaceResultHistoryRows li').first().textContent(),/JAX Away vs BAL Home: 20–27 · CIN Away vs ATL Home: 10–13/);
+    await page.locator('#workspaceStaffEmail').fill('helper@e2e.invalid');
+    await page.locator('#workspaceStaffRole').selectOption('assistant');
+    await page.locator('#workspaceStaffPreview').click();
+    // An address is invited, never assigned: the review says nothing is granted until they sign in with it and accept.
+    await shown(page,'workspaceStaffReview',/^Invite helper@e2e\.invalid as Roster assistant\. They have this role only after they sign in with that verified email address and accept the invitation/);
+    // Before the invitation is confirmed, the review says that the system sends no message and that the commissioner must tell the
+    // invited person; the confirmation is still waiting to be pressed.
+    await shown(page,'workspaceStaffReview',/This system sends no message to them, by email or otherwise: after you create the invitation, you must tell them yourself to sign in with that email address and accept it\.$/);
+    assert.equal(await page.locator('#workspaceStaffConfirm').isVisible(),true,'the confirmation is offered with the review');
+    assert.equal(await page.locator('#workspaceStaffNotice').isVisible(),false,'nothing has been created yet');
+    await page.locator('#workspaceStaffConfirm').click();
+    await shown(page,'workspaceStaffNotice',/Invitation created for helper@e2e\.invalid\. Nothing is sent/);
+    // The confirm button is hidden again; the keyboard continues from the top of the form, not from the top of the page.
+    await page.waitForFunction(()=>document.activeElement?.id==='workspaceStaffPerson');
+    // Nobody holds the role yet: the invitation is listed as waiting, and the person is not listed as staff.
+    assert.equal(await page.locator('#workspaceStaffList').isVisible(),false);
+    assert.match(await page.locator('#workspaceStaffInvites').textContent(),/^helper@e2e\.invalidRoster assistant · Waiting for them to accept · until /);
+    assert.deepEqual(await rows(`SELECT auth_user_id FROM public.pool_platform_workspace_staff`),[]);
+
+    // The helper opens a link to a pool it has no role in. It is offered the invitation, and nothing of any pool, until it accepts.
+    const helper=await open();
+    await signIn(helper,'helper@e2e.invalid','/commissioner.html?pool=e2e-beta-survivor');
+    await shown(helper,'poolPickerError',/No pools are assigned to this account/);
+    await helper.locator('#myStaffInvites').getByText('E2E Alpha Pickem').waitFor();
+    assert.equal(await helper.locator('#consoleCard').isVisible(),false);
+    await helper.getByRole('button',{name:'Accept the Roster assistant role in E2E Alpha Pickem'}).click();
+    await shown(helper,'poolName',/E2E Alpha Pickem/);
+    await shown(helper,'workspaceNotice',/^You now have the Roster assistant role in E2E Alpha Pickem\./);
+    await helper.locator('#myStaffInvitesCard').waitFor({state:'hidden'});
+    assert.equal(await helper.getByText(BETA).count(),0,'the pool of the link is never named');
+    await helper.locator('#newEntryManagement').waitFor({state:'visible'});
+    // Who has a role now is on the commissioner's page once it reads the staff again, not only inside the menu that changes it.
+    await page.reload();
+    await poolOpen(page);
+    await shown(page,'workspaceStaffList',/helper@e2e\.invalid/);
+    assert.deepEqual(await page.locator('#workspaceStaffList li').allTextContents(),['helper@e2e.invalidRoster assistant']);
+    assert.equal(await helper.locator('#workspaceStaff').isVisible(),false);
+    assert.equal(await helper.locator('#createSeasonSetup').isVisible(),false);
+    assert.equal(await helper.locator('#importCard').isVisible(),false);
+    const sealed=await rpc(helper,'pool_platform_week_projection_snapshot',{p_week_id:week.w10});
+    assert.deepEqual([sealed.body.visibility,sealed.body.entries],['sealed',[]]);
+    assert.equal((await rpc(helper,'pool_platform_workspace_result_history',{p_week_id:week.w9})).message,'week_not_found');
+
+    for(const width of [375,390,430,1440]){
+      await page.setViewportSize({width,height:850});
+      const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth);
+      assert.ok(overflow<=0,`workspace scrolls sideways at ${width}px`);
+    }
+    await page.locator('#workspaceStaffPerson').selectOption('workspace_helper');
+    await page.locator('#workspaceStaffRole').selectOption('none');
+    await page.locator('#workspaceStaffPreview').click();
+    await shown(page,'workspaceStaffReview',/Roster assistant → No access\. This person will no longer be able to open this pool/);
+    await page.locator('#workspaceStaffConfirm').click();
+    await shown(page,'workspaceStaffNotice',/Pool access removed/);
+    assert.equal(await page.locator('#workspaceStaffList').isVisible(),false,'nobody is listed as staff any more');
+    await helper.bringToFront();
+    await helper.evaluate(()=>window.dispatchEvent(new Event('focus')));
+    await shown(helper,'poolPickerError',/You no longer have access to the pool that was open\. No other pool is assigned to this account/);
+    assert.equal(await helper.locator('#entriesCard').isVisible(),false);
+  },{workspace:true,viewport:{width:390,height:850}});
+
+  // The check that was still open after the first signed-in role test: a role that was removed stays removed for the
+  // person who held it, whichever way they come back. Sign-in is the stand-in's; everything after it is the real page
+  // and the real SQL.
+  check('a removed pool role stays removed: the page left open, the saved link, a reload, the back button, the pool code and direct calls',async({page,open,tab})=>{
+    await signIn(page,'commish.alpha@e2e.invalid',WS.link);
+    await poolOpen(page);
+    await page.locator('#workspaceStaffForm').waitFor({state:'visible'});
+    await page.locator('#workspaceStaffEmail').fill('helper@e2e.invalid');
+    await page.locator('#workspaceStaffRole').selectOption('assistant');
+    await page.locator('#workspaceStaffPreview').click();
+    await page.locator('#workspaceStaffConfirm').click();
+    await shown(page,'workspaceStaffNotice',/Invitation created for helper@e2e\.invalid/);
+
+    // The assistant signs in from the link, accepts the invitation, uses the pool, and keeps the address: the saved link.
+    const helper=await open({width:390,height:850});
+    await signIn(helper,'helper@e2e.invalid',WS.link);
+    await helper.getByRole('button',{name:'Accept the Roster assistant role in E2E Alpha Pickem'}).click();
+    await poolOpen(helper);
+    // The commissioner's page reads who holds a role when it is opened again; it does not poll for an acceptance.
+    await page.reload();
+    await poolOpen(page);
+    await shown(page,'workspaceStaffList',/helper@e2e\.invalid/);
+    const saved=helper.url();
+    assert.equal(new URL(saved).search,'?pool=e2e-alpha-pickem');
+    await rosterRowOf(helper,'SYNTHETIC Unclaimed').getByRole('button',{name:'Manage SYNTHETIC Unclaimed'}).waitFor();
+    // A second tab of the same sign-in stays where it is, with a new entry reviewed and one click from being created.
+    const left=await tab(helper);
+    await left.goto(saved);
+    await poolOpen(left);
+    await left.locator('#newEntryCode').fill('LEFT1');
+    await left.locator('#newEntryName').fill('Created from a page left open');
+    await left.locator('#previewNewEntry').click();
+    await left.locator('#newEntryReview').waitFor({state:'visible'});
+
+    // The commissioner removes the role, after the page has said what that does.
+    await page.locator('#workspaceStaffPerson').selectOption('workspace_helper');
+    await page.locator('#workspaceStaffRole').selectOption('none');
+    await page.locator('#workspaceStaffPreview').click();
+    await shown(page,'workspaceStaffReview',/No access/);
+    await page.locator('#workspaceStaffConfirm').click();
+    await shown(page,'workspaceStaffNotice',/Pool access removed/);
+    const removed=await workspaceState();
+    const gone=async target=>{
+      assert.deepEqual(await visibleParts(target),[],'no part of the workspace is on screen');
+      assert.equal(await target.locator('#entriesBody tr').count(),0,'no roster row is left in the page');
+      assert.doesNotMatch(await target.locator('body').innerText(),/E2E Alpha Pickem|SYNTHETIC/,'neither the pool nor a participant is named');
+    };
+
+    // 1. The page that was left open, never reloaded and never refocused: its pending change is refused, and the
+    //    workspace leaves the screen by itself.
+    await left.locator('#confirmNewEntry').click();
+    await shown(left,'poolPickerError',/You no longer have access to the pool that was open\. No other pool is assigned to this account/);
+    await gone(left);
+    // 2. The saved link, opened again.
+    await helper.goto(saved);
+    await settled(helper);
+    await shown(helper,'poolPickerError',/No pools are assigned to this account/);
+    await gone(helper);
+    // 3. A reload of it.
+    await helper.reload();
+    await settled(helper);
+    await shown(helper,'poolPickerError',/No pools are assigned to this account/);
+    await gone(helper);
+    // 4. Away and back with the browser's back button.
+    await helper.goto(`${origin}/index.html`);
+    await helper.goBack();
+    await settled(helper);
+    await gone(helper);
+    // 5. The pool's code typed by hand.
+    await helper.locator('#poolCode').fill(WS.slug);
+    await helper.locator('#openPool').click();
+    await shown(helper,'poolPickerError',/You do not have access to manage this pool/);
+    await gone(helper);
+    // 6. Every call the page could have made, made directly with the account's own live token.
+    assert.deepEqual(refused(await directCalls(helper)),[]);
+    assert.equal(await rpc(helper,'pool_platform_list_commissioner_pools',{}).then(r=>JSON.stringify(r.body)),'[]');
+    // 7. Nothing was kept in the browser that could be played back: no storage entry, no cookie a script can read.
+    assert.deepEqual(await helper.evaluate(()=>[Object.keys(localStorage),Object.keys(sessionStorage),document.cookie]),[[],[],'']);
+    // None of it changed a row.
+    assert.equal(await workspaceState(),removed,'no refused call or page changed anything');
+    assert.deepEqual(await rows(`SELECT entry_code FROM public.pool_platform_entries WHERE entry_code IN ('LEFT1','DIRECT1')`),[]);
+
+    // The record of it: the grant and the removal, each by the commissioner, and no active role left.
+    assert.deepEqual(await rows(`SELECT revision,previous_role,next_role,actor_auth_user_id AS actor FROM public.pool_platform_workspace_staff_audit
+      WHERE pool_id='${WS.pool}' AND auth_user_id='workspace_helper' ORDER BY revision`),
+      [{revision:1,previous_role:null,next_role:'assistant',actor:'workspace_helper'},{revision:2,previous_role:'assistant',next_role:null,actor:'commish_alpha'}]);
+    // The first grant is the helper's own acceptance; who invited them, and who accepted, is on the invitation.
+    assert.deepEqual(await rows(`SELECT created_by_auth_user_id AS invited_by,claimed_by_auth_user_id AS accepted_by FROM public.pool_platform_workspace_staff_invites`),
+      [{invited_by:'commish_alpha',accepted_by:'workspace_helper'}]);
+    assert.deepEqual(await rows(`SELECT count(*)::int AS active FROM public.pool_platform_workspace_staff WHERE role IS NOT NULL`),[{active:0}]);
+    await page.locator('#workspaceStaff summary').click();
+    await shown(page,'workspaceStaffHistory',/helper@e2e\.invalid · Roster assistant → No access[\s\S]*helper@e2e\.invalid · No access → Roster assistant/);
+
+    // Positive control: access is the role's and nothing else's. A removed role is not offered back for reassignment: it
+    // returns only by a new invitation that the person accepts, and until then the saved link opens nothing. Given
+    // View only, the same saved link opens the pool again, read-only.
+    assert.equal(await page.locator('#workspaceStaffPerson option[value="workspace_helper"]').count(),0,'a removed role is not offered for reassignment');
+    await page.locator('#workspaceStaffEmail').fill('helper@e2e.invalid');
+    await page.locator('#workspaceStaffRole').selectOption('viewer');
+    await page.locator('#workspaceStaffPreview').click();
+    await page.locator('#workspaceStaffConfirm').click();
+    await shown(page,'workspaceStaffNotice',/Invitation created for helper@e2e\.invalid/);
+    await helper.goto(saved);
+    await settled(helper);
+    assert.deepEqual(await visibleParts(helper),[],'invited again, nothing of the pool is on screen before the invitation is accepted');
+    await helper.getByRole('button',{name:'Accept the View only role in E2E Alpha Pickem'}).click();
+    await poolOpen(helper);
+    await helper.goto(saved);
+    await poolOpen(helper);
+    await rosterRowOf(helper,'SYNTHETIC Unclaimed').waitFor();
+    await panel.quiet(helper);
+    assert.deepEqual(await visibleParts(helper),['consoleCard','entriesCard','workspaceSettings']);
+    assert.equal(await helper.locator('[data-manage-entry]').count(),0);
+  },{workspace:true});
+
+  check('pool roles in the page: what View only, Pick reviewer, Roster assistant and the tenant roles are shown, may do, and are refused when they skip the page',async({page,open})=>{
+    await attestAs('commish_alpha',week.w9,0,FINALS.w9);
+    await asSubject('commish_alpha',`SELECT public.pool_platform_create_email_invite('${WS.unclaimed}','alice@e2e.invalid')`);
+    const waitForRoleView=async()=>{
+      await poolOpen(page);
+      await openWeek(page,week.w9);
+      await rosterRowOf(page,'SYNTHETIC Unclaimed').waitFor();
+      await panel.quiet(page);
+    };
+    const reopen=async()=>{await page.goto(`${origin}${WS.link}`);await waitForRoleView()};
+    const hidden=async ids=>assert.deepEqual(await visibleParts(page,ids),[],`not offered: ${ids.join(', ')}`);
+
+    // ---- View only ----
+    await setRole('workspace_helper','helper@e2e.invalid','viewer');
+    await signIn(page,'helper@e2e.invalid',WS.link);
+    // Sign-in is already opening the saved link. Let its context request finish before any navigation.
+    await waitForRoleView();
+    assert.match(await page.locator('#workspacePoolMeta').textContent(),/View only$/);
+    assert.deepEqual(await sectionLinks(page),['Overview','Participants','Contest Settings']);
+    assert.deepEqual(await visibleParts(page),['consoleCard','entriesCard','workspaceSettings']);
+    assert.equal(await page.locator('#entriesBody tr').count(),3,'the roster is shown');
+    await rosterRowOf(page,'SYNTHETIC Unclaimed').getByText('Pending',{exact:true}).waitFor();
+    assert.doesNotMatch(await page.locator('body').innerText(),/alice@e2e\.invalid/,'whom an invitation is for is not shown to a viewer');
+    await hidden(['newEntryManagement','workspaceEntryEditor','weekControlsCard','importCard','finalResultAdmin','workspaceResultHistoryCard',
+      'poolStandingsCard','seasonStandingsCard','workspacePicksCard','createPoolSetup','createSeasonSetup','workspaceStaffForm']);
+    assert.equal(await page.locator('[data-manage-entry]').count(),0,'no entry can be managed');
+    let state=await workspaceState();
+    assert.deepEqual(refused(await directCalls(page,['pool_platform_commissioner_context','pool_platform_workspace_roster'])),[]);
+    assert.equal(await workspaceState(),state,'View only changed nothing by calling directly');
+
+    // ---- Pick reviewer ----
+    await setRole('workspace_helper','helper@e2e.invalid','scorekeeper');
+    await reopen();
+    assert.match(await page.locator('#workspacePoolMeta').textContent(),/Pick reviewer$/);
+    assert.deepEqual(await sectionLinks(page),['Overview','Participants','Results & Standings','Contest Settings']);
+    assert.deepEqual(await visibleParts(page),['consoleCard','entriesCard','workspaceResults','workspaceSettings']);
+    // The recorded finals reach this week's card for a reviewer, as they reach the season card.
+    await weekCard(page,/^Final scores recorded by your commissioner · revision 1 · not official NFL results\.$/);
+    assert.deepEqual((await cardRows(page,'poolStandingsCard')).map(row=>row.slice(0,2)),
+      [['1. SYNTHETIC Alice','2 correct'],['2. SYNTHETIC Bob','1 correct'],['— SYNTHETIC Unclaimed','Not submitted']]);
+    await seasonCard(page,/^Through week 9 · 1 week counted/);
+    // The picks behind a closed week can be read; those of an open week cannot, by anyone.
+    await page.locator('#workspacePicks summary').click();
+    await shown(page,'workspacePicksStatus',/^2 of 3 entries submitted/);
+    assert.deepEqual(await page.locator('#workspacePicksRows li').evaluateAll(items=>items.map(item=>[item.querySelector('strong').textContent,
+      [...item.querySelectorAll('.pick-chip')].map(chip=>chip.textContent).join(' ')])),
+      [['SYNTHETIC Alice','JAX ATL'],['SYNTHETIC Bob','BAL ATL'],['SYNTHETIC Unclaimed','']]);
+    await openWeek(page,week.w10);
+    await page.locator('#weekStatus').filter({hasText:'Week 10'}).waitFor();
+    await page.locator('#workspacePicks summary').click();
+    await shown(page,'workspacePicksStatus',/^Picks are sealed until the deadline/);
+    assert.equal(await page.locator('#workspacePicksRows li').count(),0);
+    await hidden(['inviteCard','newEntryManagement','weekControlsCard','importCard','finalResultAdmin','workspaceResultHistoryCard','createSeasonSetup','workspaceStaffForm']);
+    assert.equal(await page.locator('[data-manage-entry]').count(),0);
+    state=await workspaceState();
+    assert.deepEqual(refused(await directCalls(page,['pool_platform_commissioner_context','pool_platform_workspace_roster',
+      'pool_platform_week_projection_snapshot','pool_platform_week_result_snapshot','pool_platform_season_standings_snapshot'])),[]);
+    assert.equal(await workspaceState(),state,'Pick reviewer changed nothing by calling directly');
+
+    // ---- Roster assistant ----
+    await setRole('workspace_helper','helper@e2e.invalid','assistant');
+    await reopen();
+    assert.match(await page.locator('#workspacePoolMeta').textContent(),/Roster assistant$/);
+    assert.deepEqual(await sectionLinks(page),['Overview','Participants','Results & Standings','Contest Settings']);
+    assert.deepEqual(await visibleParts(page),['consoleCard','entriesCard','inviteCard','workspaceResults','workspaceSettings']);
+    assert.equal(await page.locator('[data-manage-entry]').count(),3);
+    await rosterRowOf(page,'SYNTHETIC Unclaimed').getByText(/^alice@e2e\.invalid · until /).waitFor();
+    await hidden(['weekControlsCard','importCard','finalResultAdmin','workspaceResultHistoryCard','createPoolSetup','createSeasonSetup','workspaceStaffForm']);
+    // What the role is for, through the page: add an entry, then correct its name with a reason.
+    await page.locator('#newEntryCode').fill('qa1');
+    await page.locator('#newEntryName').fill('SYNTHETIC Added');
+    await page.locator('#previewNewEntry').click();
+    await page.locator('#confirmNewEntry').click();
+    await shown(page,'newEntryResult',/Entry QA1 created/);
+    await rosterRowOf(page,'SYNTHETIC Added').getByRole('button').click();
+    await page.locator('#workspaceEntryName').fill('SYNTHETIC Corrected');
+    await page.locator('#workspaceEntryReason').fill('Spelling corrected at the participant’s request');
+    await page.locator('#workspaceEntryPreview').click();
+    await shown(page,'workspaceEntryReview',/^Name: SYNTHETIC Added → SYNTHETIC Corrected\.$/);
+    await page.locator('#workspaceEntryConfirm').click();
+    await shown(page,'workspaceRosterNotice',/Participant entry updated/);
+    await rosterRowOf(page,'SYNTHETIC Corrected').waitFor();
+    assert.deepEqual(await rows(`SELECT a.actor_auth_user_id AS actor,a.previous_name,a.next_name,a.reason FROM public.pool_platform_workspace_entry_audit a`),
+      [{actor:'workspace_helper',previous_name:'SYNTHETIC Added',next_name:'SYNTHETIC Corrected',reason:'Spelling corrected at the participant’s request'}]);
+    state=await workspaceState();
+    assert.deepEqual(refused(await directCalls(page,['pool_platform_commissioner_context','pool_platform_workspace_roster',
+      'pool_platform_week_projection_snapshot','pool_platform_week_result_snapshot','pool_platform_season_standings_snapshot',
+      'pool_platform_create_entry','pool_platform_create_email_invite','pool_platform_workspace_revoke_invite','pool_platform_workspace_update_entry'])),[]);
+    assert.equal(await workspaceState(),state,'Roster assistant changed no score, role, pick, week, season or pool by calling directly');
+
+    // ---- the tenant roles keep what they had ----
+    const co=await open();
+    await signIn(co,'cocommish.alpha@e2e.invalid',WS.link);
+    await poolOpen(co);await openWeek(co,week.w9);await panel.quiet(co);
+    assert.match(await co.locator('#workspacePoolMeta').textContent(),/Co-commissioner$/);
+    assert.deepEqual(await sectionLinks(co),['Overview','Participants','Weeks & Picks','Results & Standings','Contest Settings']);
+    assert.deepEqual(await visibleParts(co,['finalResultAdmin','workspaceResultHistoryCard','importCard','createSeasonSetup','createPoolSetup','workspaceStaff']),
+      ['finalResultAdmin','workspaceResultHistoryCard','importCard','createSeasonSetup']);
+    assert.deepEqual([(await rpc(co,'pool_platform_workspace_staff_context',{p_pool_id:WS.pool})).message,
+      (await rpc(co,'pool_platform_workspace_set_staff',{p_pool_id:WS.pool,p_user_id:null,p_email:'alice@e2e.invalid',p_role:'viewer',p_expected_revision:0})).message],
+      ['commissioner_required','commissioner_required'],'a co-commissioner does not assign pool roles');
+    const owner=await open();
+    await signIn(owner,'commish.alpha@e2e.invalid',WS.link);
+    await poolOpen(owner);await openWeek(owner,week.w9);await panel.quiet(owner);
+    assert.match(await owner.locator('#workspacePoolMeta').textContent(),/Commissioner$/);
+    assert.deepEqual(await sectionLinks(owner),['Overview','Participants','Weeks & Picks','Results & Standings','Staff & Roles','Contest Settings']);
+    assert.deepEqual(await visibleParts(owner,['finalResultAdmin','workspaceResultHistoryCard','importCard','createSeasonSetup','createPoolSetup','workspaceStaffForm']),
+      ['finalResultAdmin','workspaceResultHistoryCard','importCard','createSeasonSetup','createPoolSetup','workspaceStaffForm']);
+    // The commissioner reads which staff account made the roster change.
+    await rosterRowOf(owner,'SYNTHETIC Corrected').getByRole('button').click();
+    await owner.locator('#workspaceEntryEditor summary').filter({hasText:'Entry change history'}).click();
+    await shown(owner,'workspaceEntryHistory',/Spelling corrected at the participant’s request[\s\S]*by helper@e2e\.invalid/);
+  },{workspace:true});
+
+  check('invitations in the page: whom one is for, the warning before a reissue, revocation in two steps, a verified claim, and a second claimant refused',async({page,open})=>{
+    await signIn(page,'commish.alpha@e2e.invalid',WS.link);
+    await poolOpen(page);
+    const row=rosterRowOf(page,'SYNTHETIC Unclaimed');
+    await row.getByRole('button',{name:'Manage SYNTHETIC Unclaimed'}).waitFor();
+    const invite=async email=>{
+      await page.locator('#inviteEmail').fill(email);
+      await page.locator('#createInvite').click();
+      await shown(page,'inviteResult',new RegExp(`Invitation ready for ${email.replace('.','\\.')}`));
+      return page.locator('#inviteLink').inputValue();
+    };
+    assert.equal(await page.locator('#workspaceInviteReissue').isVisible(),false,'nothing to warn about before the first invitation');
+    const firstLink=await invite('alice@e2e.invalid');
+    await row.getByText(/^alice@e2e\.invalid · until /).waitFor();
+    // Before a second invitation for the same entry, the page says what it will do to the first.
+    await shown(page,'workspaceInviteReissue',/already has a pending invitation for alice@e2e\.invalid\. Creating a new one cancels it/);
+    const secondLink=await invite('outsider@e2e.invalid');
+    assert.equal(secondLink,firstLink,'the link names the entry, never the recipient');
+    await row.getByText(/^outsider@e2e\.invalid · until /).waitFor();
+    // The first recipient opens the link: refused, because the invitation is no longer hers.
+    const alice=await open();
+    await signIn(alice,'alice@e2e.invalid',`/participant.html?pool=${WS.slug}&entry=${WS.unclaimed}`);
+    assert.equal((await rpc(alice,'pool_platform_claim_email_invite',{p_entry_id:WS.unclaimed})).message,'invite_unavailable');
+
+    // Revocation: asked for, then confirmed; cancelling keeps the invitation.
+    await row.getByRole('button').click();
+    await shown(page,'workspaceEntryInviteStatus',/^Pending for outsider@e2e\.invalid, until /);
+    await page.locator('#workspaceInviteRevoke').click();
+    await page.locator('#workspaceInviteRevokeCancel').click();
+    assert.equal(await page.locator('#workspaceInviteRevokeConfirm').isVisible(),false);
+    assert.deepEqual(await rows(`SELECT count(*)::int AS open FROM public.pool_platform_email_invite_grants WHERE revoked_at IS NULL AND claimed_at IS NULL`),[{open:1}]);
+    await page.locator('#workspaceInviteRevoke').click();
+    await page.locator('#workspaceInviteRevokeConfirm').click();
+    await shown(page,'workspaceRosterNotice',/Invitation revoked\. Its link no longer works; the entry itself is unchanged/);
+    await row.getByText('Not invited',{exact:true}).waitFor();
+    await shown(page,'workspaceEntryInviteStatus',/^No open invitation/);
+    assert.equal(await page.locator('#workspaceInviteRevoke').isVisible(),false);
+    // Both buttons of the question are gone: the keyboard continues from what the invitation block now says.
+    await page.waitForFunction(()=>document.activeElement?.id==='workspaceEntryInviteStatus');
+    // Both invitations and what became of each, newest first, with who acted.
+    await page.locator('#workspaceEntryEditor summary').filter({hasText:'Invitation history'}).click();
+    const history=await page.locator('#workspaceEntryInvites li strong').allTextContents();
+    assert.equal(history.length,2);
+    assert.match(history[0],/^outsider@e2e\.invalid · Revoked .+ by you$/);
+    assert.match(history[1],/^alice@e2e\.invalid · No longer valid since .+: replaced by a newer invitation, or the entry was deactivated$/);
+    assert.deepEqual(await rows(`SELECT a.actor_auth_user_id AS actor,a.action,g.email_normalized AS email FROM public.pool_platform_workspace_invite_audit a
+      JOIN public.pool_platform_email_invite_grants g ON g.id=a.grant_id`),[{actor:'commish_alpha',action:'revoked',email:'outsider@e2e.invalid'}]);
+    assert.deepEqual(await rows(`SELECT display_name,status,owner_auth_user_id AS owner FROM public.pool_platform_entries WHERE id='${WS.unclaimed}'`),
+      [{display_name:'SYNTHETIC Unclaimed',status:'active',owner:null}],'revoking touched nothing of the entry');
+    await page.locator('#workspaceEntryCancel').click();
+
+    // A fresh invitation, claimed through the participant page by the invited, verified account.
+    await invite('alice@e2e.invalid');
+    await alice.goto(`${origin}/participant.html?pool=${WS.slug}&entry=${WS.unclaimed}`);
+    await alice.locator('#signOut').waitFor({state:'visible'});
+    await alice.waitForFunction(()=>!new URL(location.href).searchParams.has('entry'));
+    await panel.quiet(alice);
+    assert.deepEqual(await rows(`SELECT owner_auth_user_id AS owner FROM public.pool_platform_entries WHERE id='${WS.unclaimed}'`),[{owner:'alice'}]);
+    // Someone else with the same link is refused, and the entry keeps its owner.
+    const other=await open();
+    await signIn(other,'outsider@e2e.invalid','/participant.html');
+    assert.equal((await rpc(other,'pool_platform_claim_email_invite',{p_entry_id:WS.unclaimed})).message,'invite_email_unverified');
+    assert.deepEqual(await rows(`SELECT owner_auth_user_id AS owner FROM public.pool_platform_entries WHERE id='${WS.unclaimed}'`),[{owner:'alice'}]);
+    // The commissioner's roster shows the claim; a claimed entry can be neither invited again nor have anything revoked.
+    await page.reload();
+    await poolOpen(page);
+    await rosterRowOf(page,'SYNTHETIC Unclaimed').getByText('Accepted',{exact:true}).waitFor();
+    assert.equal(await page.locator(`#inviteEntry option[value="${WS.unclaimed}"]`).count(),0,'a claimed entry is not offered for an invitation');
+    assert.equal((await rpc(page,'pool_platform_create_email_invite',{p_entry_id:WS.unclaimed,p_email:'outsider@e2e.invalid',p_expires_hours:168})).message,'entry_unavailable');
+    assert.deepEqual((await rpc(page,'pool_platform_workspace_revoke_invite',{p_season_id:WS.season,p_entry_id:WS.unclaimed})).body,{changed:false,revoked:0});
+  },{workspace:true,viewport:{width:390,height:850}});
+
+  check('invite confirmation follows the normalized recipient and clears when either input changes',async({page})=>{
+    await asSubject('commish_alpha',`SELECT public.pool_platform_create_entry('${WS.season}','NEXT1','SYNTHETIC Next')`);
+    await signIn(page,'commish.alpha@e2e.invalid',WS.link);
+    await poolOpen(page);
+    const addresses=page.locator('#inviteEmail'), entries=page.locator('#inviteEntry');
+    await entries.selectOption(WS.unclaimed);
+    await addresses.fill('ALICE@E2E.INVALID');
+    await page.locator('#createInvite').click();
+    await shown(page,'inviteResult',/Invitation ready for alice@e2e\.invalid/);
+    assert.equal(new URL(await page.locator('#inviteLink').inputValue()).pathname,`/join/${WS.slug}/${WS.unclaimed}`);
+    await addresses.fill('outsider@e2e.invalid');
+    assert.equal(await page.locator('#inviteLinkWrap').isVisible(),false);
+    assert.equal(await page.locator('#inviteLink').inputValue(),'');
+    await page.locator('#createInvite').click();
+    await shown(page,'inviteResult',/Invitation ready for outsider@e2e\.invalid/);
+    await entries.selectOption({label:'SYNTHETIC Next · NEXT1'});
+    assert.equal(await page.locator('#inviteResult').isVisible(),false);
+    assert.equal(await page.locator('#inviteLink').inputValue(),'');
+    assert.deepEqual(await rows(`SELECT email_normalized AS email FROM public.pool_platform_email_invite_grants
+      WHERE revoked_at IS NULL`),[{email:'outsider@e2e.invalid'}]);
+  },{workspace:true});
+
+  check('an invitation replacement survives confirmation from an older roster view',async({page})=>{
+    await asSubject('commish_alpha',`SELECT public.pool_platform_create_email_invite('${WS.unclaimed}','alice@e2e.invalid')`);
+    await signIn(page,'commish.alpha@e2e.invalid',WS.link);
+    await poolOpen(page);
+    await rosterRowOf(page,'SYNTHETIC Unclaimed').getByRole('button').click();
+    await page.locator('#workspaceInviteRevoke').click();
+    await shown(page,'workspaceEntryInviteStatus',/Revoke the invitation for alice@e2e\.invalid/);
+
+    await asSubject('cocommish_alpha',`SELECT public.pool_platform_create_email_invite('${WS.unclaimed}','outsider@e2e.invalid')`);
+    await page.locator('#workspaceInviteRevokeConfirm').click();
+    await shown(page,'workspaceRosterError',/invitation.*chang/i);
+    assert.equal(await page.locator('#workspaceInviteRevokeConfirm').isVisible(),false);
+    await rosterRowOf(page,'SYNTHETIC Unclaimed').getByRole('button').click();
+    await shown(page,'workspaceEntryInviteStatus',/Pending for outsider@e2e\.invalid/);
+    assert.deepEqual(await rows(`SELECT email_normalized AS email FROM public.pool_platform_email_invite_grants
+      WHERE revoked_at IS NULL`),[{email:'outsider@e2e.invalid'}]);
+    assert.deepEqual(await rows('SELECT action FROM public.pool_platform_workspace_invite_audit'),[]);
+  },{workspace:true});
+
+  check('a stale staff removal is refused and the newer role is shown for review',async({page})=>{
+    await setRole('workspace_helper','helper@e2e.invalid','assistant');
+    await signIn(page,'commish.alpha@e2e.invalid',WS.link);
+    await poolOpen(page);
+    await page.locator('#workspaceStaffPerson').selectOption('workspace_helper');
+    await page.locator('#workspaceStaffRole').selectOption('none');
+    await page.locator('#workspaceStaffPreview').click();
+    await shown(page,'workspaceStaffReview',/Roster assistant → No access/);
+
+    await setRole('workspace_helper','helper@e2e.invalid','viewer');
+    await page.locator('#workspaceStaffConfirm').click();
+    await shown(page,'workspaceStaffError',/role.*chang|assignment.*chang/i);
+    await shown(page,'workspaceStaffList',/View only/);
+    assert.equal(await page.locator('#workspaceStaffConfirm').isVisible(),false);
+    assert.deepEqual(await rows(`SELECT role,revision FROM public.pool_platform_workspace_staff
+      WHERE auth_user_id='workspace_helper'`),[{role:'viewer',revision:2}]);
+  },{workspace:true});
+
+  // A pool role is an invitation to an address and starts only when that verified person accepts it. The commissioner's page
+  // never says whether an address has an account; the invitation is the invited person's alone, and is used once.
+  check('pool role invitations: pending until accepted, the same answer for every address, accepted only by the invited verified person, and once',async({page,open})=>{
+    await signIn(page,'commish.alpha@e2e.invalid',WS.link);
+    await poolOpen(page);
+    await page.locator('#workspaceStaffForm').waitFor({state:'visible'});
+    const invite=async(email,role)=>{
+      await page.locator('#workspaceStaffEmail').fill(email);
+      await page.locator('#workspaceStaffRole').selectOption(role);
+      await page.locator('#workspaceStaffPreview').click();
+      await page.locator('#workspaceStaffConfirm').click();
+      await shown(page,'workspaceStaffNotice',new RegExp(`Invitation created for ${email.replace('.','\\.')}`));
+      return (await page.locator('#workspaceStaffNotice').textContent()).replace(email,'ADDRESS');
+    };
+    // One address has an account and one does not: the page answers alike, and nothing is granted to either yet.
+    const known=await invite('helper@e2e.invalid','viewer');
+    const unknown=await invite('nobody@e2e.invalid','assistant');
+    assert.equal(known,unknown,'the answer does not depend on whether the address has an account');
+    assert.equal(await page.locator('#workspaceStaffInvites li').count(),2);
+    assert.deepEqual(await rows(`SELECT email_normalized AS email,role FROM public.pool_platform_workspace_staff_invites ORDER BY email_normalized`),
+      [{email:'helper@e2e.invalid',role:'viewer'},{email:'nobody@e2e.invalid',role:'assistant'}]);
+    assert.deepEqual(await rows(`SELECT auth_user_id FROM public.pool_platform_workspace_staff`),[],'no role exists until someone accepts');
+    // An invitation is withdrawn before it is accepted.
+    await page.getByRole('button',{name:'Withdraw the invitation to nobody@e2e.invalid'}).click();
+    await shown(page,'workspaceStaffNotice',/Invitation withdrawn\./);
+    assert.deepEqual(await rows(`SELECT email_normalized AS email,revoked_at IS NOT NULL AS revoked FROM public.pool_platform_workspace_staff_invites ORDER BY email_normalized`),
+      [{email:'helper@e2e.invalid',revoked:false},{email:'nobody@e2e.invalid',revoked:true}]);
+
+    // Accounts that are not the invited one: not the same tenant's other people, not another tenant's owner. Each is told the same
+    // thing as for an invitation that never existed, whatever it is given.
+    const [{id:inviteId}]=await rows(`SELECT id FROM public.pool_platform_workspace_staff_invites WHERE email_normalized='helper@e2e.invalid'`);
+    const never='00000000-0000-4000-8000-000000000000';
+    for(const email of ['alice@e2e.invalid','commish.beta@e2e.invalid']){
+      const other=await open();
+      await signIn(other,email,WS.link);
+      assert.equal(await other.locator('#myStaffInvitesCard').isVisible(),false,`${email} is offered nothing`);
+      assert.deepEqual((await rpc(other,'pool_platform_workspace_my_staff_invites',{})).body,[],`${email} is shown none of the pool's invitations`);
+      const real=await rpc(other,'pool_platform_workspace_accept_staff_invite',{p_invite_id:inviteId});
+      const absent=await rpc(other,'pool_platform_workspace_accept_staff_invite',{p_invite_id:never});
+      assert.deepEqual([real.status,real.message],[absent.status,absent.message],`${email}: someone else's invitation reads as one that does not exist`);
+      assert.equal(real.message,'workspace_invite_unavailable');
+    }
+    assert.deepEqual(await rows(`SELECT auth_user_id FROM public.pool_platform_workspace_staff`),[],'still no role');
+
+    // The invited person accepts, in the page, as themselves.
+    const helper=await open();
+    await signIn(helper,'helper@e2e.invalid',WS.link);
+    await shown(helper,'myStaffInvites',/E2E Alpha Pickem[\s\S]*View only/);
+    assert.deepEqual(await visibleParts(helper,['myStaffInvitesCard','consoleCard','entriesCard','workspaceStaff']),['myStaffInvitesCard'],'only the invitation is on screen, no part of the pool');
+    await helper.getByRole('button',{name:'Accept the View only role in E2E Alpha Pickem'}).click();
+    await poolOpen(helper);
+    await rosterRowOf(helper,'SYNTHETIC Unclaimed').waitFor();
+    await panel.quiet(helper);
+    assert.deepEqual(await visibleParts(helper),['consoleCard','entriesCard','workspaceSettings']);
+    assert.deepEqual(await rows(`SELECT auth_user_id,role,revision FROM public.pool_platform_workspace_staff`),[{auth_user_id:'workspace_helper',role:'viewer',revision:1}]);
+    // It is used once: asking again, as the same person, is refused like any other.
+    const again=await rpc(helper,'pool_platform_workspace_accept_staff_invite',{p_invite_id:inviteId});
+    assert.equal(again.message,'workspace_invite_unavailable');
+    assert.equal((await rpc(helper,'pool_platform_workspace_my_staff_invites',{})).body.length,0);
+    assert.deepEqual(await rows(`SELECT role,revision FROM public.pool_platform_workspace_staff WHERE auth_user_id='workspace_helper'`),[{role:'viewer',revision:1}],'nothing was granted twice');
+
+    // The commissioner's page was not refreshed: it still offers to withdraw the invitation that has been accepted. The database
+    // refuses, the page says what changed, and shows the invitation as accepted.
+    await page.getByRole('button',{name:'Withdraw the invitation to helper@e2e.invalid'}).click();
+    await shown(page,'workspaceStaffError',/changed since you reviewed it/);
+    await shown(page,'workspaceStaffInvites',/helper@e2e\.invalidView only · Accepted/);
+    await shown(page,'workspaceStaffList',/helper@e2e\.invalid/);
+  },{workspace:true});
+
+  // The standings read at most 512 active or eliminated entries of a season, so a season never holds more. Inactive entries do
+  // not count; making one active again takes a place, as adding one does.
+  check('entry capacity: the 512th place is the last, a refusal says so, deactivating frees a place, reactivating needs one, and the history stays',async({page})=>{
+    await sql(`INSERT INTO public.pool_platform_entries(season_id,entry_code,display_name,status)
+      SELECT '${WS.season}','F'||g,'Filler '||g,'active' FROM generate_series(1,509) g`);
+    assert.equal(await sql(`SELECT count(*) FROM public.pool_platform_entries WHERE season_id='${WS.season}' AND status IN ('active','eliminated')`),'512');
+    await signIn(page,'commish.alpha@e2e.invalid',WS.link);
+    await poolOpen(page);
+    const before=await workspaceState();
+    const addEntry=async(code,name)=>{
+      await page.locator('#newEntryCode').fill(code);
+      await page.locator('#newEntryName').fill(name);
+      await page.locator('#previewNewEntry').click();
+      await page.locator('#newEntryReview').waitFor({state:'visible'});
+      await page.locator('#confirmNewEntry').click();
+    };
+    // One more is refused in words, by the page and by the same call made directly.
+    await addEntry('OVER1','One too many');
+    await shown(page,'newEntryError',/maximum of 512 active entries/);
+    const direct=await rpc(page,'pool_platform_create_entry',{p_season_id:WS.season,p_entry_code:'OVER2',p_display_name:'Direct'});
+    assert.equal(direct.message,'entry_limit_reached');
+    assert.equal(await workspaceState(),before,'neither attempt wrote a row');
+    assert.deepEqual(await rows(`SELECT entry_code FROM public.pool_platform_entries WHERE entry_code LIKE 'OVER%'`),[]);
+
+    // Deactivating is always possible and frees a place.
+    const edit=async(name,status,reason)=>{
+      await rosterRowOf(page,name).getByRole('button',{name:`Manage ${name}`}).click();
+      await page.locator('#workspaceEntryStatus').selectOption(status);
+      await page.locator('#workspaceEntryReason').fill(reason);
+      await page.locator('#workspaceEntryPreview').click();
+      await page.locator('#workspaceEntryConfirm').click();
+    };
+    await edit('SYNTHETIC Unclaimed','inactive','Paused to make room');
+    await shown(page,'workspaceRosterNotice',/Participant entry updated/);
+    assert.equal(await sql(`SELECT count(*) FROM public.pool_platform_entries WHERE season_id='${WS.season}' AND status IN ('active','eliminated')`),'511');
+    await addEntry('OVER1','Made room');
+    await shown(page,'newEntryResult',/Entry OVER1 created for Made room/);
+    assert.equal(await sql(`SELECT count(*) FROM public.pool_platform_entries WHERE season_id='${WS.season}' AND status IN ('active','eliminated')`),'512');
+
+    // Making the paused entry active again needs a place, and there is none: it stays as it was.
+    await edit('SYNTHETIC Unclaimed','active','Back in the pool');
+    await shown(page,'workspaceEntryError',/maximum of 512 active entries/);
+    assert.equal(await sql(`SELECT status FROM public.pool_platform_entries WHERE id='${WS.unclaimed}'`),'inactive');
+    assert.equal(await sql(`SELECT count(*) FROM public.pool_platform_entries WHERE season_id='${WS.season}' AND status IN ('active','eliminated')`),'512');
+
+    // What happened is on record, by whom: the pause, and the creation (an entry made by this commissioner, which used to leave
+    // no record), and the refused reactivation left nothing.
+    assert.deepEqual(await rows(`SELECT previous_status,next_status,actor_auth_user_id AS actor FROM public.pool_platform_workspace_entry_audit ORDER BY performed_at`),
+      [{previous_status:'active',next_status:'inactive',actor:'commish_alpha'}]);
+    assert.deepEqual(await rows(`SELECT e.entry_code,c.actor_auth_user_id AS actor FROM public.pool_platform_workspace_entry_created c
+      JOIN public.pool_platform_entries e ON e.id=c.entry_id`),[{entry_code:'OVER1',actor:'commish_alpha'}]);
+    await page.locator('#workspaceEntryCancel').click();
+    await rosterRowOf(page,'Made room').getByRole('button',{name:'Manage Made room'}).click();
+    await page.locator('#workspaceEntryEditor summary').filter({hasText:'Entry change history'}).click();
+    await shown(page,'workspaceEntryHistory',/Entry created[\s\S]*by you/);
+  },{workspace:true});
+
+  check('archived seasons retain recorded finals and their history while score editing is unavailable',async({page})=>{
+    await attestAs('commish_alpha',week.w9,0,FINALS.w9);
+    await attestAs('commish_alpha',week.w9,1,FINALS.w9corrected,'Archived score correction');
+    await signIn(page,'commish.alpha@e2e.invalid',WS.link);
+    await poolOpen(page);
+    await openWeek(page,week.w9);
+    await page.locator('#finalResultAdmin').waitFor({state:'visible'});
+    await panel.quiet(page);
+    await sql(`UPDATE public.pool_platform_seasons SET status='archived' WHERE id='${WS.season}'`);
+    await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+    await page.locator('#finalResultAdmin').waitFor({state:'hidden'});
+    assert.equal(await page.locator('#weekSelect').inputValue(),week.w9);
+    await page.locator('#workspaceResultHistory summary').click();
+    await shown(page,'workspaceResultHistoryRows',/Archived score correction/);
+    assert.match(await page.locator('#workspaceResultHistoryRows li').first().textContent(),/Revision 2/);
+    const snapshot=await rpc(page,'pool_platform_week_result_snapshot',{p_week_id:week.w9});
+    assert.equal(snapshot.status,200);
+    assert.equal(snapshot.body.revision,2);
+    assert.deepEqual(snapshot.body.results,FINALS.w9corrected);
+  },{workspace:true});
+
+  check('names and reasons: a duplicate name is pointed out, a multi-line reason is stored on one line, and control or override characters are refused by the page and by the database',async({page})=>{
+    await signIn(page,'commish.alpha@e2e.invalid',WS.link);
+    await poolOpen(page);
+    const row=rosterRowOf(page,'SYNTHETIC Unclaimed');
+    await row.getByRole('button').click();
+    // A tab inside a name: refused before anything is sent.
+    await page.locator('#workspaceEntryName').fill('Tab\there');
+    await page.locator('#workspaceEntryReason').fill('A reviewed reason');
+    await page.locator('#workspaceEntryPreview').click();
+    await shown(page,'workspaceEntryError',/display name of 1–120 characters, on one line/);
+    assert.equal(await page.locator('#workspaceEntryConfirm').isVisible(),false);
+    await page.locator('#workspaceEntryName').fill('SYNTHETIC Unclaimed');
+    await page.locator('#workspaceEntryStatus').selectOption('inactive');
+    await page.locator('#workspaceEntryReason').fill('\u200b'.repeat(8));
+    await page.locator('#workspaceEntryPreview').click();
+    await shown(page,'workspaceEntryError',/reason/i);
+    assert.equal(await page.locator('#workspaceEntryConfirm').isVisible(),false);
+    await page.locator('#workspaceEntryStatus').selectOption('active');
+    // A name another entry already shows is allowed, and said.
+    await page.locator('#workspaceEntryName').fill('synthetic alice');
+    await page.locator('#workspaceEntryReason').fill('Two lines\n  typed by the commissioner');
+    await page.locator('#workspaceEntryPreview').click();
+    await shown(page,'workspaceEntryReview',/Another entry already shows this name; their entry codes tell them apart/);
+    assert.equal(await page.locator('#workspaceEntryReason').inputValue(),'Two lines typed by the commissioner','what is reviewed is what is sent');
+    await page.locator('#workspaceEntryConfirm').click();
+    await shown(page,'workspaceRosterNotice',/Participant entry updated/);
+    assert.deepEqual(await rows(`SELECT next_name,reason FROM public.pool_platform_workspace_entry_audit`),
+      [{next_name:'synthetic alice',reason:'Two lines typed by the commissioner'}]);
+    // The same for a new entry.
+    await page.locator('#newEntryCode').fill('DUP1');
+    await page.locator('#newEntryName').fill('SYNTHETIC Bob');
+    await page.locator('#previewNewEntry').click();
+    await shown(page,'newEntryReviewText',/Another entry already shows this name/);
+    await page.locator('#cancelNewEntry').click();
+    // A client that skips the page is refused by the database: an override character in a name, a line break in a reason.
+    const state=await workspaceState();
+    const token=await entryToken(WS.unclaimed);
+    assert.equal((await rpc(page,'pool_platform_workspace_update_entry',{p_season_id:WS.season,p_entry_id:WS.unclaimed,p_display_name:'Evil‮eman',
+      p_status:'active',p_expected_updated_at:token,p_reason:'A reviewed reason'})).message,'invalid_entry_name');
+    assert.equal((await rpc(page,'pool_platform_workspace_update_entry',{p_season_id:WS.season,p_entry_id:WS.unclaimed,p_display_name:'A fine name',
+      p_status:'active',p_expected_updated_at:token,p_reason:'line one\nline two'})).message,'workspace_invalid_entry_reason');
+    assert.equal((await rpc(page,'pool_platform_create_entry',{p_season_id:WS.season,p_entry_code:'CTRL1',p_display_name:'New\nLine'})).message,'invalid_entry_name');
+    assert.equal(await workspaceState(),state);
+  },{workspace:true});
+
+  check('two people edit one entry: the second is told it changed, sees the first change, and overwrites nothing',async({page,open})=>{
+    const other=await open();
+    await signIn(page,'commish.alpha@e2e.invalid',WS.link);
+    await signIn(other,'cocommish.alpha@e2e.invalid',WS.link);
+    for(const target of [page,other]){
+      await poolOpen(target);
+      await rosterRowOf(target,'SYNTHETIC Unclaimed').getByRole('button').click();
+      await target.locator('#workspaceEntryEditor').waitFor({state:'visible'});
+    }
+    await page.locator('#workspaceEntryName').fill('SYNTHETIC First Edit');
+    await page.locator('#workspaceEntryReason').fill('Corrected by the commissioner');
+    await page.locator('#workspaceEntryPreview').click();
+    await page.locator('#workspaceEntryConfirm').click();
+    await shown(page,'workspaceRosterNotice',/Participant entry updated/);
+    // The co-commissioner still has the entry as it was, and saves a different name.
+    await other.locator('#workspaceEntryName').fill('SYNTHETIC Second Edit');
+    await other.locator('#workspaceEntryStatus').selectOption('inactive');
+    await other.locator('#workspaceEntryReason').fill('Edited from a page opened earlier');
+    await other.locator('#workspaceEntryPreview').click();
+    await other.locator('#workspaceEntryConfirm').click();
+    await shown(other,'workspaceRosterError',/This entry changed since you opened it/);
+    assert.equal(await other.locator('#workspaceEntryEditor').isVisible(),false,'the editor with the old values is closed');
+    await rosterRowOf(other,'SYNTHETIC First Edit').waitFor();
+    assert.deepEqual(await rows(`SELECT display_name,status FROM public.pool_platform_entries WHERE id='${WS.unclaimed}'`),[{display_name:'SYNTHETIC First Edit',status:'active'}]);
+    assert.deepEqual(await rows(`SELECT actor_auth_user_id AS actor FROM public.pool_platform_workspace_entry_audit`),[{actor:'commish_alpha'}],'the refused edit left no record');
+    // Opened again on what is stored now, the same edit goes through and is recorded as a second change.
+    await rosterRowOf(other,'SYNTHETIC First Edit').getByRole('button').click();
+    await other.locator('#workspaceEntryStatus').selectOption('inactive');
+    await other.locator('#workspaceEntryReason').fill('Deactivated after reading the newer name');
+    await other.locator('#workspaceEntryPreview').click();
+    await other.locator('#workspaceEntryConfirm').click();
+    await shown(other,'workspaceRosterNotice',/Participant entry updated/);
+    assert.deepEqual(await rows(`SELECT actor_auth_user_id AS actor,next_status FROM public.pool_platform_workspace_entry_audit ORDER BY performed_at`),
+      [{actor:'commish_alpha',next_status:'active'},{actor:'cocommish_alpha',next_status:'inactive'}]);
+  },{workspace:true});
+
+  check('a removed role is noticed on a refused read: no reload, no refocus and no change is needed',async({page})=>{
+    await attestAs('commish_alpha',week.w9,0,FINALS.w9);
+    await setRole('workspace_helper','helper@e2e.invalid','scorekeeper');
+    await signIn(page,'helper@e2e.invalid',WS.link);
+    await poolOpen(page);await openWeek(page,week.w9);
+    await rosterRowOf(page,'SYNTHETIC Unclaimed').waitFor();
+    await panel.quiet(page);
+    await setRole('workspace_helper','helper@e2e.invalid',null);
+    // The page stays in front and is only read from. A week's read answers "not found" to an account without access,
+    // as it does for a week that is gone: the page asks the pool itself, and leaves.
+    await page.locator('#workspacePicks summary').click();
+    await shown(page,'poolPickerError',/You no longer have access to the pool that was open/);
+    assert.deepEqual(await visibleParts(page),[],'no part of the workspace is on screen');
+    assert.equal(await page.locator('#entriesBody tr').count(),0,'no roster row is left in the page');
+  },{workspace:true});
+
+  check('the editor waits for a revocation that is on its way, and a saved entry can be managed again when the pool could not be read back',async({page})=>{
+    await asSubject('commish_alpha',`SELECT public.pool_platform_create_email_invite('${WS.unclaimed}','alice@e2e.invalid')`);
+    await signIn(page,'commish.alpha@e2e.invalid',WS.link);
+    await poolOpen(page);
+    const row=rosterRowOf(page,'SYNTHETIC Unclaimed');
+    await row.getByRole('button').click();
+    // The answer to the revocation is held back: until it is in, the editor cannot be closed, which would discard it.
+    let release;const held=new Promise(resolve=>{release=resolve});
+    await page.route('**/rpc/pool_platform_workspace_revoke_invite',async route=>{await held;await route.continue()});
+    await page.locator('#workspaceInviteRevoke').click();
+    await page.locator('#workspaceInviteRevokeConfirm').click();
+    await shown(page,'workspaceEntryInviteStatus',/Revoking the invitation/);
+    assert.equal(await page.locator('#workspaceEntryCancel').isDisabled(),true,'the editor cannot be closed while the answer is out');
+    release();
+    await shown(page,'workspaceRosterNotice',/Invitation revoked/);
+    await row.getByText('Not invited',{exact:true}).waitFor();
+    assert.equal(await page.locator('#workspaceEntryCancel').isDisabled(),false);
+    await page.unroute('**/rpc/pool_platform_workspace_revoke_invite');
+
+    // A change is saved, and the read of the pool that follows it fails once: the roster is read again all the same,
+    // so the entry can be opened again instead of every Manage button staying dead until the page is reloaded.
+    let failed=false;
+    await page.route('**/rpc/pool_platform_commissioner_context',async route=>{if(failed)return route.continue();failed=true;await route.abort()});
+    await page.locator('#workspaceEntryStatus').selectOption('inactive');
+    await page.locator('#workspaceEntryReason').fill('Paused while the pool could not be read back');
+    await page.locator('#workspaceEntryPreview').click();
+    await page.locator('#workspaceEntryConfirm').click();
+    await shown(page,'workspaceRosterError',/The change was saved\. Reload to see the updated roster/);
+    assert.equal(failed,true);
+    assert.deepEqual(await rows(`SELECT status FROM public.pool_platform_entries WHERE id='${WS.unclaimed}'`),[{status:'inactive'}]);
+    await row.getByRole('button').click();
+    await page.locator('#workspaceEntryEditor').waitFor({state:'visible'});
+    assert.equal(await page.locator('#workspaceEntryStatus').inputValue(),'inactive','the editor is filled from the saved version');
+  },{workspace:true});
+
+  for(const width of [375,390,430,1440]){
+    check(`${width} CSS px: the workspace fits, every entry's action is on screen without scrolling sideways, and every control can be tapped`,async({page})=>{
+      await attestAs('commish_alpha',week.w9,0,FINALS.w9);
+      await asSubject('commish_alpha',`SELECT public.pool_platform_create_email_invite('${WS.unclaimed}','a.rather.long.address.for.layout@e2e.invalid')`);
+      await sql(`INSERT INTO public.pool_platform_entries(season_id,entry_code,display_name) VALUES
+        ('${WS.season}','LONGNAME-ENTRY-CODE-024','SYNTHETIC A Participant With A Deliberately Long Display Name To Wrap')`);
+      await signIn(page,'commish.alpha@e2e.invalid',WS.link);
+      await poolOpen(page);await openWeek(page,week.w9);
+      await page.locator('[data-manage-entry]').first().waitFor();
+      await rosterRowOf(page,'SYNTHETIC Unclaimed').getByRole('button').click();
+      await page.locator('#workspaceEntryEditor').waitFor({state:'visible'});
+      // Every disclosure open, so that what is inside each is measured too.
+      await page.evaluate(()=>{for(const details of document.querySelectorAll('details'))details.open=true});
+      await panel.quiet(page);
+      const layout=await page.evaluate(()=>{
+        const shown=el=>el.getClientRects().length>0;
+        const box=el=>{const b=el.getBoundingClientRect();return{left:b.left,right:b.right,height:b.height}};
+        const name=el=>el.id||el.getAttribute('aria-label')||el.textContent.trim().slice(0,40)||el.tagName;
+        const scroll=document.querySelector('#entriesCard .table-scroll');
+        return{inner:innerWidth,page:document.documentElement.scrollWidth,rosterScrolls:scroll.scrollWidth-scroll.clientWidth,
+          manage:[...document.querySelectorAll('[data-manage-entry]')].map(el=>({name:name(el),...box(el)})),
+          controls:[...document.querySelectorAll('main button,main a,main select,main summary,main textarea,main input:not([type=checkbox]):not([type=file])')]
+            .filter(shown).map(el=>({name:name(el),...box(el)})),
+          wide:[...document.querySelectorAll('main .card, main .card *')].filter(shown).filter(el=>el.getBoundingClientRect().right>innerWidth+0.5).map(name).slice(0,5)};
+      });
+      assert.equal(layout.inner,width);
+      assert.ok(layout.page<=width,`the page is ${layout.page}px wide`);
+      assert.ok(layout.rosterScrolls<=1,`the roster scrolls sideways by ${layout.rosterScrolls}px inside its frame`);
+      assert.equal(layout.manage.length,4);
+      for(const control of layout.manage)assert.ok(control.left>=0&&control.right<=width+0.5,`${control.name} spans ${Math.round(control.left)}..${Math.round(control.right)}`);
+      assert.deepEqual(layout.wide,[],'nothing in a card reaches past the right edge');
+      assert.deepEqual(layout.controls.filter(control=>control.left<-0.5||control.right>width+0.5).map(control=>control.name),[],'no control is cut off');
+      assert.deepEqual(layout.controls.filter(control=>control.height<44).map(control=>`${control.name}: ${control.height}px`),[],'every control is at least 44px tall');
+    },{workspace:true,viewport:{width,height:850}});
+  }
+
+  check('the sign-in ends while the workspace is open: signed out in another tab, ended at the service, or replaced by another account',async({page,open,tab})=>{
+    const entries=()=>rows(`SELECT entry_code FROM public.pool_platform_entries WHERE entry_code LIKE 'SES%' ORDER BY 1`);
+    const reviewEntry=async(target,code)=>{
+      await target.locator('#newEntryCode').fill(code);
+      await target.locator('#newEntryName').fill(`Session check ${code}`);
+      await target.locator('#previewNewEntry').click();
+      await target.locator('#newEntryReview').waitFor({state:'visible'});
+    };
+    const signedOut=async target=>{
+      await target.locator('#authCard').waitFor({state:'visible'});
+      await shown(target,'authError',/You were signed out on this browser/);
+      assert.deepEqual(await visibleParts(target),[],'the workspace is off the screen');
+      assert.equal(await target.locator('#entriesBody tr').count(),0);
+    };
+    // 1. Signed out with the page's own button in another tab: this tab follows by itself, with no reload and no focus.
+    await signIn(page,'commish.alpha@e2e.invalid',WS.link);
+    await poolOpen(page);
+    await reviewEntry(page,'SES1');
+    const second=await tab(page);
+    await second.goto(`${origin}${WS.link}`);
+    await poolOpen(second);
+    await second.locator('#signOut').click();
+    await second.locator('#authCard').waitFor({state:'visible'});
+    // The other tab's sign-out reaches this one through the core BroadcastChannel. Whether an engine under automation delivers
+    // that event between two pages is written to the log; where it does not, the page is brought back into view,
+    // which is what a person does before using it and asks the same question of the service. Chromium must deliver it.
+    const byItself=await page.locator('#authCard').waitFor({state:'visible',timeout:4000}).then(()=>true,()=>false);
+    console.log(`[${engine}] a sign-out in another tab ${byItself?'reached the open workspace by itself':'did not reach the open workspace by itself; it was brought back into view'}`);
+    if(engine==='chromium')assert.equal(byItself,true,'the open workspace follows a sign-out in another tab without being touched');
+    if(!byItself)await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+    await signedOut(page);
+    assert.equal(await page.locator('#newEntryReview').isVisible(),false);
+    await second.close();
+
+    // 2. The session ends at the Auth service while this page still holds what it loaded (signed out on another
+    //    device, expired, removed): the page has no way to know until it asks. A change is not sent without asking.
+    const again=await open();
+    await signIn(again,'commish.alpha@e2e.invalid',WS.link);
+    await poolOpen(again);
+    await reviewEntry(again,'SES2');
+    assert.equal(await again.evaluate(()=>fetch('/api/auth/sign-out',{method:'POST',headers:{'content-type':'application/json'},body:'{}'}).then(r=>r.status)),200);
+    await again.locator('#confirmNewEntry').click();
+    await signedOut(again);
+    assert.deepEqual(await entries(),[],'no change was sent after the session had ended');
+    // The released core starts the page again with nothing of the ended sign-in in it, the pool in the address
+    // included (restartAfterSignInChange): whoever signs in next is not shown which pool the last person had open.
+    assert.equal(new URL(again.url()).search+new URL(again.url()).hash,'','the pool of the ended sign-in, and the mark, are out of the address');
+    // Signing in again on the same page therefore opens no pool by itself for an account that manages more than
+    // one: it is offered the pools it manages, and only those, and the one it chooses is opened and named in the address.
+    await again.locator('#email').fill('commish.alpha@e2e.invalid');
+    await again.locator('#sendCode').click();
+    await again.locator('#otp').fill(E2E_OTP);
+    await again.locator('#verifyCode').click();
+    await again.locator('#poolPickerCard').waitFor({state:'visible'});
+    assert.deepEqual(await visibleParts(again),[],'no pool is opened before one is chosen');
+    assert.deepEqual((await again.locator('#authorizedPoolSelect option').evaluateAll(options=>options.map(option=>option.value))).sort(),
+      ['e2e-alpha-pickem','e2e-alpha-secondary'],'the chooser offers the pools this account manages, and no other');
+    await again.locator('#authorizedPoolSelect').selectOption(WS.slug);
+    await again.locator('#openAuthorizedPool').click();
+    await poolOpen(again);
+    assert.equal(new URL(again.url()).search,`?pool=${WS.slug}`);
+    await reviewEntry(again,'SES3');
+    await again.locator('#confirmNewEntry').click();
+    await shown(again,'newEntryResult',/Entry SES3 created/);
+    assert.deepEqual(await entries(),[{entry_code:'SES3'}]);
+
+    // 3. The same, noticed when the page comes back into view rather than by a change.
+    assert.equal(await again.evaluate(()=>fetch('/api/auth/sign-out',{method:'POST',headers:{'content-type':'application/json'},body:'{}'}).then(r=>r.status)),200);
+    await again.evaluate(()=>window.dispatchEvent(new Event('focus')));
+    await signedOut(again);
+
+    // 4. Another account signs in under the open page (the session cookie is the other account's now): the page starts
+    //    over as that account and shows nothing of the first.
+    const shared=await open();
+    await signIn(shared,'commish.alpha@e2e.invalid',WS.link);
+    await poolOpen(shared);
+    await reviewEntry(shared,'SES4');
+    assert.deepEqual(await shared.evaluate(async otp=>{
+      const post=(path,body)=>fetch(path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}).then(r=>r.status);
+      return [await post('/api/auth/sign-out',{}),await post('/api/auth/sign-in/email-otp',{email:'commish.beta@e2e.invalid',otp})];
+    },E2E_OTP),[200,200]);
+    await shared.locator('#confirmNewEntry').click();
+    await poolOpen(shared,BETA);
+    assert.equal(await shared.getByText(ALPHA).count(),0,'nothing of the first account’s pool is left');
+    assert.doesNotMatch(await shared.locator('body').innerText(),/SYNTHETIC Alice|SYNTHETIC Bob|Session check/);
+    assert.deepEqual(await entries(),[{entry_code:'SES3'}],'the first account’s pending change was not made as the second account');
+  },{workspace:true});
+
+  check('a sign-out notice arriving during a workspace check triggers a fresh check',async({page})=>{
+    await signIn(page,'commish.alpha@e2e.invalid',WS.link);
+    await poolOpen(page);
+    await panel.quiet(page);
+
+    let release;
+    const held=new Promise(resolve=>{release=resolve});
+    const contextPath='**/rpc/pool_platform_commissioner_context';
+    await page.route(contextPath,async route=>{await held;await route.continue()},{times:1});
+    try{
+      // Hold the pool read after the running check has already confirmed the session.
+      await Promise.all([page.waitForRequest(contextPath),page.evaluate(()=>window.dispatchEvent(new Event('focus')))]);
+      const status=await page.evaluate(async()=>{
+        const response=await fetch('/api/auth/sign-out',{method:'POST',headers:{'content-type':'application/json'},body:'{}'});
+        // Deliver the core's data-free cross-tab notice during the pending read.
+        const channel=new BroadcastChannel('pool-platform-sign-in');channel.postMessage('changed');channel.close();
+        return response.status;
+      });
+      assert.equal(status,200);
+    }finally{release()}
+
+    await shown(page,'authError',/You were signed out on this browser/);
+    assert.deepEqual(await visibleParts(page),[]);
+    assert.equal(await page.locator('#entriesBody tr').count(),0);
+  },{workspace:true});
+
+  check('weeks and picks: a pick is entered for a participant before the deadline, a participant’s own pick is never replaced, and nothing can be entered after the deadline',async({page})=>{
+    const W10={[`2026_10_BUF_MIA`]:'away',[`2026_10_DAL_NYG`]:'home'};
+    await asSubject('alice',`SELECT public.pool_platform_submit_entry('${week.w10}','${WS.alice}','participant','${JSON.stringify({picks:W10})}')`);
+    const picks=()=>rows(`SELECT e.entry_code AS entry,w.week,s.source,s.revision,s.payload FROM public.pool_platform_submissions s
+      JOIN public.pool_platform_entries e ON e.id=s.entry_id JOIN public.pool_platform_weeks w ON w.id=s.week_id
+      WHERE w.week IN (10,11) ORDER BY w.week,e.entry_code`);
+    const alices=()=>sql(`SELECT md5(s::text) FROM public.pool_platform_submissions s WHERE s.week_id='${week.w10}' AND s.entry_id='${WS.alice}'`);
+    const own=await alices();
+    await signIn(page,'commish.alpha@e2e.invalid',WS.link);
+    await poolOpen(page);await openWeek(page,week.w10);
+    await page.locator('#weekStatus').filter({hasText:/Week 10 · Open for picks/}).waitFor();
+    // The season's weeks at a glance, with the one being worked on marked.
+    assert.deepEqual(await page.locator('#workspaceWeekList li').evaluateAll(items=>items.map(item=>[item.querySelector('strong').textContent,
+      item.querySelector('span').textContent.split(' · deadline ')[0],item.getAttribute('aria-current')])),
+      [['Week 9','Locked',null],['Week 10','Open for picks','true'],['Week 11','Picks closed',null],['Week 12','Locked',null],['Week 13','Final',null]]);
+    assert.deepEqual([await page.locator('#workspacePicksIn').textContent(),await page.locator('#workspacePicksMissing').textContent()],['1','2']);
+    // Only entries without a pick of their own are offered: Alice submitted hers.
+    assert.deepEqual(await page.locator('#guidedEntry option').allTextContents(),['SYNTHETIC Bob · A2','SYNTHETIC Unclaimed · A3']);
+    await page.locator('#guidedEntry').selectOption(WS.unclaimed);
+    await page.locator('.guidedChoice[data-game="2026_10_BUF_MIA"]').selectOption('home');
+    await page.locator('.guidedChoice[data-game="2026_10_DAL_NYG"]').selectOption('home');
+    await page.locator('#guidedPreview').click();
+    await shown(page,'previewHelp',/^1 entry ready to save/);
+    assert.deepEqual(await picks(),[{entry:'A1',week:10,source:'participant',revision:1,payload:{picks:W10}}],'a preview saves nothing');
+    await page.locator('#confirmImport').click();
+    await shown(page,'importResult',/^1 pick saved/);
+    await rosterRowOf(page,'SYNTHETIC Unclaimed').getByText('Entered by commissioner',{exact:true}).waitFor();
+    assert.deepEqual([await page.locator('#workspacePicksIn').textContent(),await page.locator('#workspacePicksMissing').textContent()],['2','1']);
+    await page.locator('#workspaceRosterFilter').selectOption('missing');
+    assert.match(await page.locator('#workspaceRosterCount').textContent(),/^1 of 3/);
+    await rosterRowOf(page,'SYNTHETIC Bob').waitFor();
+    await page.locator('#workspaceRosterFilter').selectOption('all');
+    // A file that names the entry whose participant already picked: reported, and nothing in the file is saved.
+    await page.locator('#advancedImport summary').click();
+    await page.locator('#importText').fill('entry_code,2026_10_BUF_MIA,2026_10_DAL_NYG\nA1,home,away\nA2,away,away');
+    await page.locator('#runImport').click();
+    await shown(page,'importError',/1 problem\(s\) found\. No picks were saved/);
+    assert.match(await page.locator('#resultBody').textContent(),/A pick was already submitted using a different method\. It will not be changed/);
+    assert.equal(await page.locator('#confirmImport').isDisabled(),true);
+    // The same asked of the database directly: refused for that entry, in so many words.
+    const forced=await rpc(page,'pool_platform_submit_batch',{p_week_id:week.w10,p_source:'commissioner_import',p_items:[{entry_id:WS.alice,payload:{picks:{'2026_10_BUF_MIA':'home','2026_10_DAL_NYG':'away'}}}]});
+    assert.deepEqual([forced.status,forced.body[0].ok,forced.body[0].code],[200,false,'source_conflict:participant']);
+    assert.equal(await alices(),own,'the participant’s own pick is byte-identical');
+    // The picks of an open week are sealed for the commissioner too.
+    await page.locator('#workspacePicks summary').click();
+    await shown(page,'workspacePicksStatus',/^Picks are sealed until the deadline/);
+    assert.equal(await page.locator('#workspacePicksRows li').count(),0);
+
+    // A week whose deadline has passed, still 'open': nothing can be entered, by the page or around it.
+    await openWeek(page,week.w11);
+    await page.locator('#weekStatus').filter({hasText:/Week 11 · The deadline has passed; picks cannot be changed/}).waitFor();
+    assert.equal(await page.locator('#guidedPreview').isDisabled(),true);
+    const late=await rpc(page,'pool_platform_submit_batch',{p_week_id:week.w11,p_source:'commissioner_import',p_items:[{entry_id:WS.unclaimed,payload:{picks:{'2026_11_DEN_CAR':'home','2026_11_DET_CHI':'home'}}}]});
+    assert.deepEqual([late.status,late.body[0].ok,late.body[0].code],[200,false,'deadline_passed']);
+    const lateManual=await rpc(page,'pool_platform_submit_entry',{p_week_id:week.w11,p_entry_id:WS.unclaimed,p_source:'commissioner_manual',p_payload:{picks:{'2026_11_DEN_CAR':'home','2026_11_DET_CHI':'home'}}});
+    assert.equal(lateManual.message,'deadline_passed');
+    // And a locked week.
+    await openWeek(page,week.w9);
+    await page.locator('#weekStatus').filter({hasText:/Week 9 · This week is not open for new picks/}).waitFor();
+    assert.equal(await page.locator('#guidedPreview').isDisabled(),true);
+    assert.equal((await rpc(page,'pool_platform_submit_entry',{p_week_id:week.w9,p_entry_id:WS.unclaimed,p_source:'commissioner_manual',
+      p_payload:{picks:{[games.w9[0]]:'home',[games.w9[1]]:'home'}}})).message,'week_not_open');
+    assert.deepEqual(await picks(),[{entry:'A1',week:10,source:'participant',revision:1,payload:{picks:W10}},
+      {entry:'A3',week:10,source:'commissioner_import',revision:1,payload:{picks:{'2026_10_BUF_MIA':'home','2026_10_DAL_NYG':'home'}}}],
+      'one pick was entered, before its deadline; none after');
+  },{workspace:true});
+
+  // The routine the owner runs with a real sign-in on the protected preview (signed-in-acceptance.mjs
+  // --workspace-revoked), here with the stand-in backend and automated sign-in.
+  const removedRole=account=>({pool:{id:WS.pool,slug:WS.slug,name:ALPHA},seasonId:WS.season,season:2026,closedWeekId:week.w9,existingWeek:9,
+    claimedEntry:{id:WS.alice,code:'A1'},account});
+  const removedRoleRun=(target,tab,account,requireReviewedInvite)=>runWorkspaceRevokedCheck({newPage:()=>tab(target),origin,dataApi:DATA_API_PATH,timeout:TIMEOUT,
+    requireReviewedInvite,
+    expectedIssuer:'https://e2e-fixture.invalid',scenario:removedRole(account),signIn:(tabPage,who,pagePath)=>signIn(tabPage,who.email,pagePath),
+    signOut:async tabPage=>{await tabPage.locator('#signOut').click();await tabPage.locator('#authCard').waitFor({state:'visible'})}});
+  for(const followup of [true,false]){
+    check(`the owner's removed-role routine passes for an account whose role was removed, with and without a pool and an entry of its own${followup?'':', on a backend without the follow-up migration'}`,async({page,tab,open})=>{
+      await attestAs('commish_alpha',week.w9,0,FINALS.w9);
+      // One account with nothing else, and one like the account on the QA branch: it manages a pool of its own
+      // elsewhere and owns an entry in this pool.
+      for(const [subject,email] of [['workspace_helper','helper@e2e.invalid'],['commish_beta','commish.beta@e2e.invalid']]){
+        await setRole(subject,email,'assistant');
+        await setRole(subject,email,null);
+      }
+      await sql(`INSERT INTO public.pool_platform_entries(season_id,entry_code,display_name,owner_auth_user_id) VALUES ('${WS.season}','B9','SYNTHETIC Other Tenant Owner','commish_beta')`);
+      const before=await workspaceState({inviteAudit:followup});
+      const alone=await removedRoleRun(page,tab,{email:'helper@e2e.invalid',label:'the helper',ownsEntry:false},followup);
+      assert.deepEqual(alone.filter(r=>r.result!=='PASS'),[]);
+      assert.equal(alone.find(r=>r.check==='the saved pool link does not open the pool').detail,'the pool chooser is shown');
+      const withOwn=await removedRoleRun(await open(),tab,{email:'commish.beta@e2e.invalid',label:'the other tenant’s owner',ownsEntry:true},followup);
+      assert.deepEqual(withOwn.filter(r=>r.result!=='PASS'),[]);
+      assert.equal(withOwn.find(r=>r.check==='the saved pool link does not open the pool').detail,'a pool of the account’s own is shown instead');
+      for(const results of [alone,withOwn]){
+        assert.ok(summarize(results).pass>=30,`${summarize(results).pass} checks`);
+        assert.equal(results.find(r=>r.check==='direct call refused: revoke an invitation').detail,followup?'400 commissioner_required':'not installed on this backend');
+        assert.equal(results.find(r=>r.check==='direct call refused: revoke the reviewed invitation').detail,
+          followup?'400 commissioner_required':'not installed on this backend');
+        for(const what of ['invite a pool role','withdraw a pool role invitation'])
+          assert.equal(results.find(r=>r.check===`direct call refused: ${what}`).detail,followup?'400 commissioner_required':'not installed on this backend',what);
+      }
+      assert.ok(withOwn.some(r=>r.check==='as the owner of an entry the account still reads the season standings (a participant’s access, not the role’s)'&&r.result==='PASS'));
+      assert.ok(alone.some(r=>r.check==='with no entry of its own the account reads nothing of the season standings'&&r.result==='PASS'));
+      assert.equal(await workspaceState({inviteAudit:followup}),before,'two runs wrote nothing');
+    },{workspace:true,followup});
+  }
+  check('the removed-role routine reports FAIL, never PASS, for an account that still has the role, and none of its calls can write even for a commissioner',async({page,tab,open})=>{
+    await attestAs('commish_alpha',week.w9,0,FINALS.w9);
+    await setRole('workspace_helper','helper@e2e.invalid','assistant');
+    const before=await workspaceState();
+    const results=await removedRoleRun(page,tab,{email:'helper@e2e.invalid',label:'the helper, still a Roster assistant',ownsEntry:false});
+    assert.deepEqual(results.filter(r=>r.result==='FAIL').map(r=>r.check),['the account is not offered the pool to manage'],'it stops at the first sign that the account has access');
+    assert.equal(results.some(r=>/^direct call/.test(r.check)),false,'and tries none of the calls');
+    assert.equal(await workspaceState(),before);
+    // Every call of the routine, made by the tenant's commissioner, who may do all of it: each is turned down for
+    // what it asked, or is a read, and not a row changes. This is what makes the routine safe to run anywhere.
+    const commish=await open();
+    await signIn(commish,'commish.alpha@e2e.invalid',WS.link);
+    await poolOpen(commish);
+    const answers=[];
+    for(const probe of [...removedRoleProbes(removedRole({})),...staffInvitationProbes(removedRole({}))]){
+      const answer=await rpc(commish,probe.name,probe.args);
+      const got=answer.status===200?'200':answer.message;
+      answers.push([probe.what,got,probe.allowed.includes(got)]);
+    }
+    assert.deepEqual(answers.filter(([,,expected])=>!expected),[],'each call is answered as the routine says an account with access is answered');
+    assert.deepEqual((await rpc(commish,'pool_platform_workspace_revoke_invite',{p_season_id:WS.season,p_entry_id:WS.alice})).body,{changed:false,revoked:0});
+    assert.equal(await workspaceState(),before,'nothing was written by any of them');
+  },{workspace:true});
+
+  // What the hosted QA branch holds until the follow-up migration is applied there: the two 20261117 migrations.
+  check('a backend without the follow-up migration: the workspace works as before, and what needs the follow-up is not offered',async({page,open})=>{
+    await signIn(page,'commish.alpha@e2e.invalid',WS.link);
+    await poolOpen(page);
+    const row=rosterRowOf(page,'SYNTHETIC Unclaimed');
+    await row.getByRole('button',{name:'Manage SYNTHETIC Unclaimed'}).waitFor();
+    await page.locator('#inviteEmail').fill('alice@e2e.invalid');
+    await page.locator('#createInvite').click();
+    await shown(page,'inviteResult',/Invitation ready/);
+    await row.getByText('Pending',{exact:true}).waitFor();
+    // The warning before a reissue needs only the status, which this backend gives; whom it is for it does not give.
+    await shown(page,'workspaceInviteReissue',/^This entry already has a pending invitation\. Creating a new one cancels it/);
+    await row.getByRole('button').click();
+    await page.locator('#workspaceEntryEditor').waitFor({state:'visible'});
+    assert.deepEqual(await visibleParts(page,['workspaceEntryInvite','workspaceEntryInvitesWrap','workspaceInviteRevoke']),[],'revoking is not offered where the backend cannot do it');
+    await page.locator('#workspaceEntryName').fill('SYNTHETIC Renamed');
+    await page.locator('#workspaceEntryReason').fill('Renamed on the earlier backend');
+    await page.locator('#workspaceEntryPreview').click();
+    await page.locator('#workspaceEntryConfirm').click();
+    await shown(page,'workspaceRosterNotice',/Participant entry updated/);
+    await rosterRowOf(page,'SYNTHETIC Renamed').getByRole('button').click();
+    await page.locator('#workspaceEntryEditor summary').filter({hasText:'Entry change history'}).click();
+    await shown(page,'workspaceEntryHistory',/Renamed on the earlier backend/);
+    assert.doesNotMatch(await page.locator('#workspaceEntryHistory').textContent(),/ by /,'no actor is claimed where the backend names none');
+    const missing=await rpc(page,'pool_platform_workspace_revoke_invite',{p_season_id:WS.season,p_entry_id:WS.unclaimed});
+    assert.deepEqual([missing.status,missing.code],[404,'PGRST202']);
+    // Nobody can be given a role by address here, and the page does not offer it: only the roles already held can be changed or removed.
+    await shown(page,'workspaceStaffStatus',/Inviting new staff is not available on this backend yet\./);
+    assert.equal(await page.locator('#workspaceStaffForm').isVisible(),false,'no one holds a role and none can be invited');
+    // A role held already works as it did: given by the address this backend accepts, it opens the pool read-only.
+    await setRole('workspace_helper','helper@e2e.invalid','viewer');
+    await page.reload();
+    await poolOpen(page);
+    await shown(page,'workspaceStaffList',/helper@e2e\.invalid/);
+    assert.deepEqual(await page.locator('#workspaceStaffPerson option').allTextContents(),['helper@e2e.invalid · View only'],'no invitation is offered');
+    assert.equal(await page.locator('#workspaceStaffEmailWrap').isVisible(),false);
+    const helper=await open();
+    await signIn(helper,'helper@e2e.invalid',WS.link);
+    await poolOpen(helper);
+    await rosterRowOf(helper,'SYNTHETIC Renamed').waitFor();
+    assert.deepEqual(await visibleParts(helper),['consoleCard','entriesCard','workspaceSettings']);
+    assert.equal(await helper.locator('#myStaffInvitesCard').isVisible(),false);
+  },{workspace:true,followup:false});
 
   check('a commissioner issues a link and only the intended verified participant can claim it',async({page,open})=>{
     execFileSync('psql',['-X','-q','-v','ON_ERROR_STOP=1','-d',database,'-f',path.join(here,'email-invitation-fixture.sql')],{stdio:'pipe'});
@@ -1206,7 +2366,10 @@ for(const engine of engines){
   // second entry so that her page shows its entry selector too.
   const LONG_NAMES=`UPDATE public.pool_platform_entries
     SET display_name='Synthetic Survivor Participant-1 Entry '||entry_code||' with a long name';
-    UPDATE public.pool_platform_entries SET owner_auth_user_id='alice' WHERE id='e0000000-0000-4000-8000-000000000003';`;
+    UPDATE public.pool_platform_entries SET owner_auth_user_id='alice' WHERE id='e0000000-0000-4000-8000-000000000003';
+    INSERT INTO public.pool_platform_entries(id,season_id,entry_code,display_name) VALUES
+      ('e0000000-0000-4000-8000-000000000004','c0000000-0000-4000-8000-000000000001','A4','Synthetic Survivor Participant-1 Entry A4 with a long name'),
+      ('e0000000-0000-4000-8000-000000000102','c0000000-0000-4000-8000-000000000002','B2','Synthetic Survivor Participant-1 Entry B2 with a long name');`;
   const ALL_WIDTHS=[...WIDTHS,1280];
   const SIGNED_IN=[['commissioner-pickem','commish.alpha@e2e.invalid','/commissioner.html?pool=e2e-alpha-pickem','#inviteEntry'],
     ['commissioner-survivor','commish.beta@e2e.invalid','/commissioner.html?pool=e2e-beta-survivor','#inviteEntry'],
@@ -1219,6 +2382,7 @@ for(const engine of engines){
       const page=await open();
       await signIn(page,email,address);
       await page.locator(selector).waitFor({state:'visible'});
+      await page.waitForFunction(id=>!!document.querySelector(id)?.selectedOptions[0],selector);
       await quiet(page);
       const shownOption=await page.locator(selector).evaluate(select=>select.selectedOptions[0].textContent);
       assert.ok(shownOption.length>=51,`${name}: the selector shows a long option (${shownOption.length} characters)`);
@@ -1300,7 +2464,11 @@ for(const engine of engines){
     const asked=[],errors=[];
     const listen=target=>{
       target.on('request',request=>{if(new URL(request.url()).pathname.startsWith('/api/nfl-scores'))asked.push(request.url())});
-      target.on('console',message=>{if(message.type()==='error')errors.push(message.text())});
+      // This backend has no Workspace, so it has no pool role invitations either: the commissioner page's one lookup of them
+      // is answered "not found" and shows nothing. That refusal is expected and is not what this check is about.
+      target.on('console',message=>{
+        if(message.type()==='error'&&!message.location().url.includes('/pool_platform_workspace_my_staff_invites'))errors.push(message.text());
+      });
     };
     const card=async(target,name)=>{
       await target.locator('#scoreboardCard').waitFor({state:'visible'});

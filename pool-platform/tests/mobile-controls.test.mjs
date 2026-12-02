@@ -62,7 +62,7 @@ test('every home link and section heading in the pages is covered by those rules
   }
   const html=read('commissioner.html');
   const details=[...html.matchAll(/<details\b[^>]*>/g)].map(([tag])=>tag);
-  assert.equal(details.length,7);
+  assert.equal(details.length,12,'includes the five Workspace disclosures');
   for(const tag of details)assert.match(tag,/class="advanced-import[^"]*"/,`${tag} has the heading rule`);
   assert.doesNotMatch(read('participant.html'),/<details\b/);
   // No control carries its own size in a style attribute (the page policy forbids those anyway).

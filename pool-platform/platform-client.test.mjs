@@ -340,7 +340,7 @@ test('a write is exactly a function that is not STABLE: each asks the server fir
     assert.deepEqual(await call(unbound.client),{ok:true},name);
     assert.deepEqual(unbound.kinds(),['data'],name);
   }
-  assert.deepEqual(seen,{reads:8,writes:12});
+  assert.deepEqual(seen,{reads:12,writes:18}); // Ten Workspace RPCs: four reads and six writes.
 });
 
 test('a session that names no account binds nothing, and the page works as it did before the check existed',async()=>{
@@ -516,6 +516,16 @@ const retryCases=[
   ['apply_verified_schedule',c=>c.applyVerifiedSchedule({weekId:'w',digest}),{p_week_id:'w',p_expected_source_sha256:digest,p_tiebreak_required:false}],
   ['open_verified_week',c=>c.openVerifiedWeek({weekId:'w',digest}),{p_week_id:'w',p_expected_source_sha256:digest,p_confirm:true}],
   ['save_draft_schedule',c=>c.saveDraftSchedule({weekId:'w',config:{}}),{p_week_id:'w',p_config:{}}],
+  ['workspace_roster',c=>c.workspaceRoster('s'),{p_season_id:'s'}],
+  ['workspace_update_entry',c=>c.updateWorkspaceEntry({seasonId:'s',entryId:'e',displayName:'Player',status:'active',expectedUpdatedAt:'2026-11-24T00:00:00Z',reason:'Test change'}),{p_season_id:'s',p_entry_id:'e',p_display_name:'Player',p_status:'active',p_expected_updated_at:'2026-11-24T00:00:00Z',p_reason:'Test change'}],
+  ['workspace_revoke_invite',c=>c.revokeWorkspaceInvite({seasonId:'s',entryId:'e',expectedGrantId:'g'}),{p_season_id:'s',p_entry_id:'e',p_expected_grant_id:'g'}],
+  ['workspace_staff_context',c=>c.workspaceStaff('p'),{p_pool_id:'p'}],
+  ['workspace_set_staff',c=>c.setWorkspaceStaff({poolId:'p',userId:'u',email:'test@example.invalid',role:'viewer',expectedRevision:0}),{p_pool_id:'p',p_user_id:'u',p_email:'test@example.invalid',p_role:'viewer',p_expected_revision:0}],
+  ['workspace_result_history',c=>c.workspaceResultHistory('w'),{p_week_id:'w'}],
+  ['workspace_invite_staff',c=>c.inviteWorkspaceStaff({poolId:'p',email:' Helper@Example.invalid ',role:'viewer',expiresHours:24}),{p_pool_id:'p',p_email:'helper@example.invalid',p_role:'viewer',p_expires_hours:24}],
+  ['workspace_revoke_staff_invite',c=>c.revokeWorkspaceStaffInvite({poolId:'p',inviteId:'i'}),{p_pool_id:'p',p_invite_id:'i'}],
+  ['workspace_my_staff_invites',c=>c.myWorkspaceStaffInvites(),{}],
+  ['workspace_accept_staff_invite',c=>c.acceptWorkspaceStaffInvite({inviteId:'i'}),{p_invite_id:'i'}],
   ['create_email_invite',c=>c.createInvite({entryId:exampleId,email:' Player@Example.com ',expiresHours:24}),{p_entry_id:exampleId,p_email:'player@example.com',p_expires_hours:24}]
 ];
 
@@ -531,9 +541,16 @@ test('every client RPC resends the same request after an uncommitted auth_requir
   }
 });
 
+test('a staff invitation needs a well-formed address before an RPC is sent, and says the same for any address',async()=>{
+  const {client,requests}=live([[200,{ok:true}]]);
+  for(const email of [null,'','   ','invalid','a,b@example.invalid','ünï@example.invalid'])
+    await assert.rejects(client.inviteWorkspaceStaff({poolId:'p',email,role:'viewer'}),{code:'workspace_invalid_role_request'});
+  assert.equal(requests.length,0);
+});
+
 test('invitations require a recipient before an RPC is sent',async()=>{
   const {client,requests}=live([[200,{ok:true}]]);
-  for(const email of [null,'','   ','invalid'])await assert.rejects(client.createInvite({entryId:exampleId,email}),/valid invitation email/);
+  for(const email of [null,'','   ','invalid'])await assert.rejects(client.createInvite({entryId:exampleId,email}),{code:'invalid_invite_email'});
   assert.equal(requests.length,0);
 });
 
@@ -588,7 +605,8 @@ test('retry contract: every browser-callable RPC raises auth_required before any
   // Every RPC the client calls is one of them.
   const called=[...fs.readFileSync(new URL('./platform-client.js',import.meta.url),'utf8').matchAll(/this\.rpc\('(\w+)'/g)].map(m=>m[1]).sort();
   assert.deepEqual(called,retryCases.map(([suffix])=>'pool_platform_'+suffix).sort());
-  for(const name of called)assert.ok(checksFirst.has(name),name+' must authorize before any side effect');
+  // Core RPCs are checked here; the Workspace definitions and both revoke overloads are checked independently in commissioner-workspace.test.mjs.
+  for(const name of called.filter(name=>!name.startsWith('pool_platform_workspace_')))assert.ok(checksFirst.has(name),name+' must authorize before any side effect');
   for(const retiredName of ['pool_platform_claim_entry_invite','pool_platform_create_entry_invite','pool_platform_attest_week_final_results'])assert.ok(!callable.has(retiredName),retiredName);
 
 });

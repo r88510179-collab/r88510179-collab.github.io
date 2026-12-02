@@ -9,10 +9,10 @@
 // network fails the page script cannot load at all and nothing explains why; tests/service-worker-assets.test.mjs
 // walks the pages' imports and fails when one is left out.
 const CACHE_PREFIX='pool-platform-commercial-';
-const CACHE=`${CACHE_PREFIX}v5`;
+const CACHE=`${CACHE_PREFIX}v10`;
 const ASSETS=[
   './','./index.html','./participant.html','./commissioner.html','./styles.css','./sw-register.js',
-  './participant.js','./commissioner.js','./submission-core.js','./participant-core.js',
+  './participant.js','./commissioner.js','./commissioner-workspace.js','./submission-core.js','./participant-core.js',
   './import-core.js','./commissioner-workflow.js','./schedule-core.js','./auth-core.js','./platform-client.js',
   './game-day-core.js','./game-day-board.js','./pool-projection.js','./pool-standings-board.js',
   './final-results-form.js','./results-grading.js','./season-standings-core.js','./season-standings-board.js',

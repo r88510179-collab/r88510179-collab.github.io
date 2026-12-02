@@ -13,6 +13,9 @@ two identifiers once per shell, from the Neon console, and run every command fro
 export COMMERCIAL_PROJECT=<Neon project id>  COMMERCIAL_BRANCH=<Neon branch id, br-...>
 ```
 
+The Commissioner Workspace is released on top of this release with scripts of its own: see `workspace/README.md`.
+Nothing in this file or in the scripts it describes changed for it.
+
 ## The scripts
 
 | Script | Changes anything? | What it does |

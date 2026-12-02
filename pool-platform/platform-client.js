@@ -1,4 +1,4 @@
-import {extractAccessToken,normalizeEmail,validEmail,validOtp,authErrorMessage} from './auth-core.js';
+import {extractAccessToken,normalizeEmail,validEmail,validOtp,authErrorMessage,cleanWorkspaceEmail} from './auth-core.js';
 
 // The first request a newly opened Data API backend connection serves can run with auth.user_id() = NULL although its
 // JWT is valid (observed on the commercial Neon endpoint; the cause inside Neon is not established). The RPC then fails
@@ -8,6 +8,8 @@ import {extractAccessToken,normalizeEmail,validEmail,validOtp,authErrorMessage} 
 // its work; platform-client.test.mjs checks the migrations for it.
 const AUTH_REQUIRED='auth_required';
 const AUTH_RETRY_DELAY_MS=200;
+export const ACCESS_REFUSED='commissioner_required';
+const ACCESS_IN_DOUBT=['week_not_found','season_not_found'];
 export const SIGN_IN_NOT_CONFIRMED='Your sign-in could not be confirmed. Try again, or sign out and sign in again.';
 // Shown when a page cannot load platform-config.js, which the service worker never caches (offline, or missing).
 export const CONFIG_UNAVAILABLE='This page could not load its configuration. Check your connection, then reload.';
@@ -60,13 +62,14 @@ export function restartAfterSignInChange(){
 // on being shown or focused at most once a minute, counting what a write has just asked: every question is a
 // request to the Auth proxy, which the host limits per network address (netlify/functions/auth-session.mjs).
 export const SIGN_IN_CHECK_INTERVAL_MS=60_000;
-export function watchSignIn(client,{minIntervalMs=SIGN_IN_CHECK_INTERVAL_MS}={}){
+export function watchSignIn(client,{minIntervalMs=SIGN_IN_CHECK_INTERVAL_MS,onCheck=null}={}){
   let last=-Infinity;
   const ask=force=>{
     if(!client.boundSession)return;
     if(!force&&(document.visibilityState==='hidden'||Date.now()-Math.max(last,client.lastAskedAt??-Infinity)<minIntervalMs))return;
     last=Date.now();
-    void client.confirmBoundSession();
+    if(onCheck)void onCheck(force);
+    else void client.confirmBoundSession();
   };
   window.addEventListener('focus',()=>ask(false));
   document.addEventListener('visibilitychange',()=>ask(false));
@@ -120,6 +123,8 @@ export class PlatformClient{
     this.sessionEnded=false;
     // When the server was last asked whose sign-in the browser holds (currentSignIn).
     this.lastAskedAt=-Infinity;
+    // Commissioner-only access revalidation hook; core sign-in binding remains authoritative.
+    this.accessLost=null;
   }
 
   get live(){
@@ -204,10 +209,12 @@ export class PlatformClient{
   // not. The server not answering changes nothing: the page stays as it is, and every write still asks first.
   async confirmBoundSession(){
     const bound=this.boundSession;
-    if(!this.live||!bound)return;
+    if(!this.live||!bound)return false;
     let now;
-    try{now=await this.currentSignIn()}catch{return}
-    if(!sameAccount(bound,now.signIn))this.endBoundSession(bound);
+    try{now=await this.currentSignIn()}catch{return false}
+    if(this.boundSession!==bound||this.sessionEnded)return false;
+    if(!sameAccount(bound,now.signIn)){this.endBoundSession(bound);return false}
+    return true;
   }
 
   async rpcToken(bound,write){
@@ -252,6 +259,9 @@ export class PlatformClient{
       const error=new Error(authErrorMessage(message));
       // Retain the server code solely for internal control flow. Never show it in the normal UI.
       error.code=String(message);
+      if(bound&&this.boundSession===bound&&!this.sessionEnded&&
+         (error.code.includes(ACCESS_REFUSED)||ACCESS_IN_DOUBT.some(code=>error.code.includes(code))))
+        this.accessLost?.(ACCESS_REFUSED);
       throw error;
     }
     return body;
@@ -330,6 +340,68 @@ export class PlatformClient{
     },{write:true});
   }
 
+  async workspaceRoster(seasonId){
+    return this.rpc('pool_platform_workspace_roster',{p_season_id:seasonId});
+  }
+
+  async updateWorkspaceEntry({seasonId,entryId,displayName,status,expectedUpdatedAt,reason}){
+    return this.rpc('pool_platform_workspace_update_entry',{
+      p_season_id:seasonId,p_entry_id:entryId,p_display_name:displayName,p_status:status,
+      p_expected_updated_at:expectedUpdatedAt,p_reason:reason
+    },{write:true});
+  }
+
+  // Withdraws the specific invitation reviewed by the requester.
+  async revokeWorkspaceInvite({seasonId,entryId,expectedGrantId}){
+    if(!expectedGrantId){
+      const code='workspace_invite_stale';
+      throw Object.assign(new Error(authErrorMessage(code)),{code});
+    }
+    return this.rpc('pool_platform_workspace_revoke_invite',{
+      p_season_id:seasonId,p_entry_id:entryId,p_expected_grant_id:expectedGrantId
+    },{write:true});
+  }
+
+  async workspaceStaff(poolId){
+    return this.rpc('pool_platform_workspace_staff_context',{p_pool_id:poolId});
+  }
+
+  async setWorkspaceStaff({poolId,userId,email,role,expectedRevision}){
+    return this.rpc('pool_platform_workspace_set_staff',{
+      p_pool_id:poolId,p_user_id:userId,p_email:email,p_role:role,p_expected_revision:expectedRevision
+    },{write:true});
+  }
+
+  // A pool role is given by an invitation that the invited, verified person accepts. Nothing is looked up about the address,
+  // so the answer is the same whether or not it has an account.
+  async inviteWorkspaceStaff({poolId,email,role,expiresHours=168}){
+    const normalized=cleanWorkspaceEmail(email);
+    if(!normalized){
+      const code='workspace_invalid_role_request';
+      throw Object.assign(new Error(authErrorMessage(code)),{code});
+    }
+    return this.rpc('pool_platform_workspace_invite_staff',{
+      p_pool_id:poolId,p_email:normalized,p_role:role,p_expires_hours:expiresHours
+    },{write:true});
+  }
+
+  async revokeWorkspaceStaffInvite({poolId,inviteId}){
+    return this.rpc('pool_platform_workspace_revoke_staff_invite',{p_pool_id:poolId,p_invite_id:inviteId},{write:true});
+  }
+
+  // The invitations made to the signed-in person's own verified address.
+  async myWorkspaceStaffInvites(){
+    return this.rpc('pool_platform_workspace_my_staff_invites',{});
+  }
+
+  async acceptWorkspaceStaffInvite({inviteId}){
+    return this.rpc('pool_platform_workspace_accept_staff_invite',{p_invite_id:inviteId},{write:true});
+  }
+
+  async workspaceResultHistory(weekId){
+    return this.rpc('pool_platform_workspace_result_history',{p_week_id:weekId});
+  }
+
   async createDraftWeek({seasonId,week,deadlineAt,opensAt=null}){
     return this.rpc('pool_platform_create_draft_week',{
       p_season_id:seasonId,p_week:week,p_deadline_at:deadlineAt,p_opens_at:opensAt
@@ -368,9 +440,12 @@ export class PlatformClient{
     return this.rpc('pool_platform_save_draft_schedule',{p_week_id:weekId,p_config:config},{write:true});
   }
 
-  async createInvite({entryId,email=null,expiresHours=168}){
-    const normalized=normalizeEmail(email);
-    if(!validEmail(normalized))throw new Error('Enter a valid invitation email.');
+  async createInvite({entryId,email,expiresHours=168}){
+    const normalized=cleanWorkspaceEmail(email);
+    if(!normalized){
+      const code='invalid_invite_email';
+      throw Object.assign(new Error(authErrorMessage(code)),{code});
+    }
     return this.rpc('pool_platform_create_email_invite',{
       p_entry_id:entryId,p_email:normalized,p_expires_hours:expiresHours
     },{write:true});

@@ -18,7 +18,7 @@ const commissioner=read('commissioner.html')+read('commissioner.js');
 const css=read('styles.css');
 const sw=read('service-worker.js');
 const tree=participant+commissioner+read('index.html')+read('platform-config.js');
-const PRECACHE_FILES=['','index.html','participant.html','commissioner.html','styles.css','sw-register.js','participant.js','commissioner.js',
+const PRECACHE_FILES=['','index.html','participant.html','commissioner.html','styles.css','sw-register.js','participant.js','commissioner.js','commissioner-workspace.js',
   'submission-core.js','participant-core.js','import-core.js','commissioner-workflow.js','schedule-core.js','auth-core.js','platform-client.js',
   'game-day-core.js','game-day-board.js','pool-projection.js','pool-standings-board.js','final-results-form.js','results-grading.js',
   'season-standings-core.js','season-standings-board.js','manifest.webmanifest'];
@@ -94,7 +94,8 @@ test('participant session, invitation and pick feedback are scoped to the signed
 
 test('links carry only the entry and pool, while a verified account authorizes the claim',()=>{
   const c=read('commissioner.js'),p=read('participant.js');
-  occursInOrder(c,'await client.createInvite({entryId,email','if(state.session!==session)return;', "participantInviteUrl(new URL('./participant.html',location.href),state.context.pool.slug,result.entry_id)");
+  occursInOrder(c,'await client.createInvite({entryId,email','if(!current())return;', "participantInviteUrl(new URL('./participant.html',location.href),request.slug,result.entry_id)");
+  assert.match(c,/const current=\(\)=>inviteSave===request&&state.session===request.session&&\s*state.context\?\.pool\?\.id===request.poolId&&state.season\?\.id===request.seasonId/);
   occursInOrder(p,'const invite=readInviteFromUrl(location.href);',"history.replaceState(null,'',invite.cleanUrl)",'let inviteEntryId=invite.entryId;', "await import('./platform-config.js')");
   occursInOrder(p,'if(!state.session)return;', 'if(inviteError)throw', 'if(!inviteEntryId)return;', 'if(claimInFlight)return claimInFlight;', 'client.claimEmailInvite(target).then(', 'if(state.session!==session)return;', 'state.preferredEntryId=target;', "inviteEntryId='';");
   for(const js of [c,p,read('auth-core.js')]){
@@ -121,13 +122,13 @@ test('commissioner sign-out clears tenant data and async work is fenced by its o
   assert.equal(html.match(/id="signOut"/g).length,1);
   assert.equal(js.match(/show\('signOut'/g).length,1);
   assert.ok(js.includes("show('signOut',client.live&&!!state.session)"));
-  occursInOrder(js,'await client.commissionerContext(slug)','if(session!==state.session||slug!==state.poolSlug)return;', 'state.context=context;');
+  occursInOrder(js,'await client.commissionerContext(slug)','if(session!==state.session||slug!==state.poolSlug||request!==consoleRequest)return;', 'state.context=context;');
   // As on the participant page: the sign-in is bound before anything is loaded for it, one function takes an
   // account off the page, and a sign-in that changed in another tab runs it and starts the page again.
   occursInOrder(js,"async function openSession(notice='')",'client.bindSession(session,accountChanged);',"msg('sessionError',notice)",
     'await discoverCommissionerPools();','if(session!==state.session)return;');
-  occursInOrder(js,'state.session=await client.getSession();setAuth();','watchSignIn(client);',
-    "if(state.session)await openSession(signInChanged?SIGN_IN_CHANGED:'');","else if(signInChanged)msg('authError',SIGNED_OUT_ELSEWHERE);");
+  occursInOrder(js,'state.session=await client.getSession();setAuth();','watchSignIn(client,{minIntervalMs:0,onCheck:force=>revalidateWorkspace({force})});',
+    "if(state.session)await openSession(signInChanged?SIGN_IN_CHANGED:'');","else if(signInChanged){msg('authError',SIGNED_OUT_ELSEWHERE);");
   occursInOrder(js,'function clearAccount(){',"$('signOut').addEventListener",'function accountChanged(){','function cancelPoolCreation');
   const clear=js.slice(js.indexOf('function clearAccount(){'),js.indexOf("$('signOut').addEventListener"));
   occursInOrder(clear,'client.bindSession(null);','session:null,context:null,season:null,week:null', 'availablePools:[],preview:null','hidePool()', "msg(id,'')",'setAuth()');
@@ -368,7 +369,7 @@ test('the runtime configuration is never stored or answered by the worker, onlin
 
 test('activation deletes the v3 commercial cache, the last one that held platform-config.js, and nothing outside the namespace',async()=>{
   const current=(await installedWorker()).cacheName;
-  assert.equal(current,'pool-platform-commercial-v5');
+  assert.equal(current,'pool-platform-commercial-v10');
   const worker=bootWorker({cacheNames:['pool-platform-commercial-v3',current,PERSONAL_CACHE,'another-app-v1']});
   await worker.dispatch('activate');
   assert.deepEqual(worker.log.deleted,['pool-platform-commercial-v3']);
@@ -420,6 +421,8 @@ const LIST_PARTICIPANT_POOLS='pool_platform_list_participant_pools';
 const LIST_COMMISSIONER_POOLS='pool_platform_list_commissioner_pools';
 const PARTICIPANT_CONTEXT='pool_platform_participant_context';
 const COMMISSIONER_CONTEXT='pool_platform_commissioner_context';
+// Asked once at every sign-in, whatever the account manages: the invitations made to the signed-in verified address.
+const MY_STAFF_INVITES='pool_platform_workspace_my_staff_invites';
 const NO_MANAGED_POOLS='No pools are assigned to this account.';
 const REQUEST_FAILED='The request could not be completed. Please try again or contact the pool organizer.';
 const sdkJwt=email=>[
@@ -539,6 +542,7 @@ function dataApi(world){
       return reply(200,{ok:true,code:revision>1?'updated':'created',submission_id:`sub-${entry.id}`,source:'participant',status:'submitted',revision});
     }
     const commissioner=(world.commissioners||[]).includes(email);
+    if(name===MY_STAFF_INVITES)return reply(200,[]);
     if(name===LIST_COMMISSIONER_POOLS){
       if(!commissioner)return reply(200,[]);
       const {slug,display_name,pool_type}=world.console.pool;
@@ -1065,8 +1069,10 @@ describe(`participant and commissioner pages in headless ${engine} (opt-in)`,{sk
     await visible(page,{signOut:true,authCard:false,sessionError:false,consoleCard:true,entriesCard:true,inviteCard:true});
     assert.equal(await page.textContent('#poolName'),'Private Console Pool');
     assert.deepEqual(world.calls.map(c=>[c.name,c.email,c.args]),[
+      [MY_STAFF_INVITES,'player@example.test',{}],
       [LIST_COMMISSIONER_POOLS,'player@example.test',{}],
       [COMMISSIONER_CONTEXT,'player@example.test',{p_pool_slug:POOL_SLUG}],
+      [MY_STAFF_INVITES,'commish@example.test',{}],
       [LIST_COMMISSIONER_POOLS,'commish@example.test',{}],
       [COMMISSIONER_CONTEXT,'commish@example.test',{p_pool_slug:POOL_SLUG}]
     ]);
@@ -1090,7 +1096,7 @@ describe(`participant and commissioner pages in headless ${engine} (opt-in)`,{sk
       assert.match(await page.textContent('#poolPickerError'),message,label);
       await visible(page,{signOut:true,authCard:false,consoleCard:false,importCard:false});
       assert.deepEqual(world.calls.map(c=>[c.name,c.args]),[
-        [LIST_COMMISSIONER_POOLS,{}],...(slug?[[COMMISSIONER_CONTEXT,{p_pool_slug:slug}]]:[])
+        [MY_STAFF_INVITES,{}],[LIST_COMMISSIONER_POOLS,{}],...(slug?[[COMMISSIONER_CONTEXT,{p_pool_slug:slug}]]:[])
       ],label);
       await page.click('#signOut');
       await page.locator('#authCard').waitFor({state:'visible'});
@@ -1347,11 +1353,11 @@ describe(`participant and commissioner pages in headless ${engine} (opt-in)`,{sk
         const out={};for(const name of await caches.keys())out[name]=(await (await caches.open(name)).keys()).map(r=>r.url).sort();return out;
       });
       const listed=PRECACHE_FILES.map(asset=>`${origin}/${asset}`).sort();
-      assert.deepEqual(await cached(),{'pool-platform-commercial-v5':listed});
+      assert.deepEqual(await cached(),{'pool-platform-commercial-v10':listed});
       await page.goto(`${origin}/participant.html`);
       await page.locator('#pickForm').waitFor({state:'visible'});
       assert.equal(await page.evaluate(()=>navigator.serviceWorker.controller?.scriptURL),`${origin}/service-worker.js`);
-      assert.deepEqual(await cached(),{'pool-platform-commercial-v5':listed},'loading the configuration stored nothing');
+      assert.deepEqual(await cached(),{'pool-platform-commercial-v10':listed},'loading the configuration stored nothing');
       // The host unreachable: the worker serves the page and its modules from cache, the configuration cannot load.
       await stop();
       await page.reload();
@@ -1364,7 +1370,7 @@ describe(`participant and commissioner pages in headless ${engine} (opt-in)`,{sk
       await page.reload();
       await page.locator('#pickForm').waitFor({state:'visible'});
       assert.equal(await page.textContent('#modePill'),'Local preview');
-      assert.deepEqual(await cached(),{'pool-platform-commercial-v5':listed});
+      assert.deepEqual(await cached(),{'pool-platform-commercial-v10':listed});
       assert.equal(errors.length,1,'only the offline configuration import failed');
       assert.deepEqual(await page.evaluate(()=>window.__csp),[]);
     }finally{if(own.listening)await stop()}
@@ -1396,7 +1402,7 @@ describe(`participant and commissioner pages in headless ${engine} (opt-in)`,{sk
         await page.locator('#pickForm').waitFor({state:'visible'});
         assert.equal(page.url(),scrubbed);
       }
-      assert.deepEqual(await cached(),{'pool-platform-commercial-v5':listed},'no invite link was stored');
+      assert.deepEqual(await cached(),{'pool-platform-commercial-v10':listed},'no invite link was stored');
       // The host unreachable: the worker serves the bare cached page, which scrubs the invite before its configuration
       // import fails.
       await page.goto(`${origin}/index.html`);
@@ -1405,7 +1411,7 @@ describe(`participant and commissioner pages in headless ${engine} (opt-in)`,{sk
       await page.locator('#sessionError').waitFor({state:'visible'});
       assert.equal(await page.textContent('#sessionError'),CONFIG_UNAVAILABLE);
       assert.equal(page.url(),`${origin}/participant.html`);
-      assert.deepEqual(await cached(),{'pool-platform-commercial-v5':listed});
+      assert.deepEqual(await cached(),{'pool-platform-commercial-v10':listed});
       assert.equal(own.targets.some(target=>target.includes(LEGACY_INVITE)||target.includes('#')),false,JSON.stringify(own.targets));
       assert.ok(own.targets.includes('/participant.html?pool=demo')&&own.targets.includes('/participant.html')&&own.targets.includes(JOIN_PATH));
       assert.equal(requests.some(url=>url.includes(LEGACY_INVITE)||url.includes('#')),false,JSON.stringify(requests));

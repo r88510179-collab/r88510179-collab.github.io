@@ -15,7 +15,7 @@ import {contentSecurityPolicy,runtimeConfigFromEnv,serializeRuntimeConfig} from 
 export const APP_DIR=path.resolve(fileURLToPath(new URL('..',import.meta.url)));
 export const STATIC_FILES=Object.freeze([
   'index.html','participant.html','commissioner.html','styles.css','manifest.webmanifest',
-  'service-worker.js','sw-register.js','participant.js','commissioner.js','platform-client.js',
+  'service-worker.js','sw-register.js','participant.js','commissioner.js','commissioner-workspace.js','platform-client.js',
   'game-day-core.js','game-day-board.js',
   'pool-projection.js','pool-standings-board.js','final-results-form.js',
   'results-grading.js','season-standings-core.js','season-standings-board.js',

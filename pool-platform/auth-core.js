@@ -7,6 +7,40 @@ export function validEmail(value){
   return email.length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
 
+// Match the Workspace database's format for a single, unquoted ASCII mailbox.
+export function cleanWorkspaceEmail(value){
+  const trimmed=String(value??'').replace(/^ +| +$/g,'');
+  if(/[^\u0021-\u007e]/.test(trimmed))return null;
+  const email=trimmed.toLowerCase();
+  const [local,domain]=email.split('@');
+  if(email.length>254||local.length>64||!domain||email!==local+'@'+domain)return null;
+  const localPart=/^[a-z0-9!#$%&'*+\/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+\/=?^_`{|}~-]+)*$/;
+  const domainLabel=/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+  const labels=domain.split('.');
+  return localPart.test(local)&&labels.length>1&&labels.every(label=>domainLabel.test(label))?email:null;
+}
+
+// The characters the database refuses in a display name or a change reason (pool_platform_workspace_text_ok): control
+// characters, line and paragraph separators, and the bidirectional embedding, override and isolate controls.
+const REFUSED_TEXT=/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/;
+const INVISIBLE_TEXT=/[\s\u0085\u00ad\u061c\u180e\u200b-\u200f\u2060]/g;
+export const hasVisibleText=value=>value.replace(INVISIBLE_TEXT,'')!=='';
+// A display name as typed: trimmed, and null when the database would refuse it.
+export function cleanDisplayName(value){
+  const name=String(value??'').trim();
+  return name.length>=1&&[...name].length<=120&&!REFUSED_TEXT.test(name)&&hasVisibleText(name)?name:null;
+}
+// A reason as it is stored: one line. Line breaks, tabs and other control characters become single spaces before the
+// review, so what is reviewed is what is sent; a bidirectional control, which has no innocent use here, is removed.
+export function oneLine(value){
+  return String(value??'').replace(/[\u202a-\u202e\u2066-\u2069]/g,'').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g,' ').replace(/ {2,}/g,' ').trim();
+}
+
+export function cleanWorkspaceReason(value){
+  const reason=oneLine(value),length=[...reason].length;
+  return length>=5&&length<=500&&hasVisibleText(reason)?reason:null;
+}
+
 export function validOtp(value){
   return /^\d{4,10}$/.test(String(value??'').trim());
 }
@@ -117,7 +151,29 @@ export function authErrorMessage(code){
   if(raw.includes('invalid_week_opening'))return'Opening time must be earlier than the deadline.';
   if(raw.includes('duplicate_entry_code'))return'That participant entry code is already in use for this season.';
   if(raw.includes('invalid_entry_code'))return'Use 2–24 letters, numbers, dashes or underscores for the entry code.';
-  if(raw.includes('invalid_entry_name'))return'Enter a participant name of 1–120 characters.';
+  if(raw.includes('workspace_session_ended'))return'You are no longer signed in. Sign in again to continue; nothing was changed.';
+  if(raw.includes('workspace_session_changed'))return'Your sign-in changed. Reload the workspace.';
+  if(raw.includes('workspace_session_unconfirmed'))return'Your sign-in could not be confirmed, so nothing was changed. Check your connection and try again.';
+  if(raw.includes('entry_unavailable'))return'This entry can no longer be invited: it has been claimed or is not active. Reload the roster.';
+  if(raw.includes('invalid_invite_email'))return'Enter a valid email address for the invitation.';
+  if(raw.includes('invalid_invite_expiry'))return'Choose an invitation lifetime between one hour and thirty days.';
+  if(raw.includes('workspace_invite_stale'))return'This invitation changed since you reviewed it. Check the current invitation before revoking it.';
+  if(raw.includes('workspace_entry_stale'))return'This entry changed since you opened it. Open it again and review the latest details.';
+  if(raw.includes('workspace_entry_protected'))return'Eliminated and archived entries are read-only.';
+  if(raw.includes('workspace_invalid_entry_status'))return'Choose active or inactive.';
+  if(raw.includes('workspace_invalid_entry_reason'))return'Enter a reason of 5–500 characters, on one line.';
+  if(raw.includes('workspace_staff_account_not_ready'))return'The assistant must first sign in with this verified email.';
+  if(raw.includes('workspace_invite_unavailable'))return'This pool invitation is expired, already used, or no longer available. Ask the pool organizer to send a new one.';
+  if(raw.includes('workspace_staff_invitation_required'))return'A pool role is given by invitation. Invite the person’s verified email address; they accept it themselves.';
+  if(raw.includes('entry_limit_reached'))return'This season already has the maximum of 512 active entries. Deactivate an entry before adding or reactivating another.';
+  // Raised before anything is locked or written, so nothing was changed. It is a property of the connection the site runs on, not of
+  // anything the person did: the entry guard is sound at one transaction isolation level only.
+  if(raw.includes('unsupported_isolation_level'))return'Entries cannot be added or reactivated through this connection, and nothing was changed. Please tell the person who runs this site.';
+  if(raw.includes('workspace_staff_existing_access'))return'This account already has tenant-wide commissioner access.';
+  if(raw.includes('workspace_staff_stale'))return'The role assignment has changed. Select the account and review its current access.';
+  if(raw.includes('workspace_invalid_role_request'))return'Choose an available role and a verified account.';
+  if(raw.includes('workspace_pool_inactive'))return'Role changes require an active pool.';
+  if(raw.includes('invalid_entry_name'))return'Enter a participant name of 1–120 characters, on one line and without control characters.';
   if(raw.includes('team_already_used'))return'That team has already been used by this entry.';
   if(raw.includes('entry_not_active'))return'This entry is not active, so picks cannot be submitted for it.';
   if(raw.includes('invite_unavailable'))return'This invitation is expired, already used, or no longer available.';
