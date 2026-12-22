@@ -1,12 +1,16 @@
 'use strict';
-const CACHE='pool-center-shell-v45';
+const CACHE='pool-center-shell-v46';
 const SHELL=[
   './',
   './index.html',
   './style.css?v=premium-v3',
   './slate.css?v=slate-v1',
   './weekly.css?v=premium-v3',
-  './weekly-app.js?v=weekly-v29',
+  './weekly-app.js?v=weekly-v30',
+  './weekly-field.js?v=1',
+  './field-race.js?v=1',
+  './field-board.js?v=1',
+  './field-board.css?v=1',
   './public-math.js?v=3',
   './survivor.css?v=4',
   './survivor-app.js?v=12',

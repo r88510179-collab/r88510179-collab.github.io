@@ -39,14 +39,27 @@ let BOOT_ERROR='';
 // Home dashboard (home-dashboard.js): a poolcenter:update event says the Pick'em state behind the share snapshot may have
 // changed (scores, a feed failure, a publication installed, verified or found stale, or boot failing), so the dashboard
 // re-reads the snapshot. It carries no data: the snapshot is the only interface, read with poolcenter:share.
-const announce=()=>{if(typeof document.dispatchEvent==='function')document.dispatchEvent(new CustomEvent('poolcenter:update',{detail:{contest:'pickem'}}))};
+function announce(){
+  if(typeof document.dispatchEvent!=='function')return;
+  document.dispatchEvent(new CustomEvent('poolcenter:update',{detail:{contest:'pickem'}}));
+  const detail=fieldAvailable()&&PUB?{
+    key:JSON.stringify([PUB.season,PUB.week,PUB.revision]),stamp:SHARE_FEED?.cfg===CFG?lastFetchedAt:null,
+    delayed:!fullFieldProjectionVerified(),losses:true,designated:TIEBREAK_INDEX,
+    games:G.map(g=>({home:score(g.homeScore),away:score(g.awayScore),live:g.state==='in'&&!g.hold,final:g.completed&&!g.hold,void:g.void})),
+    entries:allCompetitionEntries().map((p,i)=>({
+      id:i,mine:p._tracked,name:p._tracked?p.name:/^field-[0-9]{3,6}$/.test(p.id)?p.id:'Entry '+(i-P.length+1),
+      guess:p.mnf,picks:p.picks.map((pick,j)=>pick===M[j][0]?'away':pick===M[j][1]?'home':null)
+    }))
+  }:null;
+  document.dispatchEvent(new CustomEvent('poolcenter:field',{detail}));
+}
 const PUB_INDEX_COLUMNS='season,week,revision,published_at,status',PUB_ROW_COLUMNS='season,week,status,revision,published_at,config';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 const norm=x=>ALIAS[x]||x;
 const score=x=>{let n;if(typeof x==='string'){const v=x.trim();if(!v||!/^\d+$/.test(v))return null;n=Number(v)}else if(typeof x==='number')n=x;else return null;return Number.isFinite(n)&&Number.isInteger(n)&&n>=0?n:null};
 const VALID_VIEWS=new Set(['home','standings','games','picks','survivor']);
-function currentView(){const q=new URLSearchParams(location.search).get('view');return VALID_VIEWS.has(q)?q:'home'}
+function currentView(){const q=new URLSearchParams(location.search).get('view');return VALID_VIEWS.has(q)?q:'standings'}
 function setView(view,{push=false,scroll=true}={}){
   const next=VALID_VIEWS.has(view)?view:'home',previous=document.body.dataset.view;
   document.querySelectorAll('[data-view-panel]').forEach(panel=>{panel.hidden=panel.dataset.viewPanel!==next});
@@ -213,7 +226,14 @@ function validateConfig(c){
 function applyConfig(c,publication){
   CFG=validateConfig(c);PUB=publication;PUB_STALE=null;M=CFG.games.map(g=>[norm(g.away),norm(g.home)]);
   const numberMap=pickNumberMap(CFG);
-  const mapField=(p,fi)=>{const picks=p.pickNumbers.map((n,i)=>{const g=CFG.games[i];if(n===g.awayNumber)return norm(g.away);if(n===g.homeNumber)return norm(g.home);return null});return{name:null,id:p.id||`field-${fi+1}`,mnf:p.tiebreak,picks,pickNumbers:p.pickNumbers.slice()}};
+  const mapField=(p,fi)=>{
+    const picks=Array(M.length).fill(null);
+    for(const n of p.pickNumbers){
+      const hit=numberMap.get(n);
+      if(hit)picks[hit.i]=hit.team;
+    }
+    return {name:null,id:p.id||`field-${fi+1}`,mnf:p.tiebreak,picks,pickNumbers:p.pickNumbers.slice()};
+  };
   P=CFG.participants.map((p,pi)=>trackedEntry(p,p.id||String(pi),p.displayName,numberMap,M.length));
   // Only tracked entries that submitted picks take part in the group race while games remain.
   S=P.filter(p=>!p.noSubmission);

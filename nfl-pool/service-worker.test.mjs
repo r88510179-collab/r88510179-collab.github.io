@@ -110,6 +110,36 @@ function replaceOnce(text,[from,to]){
   return text.replace(from,()=>to);
 }
 // The v45 release's edits to the four small files, each as [the v45 text, the v44 text]: undoing them gives the v44 bytes.
+const V46_UNDO={
+  "index.html": [
+    [
+      "<link rel=\"stylesheet\" href=\"field-board.css?v=1\">\n",
+      ""
+    ],
+    [
+      "  <aside id=\"overallLead\" aria-label=\"Overall standings\" hidden></aside>\n",
+      ""
+    ],
+    [
+      "      <section id=\"overallField\" hidden></section>\n",
+      ""
+    ],
+    [
+      "<script type=\"module\" src=\"weekly-field.js?v=1\"></script>\n<script type=\"module\" src=\"weekly-app.js?v=weekly-v30\"></script>\n",
+      "<script type=\"module\" src=\"weekly-app.js?v=weekly-v29\"></script>\n"
+    ]
+  ],
+  "service-worker.js": [
+    [
+      "const CACHE='pool-center-shell-v46';\n",
+      "const CACHE='pool-center-shell-v45';\n"
+    ],
+    [
+      "  './weekly-app.js?v=weekly-v30',\n  './weekly-field.js?v=1',\n  './field-race.js?v=1',\n  './field-board.js?v=1',\n  './field-board.css?v=1',\n",
+      "  './weekly-app.js?v=weekly-v29',\n"
+    ]
+  ]
+};
 const V45_UNDO={
   'index.html':[
     ['<link rel="stylesheet" href="pool-center.css?v=2">','<link rel="stylesheet" href="pool-center.css?v=1">'],
@@ -152,7 +182,7 @@ function v44Bytes(path,encoding){
   let bytes;
   if(V44_KEPT.includes(path))bytes=keptV44(path);
   else if(V45_UNDO[path]){
-    bytes=Buffer.from(V45_UNDO[path].reduce(undoOnce,shippedReadFileSync(new URL(`./${path}`,import.meta.url),'utf8')));
+    bytes=Buffer.from([...(V46_UNDO[path]||[]),...V45_UNDO[path]].reduce(undoOnce,shippedReadFileSync(new URL(`./${path}`,import.meta.url),'utf8')));
     assert.equal(createHash('sha256').update(bytes).digest('hex'),V44_SHA[path],`${path}: undoing exactly the v45 edits gives byte for byte what d08354d shipped`);
   }else bytes=shippedReadFileSync(new URL(`./${path}`,import.meta.url));
   return encoding?bytes.toString(encoding):bytes;
@@ -3100,10 +3130,10 @@ function memoryIndexedDb(){
   console.log('Gameday Edition v44: version discipline against v43, page, module and stylesheet coherence, the typeface route, an unchanged push block, install, activation and offline shell verified');
 }
 
-// ---- Gameday accuracy (shell v45): the actual current bytes, read from disk as shipped. Version discipline against
+// ---- Full-field shell v46: the actual current bytes, read from disk as shipped. Version discipline against
 // pool-center-shell-v44 (d08354d, read through v44Bytes): nothing v44 precached is dropped; an asset whose bytes changed is
 // requested at a new version and one whose bytes did not keeps its version (no unrelated bump), judged for every file the v44
-// shell held by its SHA-256 (V44_SHA); no asset is new; and the shell cache rolls to v45. The page, the worker, the modules and
+// shell held by its SHA-256 (V44_SHA); four field assets are new; and the shell cache rolls to v46. The page, the worker, the modules and
 // the stylesheet name every shell asset at exactly its precached version. The worker differs from v44 only in its cache name
 // and its precache list: Pool Alerts push handling and the typeface route are byte for byte what v44 shipped. A page cached
 // before the deploy names every module at its old version and loads that whole set; the new page names every module at its
@@ -3115,12 +3145,12 @@ function memoryIndexedDb(){
   const shellOf=text=>[.../const SHELL=\[([\s\S]*?)\n\];/.exec(text)[1].matchAll(/'([^']+)'/g)].map(m=>m[1]);
   const part=entry=>{const [path,version=null]=entry.slice(2).split('?v=');return{entry,path,version}};
   const now=shellOf(worker),was=shellOf(before);
-  assert.match(worker,/^const CACHE='pool-center-shell-v45';$/m);assert.match(before,/^const CACHE='pool-center-shell-v44';$/m);
+  assert.match(worker,/^const CACHE='pool-center-shell-v46';$/m);assert.match(before,/^const CACHE='pool-center-shell-v44';$/m);
   assert.equal(was.length,46,'the v44 shell, as d08354d shipped it');
   assert.equal(new Set(now).size,now.length,'no asset is precached twice');
   assert.equal(new Set(now.map(entry=>part(entry).path)).size,now.length,'no asset is precached at two versions');
   // Exactly these changed, and each is requested at the next version; every other file keeps its bytes and its version.
-  const ROLLED={'weekly-app.js':['weekly-v28','weekly-v29'],'home-dashboard.js':['3','4'],'share-ui.js':['4','5'],'share-render.js':['1','2'],'results-card.js':['1','2'],
+  const ROLLED={'weekly-app.js':['weekly-v28','weekly-v30'],'home-dashboard.js':['3','4'],'share-ui.js':['4','5'],'share-render.js':['1','2'],'results-card.js':['1','2'],
     'picks-mobile.js':['5','6'],'pool-center.css':['1','2'],'app-status.js':['1','2']};
   for(const old of was.map(part)){
     const current=now.map(part).find(x=>x.path===old.path);
@@ -3133,7 +3163,7 @@ function memoryIndexedDb(){
     else assert.deepEqual([old.version,current.version],ROLLED[old.path],`${old.path} changed, so it is requested at a new version`);
   }
   assert.notEqual(sha(shipped('index.html')),V44_SHA['index.html'],'the page changed');
-  assert.deepEqual(now.filter(entry=>!was.some(old=>part(old).path===part(entry).path)),[],'no asset is new');
+  assert.deepEqual(now.filter(entry=>!was.some(old=>part(old).path===part(entry).path)),['./weekly-field.js?v=1','./field-race.js?v=1','./field-board.js?v=1','./field-board.css?v=1'],'only field assets added');
   // Stated outright: the hardened share-card builder, the competition and ruling math and Survivor's are byte for byte what v44
   // shipped (the loop above implies it for every file that is not in ROLLED; these are the ones that must never move).
   for(const name of ['share-card.js','swing-card.js','public-math.js','contest-rulings.js','survivor-math.js','survivor-app.js','season-record.js','insights.js','swing-board.js'])
@@ -3144,7 +3174,7 @@ function memoryIndexedDb(){
   const loaded=[...page.matchAll(/<script[^>]*\ssrc="([^"]+)"|<link rel="(?:stylesheet|preload)" href="([^"]+)"/g)].map(m=>m[1]||m[2]);
   assert(loaded.length>=25,'the page loads its assets by these tags');
   for(const ref of loaded)assert(now.includes(`./${ref}`),`index.html loads ${ref}, which the worker precaches at that version`);
-  for(const name of ['pool-center.css?v=2','app-status.js?v=2','weekly-app.js?v=weekly-v29','home-dashboard.js?v=4','share-ui.js?v=5','picks-mobile.js?v=6'])
+  for(const name of ['pool-center.css?v=2','app-status.js?v=2','weekly-app.js?v=weekly-v30','home-dashboard.js?v=4','share-ui.js?v=5','picks-mobile.js?v=6'])
     assert.equal(page.split(`"${name}"`).length,2,`index.html names ${name} once`);
   for(const stale of ['pool-center.css?v=1','app-status.js?v=1','weekly-app.js?v=weekly-v28','home-dashboard.js?v=3','share-ui.js?v=4','picks-mobile.js?v=5'])
     assert.equal(page.includes(`"${stale}"`),false,`index.html no longer names ${stale}`);
@@ -3170,23 +3200,23 @@ function memoryIndexedDb(){
   assert.equal(pushOf(worker),pushOf(before),'Pool Alerts push handling is byte for byte what v44 shipped');
   const FONT_ROUTE="  // The typefaces never change under a name, and install has already fetched them from the origin into this shell cache:\n  // they are served from it, and from the network only where the cache has no copy.\n  if(url.pathname.startsWith('/nfl-pool/assets/fonts/')){event.respondWith(caches.match(request).then(hit=>hit||fetch(request)));return}\n";
   assert.equal(worker.split(FONT_ROUTE).length,2,'one typeface route');
-  const plain=text=>text.replace(/const CACHE='pool-center-shell-v4[45]';/,'CACHE').replace(/const SHELL=\[[\s\S]*?\n\];/,'SHELL');
+  const plain=text=>text.replace(/const CACHE='pool-center-shell-v4[46]';/,'CACHE').replace(/const SHELL=\[[\s\S]*?\n\];/,'SHELL');
   assert.equal(plain(worker),plain(before),'the worker differs from v44 only in its cache name and its precache list');
 
-  // The shipped worker in a VM: install precaches the whole v45 shell from the origin, activation removes every earlier shell,
+  // The shipped worker in a VM: install precaches the whole v46 shell from the origin, activation removes every earlier shell,
   // a typeface is served from the shell cache, and every other route behaves as before.
   const origin='https://example.test',workerUrl=`${origin}/nfl-pool/service-worker.js`,listeners={},store=new Map(),fetched=[],deleted=[],puts=[];
   class Request{constructor(input,init={}){this.url=new URL(input,workerUrl).href;this.cache=init.cache??'default';this.method='GET'}}
   const keyOf=key=>typeof key==='string'?new URL(key,workerUrl).href:key.url,response=url=>({ok:true,type:'basic',url,clone(){return this}});
   const cache={addAll:async requests=>{for(const r of requests){assert.equal(r.cache,'reload',`${r.url} is installed from the origin, not the HTTP cache`);store.set(r.url,response(r.url))}},put:async(request,res)=>{puts.push(keyOf(request));store.set(keyOf(request),res)}};
-  const caches={open:async name=>{assert.equal(name,'pool-center-shell-v45');return cache},keys:async()=>['pool-center-shell-v42','pool-center-shell-v43','pool-center-shell-v44','pool-center-shell-v45'],delete:async key=>{deleted.push(key);return true},match:async key=>store.get(keyOf(key))};
+  const caches={open:async name=>{assert.equal(name,'pool-center-shell-v46');return cache},keys:async()=>['pool-center-shell-v42','pool-center-shell-v43','pool-center-shell-v44','pool-center-shell-v46'],delete:async key=>{deleted.push(key);return true},match:async key=>store.get(keyOf(key))};
   let online=true;
   const fetch=async(request,init)=>{fetched.push([keyOf(request),init?.cache??request.cache??'default']);if(!online)throw new TypeError('offline');return response(keyOf(request))};
   const self={location:{origin,href:workerUrl},clients:{claim:async()=>{}},skipWaiting:async()=>{},addEventListener(type,fn){listeners[type]=fn},registration:{},navigator:{}};
   vm.runInNewContext(worker,{self,caches,fetch,URL,Promise,console,Request,indexedDB:{},structuredClone,queueMicrotask});
   let pending;
   listeners.install({waitUntil:p=>{pending=p}});await pending;
-  assert.deepEqual([...store.keys()].sort(),now.map(entry=>new URL(entry,workerUrl).href).sort(),'install precaches exactly the v45 shell');
+  assert.deepEqual([...store.keys()].sort(),now.map(entry=>new URL(entry,workerUrl).href).sort(),'install precaches exactly the v46 shell');
   listeners.activate({waitUntil:p=>{pending=p}});await pending;
   assert.deepEqual(deleted,['pool-center-shell-v42','pool-center-shell-v43','pool-center-shell-v44'],'activation removes every earlier shell, v44 included');
   const route=async(path,mode='no-cors')=>{const seen=fetched.length;let answered;listeners.fetch({request:{method:'GET',mode,url:`${origin}${path}`},respondWith:p=>{answered=p}});return{handled:answered!==undefined,result:answered===undefined?undefined:await answered.then(r=>({ok:true,url:r.url}),e=>({error:e})),network:fetched.slice(seen)}};
@@ -3198,7 +3228,7 @@ function memoryIndexedDb(){
   assert((await route('/nfl-pool/assets/fonts/league-gothic.woff2')).result.ok,'offline, the typefaces are still served');
   online=true;
   // A changed module is fetched network first, bypassing the HTTP cache, at the version the page asks for; offline the shell has it.
-  for(const asset of ['weekly-app.js?v=weekly-v29','home-dashboard.js?v=4','picks-mobile.js?v=6','share-render.js?v=2','results-card.js?v=2','app-status.js?v=2','pool-center.css?v=2']){
+  for(const asset of ['weekly-app.js?v=weekly-v30','home-dashboard.js?v=4','picks-mobile.js?v=6','share-render.js?v=2','results-card.js?v=2','app-status.js?v=2','pool-center.css?v=2']){
     const hit=await route(`/nfl-pool/${asset}`);
     assert.deepEqual(hit.network.map(([url,mode])=>[new URL(url).pathname+new URL(url).search,mode]),[[`/nfl-pool/${asset}`,'reload']],`${asset}: network first, bypassing the HTTP cache`);
   }
@@ -3206,7 +3236,7 @@ function memoryIndexedDb(){
   assert((await route('/nfl-pool/admin/assets/fonts/x.woff2')).network.length===1,'nothing under Admin is ever served from the cache');
   online=false;
   assert((await route('/nfl-pool/?view=home','navigate')).result.ok,'offline, the page still opens from the shell');
-  for(const asset of ['weekly-app.js?v=weekly-v29','home-dashboard.js?v=4','picks-mobile.js?v=6','share-render.js?v=2','results-card.js?v=2','app-status.js?v=2','pool-center.css?v=2','insights.js?v=1'])
+  for(const asset of ['weekly-app.js?v=weekly-v30','home-dashboard.js?v=4','picks-mobile.js?v=6','share-render.js?v=2','results-card.js?v=2','app-status.js?v=2','pool-center.css?v=2','insights.js?v=1'])
     assert((await route(`/nfl-pool/${asset}`)).result.ok,`offline, ${asset} is served from the shell at the version the page asks for`);
-  console.log('Gameday accuracy v45: version discipline against v44 (eight changed files rolled once, no other bump, none new), page, module and stylesheet coherence, share-render and results-card named at their new versions by every importer, an unchanged push block and typeface route, install, activation and offline shell verified');
+  console.log('Gameday accuracy v46: version discipline against v44 (eight changed files and four new assets), page, module and stylesheet coherence, share-render and results-card named at their new versions by every importer, an unchanged push block and typeface route, install, activation and offline shell verified');
 }
