@@ -13,7 +13,9 @@ function bits(n) {
 // against ANY rival. Shared picks therefore never manufacture a path to first.
 // For a tied rival, closest score is a half-line bounded by the midpoint.
 // shares: recorded results let equal wins share a place, so a row that only loses on closest score still has a share of first.
-function outlook(row, rows, tb, final, shares) {
+function outlook(row, rows, tb, final, shares, confirmed) {
+  if (final && !confirmed) return row.rank===1 ? 'Projected first' :
+    shares&&!row.back ? 'Level on wins' : 'Outside projected first'
   if (final) return row.rank===1 ? 'First on results' : shares&&!row.back ? 'Level for first' : 'Out of first'
   // A missing selection loses even on a tie. A tied outcome on that game
   // therefore minimizes every rival's wins without adding one for this row.
@@ -102,9 +104,9 @@ export function fieldRace({entries,games,designated=-1,losses=false,delayed=fals
     r.back=rows[0].w-r.w
     if (!r.back && (!losses||rows[0].l===r.l) && r.diff!==null && rows[0].diff!==null)
       r.gap=r.diff-rows[0].diff
-    r.outlook=delayed||hold?'First undecided':outlook(r,eligible,tb,final,shares)
+    r.outlook=delayed||hold?'First undecided':outlook(r,eligible,tb,final,shares,recorded||settled)
   })
   return {key,stamp,rows,size:eligible.length,leaders:eligible.filter(r=>r.rank===1),total,
-    mode:(!started?'Awaiting scores':delayed?'Delayed · last known':recorded?'Recorded results':
+    mode:(!started?'Awaiting scores':delayed?'Delayed · last known':hold&&final&&(settled||recorded)?'Provisional':recorded?'Recorded results':
       final&&settled?'Final results':'Live projection')+(hold?' · '+hold:'')}
 }

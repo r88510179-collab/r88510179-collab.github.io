@@ -10,7 +10,7 @@ test('44 to 47, exact ties, zero and blank',()=>{
  assert.equal(b.leaders[0].guess,47)
  assert.equal(b.rows.find(r=>r.guess===41).outlook,'Out of first')
  assert.equal(b.rows.find(r=>r.guess===50).outlook,'Can finish first')
- assert.equal(race(27,{final:true}).leaders[0].outlook,'First on results')
+ assert.equal(race(27,{final:true}).leaders[0].outlook,'Projected first')
 })
 test('no leader before a decision, tied final loses for both, void never substituted',()=>{
  assert.equal(race(20).leaders.length,0)
@@ -51,6 +51,9 @@ test('the line says what is known: nothing yet, old scores, or current scores wi
  assert.deepEqual(show([on,{}],{hold:'game on hold'}),['Live projection · game on hold',2,'First undecided'])
  assert.deepEqual(show([on,{}],{hold:'game on hold',delayed:true})[0],'Delayed · last known · game on hold')
  const over=[{...on,final:true},{...on,final:true}]
+ assert.deepEqual(show(over,{settled:true}),['Final results',1,'First on results'])
+ assert.deepEqual(show([over[0],{void:true}],{settled:true,hold:'ruling under review'}),
+   ['Provisional · ruling under review',2,'First undecided'])
  assert.deepEqual(show(over,{recorded:true}),['Recorded results',1,'First on results'])
  assert.deepEqual([show(over,{})[0],show(over,{settled:true})[0]],['Live projection','Final results'],'finals nobody recorded are the result only where nothing else is needed')
  assert.deepEqual([show([on,over[1]],{settled:true})[0],show(over,{settled:true,delayed:true})[0]],['Live projection','Delayed · last known'])
@@ -71,7 +74,7 @@ test('where recorded results share a place, losing on closest score leaves a sha
  const said=(shares,done)=>Object.fromEntries(fieldRace({entries:field,designated:0,shares,games:[{home:27,away:20,live:!done,final:done},{home:3,away:0,final:true}]}).rows.map(r=>[r.id,r.outlook]))
  assert.deepEqual(said(false,false),{a:'Can finish first',b:'Out of first',c:'Out of first'})
  assert.deepEqual(said(true,false),{a:'Can finish first',b:'Can still be level for first',c:'Out of first'})
- assert.deepEqual(said(true,true),{a:'First on results',b:'Level for first',c:'Out of first'})
+ assert.deepEqual(said(true,true),{a:'Projected first',b:'Level on wins',c:'Outside projected first'})
 })
 // Random fields, ranked afresh from the rules after every result the open games could still have.
 test('ranks and paths to first agree with playing out every result, the designated game by its exact score',()=>{

@@ -160,21 +160,42 @@ try{
     assert.deepEqual(shown.games,[['1','1 Jaguars','at','2 Ravens',SYNTHETIC.kickoffDate],['2','3 Bengals','at','4 Falcons',SYNTHETIC.kickoffDate],['3','5 Packers','at','6 Bears',SYNTHETIC.kickoffDate]],label+': matchup key');
     assert(shown.validation.includes("✓ Full-field regular Pick'em data validated · 6 entries · standard parse"),label+': '+shown.validation.join(' | '));
     assert(shown.validation.includes('✓ NFL schedule matched'),label+': schedule matched');
-    assert.equal(shown.publishDisabled,false,label+': a fully validated sheet can be published');
+    assert.equal(shown.publishDisabled,true,label+': no implicit designation');
+    const game=admin.page.locator('#tiebreakGame'),permission=admin.page.locator('#allowDisclosure');
+    assert.equal(await game.inputValue(),'');
+    await game.selectOption('2');
+    assert.equal(await admin.page.locator('#publishBtn').isDisabled(),true);
+    await permission.check();
+    await game.selectOption('0');
+    assert.equal(await permission.isChecked(),false,'a changed game needs fresh confirmation');
+    await permission.check();
+    assert.equal(await admin.page.locator('#publishBtn').isEnabled(),true);
 
     await admin.page.locator('#publishBtn').click();
     await admin.page.locator('#message').getByText(`Week ${SYNTHETIC.week} published and locked successfully. Revision 1.`).waitFor({timeout:20000});
     const table=await db(admin),row=table.rows[0],config=row.config;
     assert.equal(table.writes,1);assert.equal(table.rows.length,1);
+    assert.equal(config.tiebreakGameIndex,0);
+    const filename=`week-${SYNTHETIC.season}-${SYNTHETIC.week}.${file.extension}`;
+    assert(!JSON.stringify(row).includes(file.name));
     assert.deepEqual([row.season,row.week,row.status,row.revision,row.source_filename,row.source_sha256],
-      [SYNTHETIC.season,SYNTHETIC.week,'locked',1,file.name,file.sha256],label+': published row');
-    assert.deepEqual(config.source,{kind:'weekly-upload',filename:file.name,sha256:file.sha256});
+      [SYNTHETIC.season,SYNTHETIC.week,'locked',1,filename,file.sha256],label+': published row');
+    assert.deepEqual(config.source,{kind:'weekly-upload',filename,sha256:file.sha256});
     assert.deepEqual(config.games.map(g=>({awayNumber:g.awayNumber,away:g.away,homeNumber:g.homeNumber,home:g.home})),SYNTHETIC.games,label+': matchups');
     assert.deepEqual(config.participants.map(p=>({displayName:p.displayName,pickNumbers:p.pickNumbers,tiebreak:p.tiebreak})),SYNTHETIC.tracked,label+': tracked picks');
     assert.deepEqual(config.fieldEntries,SYNTHETIC.field,label+': full-field picks');
     assert.deepEqual([config.fullFieldReady,config.fullFieldEntryCount,config.competitionSize],[true,2,6],label+': complete field');
     for(const name of SYNTHETIC.fieldNames)assert(!JSON.stringify(row).includes(name),'Source participant names cannot be stored');
     assert.equal(admin.library.pinned,1,label+': Weekly Admin read the workbook with the pinned reader');
+    await admin.page.locator('#aliasLookup summary').click();
+    await admin.page.locator('#aliasName').fill(SYNTHETIC.fieldNames[0]);
+    await admin.page.locator('#findAlias').click();
+    assert.equal(await admin.page.locator('#aliasResult').textContent(),`Week ${SYNTHETIC.week} · Revision 1 · field-001`);
+    assert.equal(await admin.page.locator('#aliasName').inputValue(),'');
+    await admin.page.locator('#aliasName').fill('Unknown participant');
+    await admin.page.locator('#findAlias').click();
+    assert.match(await admin.page.locator('#aliasResult').textContent(),/^No unique match/);
+    assert.equal((await db(admin)).writes,1,'private lookup writes nothing');
     published[file.extension]=row;
     await admin.context.close();
 
