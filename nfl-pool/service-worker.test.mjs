@@ -82,6 +82,7 @@ function currentDiskReadFileSync(url,encoding){
   if(!name){
     // A file the v45 release changed and the v43 baseline does not hold is read as it was at v44 (picks-mobile.js).
     const kept=V44_KEPT.find(file=>String(url)===String(new URL(`./${file}`,import.meta.url)));
+    if(String(url)===String(new URL('./manifest.webmanifest',import.meta.url)))return v44Bytes('manifest.webmanifest',encoding);
     return kept?keptV44(kept,encoding):shippedReadFileSync(url,encoding);
   }
   const bytes=shippedReadFileSync(new URL(`./test-support/shell-v43/${name}.txt`,import.meta.url));
@@ -111,6 +112,12 @@ function replaceOnce(text,[from,to]){
 }
 // The v45 release's edits to the four small files, each as [the v45 text, the v44 text]: undoing them gives the v44 bytes.
 const V46_UNDO={
+  "manifest.webmanifest": [
+    [
+      "  \"start_url\": \"/nfl-pool/\",\n",
+      "  \"start_url\": \"/nfl-pool/?view=home\",\n"
+    ]
+  ],
   "index.html": [
     [
       "<link rel=\"stylesheet\" href=\"field-board.css?v=1\">\n",
@@ -121,8 +128,12 @@ const V46_UNDO={
       ""
     ],
     [
-      "      <section id=\"overallField\" hidden></section>\n",
+      "      <section id=\"overallField\" hidden><a class=\"sb-jump\" href=\"#stand-title\">Your Group, Field Report and Season Record ↓</a></section>\n",
       ""
+    ],
+    [
+      "<p>This table shows only your four entries, ranked on final results against the entire published field. The full field above also counts games in progress. First-place outlooks pause when results cannot be verified.</p>",
+      "<p>Only your four entries are shown; overall rank and first-place eligibility are calculated against the entire published field. Projections pause when results cannot be verified.</p>"
     ],
     [
       "<script type=\"module\" src=\"weekly-field.js?v=1\"></script>\n<script type=\"module\" src=\"weekly-app.js?v=weekly-v30\"></script>\n",
@@ -135,7 +146,7 @@ const V46_UNDO={
       "const CACHE='pool-center-shell-v45';\n"
     ],
     [
-      "  './weekly-app.js?v=weekly-v30',\n  './weekly-field.js?v=1',\n  './field-race.js?v=1',\n  './field-board.js?v=1',\n  './field-board.css?v=1',\n",
+      "  './weekly-app.js?v=weekly-v30',\n  './weekly-field.js?v=1',\n  './field-race.js?v=1',\n  './score-channel.js?v=1',\n  './field-board.js?v=1',\n  './field-board.css?v=1',\n",
       "  './weekly-app.js?v=weekly-v29',\n"
     ]
   ]
@@ -181,9 +192,9 @@ function undoOnce(text,[from,to]){
 function v44Bytes(path,encoding){
   let bytes;
   if(V44_KEPT.includes(path))bytes=keptV44(path);
-  else if(V45_UNDO[path]){
-    bytes=Buffer.from([...(V46_UNDO[path]||[]),...V45_UNDO[path]].reduce(undoOnce,shippedReadFileSync(new URL(`./${path}`,import.meta.url),'utf8')));
-    assert.equal(createHash('sha256').update(bytes).digest('hex'),V44_SHA[path],`${path}: undoing exactly the v45 edits gives byte for byte what d08354d shipped`);
+  else if(V45_UNDO[path]||V46_UNDO[path]){
+    bytes=Buffer.from([...(V46_UNDO[path]||[]),...(V45_UNDO[path]||[])].reduce(undoOnce,shippedReadFileSync(new URL(`./${path}`,import.meta.url),'utf8')));
+    assert.equal(createHash('sha256').update(bytes).digest('hex'),V44_SHA[path],`${path}: undoing exactly the v46 and v45 edits gives byte for byte what d08354d shipped`);
   }else bytes=shippedReadFileSync(new URL(`./${path}`,import.meta.url));
   return encoding?bytes.toString(encoding):bytes;
 }
@@ -3133,7 +3144,7 @@ function memoryIndexedDb(){
 // ---- Full-field shell v46: the actual current bytes, read from disk as shipped. Version discipline against
 // pool-center-shell-v44 (d08354d, read through v44Bytes): nothing v44 precached is dropped; an asset whose bytes changed is
 // requested at a new version and one whose bytes did not keeps its version (no unrelated bump), judged for every file the v44
-// shell held by its SHA-256 (V44_SHA); four field assets are new; and the shell cache rolls to v46. The page, the worker, the modules and
+// shell held by its SHA-256 (V44_SHA); five field assets are new; and the shell cache rolls to v46. The page, the worker, the modules and
 // the stylesheet name every shell asset at exactly its precached version. The worker differs from v44 only in its cache name
 // and its precache list: Pool Alerts push handling and the typeface route are byte for byte what v44 shipped. A page cached
 // before the deploy names every module at its old version and loads that whole set; the new page names every module at its
@@ -3156,6 +3167,8 @@ function memoryIndexedDb(){
     const current=now.map(part).find(x=>x.path===old.path);
     assert(current,`${old.entry} is still precached`);
     if(old.path===''||old.path==='index.html'){assert.equal(current.entry,old.entry);continue}
+    // The manifest carries no version. Only the page an installed app opens on moved: from Home to the page the site opens on.
+    if(old.path==='manifest.webmanifest'){assert.equal(current.entry,old.entry);assert.equal(JSON.parse(shipped(old.path)).start_url,'/nfl-pool/');v44Bytes(old.path);continue}
     assert(V44_SHA[old.path],`${old.path}: the v44 bytes are known`);
     const unchanged=sha(shipped(old.path))===V44_SHA[old.path];
     assert.equal(unchanged,!(old.path in ROLLED),`${old.path}: ${unchanged?'its bytes did not change':'its bytes changed'}`);
@@ -3163,7 +3176,7 @@ function memoryIndexedDb(){
     else assert.deepEqual([old.version,current.version],ROLLED[old.path],`${old.path} changed, so it is requested at a new version`);
   }
   assert.notEqual(sha(shipped('index.html')),V44_SHA['index.html'],'the page changed');
-  assert.deepEqual(now.filter(entry=>!was.some(old=>part(old).path===part(entry).path)),['./weekly-field.js?v=1','./field-race.js?v=1','./field-board.js?v=1','./field-board.css?v=1'],'only field assets added');
+  assert.deepEqual(now.filter(entry=>!was.some(old=>part(old).path===part(entry).path)),['./weekly-field.js?v=1','./field-race.js?v=1','./score-channel.js?v=1','./field-board.js?v=1','./field-board.css?v=1'],'only field assets added');
   // Stated outright: the hardened share-card builder, the competition and ruling math and Survivor's are byte for byte what v44
   // shipped (the loop above implies it for every file that is not in ROLLED; these are the ones that must never move).
   for(const name of ['share-card.js','swing-card.js','public-math.js','contest-rulings.js','survivor-math.js','survivor-app.js','season-record.js','insights.js','swing-board.js'])
@@ -3238,5 +3251,5 @@ function memoryIndexedDb(){
   assert((await route('/nfl-pool/?view=home','navigate')).result.ok,'offline, the page still opens from the shell');
   for(const asset of ['weekly-app.js?v=weekly-v30','home-dashboard.js?v=4','picks-mobile.js?v=6','share-render.js?v=2','results-card.js?v=2','app-status.js?v=2','pool-center.css?v=2','insights.js?v=1'])
     assert((await route(`/nfl-pool/${asset}`)).result.ok,`offline, ${asset} is served from the shell at the version the page asks for`);
-  console.log('Gameday accuracy v46: version discipline against v44 (eight changed files and four new assets), page, module and stylesheet coherence, share-render and results-card named at their new versions by every importer, an unchanged push block and typeface route, install, activation and offline shell verified');
+  console.log('Gameday accuracy v46: version discipline against v44 (eight changed files and five new assets), page, module and stylesheet coherence, share-render and results-card named at their new versions by every importer, an unchanged push block and typeface route, install, activation and offline shell verified');
 }

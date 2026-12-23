@@ -19,7 +19,7 @@ export function fieldBoard(pane,strip,group='My entries') {
   strip.append(lead,note,summary)
   lead.setAttribute('aria-live','polite')
   summary.setAttribute('aria-live','polite')
-  let model=null,selected=null
+  let model=null,selected=null,own=null
   const stars=new Set(), nodes=new Map()
   function label(r) {
     const rank=r.rank?'#'+r.rank+' of '+model.size:'—'
@@ -49,7 +49,7 @@ export function fieldBoard(pane,strip,group='My entries') {
         node=el('button',null,'ff-row');node.type='button'
         node.append(el('strong'),el('span'),el('small'))
         node.onclick=()=>{
-          if(stars.has(r.id)){stars.delete(r.id);if(selected===r.id)selected=null}
+          if(stars.has(r.id)){stars.delete(r.id);if(selected===r.id)selected=own}
           else {stars.add(r.id);selected=r.id}
           draw()
           if(!node.isConnected)filter.focus()
@@ -64,7 +64,7 @@ export function fieldBoard(pane,strip,group='My entries') {
       update(node.children[2],!r.picks?'':[
         'Finals '+r.fixed+'–'+r.lost,
         r.guess!=null?'Pick '+r.guess:'',
-        r.diff!=null?r.diff+' off':'',r.gap!=null?'TB gap '+r.gap:'',r.outlook
+        r.diff!=null?r.diff+' off':'',r.gap!=null?'TB gap '+r.gap:'',r.outlook,r.note
       ].filter(Boolean).join(' · '))
       if(node!==cursor)list.insertBefore(node,cursor)
       cursor=node.nextSibling
@@ -84,11 +84,11 @@ export function fieldBoard(pane,strip,group='My entries') {
   return (next,focusId)=>{
     if(!next||model?.key!==next.key){
       stars.clear();nodes.clear();list.replaceChildren();input.value='';filter.selectedIndex=0
-      selected=next?.rows.find(r=>r.mine&&r.id===focusId)?.id??next?.rows.find(r=>r.mine&&group==='My entries')?.id
+      selected=own=next?.rows.find(r=>r.mine&&r.id===focusId)?.id??next?.rows.find(r=>r.mine&&group==='My entries')?.id
       count.textContent=lead.textContent=note.textContent=summary.textContent=''
     }
     model=next
-    if(focusId&&next?.rows.some(r=>r.mine&&r.id===focusId)&&!stars.has(selected))selected=focusId
+    if(focusId&&next?.rows.some(r=>r.mine&&r.id===focusId)){own=focusId;if(!stars.has(selected))selected=own}
     pane.hidden=strip.hidden=!next
     draw()
   }

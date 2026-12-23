@@ -42,16 +42,27 @@ let BOOT_ERROR='';
 function announce(){
   if(typeof document.dispatchEvent!=='function')return;
   document.dispatchEvent(new CustomEvent('poolcenter:update',{detail:{contest:'pickem'}}));
-  const detail=fieldAvailable()&&PUB?{
-    key:JSON.stringify([PUB.season,PUB.week,PUB.revision]),stamp:SHARE_FEED?.cfg===CFG?lastFetchedAt:null,
-    delayed:!fullFieldProjectionVerified(),losses:true,designated:TIEBREAK_INDEX,
-    games:G.map(g=>({home:score(g.homeScore),away:score(g.awayScore),live:g.state==='in'&&!g.hold,final:g.completed&&!g.hold,void:g.void})),
+  document.dispatchEvent(new CustomEvent('poolcenter:field',{detail:fieldDetail()}));
+}
+// What the full-field board (weekly-field.js) draws: the published week, with no name beyond the ones already on this page.
+// settled: the publication and the rulings are verified. fed: the protected score feed is as well. They are told apart because
+// the shared score channel can stand in for the feed, never for the pool. hold: why paths to first are withheld while a game
+// waits for the pool. Such a game counts for nobody, and one the feed has halted is not being played, whatever its state says.
+function fieldDetail(){
+  if(!fieldAvailable()||!PUB)return null;
+  const feed=SHARE_FEED?.cfg===CFG?SHARE_FEED:null,issues=FEED_ISSUES.filter(reportableIssue),halted=new Set(issues.filter(x=>x.halted===true).map(x=>x.i));
+  return{
+    key:JSON.stringify([PUB.season,PUB.week,PUB.revision]),season:PUB.season,week:PUB.week,stamp:feed?lastFetchedAt:null,
+    settled:!PUB_STALE&&!rulingsUnavailable()&&!rulingsStale(),fed:!!feed?.fetchedAt&&!feed.failed&&issues.length===halted.size,
+    hold:rulingsUnavailable()?'rulings unavailable':G.some((g,i)=>g.hold||halted.has(i))?'game on hold':G.some(g=>g.underReview)?'ruling under review':'',
+    losses:true,designated:TIEBREAK_INDEX,
+    games:G.map((g,i)=>({teams:M[i],home:score(g.homeScore),away:score(g.awayScore),live:g.state==='in'&&!g.hold&&!halted.has(i),
+      final:g.completed&&!g.hold,void:g.void,hold:!!g.hold||halted.has(i)})),
     entries:allCompetitionEntries().map((p,i)=>({
       id:i,mine:p._tracked,name:p._tracked?p.name:/^field-[0-9]{3,6}$/.test(p.id)?p.id:'Entry '+(i-P.length+1),
       guess:p.mnf,picks:p.picks.map((pick,j)=>pick===M[j][0]?'away':pick===M[j][1]?'home':null)
     }))
-  }:null;
-  document.dispatchEvent(new CustomEvent('poolcenter:field',{detail}));
+  };
 }
 const PUB_INDEX_COLUMNS='season,week,revision,published_at,status',PUB_ROW_COLUMNS='season,week,status,revision,published_at,config';
 const $=id=>document.getElementById(id);

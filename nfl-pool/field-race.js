@@ -12,27 +12,30 @@ function bits(n) {
 // other open pick. Flipping any of those wins cannot improve their margin
 // against ANY rival. Shared picks therefore never manufacture a path to first.
 // For a tied rival, closest score is a half-line bounded by the midpoint.
-function outlook(row, rows, tb, final) {
-  if (final) return row.rank===1 ? 'First on results' : 'Out of first'
+// shares: recorded results let equal wins share a place, so a row that only loses on closest score still has a share of first.
+function outlook(row, rows, tb, final, shares) {
+  if (final) return row.rank===1 ? 'First on results' : shares&&!row.back ? 'Level for first' : 'Out of first'
   // A missing selection loses even on a tie. A tied outcome on that game
   // therefore minimizes every rival's wins without adding one for this row.
   const paths = tb && !tb.final ? ['home','away',null] : [null]
-  let uncertain=false
+  let uncertain=false, level=false
   for (const side of paths) {
     const point = r => Number(!!side && r.side===side)
     const wins = row.fixed + bits(row.a|row.h) + point(row)
-    let low=0, high=Infinity, possible=true
+    let low=0, high=Infinity, possible=true, most=true
     for (const r of rows) {
       if (r===row) continue
       const other = r.fixed + bits((r.a&row.a)|(r.h&row.h)) + point(r)
-      if (other>wins) {possible=false;break}
+      if (other>wins) {most=false;break}
       if (other<wins || !tb) continue
       if (!valid(r.guess)) continue
-      if (!valid(row.guess)) {possible=false;break}
+      if (!valid(row.guess)) {possible=false;continue}
       const mid=(row.guess+r.guess)/2
       if (row.guess<r.guess) high=Math.min(high,Math.floor(mid))
       if (row.guess>r.guess) low=Math.max(low,Math.ceil(mid))
     }
+    if (!most) continue
+    level=true
     if (!possible || low>high) continue
     if (!tb) return 'Can finish first'
     const h=tb.home??0, a=tb.away??0
@@ -59,10 +62,12 @@ function outlook(row, rows, tb, final) {
     }
     uncertain=true
   }
-  return uncertain?'First undecided':'Out of first'
+  return uncertain?'First undecided':shares&&level?'Can still be level for first':'Out of first'
 }
 
-export function fieldRace({entries,games,designated=-1,losses=false,delayed=false,recorded=false,stamp,key}) {
+// delayed: the scores are old. hold: why paths to first are withheld although the scores are current, in the words shown.
+// recorded: the finals were recorded for the pool. settled: nothing else is needed, so a week of finals is the result.
+export function fieldRace({entries,games,designated=-1,losses=false,delayed=false,hold='',recorded=false,settled=false,shares=false,stamp,key}) {
   if (!entries?.length || !games?.length || games.length>16 ||
     new Set(entries.map(r=>r.id)).size!==entries.length ||
     games.some(g=>(g.live||g.final)&&!g.void&&(!valid(g.home)||!valid(g.away)))) return null
@@ -97,8 +102,9 @@ export function fieldRace({entries,games,designated=-1,losses=false,delayed=fals
     r.back=rows[0].w-r.w
     if (!r.back && (!losses||rows[0].l===r.l) && r.diff!==null && rows[0].diff!==null)
       r.gap=r.diff-rows[0].diff
-    r.outlook=delayed?'First undecided':outlook(r,eligible,tb,final)
+    r.outlook=delayed||hold?'First undecided':outlook(r,eligible,tb,final,shares)
   })
   return {key,stamp,rows,size:eligible.length,leaders:eligible.filter(r=>r.rank===1),total,
-    mode:delayed?'Delayed · last known':!started?'Awaiting scores':recorded?'Recorded results':'Live projection'}
+    mode:(!started?'Awaiting scores':delayed?'Delayed · last known':recorded?'Recorded results':
+      final&&settled?'Final results':'Live projection')+(hold?' · '+hold:'')}
 }

@@ -8,10 +8,11 @@ html:root[data-theme="dark"]{--pc-accent:#445362;--pc-accent-ink:#c4d6e8;--pc-in
 #overallLead button,#overallField button.first{color:var(--ff-gold);font-weight:800}
 #overallLead button{font-size:15px;padding:3px 0}
 #overallLead div{font-weight:700}
-#overallField{scroll-margin-top:36dvh}
+#overallField,#stand-title{scroll-margin-top:36dvh}
 #overallField h2{font-size:24px;margin:0 0 8px}
 #overallField .ff-tools{display:grid;grid-template-columns:1.3fr 1fr;gap:8px}
-#overallField :is(input,select){width:100%;min-width:0;min-height:44px;padding:6px;font-size:16px;background:inherit;color:inherit;border:1px solid;border-radius:3px}
+#overallField :is(input,select){width:100%;min-width:0;min-height:44px;padding:6px;font-size:16px;background-color:inherit;color:inherit;border:1px solid;border-radius:3px}
+#overallField input::placeholder{color:var(--pc-ink-3,GrayText);opacity:1}
 #overallField p{font-size:13px}
 #overallField .ff-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 8px;border-top:1px solid var(--pc-hair,GrayText);scroll-margin-top:36dvh}
 #overallField small{grid-column:1/-1;color:var(--pc-ink-2,CanvasText);font-size:13px}

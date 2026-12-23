@@ -9,6 +9,7 @@ const SHELL=[
   './weekly-app.js?v=weekly-v30',
   './weekly-field.js?v=1',
   './field-race.js?v=1',
+  './score-channel.js?v=1',
   './field-board.js?v=1',
   './field-board.css?v=1',
   './public-math.js?v=3',

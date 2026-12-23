@@ -3,7 +3,7 @@
   "name": "Pool Center",
   "short_name": "Pool Center",
   "description": "Live NFL pick'em pool standings, games, picks and weekly race tracking.",
-  "start_url": "/nfl-pool/?view=home",
+  "start_url": "/nfl-pool/",
   "scope": "/nfl-pool/",
   "display": "standalone",
   "background_color": "#07090d",
