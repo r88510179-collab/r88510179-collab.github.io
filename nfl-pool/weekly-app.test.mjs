@@ -2911,4 +2911,41 @@ console.log('weekly V1.3 mobile UX regressions passed: the Picks snapshot is the
   }
   console.log('weekly status words: the feed line says only how fresh the feed is, a week is NOT STARTED, IN PROGRESS, FINAL or INCOMPLETE the same way on the page, Home, the Pick Board and the cards, a halted or unverified game is never live or upcoming (label, kickoff, filters, counts, accessible name), the Live figure counts games being played, and the leader sentence claims no rank before a game is final');
 }
+{
+  // What the page hands to the full-field board (weekly-field.js): each game's state, whether the pool and the feed are verified, why
+  // paths to first are withheld, and the field under the anonymous labels it was published with.
+  const week={schemaVersion:1,season:2026,week:3,tiebreakGameIndex:3,fullFieldReady:true,fullFieldValidationVersion:3,competitionSize:4,fullFieldEntryCount:2,
+    games:[['DEN','KC'],['MIA','BUF'],['SEA','SF'],['JAX','TEN']].map(([away,home],i)=>({away,home,awayNumber:2*i+1,homeNumber:2*i+2,date:'2026-09-27'})),
+    participants:[{id:'dc',displayName:'D.C.',pickNumbers:[1,3,5,7],tiebreak:0},{id:'djs',displayName:'DJS',pickNumbers:[2,4,6,8],tiebreak:47}],
+    fieldEntries:[{id:'field-001',pickNumbers:[0,4,5,8],tiebreak:null},{id:'a.name@example.test',pickNumbers:[1,4,6,7],tiebreak:44}]};
+  const at=(away,home,awayScore,homeScore,type)=>({...game({away,home,awayScore:String(awayScore),homeScore:String(homeScore)}),status:{type}});
+  const done={state:'post',completed:true,name:'STATUS_FINAL',shortDetail:'Final'},on={state:'in',completed:false,name:'STATUS_IN_PROGRESS',shortDetail:'4:12 - 3rd'};
+  const off={...at('SEA','SF',0,0,{state:'post',completed:false,name:'STATUS_CANCELED',shortDetail:'Canceled'}),id:'401437947'};
+  const night=type=>[at('DEN','KC',24,17,done),at('MIA','BUF',10,10,on),off,at('JAX','TEN',20,24,type)];
+  const ruling={ruling_id:1,contest_id:PK_CONTEST,contest_type:'pickem',week:3,away_team:'SEA',home_team:'SF',policy_revision:1,chain_seq:1,parent_ruling_id:null,consequence:'void',
+    incident_status:'STATUS_CANCELED',event_id:off.id,evidence_source:'nflscores2',public_note:null,created_at:'2026-10-08T12:00:00+00:00',...PRIVATE};
+  const board=async(options={})=>{
+    const v=await view({weekConfig:week,initialScorePayload:{events:night(on)},store:pickemStore({nfl_incident_rulings:[ruling]}),...options}),said=[];
+    v.doc.addEventListener('poolcenter:field',e=>said.push(e.detail));
+    return{v,next:async payload=>{if(payload)v.setPayload({events:payload});await v.refresh();return said.at(-1)}};
+  };
+  const {v,next}=await board(),now=await next();
+  assert.deepEqual([now.season,now.week,now.designated,now.losses,now.settled,now.fed,now.hold],[2026,3,3,true,true,true,'']);
+  const states=said=>said.games.map(g=>[...g.teams,g.away,g.home,g.void?'void':g.hold?'hold':g.final?'final':g.live?'live':'open']);
+  assert.deepEqual(states(now),[['DEN','KC',24,17,'final'],['MIA','BUF',10,10,'live'],['SEA','SF',null,null,'void'],['JAX','TEN',20,24,'live']]);
+  assert.deepEqual(now.entries.map(e=>[e.name,e.mine,e.guess,e.picks]),[['D.C.',true,0,['away','away','away','away']],['DJS',true,47,['home','home','home','home']],
+    ['field-001',false,null,[null,'home','away','home']],['Entry 2',false,44,['away','home','home','away']]],'no pick and no prediction stay nothing, and a label that is no anonymous label is not passed on');
+  assert.doesNotMatch(JSON.stringify(now),/example|PRIVATE|auth-user/);
+  const halted=await next(night({state:'in',completed:false,name:'STATUS_SUSPENDED',shortDetail:'Suspended'}));
+  assert.deepEqual([states(halted)[3][4],halted.games[3].live,halted.hold,halted.fed],['hold',false,'game on hold',true],'a suspended game is not being played, whatever its state says, and the feed that says so is sound');
+  assert.equal((await next(night(on).slice(0,3))).fed,false,'a feed that lost a game is not a verified one');
+  v.setFailure(true);
+  const down=await next();
+  assert.deepEqual([down.fed,down.settled,down.games[0].final],[false,true,true],'without the feed the pool still stands');
+  const unruled=await (await board({store:pickemStore({nfl_incident_rulings:503})})).next();
+  assert.deepEqual([unruled.settled,unruled.hold],[false,'rulings unavailable']);
+  const small=structuredClone(week);delete small.fieldEntries;delete small.competitionSize;delete small.fullFieldEntryCount;small.fullFieldReady=false;
+  assert.equal(await (await board({weekConfig:small})).next(),null,'a week published without its field has no board');
+  console.log('weekly full-field hand-over passed: states, holds, anonymous labels, a lost or failed feed, unverified rulings and a week without its field');
+}
 console.log('Week 9 full-field elimination, outage, tiebreak and field-insights snapshot regressions passed');

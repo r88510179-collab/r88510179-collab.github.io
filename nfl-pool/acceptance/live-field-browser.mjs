@@ -1,0 +1,244 @@
+// The full field while games are played, on the real page with made-up data and no network: 264 and 512 entries, from 44 points in the
+// tiebreak game to 47, with exact ties, missing and zero predictions, a suspended game, a void, scores that stop, and the finals. Every
+// row the page draws is compared with a count made here, from the published picks and the scores alone.
+//   node nfl-pool/acceptance/live-field-browser.mjs [--commercial <checkout>] [--axe <axe.min.js>] [--screenshots <dir>]
+// The page is first checked as it ships: it follows the protected score feed and opens no other connection. With --commercial, a copy
+// that differs only by an address for the shared score channel is then fed by the real score hub of that checkout (live-scores/).
+import assert from 'node:assert/strict'
+import {mkdirSync,readFileSync} from 'node:fs'
+import {createRequire} from 'node:module'
+import {join,resolve} from 'node:path'
+import {Worker} from 'node:worker_threads'
+import {MATCHUPS,ORIGIN,T,WEEK,event,serveSite,weekConfig} from './synthetic-week.mjs'
+const arg=name=>{const i=process.argv.indexOf('--'+name);return i<0?null:resolve(process.argv[i+1])}
+const root=resolve(import.meta.dirname,'../..'),commercial=arg('commercial'),shots=arg('screenshots'),axeSource=arg('axe')&&readFileSync(arg('axe'),'utf8')
+const HOUR=3600000,TB=13,OTHER=5,dash='\u2013',dot=' \u00b7 ',ADDRESS='wss://scores.invalid/scores'
+
+// ---- the week: twelve finals, one more game being played and the tiebreak game, JAX at TEN. Five entries have every game right. ----
+const right=g=>g%3?'home':'away',number=(g,side)=>2*g+(side==='away'?1:2)
+function week(size){
+  const config=weekConfig(size-4),perfect=MATCHUPS.map((_,g)=>number(g,right(g)))
+  config.fullFieldValidationVersion=3
+  const [dc,jc,,thaddeus]=config.participants,field=config.fieldEntries
+  field.forEach((e,i)=>{if(e.pickNumbers.every((n,g)=>n===perfect[g]))e.pickNumbers[i%12]=number(i%12,right(i%12)==='home'?'away':'home')})
+  for(const [entry,guess] of [[dc,47],[jc,0],[field[0],41],[field[1],47],[field[2],50]])Object.assign(entry,{pickNumbers:[...perfect],tiebreak:guess})
+  Object.assign(thaddeus,{pickNumbers:MATCHUPS.map(()=>null),tiebreak:null})       // no submission
+  Object.assign(field[3],{pickNumbers:[...perfect],tiebreak:null})                 // every game right and no prediction
+  field[4].pickNumbers=perfect.map((n,g)=>g<3?0:n);field[4].tiebreak=0             // three games without a pick
+  return config
+}
+const played=(other,tiebreak)=>MATCHUPS.map((_,g)=>g===TB?tiebreak:g===OTHER?other:right(g)==='home'?['final',17,24]:['final',24,17])
+const at44=played(['live',10,10],['live',20,24]),at47=played(['live',10,10],['live',20,27])
+const feedOf=facts=>facts&&facts.map(([state,away,home],g)=>event(g,T[{held:'suspended',void:'canceled'}[state]??state],away,home))
+const rulingsOf=facts=>(facts??[]).flatMap(([state],g)=>state!=='void'?[]:[{ruling_id:1,contest_id:'pool-center-2026-pickem',contest_type:'pickem',week:WEEK,away_team:MATCHUPS[g][0],
+  home_team:MATCHUPS[g][1],policy_revision:1,chain_seq:1,parent_ruling_id:null,consequence:'void',incident_status:'STATUS_CANCELED',event_id:event(g,T.pre,0,0).id,
+  evidence_source:'nflscores2',public_note:null,created_at:'2026-10-08T12:00:00+00:00'}])
+
+// ---- what the page must say, counted again. An NFL tie and a missing pick are losses, a void is no game, a missing prediction is the
+// furthest from any score, and equal is equal. A game that is level now, or on hold, counts for nobody yet. ----
+function recount(config,facts,{withheld=false}={}){
+  const winner=g=>facts[g][1]>facts[g][2]?'away':facts[g][2]>facts[g][1]?'home':null,is=(g,...states)=>states.includes(facts[g][0]),all=MATCHUPS.map((_,g)=>g)
+  const finals=all.filter(g=>is(g,'final')),counted=all.filter(g=>is(g,'final')||is(g,'live')&&winner(g)),open=all.filter(g=>!is(g,'final','void')),others=open.filter(g=>g!==TB)
+  const total=is(TB,'live','final')?facts[TB][1]+facts[TB][2]:null,sideOf=n=>n?(n%2?'away':'home'):null
+  const field=[...config.participants.map(p=>({...p,name:p.displayName+dot+'Group'})),...config.fieldEntries.map(p=>({...p,name:p.id}))].map(p=>{
+    const picks=p.pickNumbers.map(sideOf),hits=(games,side=winner)=>games.filter(g=>picks[g]&&picks[g]===side(g)).length
+    return{name:p.name,guess:p.tiebreak,hits,w:hits(counted),fw:hits(finals),off:total===null||p.tiebreak===null?Infinity:Math.abs(total-p.tiebreak)}
+  })
+  const ends=others.reduce((list,g)=>list.flatMap(end=>['away','home',null].map(side=>({...end,[g]:side}))),[{}]),can=new Set()
+  const [a,h]=is(TB,'live')?facts[TB].slice(1):[0,0],tbOpen=open.includes(TB)
+  if(open.length&&!withheld)for(const end of ends)for(const side of tbOpen?['away','home',null]:[winner(TB)])for(let sum=a+h;sum<=(tbOpen?200:a+h);sum++){
+    if(tbOpen&&!(side===null?sum%2===0&&sum/2>=Math.max(a,h):side==='home'?sum>=a+Math.max(h,a+1):sum>=h+Math.max(a,h+1)))continue
+    const last=field.map(e=>[e,e.fw+e.hits(open,g=>g===TB?side:end[g]),e.guess===null?Infinity:Math.abs(sum-e.guess)])
+    const most=Math.max(...last.map(x=>x[1])),near=Math.min(...last.filter(x=>x[1]===most).map(x=>x[2]))
+    for(const [e,w,off] of last)if(w===most&&off===near)can.add(e)
+  }
+  const top=Math.max(...field.map(e=>e.w)),near=Math.min(...field.filter(e=>e.w===top).map(e=>e.off))
+  for(const e of field){
+    e.place=1+field.filter(o=>o.w>e.w||o.w===e.w&&o.off<e.off).length
+    e.first=!open.length?[e.place===1?'First on results':'Out of first']:withheld?['First undecided']:can.has(e)?['Can finish first','First undecided']:['Out of first']
+    e.record=e.w+dash+(counted.length-e.w)
+    e.closest=e.off===Infinity?'':`${dot}${e.off} off`
+    e.cells=first=>[`#${e.place}  ${e.name}`,`${e.record}${dot}${top-e.w} back`,`Finals ${e.fw}${dash}${finals.length-e.fw}${e.guess===null?'':`${dot}Pick ${e.guess}`}${e.closest}${
+      e.w===top&&e.off<Infinity&&near<Infinity?`${dot}TB gap ${e.off-near}`:''}${dot}${first}`]
+  }
+  const leaders=field.filter(e=>e.place===1),one=leaders[0]
+  return{field:[...field].sort((x,y)=>x.place-y.place),leaders,strip:leaders.length>1?`Overall #1${dot}${leaders.length} tied${dot}${one.record}${one.closest}${dot}View all`:
+    `Overall #1 of ${field.length} ${one.name.split(dot)[0]}${dot}${one.record}${dot}0 back${dot}Pick ${one.guess}${one.closest}${dot}TB gap 0`}
+}
+const rowsOf=page=>page.locator('#overallField .ff-row').evaluateAll(rows=>rows.map(row=>[...row.children].map(cell=>cell.textContent)))
+const strip=page=>page.locator('#overallLead').evaluate(node=>node.getClientRects().length?[...node.children].map(part=>part.getClientRects().length?part.textContent:''):null)
+async function agrees(page,facts,options,words){
+  const {config}=page.pool,want=recount(config,facts,options),rows=await rowsOf(page)
+  assert.equal(rows.length,config.competitionSize,`${words}: every entry is listed`)
+  want.field.forEach((e,i)=>assert(e.first.some(first=>JSON.stringify(e.cells(first))===JSON.stringify(rows[i])),
+    `${words}, row ${i+1}: the page says ${JSON.stringify(rows[i])}; the count ${JSON.stringify(e.cells(e.first[0]))}`))
+  assert.equal(rows.some(r=>/First undecided/.test(r[2])),!!options?.withheld,`${words}: a path to first is left undecided only while a game is on hold or the scores are old`)
+  assert.equal((await strip(page))[0],want.strip,`${words}: the overall leaders`)
+  return want
+}
+const says=(page,pattern)=>page.locator('#overallLead span').filter({hasText:pattern}).waitFor({state:'visible',timeout:8000})
+  .catch(async()=>assert.fail(`${pattern} was awaited; the page says ${JSON.stringify(await strip(page))}`))
+
+const browser=await createRequire(import.meta.url)('playwright').chromium.launch()
+const sockets=[],outside=[],errors=[];let hub=null
+async function open(size,{width=390,scheme='light',channel=false,facts}){
+  const context=await browser.newContext({viewport:{width,height:844},colorScheme:scheme,deviceScaleFactor:shots?2:1,serviceWorkers:'block'})
+  const pool={config:week(size),facts}
+  context.on('request',r=>{if(!/^(https:\/\/(r88510179-collab\.github\.io|[a-z0-9.-]*(neonauth|apirest|nflscores2|espncdn)[a-z0-9.-]*)\/|data:|blob:)/.test(r.url()))outside.push(r.url())})
+  await serveSite(context,{root,config:pool.config,feed:()=>feedOf(pool.facts),rulings:()=>rulingsOf(pool.facts??pool.ruled)})
+  await context.routeWebSocket(/.*/,ws=>{
+    const link={url:ws.url(),sent:[]};sockets.push(link);ws.onMessage(frame=>link.sent.push(frame))
+    return hub?hub.connect(ws):ws.close({code:1013})
+  })
+  if(channel)await context.route('**/weekly-field.js*',route=>{
+    const text=readFileSync(join(root,'nfl-pool/weekly-field.js'),'utf8'),off="const SCORE_CHANNEL_URL=''\n"
+    assert.equal(text.split(off).length,2,'the shipped page declares its address once, and it is empty')
+    return route.fulfill({contentType:'text/javascript',body:text.replace(off,`const SCORE_CHANNEL_URL='${ADDRESS}'\n`)})
+  })
+  const page=await context.newPage()
+  page.on('pageerror',e=>errors.push(e.message))
+  page.pool=pool
+  await page.clock.install()
+  await page.goto(ORIGIN+'/nfl-pool/')
+  await page.evaluate(()=>{window.sameVisit=true})
+  return page
+}
+const passed=words=>console.log('PASS '+words)
+const shot=async(page,name)=>{if(shots){mkdirSync(shots,{recursive:true});await page.evaluate(()=>scrollTo(0,0));await page.screenshot({path:join(shots,name+'.png')})}}
+try{
+  const phone=await open(264,{facts:at44}),dark=await open(512,{width:375,scheme:'dark',facts:at44}),pages=[phone,dark]
+  // The page asks the protected feed every twenty seconds by itself; the clock is moved on to that moment.
+  const play=async facts=>{for(const page of pages){page.pool.facts=facts;if(facts)page.pool.ruled=facts;await page.clock.fastForward(20000)}}
+  const all=async(facts,pattern,words,options)=>{let want;for(const page of [...pages].reverse()){await says(page,pattern);want=await agrees(page,facts,options,`${page.pool.config.competitionSize} entries, ${words}`)}return want}
+
+  assert.deepEqual([await phone.locator('body').getAttribute('data-view'),await phone.locator('#overallField .ff-row').first().isVisible()],['standings',true])
+  let want=await all(at44,/^Live projection · Total 44 · /,'at 44')
+  assert.deepEqual(want.leaders.map(e=>[e.name,e.guess,e.off]),[['D.C.'+dot+'Group',47,3],['field-0001',41,3],['field-0002',47,3]])
+  assert.deepEqual(want.field.filter(e=>e.w===13).map(e=>[e.place,e.guess]),[[1,47],[1,41],[1,47],[4,50],[5,0],[6,null]],'a prediction of 0 is a prediction; none at all is the furthest')
+  assert.deepEqual(want.field.find(e=>e.name.startsWith('Thaddeus')).record,'0'+dash+'13','no submission is ranked, and wins nothing')
+  await shot(phone,'personal-264-at-44-light-390')
+  passed('264 and 512 entries: the app opens on the full field, ranked at 44 points with three exactly tied for first')
+
+  for(const page of pages){
+    const lead=(await strip(page))[0],pick=label=>page.selectOption('#overallField select',{label}),count=()=>page.locator('.ff-row').count()
+    await page.locator('.ff-row').nth(60).click()
+    assert.match((await strip(page))[2],/^Following · #/)
+    for(const [label,rows] of [['Group',4],['Following',1],['Leaders',3],['All entries',page.pool.config.competitionSize]]){await pick(label);assert.equal(await count(),rows,label);assert.equal((await strip(page))[0],lead,label)}
+    await page.fill('#overallField input','field-0100');assert.equal(await count(),1);assert.equal((await strip(page))[0],lead)
+    await page.locator('#overallLead button').click();assert.equal(await count(),3)
+    await pick('All entries');await page.locator('.ff-row[aria-pressed=true]').click()
+    for(const view of ['home','games','picks']){
+      await page.locator(`.bottom-nav [data-view-target="${view}"]`).click()
+      assert.equal((await strip(page))[0],lead,`the overall leaders on ${view}`)
+      await page.evaluate(()=>scrollTo(0,document.body.scrollHeight))
+      assert(await page.locator('#overallLead button').evaluate(b=>{const r=b.getBoundingClientRect();return b.contains(document.elementFromPoint(r.x+12,r.y+r.height/2))}),`${view}: still in sight at the end of the page`)
+    }
+    await page.locator('.bottom-nav [data-view-target="standings"]').click()
+  }
+  for(const page of pages){
+    await page.locator('#overallField a').click()
+    await page.waitForFunction(()=>{const y=document.getElementById('stand-title').getBoundingClientRect().top;return y>=document.getElementById('overallLead').getBoundingClientRect().bottom&&y<innerHeight/2},null,{timeout:8000})
+    assert.equal(await page.locator('#standings tr').count(),4)
+    await page.evaluate(()=>scrollTo(0,0))
+  }
+  passed('the overall leaders stay in sight across Group, Following, Leaders, a search, Home, Games and Picks; one tap leads past the field to the group')
+
+  await play(at47)
+  want=await all(at47,/^Live projection · Total 47 · /,'at 47')
+  assert.deepEqual(want.leaders.map(e=>[e.name,e.off]),[['D.C.'+dot+'Group',0],['field-0002',0]],'the exact tie is still a tie')
+  for(const page of pages)assert.equal(await page.evaluate(()=>window.sameVisit),true,'without a reload')
+  await shot(phone,'personal-264-at-47-light-390');await shot(dark,'personal-512-at-47-dark-375')
+  passed('from 44 to 47 every place changes by itself')
+
+  for(const page of pages)for(const scheme of ['light','dark']){
+    await page.emulateMedia({colorScheme:scheme})
+    for(const width of [375,390,430,1280]){
+      await page.setViewportSize({width,height:844})
+      const bad=await page.evaluate(()=>{
+        const out=[],wide=document.documentElement.scrollWidth-innerWidth,seen=[...document.querySelectorAll('#overallLead button,#overallField :is(button,input,select)')].filter(n=>n.getClientRects().length)
+        if(wide>0)out.push(`the page is ${wide}px too wide`)
+        for(const n of seen){const r=n.getBoundingClientRect();if(r.height<43.5||r.left<0||r.right>innerWidth+.5||n.scrollWidth>n.clientWidth+1)out.push(`${n.className||n.tagName} ${r.width}x${r.height}`)}
+        const strip=document.getElementById('overallLead').getBoundingClientRect();if(strip.height>innerHeight*.36+1)out.push('the leaders take too much of the screen')
+        const shade=v=>{const c=document.createElement('canvas').getContext('2d');c.fillStyle=v;c.fillRect(0,0,1,1);return [...c.getImageData(0,0,1,1).data].slice(0,3).map(x=>(x/=255)<=.03928?x/12.92:((x+.055)/1.055)**2.4).reduce((s,x,i)=>s+x*[.2126,.7152,.0722][i],0)}
+        const field=document.getElementById('overallField'),menu=getComputedStyle(field.querySelector('select')),ink=shade(getComputedStyle(field.querySelector('input'),'::placeholder').color),paper=shade(getComputedStyle(field).backgroundColor)
+        if((Math.max(ink,paper)+.05)/(Math.min(ink,paper)+.05)<4.5)out.push('the search hint is too pale to read')
+        if(menu.appearance==='none'&&menu.backgroundImage==='none')out.push('the filter does not look like a menu')
+        return [...new Set(out)].slice(0,5)
+      })
+      assert.deepEqual(bad,[],`${width} px, ${scheme}`)
+    }
+    await page.setViewportSize({width:390,height:844})
+    if(axeSource){
+      await page.evaluate(axeSource)
+      assert.deepEqual(await page.evaluate(()=>axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']}}).then(r=>r.violations.map(v=>`${v.id}: ${v.nodes.slice(0,3).map(n=>n.target.join(' ')).join(' | ')}`))),[],`axe, ${scheme}`)
+    }
+  }
+  await phone.emulateMedia({colorScheme:'light'}) // the pictures below are named for it
+  passed('375, 390, 430 and 1280 px, light and dark: nothing cut off, 44 px controls'+(axeSource?', no axe-core WCAG A or AA finding':' (axe-core not run: pass --axe)'))
+
+  const leading=played(['live',10,17],['live',20,27]),held=played(['held',10,17],['live',20,27]),voided=played(['void',0,0],['live',20,27])
+  await play(leading);await phone.locator('.ff-row span').filter({hasText:/^14–0/}).first().waitFor({timeout:8000});await all(leading,/Total 47 · /,'the other game counted')
+  await play(held);await all(held,/^Live projection · game on hold · Total 47 · /,'a suspended game',{withheld:true})
+  await shot(phone,'personal-264-game-on-hold-light-390')
+  await play(voided);await all(voided,/^Live projection · Total 47 · /,'a voided game')
+  passed('a suspended game counts for nobody and withholds the paths to first; a voided game is no game and withholds nothing')
+
+  await play(null);for(const page of pages)await page.clock.fastForward(20000)
+  await all(voided,/^Delayed · last known · Total 47 · /,'scores that stopped',{withheld:true})
+  const at50=played(['void',0,0],['live',23,27])
+  await play(at50);want=await all(at50,/^Live projection · Total 50 · /,'the feed back')
+  assert.deepEqual(want.leaders.map(e=>e.name),['field-0003'])
+  passed('scores that stop are kept and called late, never current, until the feed is back')
+
+  // A tie in the tiebreak game itself: a loss for both sides, and the total still decides among equal wins.
+  const end=played(['void',0,0],['final',24,24])
+  await play(end);want=await all(end,/^Final results · Total 48 · /,'every game final')
+  assert.deepEqual([want.leaders.map(e=>e.name),want.leaders[0].record],[['D.C.'+dot+'Group','field-0002'],'12'+dash+'1'])
+  await shot(phone,'personal-264-final-light-390')
+  const official=await phone.locator('#standings tr').evaluateAll(rows=>rows.map(row=>[...row.cells].slice(0,5).map(cell=>cell.innerText.replace(/\s+/g,' ').trim())))
+  for(const [,name,overall,w,l] of official){
+    const e=want.field.find(x=>x.name===name.split(' ')[0]+dot+'Group'),shared=want.field.filter(x=>x.place===e.place).length>1
+    assert.deepEqual([overall.split(' ')[0],w,l],[(shared?'T-':'#')+e.place,String(e.w),String(13-e.w)],name)
+  }
+  passed('at the end the preview and the official table of the page give the same places: '+official.map(r=>r[1]+' '+r[2].split(' ')[0]).join(', '))
+  assert.equal(sockets.length,0,'the page as it ships opened a socket')
+  passed('the page as it ships opened no connection for live scores')
+  for(const page of pages)await page.context().close()
+
+  if(commercial){
+    const {verifiedWeek}=await import(join(commercial,'live-scores/synthetic.mjs')),now=Date.now(),kickoff=now-2.5*HOUR
+    const schedule=verifiedWeek({season:2026,week:WEEK,fetched:now-31*HOUR,games:MATCHUPS.map(([a,h],g)=>[a,h,g===TB?kickoff:g===OTHER?kickoff-HOUR:kickoff-28*HOUR])})
+    const worker=new Worker(join(commercial,'pool-platform/tests/e2e/score-hub-worker.mjs'),{workerData:{schedule,startAt:now}}),waiting=new Map(),viewers=new Map(),packets=[]
+    let asked=0
+    const call=(name,value)=>new Promise((yes,no)=>{const id=++asked;waiting.set(id,{yes,no});worker.postMessage({id,call:name,value})})
+    worker.on('message',({id,value,error,viewer,text,closed})=>{
+      if(id){const {yes,no}=waiting.get(id);waiting.delete(id);return error?no(new Error(error)):yes(value)}
+      if(text!==undefined){packets.push(text);viewers.get(viewer)?.send(text)}else viewers.get(viewer)?.close({code:closed}).catch(()=>{})
+    })
+    hub={async connect(ws){const viewer=sockets.length;viewers.set(viewer,ws);ws.onClose(()=>{viewers.delete(viewer);void call('leave',viewer)});if(await call('join',viewer)!==101)await ws.close({code:1013})}}
+    const game=g=>schedule.games.find(x=>x.away.key===MATCHUPS[g][0]).id,states={live:'in_progress',held:'suspended',void:'canceled'}
+    const say=(facts,seconds=31)=>call('play',{seconds,next:facts&&Object.fromEntries(facts.map(([state,away,home],g)=>[game(g),{status_state:states[state]??state,visitor_team_score:away,home_team_score:home}]))})
+    await say(at44,0)
+    const live=await open(512,{channel:true,facts:at44})
+    pages.splice(0,2,live)
+    await all(at44,/^Live projection · Total 44 · /,'the channel at 44')
+    // From here the protected feed is down, and the shared channel carries the week alone.
+    await play(null);await say(at47);await all(at47,/^Live projection · Total 47 · /,'the channel at 47, the feed down')
+    await shot(live,'personal-512-shared-channel-at-47-light-390')
+    await say(held);await all(held,/^Live projection · game on hold · Total 47 · /,'the channel, a suspended game',{withheld:true})
+    await say(null);await say(null,64);await live.clock.fastForward(95000)
+    await all(held,/^Delayed · last known · game on hold · Total 47 · /,'the channel stopped',{withheld:true})
+    const back=played(['live',13,17],['live',23,27])
+    await say(back,61);await live.clock.fastForward(8000)
+    await all(back,/^Live projection · Total 50 · /,'the channel back')
+    assert.equal(await live.evaluate(()=>window.sameVisit),true)
+    assert(sockets.length>1&&packets.length>3)
+    assert.deepEqual([[...new Set(sockets.map(s=>s.url))],sockets.flatMap(s=>s.sent)],[[ADDRESS],[]],'one address with nothing added to it, and nothing ever sent')
+    const {asked:reads,stored}=await call('state'),spoken=[...packets,stored,JSON.stringify(reads)].join('\n')
+    for(const text of packets)assert.deepEqual(Object.keys(JSON.parse(text)).sort(),['fetchedAt','rows','schedule','season','sentAt','source','week'])
+    assert.doesNotMatch(spoken,/field-|D\.C\.|DJS|Thaddeus|pickNumbers|tiebreak|guess|contest|neon|eyJ/i,'nothing of the pool in public score traffic')
+    await live.context().close();await worker.terminate()
+    passed('switched on in a copy, the shared channel carries the week when the feed is down: 44 to 47, a suspended game, a stop and a return; '+packets.length+' packets of public facts, nothing sent')
+  }
+  assert.deepEqual([outside,errors],[[],[]])
+}finally{await browser.close()}

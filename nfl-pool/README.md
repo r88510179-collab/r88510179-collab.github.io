@@ -15,7 +15,7 @@ The app does **not** collect new participant picks, operate the organizer's cont
 | Screen | What you see | What to do |
 | --- | --- | --- |
 | **Home** | The group leader, **the field line** (where each of our four entries sits among every stored entry, first place to last), the standings (titled **Live Standings** while the week is in progress and **Final Standings** once it is over), the games in progress, Pool Alerts, and Survivor archive status | Open the sections you care about; **Share** (top right of the first section) makes a card; **Customize Home** (also in the ••• menu, the only place on a phone) picks a layout or rearranges/hides sections |
-| **Standings** | Our entries' wins/losses, group order, published full-field position, wins back, tiebreak and season record; the optional **Field Report** | Choose a week at the top; compare our entries with all published competitors; open the Field Report only if you want the deeper reading |
+| **Standings** (opens first) | **Full field:** every published entry ranked as the games stand now, with its record, wins back, tiebreak distance and whether it can still finish first; the overall leaders stay at the top of every Pick'em screen. Below it, our entries' wins/losses, group order, published full-field position, wins back, tiebreak and season record on final results; the optional **Field Report** | Choose a week at the top; search, or show only Group, Following or Leaders; tap an entry to follow it; the line above the field leads down to our entries; open the Field Report only if you want the deeper reading |
 | **Games** | Verified NFL scores, whether each matchup is upcoming, live, halted or final, what is unresolved or under review, and the **Swing Games** board | Use Refresh to request the latest official-score feed; the line under it jumps to the rooting guide while Swing Games remain |
 | **Picks** | Which team each of the four entries chose in each published matchup, correct/incorrect marks, ownership percentages where the full pool was published | Filter tracked entries; use Disagreements only; open/close kickoff slates; scroll the table within its panel |
 | **Archive** | Past Survivor selections, attrition and results for our eliminated group, with wider-field historical statistics | Review published old weeks; don't expect new tracked Survivor predictions |
@@ -39,6 +39,7 @@ The week dropdown shows **published weeks**, not the entire NFL calendar. A miss
 - **Overall / Top %:** Our entry's position among the **stored entries** from the validated full-field publication. This is not necessarily the organizer's entire listed roster: anonymous no-submission names may be omitted. The percentile denominator is the number of stored entries, including any tracked no-submission entry. Otherwise the field position should say unavailable; it does not pretend four participants are the whole pool.
 - **Week 9 roster reconciliation (2026):** The final organizer PDF lists **284 names (268 submitted, 16 no submission)**. The app retains **269 stored entries (268 submitted, one tracked no-submission)** and excludes 15 anonymous no-submission roster-only names. Rankings of submitted entries and the winner are unchanged; their displayed Top % is based on the 269 stored entries, not the 284 names on the organizer's roster. No missing picks are invented.
 - **Field outlook:** First-place eligibility is evaluated against **every published entry**, not just the four tracked entries. ELIMINATED means the best remaining outcome cannot reach first. TB PENDING means a favorable wins scenario still needs an unresolved tiebreak. NOT VERIFIED means the app is withholding projections until score feed, contest rulings and publication are verified. A no-submission entry is NO PICKS. Best-case rank is not a win guarantee.
+- **Full field (live):** A game being played counts as if it ended at its present score; a level one, or one on hold, counts for nobody. Among equal records the closest prediction leads as soon as the designated game is under way, and exactly equal entries share the place. So a place here can differ from the table of our entries, which waits for finals; when the last game is final the two agree and the line at the top changes from **Live projection** to **Final results**. **First undecided** means a path to first is not claimed either way, usually because a game is on hold or the scores are old (**Delayed · last known**).
 - **Group winner / scenarios:** Relative standing or possible outcomes among **our tracked entries**, not control of the actual organizer's contest. A group ALIVE/WINNER status must never be read as eligibility to win the entire field.
 - **A game's status:** **Upcoming** until it kicks off, **Live** only while it is being played, **Final** (or **Final tie**) once its result is verified, and **Void** or **Hold** where the commissioner's ruling says so. A game the score feed has halted is said by the feed's own word (**Postponed**, **Suspended**, **Canceled** or **Forfeit**) and **Not graded**; it shows no kickoff time, is never listed as live or upcoming, and stays in every Pick Board status filter. A game that was in progress and that the page cannot verify now says **Not verified**. The Pick Board's cards, filters, counts and spoken names, Home's lines of totals and the cards all say a game the same way.
 - **A week's status:** The chip on Home and the stamp on a card say **Not started** until a game has been played (a game canceled and voided before anything was played does not start the week), **In progress** until the last one is final, and **Final**; **Incomplete**, **Delayed**, **On hold**, **Under review** and the stale states take its place when they apply. The Standings section is titled **Live Standings** only while the week is in progress.
@@ -102,6 +103,8 @@ A revision is an explicit replacement of the same week. The current system reche
 | --- | --- |
 | \`index.html\` | The public Pool Center page and controls |
 | \`weekly-app.js\` | Loads published Pick'em weeks, checks live NFL facts, computes the current weekly view, handles refresh/week switching |
+| \`weekly-field.js\` / \`field-race.js\` / \`field-board.js\` / \`field-board.css\` | The full field on Standings and the overall leaders above every Pick'em screen: what the page hands over, the ranking, and the drawing. Nothing is graded, recorded or sent |
+| \`score-channel.js\` | The reader of a shared live-score service, switched off: it has no address in this release, so it opens no connection and scores come from the usual feed |
 | \`public-math.js\` / \`contest-rulings.js\` | Pick'em scoring, ranks, tiebreaks and documented hold/void decisions |
 | \`picks-mobile.js\` / \`home-dashboard.js\` | Mobile Picks filters/cards and the Home dashboard (sections, layouts, saved preferences) |
 | \`pool-center.css\` / \`theme.js\` / \`assets/fonts/\` | The design system (loaded last; the older stylesheets keep their bytes), the Appearance choice, and the three self-hosted open-licence typefaces |
@@ -122,6 +125,8 @@ A revision is an explicit replacement of the same week. The current system reche
 | \`ops/cloud-smoke.mjs\` | Small read-only checks that public websites and the score gateway respond |
 | \`.github/workflows/\` | Automatic tests, manual score checks and GitHub-based public endpoint monitor |
 
+**Spreadsheet reader:** Weekly Admin and Organizer Corrections read Excel files in the browser with SheetJS Community Edition 0.20.3, loaded from its publisher's own site, cdn.sheetjs.com (not the npm registry package, which stops at an older, unpatched release). Each of the two pages pins that file's SHA-384 in an import map, so a browser that enforces import-map integrity refuses a changed file: the read stops with an error and nothing is parsed or published. PDF import does not use the reader. If that error persists after a reload, stop and have the pin reviewed; do not remove it to get a sheet through. The recorded address, size and hashes, and the steps for moving to a newer release, are in `acceptance/sheetjs-pinned.mjs`.
+
 ## 6. Where it is hosted, and how a release works
 
 - **Public Personal Pool:** GitHub Pages at \`https://r88510179-collab.github.io/nfl-pool/\`, deployed from protected \`main\` after a reviewed merge. Another separately hosted domain or protected Vercel preview may point at the same app, but **do not confuse a Vercel preview with the production GitHub Pages release**.
@@ -135,10 +140,11 @@ A revision is an explicit replacement of the same week. The current system reche
 
 Use **GitHub → Actions** in this repository. Look for:
 
-- **NFL Pool Tests:** 26 approved Node.js test suites (the job label still says “12-suite” for historical branch-protection reasons), SQL behavior/race checks on disposable PostgreSQL 17.11 (including the full-field publication guard that refuses a four-entry-only locked week from any client, even a stale cached Admin page, and the Pool Alerts capture, backup-compatibility and rollback checks), the \`push-alerts-isolated\` end-to-end sender scenarios, and syntax checks. No production database writes.
+- **NFL Pool Tests:** 29 approved Node.js test suites (the job label still says “12-suite” for historical branch-protection reasons), SQL behavior/race checks on disposable PostgreSQL 17.11 (including the full-field publication guard that refuses a four-entry-only locked week from any client, even a stale cached Admin page, and the Pool Alerts capture, backup-compatibility and rollback checks), the \`push-alerts-isolated\` end-to-end sender scenarios, and syntax checks. No production database writes.
 - **Pool Alerts Browser Acceptance:** the Pool Alerts card and notifications in Chrome at 375, 390 and 430 px (push subscription simulated; real phones are checked with \`push/ACCEPTANCE.md\`).
 - **Pool Alerts maintenance:** run by hand for \`status\`, \`notify\`, \`pause\`, \`resume\`, \`retry-failed\`, a device test or the enrollment mode. Needs the \`POOL_ALERTS_OWNER_TOKEN\` secret; changing actions need the confirmation box.
 - **Pool live score parity (read-only):** Manually run for the actual season and week range; compares deployed \`nflscores2\` with fresh ESPN final scores. This checks feed parity, not whether ESPN itself is infallible.
+- **Organizer Correction Browser Acceptance:** Runs on pull requests that touch the Admin. In Chromium, against in-memory data only, it exercises the organizer-correction workflow and then reads real synthetic XLS, XLSX and XLSM workbooks through Weekly Admin and Organizer Corrections with the pinned spreadsheet reader, served from a verified local copy. No participant data, no production database, and the pages make no CDN request.
 - **Smokke Cloud Monitor:** Runs approximately every 15 minutes on GitHub's best-effort cron and checks public availability of multiple websites plus the score function. It is **not** Survivor tracking, authentication testing, a publication scheduler or a backup.
 
 On a machine with Node.js 22, from the repository root you may run:
@@ -150,7 +156,7 @@ node nfl-pool/admin/parser-core.test.mjs
 node nfl-pool/acceptance/score-reconcile.mjs --season 2026 --weeks 1-9
 ~~~
 
-These commands test local code or read public scores; the score command needs network access. To run **all 26** approved suites the way the workflow does (each must exit 0):
+These commands test local code or read public scores; the score command needs network access. To run **all 29** approved suites the way the workflow does (each must exit 0):
 
 ~~~sh
 for suite in $(git ls-files ':(glob)nfl-pool/**/*.test.mjs'); do node "$suite" || break; done
@@ -163,6 +169,8 @@ npm install --no-save --no-package-lock playwright@1.63.0   # once, with a Chrom
 git archive <previous-commit> --prefix=before/ | tar -x -C /tmp
 node nfl-pool/acceptance/mobile-load-compare.mjs --base /tmp/before --candidate . --runs 9
 ~~~
+
+**Does the full field follow the scores?** `acceptance/live-field-browser.mjs` plays a synthetic week on the real page, with the same Playwright and no network: the tiebreak game goes from 44 to 47 points in fields of 264 and 512 entries, with ties, missing and zero predictions, a suspended and a voided game, late scores and the finals. Every row is compared with a count of its own.
 
 The results of the accuracy release (2026-12-01) are in `acceptance/GAMEDAY_ACCURACY_2026-12-01.md`. To run **all** approved suites and the disposable PostgreSQL gates, use the existing GitHub Actions **NFL Pool Tests** workflow or its documented local harness. Do not point SQL tests at production.
 

@@ -1,4 +1,4 @@
-// Synthetic Pool Center data for the browser acceptance scripts (gameday-accuracy-browser.mjs, mobile-load-compare.mjs): one
+// Synthetic Pool Center data for the browser acceptance scripts (gameday-accuracy, field, live-field, mobile-load-compare): one
 // published week of 14 games, four tracked entries and a field of stored entries (seeded, so every run sees the same week), the
 // score feed in several states, and a function that serves a checkout of the app at the production origin through request
 // interception with those answers. Nothing is read from the network and nothing private is used: Neon (the anonymous token and
@@ -21,12 +21,13 @@ export function weekConfig(field = 600) {
     fieldEntries: Array.from({length: field}, (_, i) => ({id: `field-${String(i + 1).padStart(4, '0')}`, pickNumbers: picks(), tiebreak: 30 + Math.floor(rand() * 30)}))};
 }
 
-const event = (g, type, away, home) => ({id: `4014${String(g).padStart(5, '0')}`, season: {year: 2026, type: 2}, week: {number: WEEK}, date: g < 8 ? '2026-12-06T18:00Z' : '2026-12-07T01:20Z',
+export const event = (g, type, away, home) => ({id: `4014${String(g).padStart(5, '0')}`, season: {year: 2026, type: 2}, week: {number: WEEK}, date: g < 8 ? '2026-12-06T18:00Z' : '2026-12-07T01:20Z',
   status: {type}, competitions: [{competitors: [{homeAway: 'away', team: {abbreviation: MATCHUPS[g][0]}, score: String(away)}, {homeAway: 'home', team: {abbreviation: MATCHUPS[g][1]}, score: String(home)}]}]});
-const T = {pre: {name: 'STATUS_SCHEDULED', state: 'pre', completed: false, shortDetail: '12/6 - 1:00 PM EST', detail: 'Sun, December 6th at 1:00 PM EST'},
+export const T = {pre: {name: 'STATUS_SCHEDULED', state: 'pre', completed: false, shortDetail: '12/6 - 1:00 PM EST', detail: 'Sun, December 6th at 1:00 PM EST'},
   live: {name: 'STATUS_IN_PROGRESS', state: 'in', completed: false, shortDetail: '3rd 7:41', detail: '3rd Quarter'},
   suspended: {name: 'STATUS_SUSPENDED', state: 'in', completed: false, shortDetail: 'Suspended', detail: 'Suspended'},
   postponed: {name: 'STATUS_POSTPONED', state: 'pre', completed: false, shortDetail: 'Postponed', detail: 'Postponed'},
+  canceled: {name: 'STATUS_CANCELED', state: 'post', completed: false, shortDetail: 'Canceled', detail: 'Canceled'},
   final: {name: 'STATUS_FINAL', state: 'post', completed: true, shortDetail: 'Final', detail: 'Final'}};
 const finals = n => g => g < n && event(g, T.final, 24 - g, 17 + g);
 // The score feed in each state of a week: nothing started; some games final and none being played; five finals with one game
@@ -47,10 +48,11 @@ const rows = {
 const published = [WEEK - 1, WEEK].map(week => ({season: 2026, week, status: 'locked', revision: 1, published_at: `2026-11-${week + 12}T14:00:00+00:00`}));
 
 // Serves the app of a checkout (root holds nfl-pool/) at the production origin and answers everything else the page asks for.
-//   feed: a key of FEEDS, or a function returning the events (read on every request, so a test can change the week)
+//   feed: a key of FEEDS, or a function returning the events (read on every request, so a test can change the week; null: the feed fails)
+//   config: the published week, when it is not weekConfig(field)    rulings: a function returning the incident rulings recorded
 //   delay: optional async (bytes) => void, awaited before each answer (a modelled link)    stats: optional counters {requests, bytes, appBytes}
-export async function serveSite(context, {root, feed = 'pre', field = 600, delay = null, stats = null}) {
-  const config = weekConfig(field), events = typeof feed === 'function' ? feed : FEEDS[feed];
+export async function serveSite(context, {root, feed = 'pre', field = 600, config = weekConfig(field), rulings = null, delay = null, stats = null}) {
+  const events = typeof feed === 'function' ? feed : FEEDS[feed];
   if (!events) throw new Error(`no such feed: ${feed}`);
   const answer = async (route, body, type, app = false) => {
     const buf = Buffer.isBuffer(body) ? body : Buffer.from(typeof body === 'string' ? body : JSON.stringify(body));
@@ -75,9 +77,12 @@ export async function serveSite(context, {root, feed = 'pre', field = 600, delay
         const found = week ? published.filter(w => w.week === week) : published;
         return answer(route, found.map(w => select.includes('config') ? {...w, config} : w), 'application/json');
       }
-      return answer(route, rows[table] || [], 'application/json');
+      return answer(route, table === 'nfl_incident_rulings' && rulings ? rulings() : rows[table] || [], 'application/json');
     }
-    if (url.hostname.includes('nflscores2') || url.hostname.includes('espn.com')) return answer(route, {fetchedAt: new Date().toISOString(), events: events()}, 'application/json');
+    if (url.hostname.includes('nflscores2') || url.hostname.includes('espn.com')) {
+      const now = events();
+      return now ? answer(route, {fetchedAt: new Date().toISOString(), events: now}, 'application/json') : route.fulfill({status: 503, body: ''});
+    }
     if (url.hostname.includes('espncdn.com')) return answer(route, PIXEL, 'image/png');
     return route.abort();
   });

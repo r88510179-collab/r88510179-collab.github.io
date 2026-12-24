@@ -4,7 +4,8 @@ import vm from 'node:vm';
 
 const source=readFileSync(new URL('./pwa.js',import.meta.url),'utf8');
 const manifest=JSON.parse(readFileSync(new URL('./manifest.webmanifest',import.meta.url),'utf8'));
-assert.equal(manifest.start_url,'/nfl-pool/?view=home');
+assert.equal(manifest.start_url,'/nfl-pool/','an installed app opens on the page the site opens on: the full field');
+assert.equal(manifest.id,'/nfl-pool/','the same app as before, so an installed copy is updated, not doubled');
 assert.equal(manifest.scope,'/nfl-pool/');
 assert.equal(manifest.display,'standalone');
 assert(manifest.icons.some(x=>x.sizes==='192x192'));
