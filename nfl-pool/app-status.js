@@ -49,7 +49,7 @@ export function boot(doc=document,win=globalThis){
     const pickem=ask(doc,'poolcenter:share',{contest:'pickem',snapshot:null}).snapshot;
     const season=ask(doc,'poolcenter:season',{op:'state'}).result??null;
     const status=pageStatus({season,pickem,online:win.navigator?.onLine!==false});
-    // Red marks a leader only while someone trails: a group that is level has none (the share cards follow the same rule),
+    // The accent marks a leader only while someone trails: a group that is level has none (the share cards follow the same rule),
     // and neither has a week whose scores have not arrived, where nothing is graded yet. While another week is loading,
     // the week still on screen keeps the mark it had.
     const entries=Array.isArray(pickem?.entries)?pickem.entries:[];

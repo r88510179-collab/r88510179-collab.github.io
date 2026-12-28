@@ -77,8 +77,11 @@ export function fieldRace({entries,games,designated=-1,losses=false,delayed=fals
   const total=tb && (tb.live||tb.final) ? tb.home+tb.away : null
   const final=games.every(g=>g.final||g.void)
   const started=games.some(g=>!g.void&&(g.final||(g.live&&winner(g))))
+  // Under way and level is not "awaiting scores": the total is shown, and nobody leads yet.
+  const level=!started&&games.some(g=>!g.void&&g.live)
   const rows=entries.map(e=>{
-    const r={...e,w:0,l:0,fixed:0,lost:0,a:0,h:0,rank:null,back:null,gap:null,side:e.picks?.[designated],
+    // none: listed, but nothing was submitted, no pick and no prediction. It is ranked with the field and can never lead it.
+    const r={...e,none:!!e.picks&&!e.picks.some(Boolean)&&!valid(e.guess),lead:false,w:0,l:0,fixed:0,lost:0,a:0,h:0,rank:null,back:null,gap:null,side:e.picks?.[designated],
       guess:tb?e.guess:null,diff:total!==null&&valid(e.guess)?Math.abs(total-e.guess):null}
     if (!e.picks) return r
     games.forEach((g,i)=>{
@@ -104,9 +107,10 @@ export function fieldRace({entries,games,designated=-1,losses=false,delayed=fals
     r.back=rows[0].w-r.w
     if (!r.back && (!losses||rows[0].l===r.l) && r.diff!==null && rows[0].diff!==null)
       r.gap=r.diff-rows[0].diff
-    r.outlook=delayed||hold?'First undecided':outlook(r,eligible,tb,final,shares,recorded||settled)
+    r.lead=r.rank===1&&!r.none
+    r.outlook=r.none?'No picks':delayed||hold?'First undecided':outlook(r,eligible,tb,final,shares,recorded||settled)
   })
-  return {key,stamp,rows,size:eligible.length,leaders:eligible.filter(r=>r.rank===1),total,
-    mode:(!started?'Awaiting scores':delayed?'Delayed · last known':hold&&final&&(settled||recorded)?'Provisional':recorded?'Recorded results':
+  return {key,stamp,rows,size:eligible.length,leaders:eligible.filter(r=>r.lead),total,
+    mode:(!started&&!level?'Awaiting scores':delayed?'Delayed · last known':hold&&final&&(settled||recorded)?'Provisional':recorded?'Recorded results':
       final&&settled?'Final results':'Live projection')+(hold?' · '+hold:'')}
 }

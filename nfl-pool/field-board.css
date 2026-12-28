@@ -1,6 +1,9 @@
-html:root {--pc-accent:#374452;--pc-accent-ink:#314357;--pc-info:#435568;--ff-gold:#775000;--ff-focus:#1656a0}
-@media(prefers-color-scheme:dark){html:root:not([data-theme="light"]){--pc-accent:#445362;--pc-accent-ink:#c4d6e8;--pc-info:#b6c3cd;--ff-gold:#ffd371;--ff-focus:#96caff}}
-html:root[data-theme="dark"]{--pc-accent:#445362;--pc-accent-ink:#c4d6e8;--pc-info:#b6c3cd;--ff-gold:#ffd371;--ff-focus:#96caff}
+/* The full-field board's own two tokens: gold for first place and the ring around a followed entry, both on the board's
+   surface. Every other colour is the design system's (--pc-*), which pool-center.css sets and no other sheet may:
+   app-shell.test.mjs fails if a --pc-* token is declared here. */
+:root{--ff-gold:#775000;--ff-focus:#1656a0}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--ff-gold:#ffd371;--ff-focus:#96caff}}
+:root[data-theme="dark"]{--ff-gold:#ffd371;--ff-focus:#96caff}
 #overallLead,#overallField{box-sizing:border-box;background:var(--pc-surface,Canvas);color:var(--pc-ink,CanvasText);font:500 15px/1.4 var(--pc-text,system-ui);font-variant-numeric:tabular-nums;overflow-wrap:anywhere;padding:10px 14px;min-width:0}
 #overallLead{position:sticky;top:0;z-index:12;border-bottom:1px solid currentColor;font-size:13px;max-height:36dvh;overflow:auto}
 #overallLead[hidden],#overallField[hidden],#overallLead button[hidden],body[data-view="survivor"] #overallLead{display:none}

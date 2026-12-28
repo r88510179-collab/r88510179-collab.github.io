@@ -5,7 +5,7 @@
 // the page uses for the week (share-render.js weekStatus). No DOM, no network, no scoring: every name, record and rank is
 // the standings card's.
 import {buildCard,shareLink} from './share-card.js?v=2';
-import {weekStatus} from './share-render.js?v=2';
+import {weekStatus} from './share-render.js?v=3';
 
 const refuse=reason=>({ok:false,reason});
 export function buildResultsCard(snapshot,options={}){

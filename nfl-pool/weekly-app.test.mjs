@@ -2944,6 +2944,47 @@ console.log('weekly V1.3 mobile UX regressions passed: the Picks snapshot is the
   assert.deepEqual([down.fed,down.settled,down.games[0].final],[false,true,true],'without the feed the pool still stands');
   const unruled=await (await board({store:pickemStore({nfl_incident_rulings:503})})).next();
   assert.deepEqual([unruled.settled,unruled.hold],[false,'rulings unavailable']);
+  // A game last seen in play that the feed no longer lists, lists twice or contradicts counts for nobody until it can be read again.
+  for(const [label,payload] of [['not listed',night(on).slice(0,3)],['listed twice',[...night(on),at('JAX','TEN',20,24,on)]]]){
+    const b=await board();assert.equal((await b.next()).games[3].live,true);
+    const lost=await b.next(payload);
+    assert.deepEqual([lost.games[3].live,lost.games[1].live,lost.fed],[false,true,false],`${label}: only that game stops, and the feed is not a verified one`);
+    assert.equal((await b.next(night(on))).games[3].live,true,`${label}: it counts again once it can be read`);
+  }
+  // A ruling the page cannot use holds its game, whatever the feed says of it; one that needs another look keeps its void.
+  for(const [type,state] of [[on,'live'],[done,'final']]){
+    const held=await (await board({store:pickemStore({nfl_incident_rulings:[ruling,{...ruling,ruling_id:2,away_team:'JAX',home_team:'TEN',event_id:'jax-ten',consequence:'halve'}]}),initialScorePayload:{events:night(type)}})).next();
+    assert.deepEqual([states(held)[3][4],held.games[3].live,held.games[3].final,held.hold],['hold',false,false,'game on hold'],`a ${state} game under a ruling that cannot be used`);
+  }
+  const again=await board();await again.next();
+  const review=await again.next([...night(on).filter(e=>e!==off&&e.id!==off.id),{...at('SEA','SF',21,3,done),id:off.id}]);
+  assert.deepEqual([states(review)[2][4],review.hold],['void','ruling under review'],'the void stays, and paths to first wait for the review');
+  // What is known goes stale one source at a time: the feed, the rulings, the publication.
+  const quiet=[at('DEN','KC',24,17,done),at('MIA','BUF',10,13,done),off,{...at('JAX','TEN',0,0,{state:'pre',completed:false,name:'STATUS_SCHEDULED',shortDetail:'Sun 8:20 PM'})}];
+  const q=await board({initialScorePayload:{events:quiet}}),fresh=await q.next();
+  assert.deepEqual([fresh.fed,fresh.settled],[true,true]);q.v.setFailure(true);
+  assert.deepEqual([(await q.next()).fed,(await q.next()).settled],[false,true],'a feed that fails is not verified, even with no game in play');
+  const r=await board();assert.equal((await r.next()).settled,true);r.v.store.nfl_incident_rulings=503;
+  const oldRules=await r.next();assert.deepEqual([oldRules.settled,oldRules.hold,states(oldRules)[2][4]],[false,'','void'],'rulings read earlier still apply and are no longer verified');
+  const s=await board(),kept=await s.next();assert.equal(kept.settled,true);const announced=[];s.v.doc.addEventListener('poolcenter:field',e=>announced.push(e.detail.settled));
+  let scores;s.v.hooks.index=()=>({ok:false,status:503,json:async()=>({})});s.v.hooks.score=()=>new Promise(resolve=>{scores=resolve});await s.v.refresh();
+  assert.deepEqual([announced.at(-1),typeof scores],[false,'function'],'a week list that cannot be read is not a verified publication, and the board is told before the scores answer');
+  scores({ok:true,status:200,json:async()=>({events:night(on)})});await flush();assert.equal(announced.at(-1),false);
+  // The designated game is the one the week names, and an entry that sent nothing is listed with nothing.
+  const other={...structuredClone(week),tiebreakGameIndex:1,competitionSize:5};
+  other.participants.push({id:'none',displayName:'Thaddeus',pickNumbers:[null,null,null,null],tiebreak:null});
+  const named=await (await board({weekConfig:other})).next();
+  assert.equal(named.designated,1);assert.deepEqual(named.entries.find(e=>e.name==='Thaddeus'),{id:2,mine:true,name:'Thaddeus',guess:null,picks:[null,null,null,null]});assert.equal(named.entries.length,5);
+  // A pick number that belongs to another game is no pick, exactly as the official standings read it.
+  const moved=structuredClone(week);moved.fieldEntries[0].pickNumbers=[3,0,5,8];
+  assert.deepEqual((await (await board({weekConfig:moved})).next()).entries[2].picks,[null,null,'away','home']);
+  // Another week on screen brings its own time, never the last week's.
+  const four={...structuredClone(week),week:4},two=await board({published:[{season:2026,week:3,status:'locked',revision:1,config:week},{season:2026,week:4,status:'locked',revision:1,config:four}],search:'?view=home&season=2026&week=3'});
+  assert(typeof (await two.next()).stamp==='string');const heard=[];two.v.doc.addEventListener('poolcenter:field',e=>heard.push([e.detail?.week,e.detail?.stamp]));
+  two.v.setFailure(true);const pick=two.v.$('weekSelect');pick.value='2026-4';for(const fn of pick.listeners.change||[])fn();await flush();
+  assert(heard.some(([w])=>w===4),'the other week is handed over');assert(heard.filter(([w])=>w===4).every(([,stamp])=>stamp===null),'with no time, because its scores have not arrived');
+  // No ?view opens the standings.
+  const landing=await view({weekConfig:week,initialScorePayload:{events:night(on)},search:''});assert.equal(landing.doc.body.dataset.view,'standings','the page opens on the full field');
   const small=structuredClone(week);delete small.fieldEntries;delete small.competitionSize;delete small.fullFieldEntryCount;small.fullFieldReady=false;
   assert.equal(await (await board({weekConfig:small})).next(),null,'a week published without its field has no board');
   console.log('weekly full-field hand-over passed: states, holds, anonymous labels, a lost or failed feed, unverified rulings and a week without its field');

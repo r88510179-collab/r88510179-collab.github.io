@@ -10,7 +10,7 @@ export function fieldBoard(pane,strip,group='My entries') {
   const heading=el('h2','Full field'), input=el('input'), filter=el('select')
   input.type='search';input.placeholder='Find an entry';input.setAttribute('aria-label',input.placeholder)
   filter.setAttribute('aria-label','Show entries')
-  for (const title of ['All entries',group,'Following','Leaders']) filter.append(el('option',title))
+  for (const title of ['All entries','Following',group,'Leaders']) filter.append(el('option',title))
   const controls=el('div',null,'ff-tools'), count=el('p'), list=el('div'), summary=el('div')
   const lead=el('button'), note=el('span')
   lead.type='button';lead.title='Show every overall leader'
@@ -38,7 +38,7 @@ export function fieldBoard(pane,strip,group='My entries') {
     update(summary,pick?.picks?(pick.mine?group+' · ':'Following · ')+label(pick)+' · '+(pick.outlook||'Pending'):'')
     const q=input.value.trim().toLowerCase(), f=filter.selectedIndex
     const matches=rows.filter(r=>r.name.toLowerCase().includes(q)&&
-      (!f||f===1&&r.mine||f===2&&stars.has(r.id)||f===3&&r.rank===1))
+      (!f||f===1&&stars.has(r.id)||f===2&&r.mine||f===3&&r.lead))
     count.textContent=matches.length+' of '+rows.length+' entries · '+model.size+' ranked or pending · Tap to follow'
     const focus=doc.activeElement, anchor=list.contains(focus)?focus:null
     const y=anchor?.getBoundingClientRect().top
@@ -58,7 +58,7 @@ export function fieldBoard(pane,strip,group='My entries') {
       }
       const on=stars.has(r.id)
       node.setAttribute('aria-pressed',String(on))
-      node.classList.toggle('first',r.rank===1)
+      node.classList.toggle('first',r.lead)
       update(node.children[0],(r.rank?'#'+r.rank:'—')+'  '+r.name+(r.mine?' · '+group:'')+(on?' ★':''))
       update(node.children[1],r.picks?r.w+'–'+r.l+(r.back!=null?' · '+r.back+' back':''):'No picks')
       update(node.children[2],!r.picks?'':[

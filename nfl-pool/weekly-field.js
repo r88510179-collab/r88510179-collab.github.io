@@ -1,10 +1,10 @@
 // The full-field board: one event from weekly-app.js, one pure projection, one drawing. Nothing here grades, ranks or records an
 // official result, and nothing is sent anywhere.
-import {fieldRace} from './field-race.js?v=1'
-import {fieldBoard} from './field-board.js?v=1'
+import {fieldRace} from './field-race.js?v=2'
+import {fieldBoard} from './field-board.js?v=2'
 import {scoreChannel} from './score-channel.js?v=1'
 // The public score channel both pool apps can share. It has no address in this release, so no connection is ever opened and the
-// board follows the protected score feed alone. live-scores/README.md in the commercial repository lists what must be true first.
+// board follows the protected score feed alone. An address that cannot be used is the same as none: the board never waits for it.
 const SCORE_CHANNEL_URL=''
 const FRESH=30000
 const render=fieldBoard(document.getElementById('overallField'),document.getElementById('overallLead'),'Group')
@@ -15,10 +15,13 @@ let pool=null,shared=null,slate='',leave=()=>{},expiry
 function follow(){
   const next=pool?.games.some(g=>!g.final&&!g.void)?JSON.stringify([pool.season,pool.week,pool.games.map(g=>g.teams)]):''
   if(next===slate)return
-  leave();slate=next;shared=null
-  leave=next?scoreChannel({url:SCORE_CHANNEL_URL,season:pool.season,week:pool.week,
-    slate:pool.games.map((g,id)=>({id,away:g.teams[0],home:g.teams[1],kickoff:null})),
-    receive:event=>{shared=event;draw()}}):()=>{}
+  leave();slate=next;shared=null;leave=()=>{}
+  if(!next)return
+  try{
+    leave=scoreChannel({url:SCORE_CHANNEL_URL,season:pool.season,week:pool.week,
+      slate:pool.games.map((g,id)=>({id,away:g.teams[0],home:g.teams[1],kickoff:null})),
+      receive:event=>{shared=event;draw()}})
+  }catch(error){console.warn('The shared score channel is not used:',error?.message??error)}
 }
 // What the pool has settled stands: a void, a game on hold and a final of the protected feed. For the rest the channel says what is
 // being played, and its own finals stay provisional until the protected feed confirms them. A game it has no score for keeps the

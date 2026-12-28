@@ -244,7 +244,7 @@ await check('in the page’s own game rows (the games grid, and Home’s Game Wa
   }finally{delete globalThis.document;delete globalThis.location}
   const css=readFileSync(new URL('./pool-center.css',import.meta.url),'utf8');
   assert(css.includes('.game.live.is-stopped{padding-top:9px;border-top-color:var(--pc-hair);box-shadow:none}'),'no live rule over a stopped game');
-  assert(css.includes('.game.live.is-stopped .status{min-width:76px;padding:0;background:none;color:var(--pc-hold);font-weight:700}'),'and its status is not the red chip');
+  assert(css.includes('.game.live.is-stopped .status{min-width:76px;padding:0;background:none;color:var(--pc-hold);font-weight:700}'),'and its status is not the filled live label');
   assert.doesNotMatch(css,/#gamegrid \.game\.live\.is-stopped/,'the rule is not tied to the grid: Home’s rows take it too');
   // The Pick Board's card for such a game carries the page's own flag; the stylesheet reads it, so no script has to
   // mark a card the board redraws on every update.

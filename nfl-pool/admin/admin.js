@@ -55,52 +55,70 @@ function message(text,type='info'){$('message').className=`notice ${type}`;$('me
 function fileContextCurrent(file,generation){return !!file&&currentFile===file&&fileGeneration===generation}
 const absenceText=()=>String($('absenceConfirm').value??'');
 const absenceShown=()=>absenceText()===candidateAbsence;
-// Parsing suggests a game for validation only. A new review starts with no designation.
+// Parsing suggests a game for validation only. A new review starts with no designation, and only the publisher's own choice in
+// this review (designation) is one. The game and the permission are given for one publication by the person signed in: a new
+// review, a sign-in, a sign-out and a publication each end them.
+let designation=null;
 function releaseApproved(c){
   const cfg=c?.config,index=cfg?.tiebreakGameIndex;
-  return Number.isInteger(index)&&!!cfg.games[index]&&$('tiebreakGame').value===String(index)
+  return designation!==null&&designation===index&&!!cfg?.games[index]&&$('tiebreakGame').value===String(index)
     &&$('allowDisclosure').checked===true;
 }
+function endApproval(){designation=null;$('tiebreakGame').value='';$('allowDisclosure').checked=false}
 function canPublish(){return releaseApproved(candidate)&&!!session&&!!candidate&&publicationPreflight(candidate).length===0&&scheduleVerified&&candidateFile===currentFile&&candidateFileGeneration===fileGeneration&&competitionSizeCurrent(candidateCompetitionSize)&&totalEntriesShown()&&absenceShown()}
 function setBusy(on,text='Working…'){$('busy').hidden=!on;$('busyText').textContent=text;$('parseBtn').disabled=on||!currentFile;$('publishBtn').disabled=on||!canPublish();$('sendCode').disabled=on;$('verifyCode').disabled=on;$('season').disabled=on;$('totalEntries').disabled=on;$('absenceConfirm').disabled=on;$('detectedWeek').disabled=on;$('tiebreakGame').disabled=on;$('allowDisclosure').disabled=on;$('replaceLocked').disabled=on}
 function staleFileError(){const e=new Error('Selected file changed while validation was running.');e.name='StaleFileContext';return e}
 function assertFileContext(file,generation,operation=null){if(!fileContextCurrent(file,generation)||(operation!==null&&operation!==parseGeneration))throw staleFileError()}
-// Private lookup uses only the validated original in this tab. No mapping goes in the row.
-let aliasContext=null;
+// Private lookup. The names stay in this tab: they come from the validated original file and go into no row, request, log or
+// message. A field number belongs to one published sheet, so every answer first reads the published row again (another tab, a
+// replacement or a correction may have changed the week) and is given only while that row was made from exactly this file.
+let lookups=0;
 function clearLookup(){
-  $('aliasName').value='';$('aliasResult').textContent='';
+  lookups++;$('aliasName').value='';$('aliasResult').textContent='';
 }
-function forgetPublication(){
-  aliasContext=null;clearLookup();$('aliasLookup').open=false;$('publishResult').hidden=true;
+function closeLookup(){
+  clearLookup();$('aliasLookup').open=false;
 }
+const nameKey=value=>String(value??'').normalize('NFKC').replace(/\p{Cf}/gu,'').trim().replace(/\s+/g,' ').toLowerCase();
+const fieldNumber=i=>'field-'+String(i+1).padStart(3,'0');
 $('aliasLookup').addEventListener('toggle',()=>{if(!$('aliasLookup').open)clearLookup()});
-$('aliasName').addEventListener('input',()=>{$('aliasResult').textContent=''});
-$('findAlias').addEventListener('click',()=>{
-  if(!session||!candidate||aliasContext?.sheet!==candidate||!fileContextCurrent(candidateFile,candidateFileGeneration)){
-    forgetPublication();return;
-  }
-  const names=candidate.localFieldNames,rows=candidate.config.fieldEntries;
-  const key=value=>String(value??'').trim().replace(/\s+/g,' ').toLowerCase();
-  const name=key($('aliasName').value);
-  clearLookup();
-  const matches=name&&Array.isArray(names)&&names.length===rows.length?
-    names.flatMap((n,i)=>key(n)===name?[i]:[]):[];
-  const index=matches[0],id=rows[index]?.id;
-  $('aliasResult').textContent=matches.length===1&&id==='field-'+String(index+1).padStart(3,'0')?
-    `Week ${candidate.week} · Revision ${aliasContext.revision} · ${id}`:
-    'No unique match. Check the original sheet before sharing a number.';
+$('aliasName').addEventListener('input',()=>{lookups++;$('aliasResult').textContent=''});
+$('findAlias').addEventListener('click',async()=>{
+  const name=nameKey($('aliasName').value),sheet=candidate,file=candidateFile,generation=candidateFileGeneration;
+  clearLookup();const mine=lookups;
+  if(!sheet||!fileContextCurrent(file,generation)){closeLookup();return}
+  if(!session){$('aliasResult').textContent='Sign in to look up a field number.';return}
+  if(publishInFlight){$('aliasResult').textContent='Publishing is in progress. Look the number up when it has finished.';return}
+  $('aliasResult').textContent='Checking what is published…';
+  let said='The published week could not be checked, so no number is given. Try again.';
+  try{
+    const [row,digest]=await Promise.all([readWeek(sheet.config.season,sheet.config.week),sha256(file)]);
+    const names=sheet.localFieldNames,entries=row?.config?.fieldEntries;
+    if(row?.status!=='locked')said=`Week ${sheet.week} is not published yet. Field numbers count once it is.`;
+    else if(row.source_sha256!==digest)said=`Week ${sheet.week} was published from another file (revision ${row.revision}). Read that sheet here to look a number up.`;
+    else{
+      const matches=name&&Array.isArray(names)&&Array.isArray(entries)&&names.length===entries.length?names.flatMap((n,i)=>nameKey(n)===name?[i]:[]):[];
+      said=matches.length===1&&entries[matches[0]]?.id===fieldNumber(matches[0])?
+        `Week ${sheet.week} · Revision ${row.revision} · ${fieldNumber(matches[0])}`:
+        'No unique match. Check the original sheet before sharing a number.';
+    }
+  }catch{ /* Said above. The error could quote what was asked for, so it is neither shown nor logged. */ }
+  // A closed panel, a later search, another file or a sign-out in the meantime gets no late answer.
+  if(mine===lookups&&$('aliasLookup').open&&session&&candidate===sheet&&fileContextCurrent(file,generation)&&$('aliasName').value==='')$('aliasResult').textContent=said;
 });
-function invalidateParsedState(){forgetPublication();$('allowDisclosure').checked=false;$('tiebreakGame').value='';candidates=[];candidate=null;scheduleVerified=false;candidateFile=null;candidateFileGeneration=-1;candidateCompetitionSize=undefined;$('review').hidden=true;$('publishResult').hidden=true;$('weekChoice').hidden=true;$('replaceLocked').checked=false;$('publishBtn').disabled=true}
+function invalidateParsedState(){closeLookup();endApproval();candidates=[];candidate=null;scheduleVerified=false;candidateFile=null;candidateFileGeneration=-1;candidateCompetitionSize=undefined;$('review').hidden=true;$('publishResult').hidden=true;$('weekChoice').hidden=true;$('replaceLocked').checked=false;$('publishBtn').disabled=true}
 
 async function refreshSession(){
   const result=await neon.auth.getSession();
   const data=result?.data||null,user=data?.user||null,s=data?.session||null;
   if(result?.error)console.warn('Session check failed',result.error);
+  const signedIn=!!session;
   session=s&&user?{session:s,user}:null;
   if(session&&session.user?.email?.toLowerCase()!==ADMIN_EMAIL){await neon.auth.signOut();session=null}
+  if(!signedIn&&session)endApproval();
   renderAuth();
 }
-function renderAuth(){const signed=!!session;if(!signed){forgetPublication();$('allowDisclosure').checked=false}$('signedOut').hidden=signed;$('signedIn').hidden=!signed;$('signedEmail').textContent=signed?session.user.email:'';$('publishBtn').disabled=!canPublish();$('authState').textContent=signed?'AUTHORIZED':'SIGN IN REQUIRED';$('authState').className=`pill ${signed?'ok':'warn'}`}
+function renderAuth(){const signed=!!session;if(!signed){closeLookup();endApproval()}$('signedOut').hidden=signed;$('signedIn').hidden=!signed;$('signedEmail').textContent=signed?session.user.email:'';$('publishBtn').disabled=!canPublish();$('authState').textContent=signed?'AUTHORIZED':'SIGN IN REQUIRED';$('authState').className=`pill ${signed?'ok':'warn'}`}
 function setCurrentFile(file){
   if(publishInFlight){message('Publishing is in progress. Wait for it to finish before changing files.','info');return}
   fileGeneration++;parseGeneration++;currentFile=file||null;invalidateParsedState();setBusy(false);
@@ -259,16 +277,16 @@ async function prepareCandidate(c,sourceFile,sourceGeneration,operation,typedAbs
 }
 
 function renderReview(){
-  forgetPublication();
+  closeLookup();endApproval();$('publishResult').hidden=true;
   if(!candidate)return;$('review').hidden=false;const cfg=candidate.config;$('reviewTitle').textContent=`${cfg.season} · Week ${cfg.week} · ${cfg.games.length} games · ${cfg.competitionSize||cfg.participants.length} entries`;
   $('gameReview').innerHTML=cfg.games.map((g,i)=>`<tr><td>${i+1}</td><td><b>${g.awayNumber}</b> ${esc(g.awayName||g.away)}</td><td>at</td><td><b>${g.homeNumber}</b> ${esc(g.homeName||g.home)}</td><td>${esc(g.date||'—')}</td></tr>`).join('');
   $('entryReview').innerHTML=cfg.participants.map(p=>{const blank=trackedNoSubmission(p);return`<tr><td>${esc(p.displayName)}</td><td class="nums">${blank?'NO PICKS SUBMITTED':p.pickNumbers.join(' ')}</td><td><b>${blank?'—':esc(p.tiebreak)}</b></td></tr>`}).join('');
   const tb=$('tiebreakGame'),approval=$('allowDisclosure');
   tb.innerHTML='<option value="">Choose the designated game</option>'+cfg.games.map((g,i)=>`<option value="${i}">${i+1}. ${esc(g.away)} at ${esc(g.home)}</option>`).join('');
-  tb.value='';approval.checked=false;
+  tb.value='';
   tb.onchange=()=>{
-    approval.checked=false;
-    if(tb.value!=='')cfg.tiebreakGameIndex=Number(tb.value);
+    approval.checked=false;designation=tb.value===''?null:Number(tb.value);
+    if(designation!==null)cfg.tiebreakGameIndex=designation;
     $('publishBtn').disabled=publishInFlight||!canPublish();
   };
   approval.onchange=()=>{$('publishBtn').disabled=publishInFlight||!canPublish()};
@@ -313,7 +331,7 @@ const sameInstant=(a,b)=>Number.isFinite(Date.parse(a))&&Date.parse(a)===Date.pa
 const writeIdentity=row=>row&&{season:row.season,week:row.week,revision:row.revision,source_sha256:row.source_sha256,updated_at:row.updated_at,status:row.status,config:canonicalJson(row.config)};
 const sameWrite=(row,w)=>!!row&&!!w&&row.season===w.season&&row.week===w.week&&row.revision===w.revision&&row.source_sha256===w.source_sha256&&sameInstant(row.updated_at,w.updated_at)&&row.status===w.status&&w.config!==null&&canonicalJson(row.config)===w.config;
 const attemptLanded=(row,attempt)=>sameWrite(row,attempt)&&row.status==='locked';
-function markPublished(attempt,note=''){if(fileContextCurrent(attempt.file,attempt.generation)){message(`Week ${attempt.week} published and locked successfully. Revision ${attempt.revision}.${note}`,'success');aliasContext={sheet:candidate,revision:attempt.revision};$('publishResult').hidden=false;$('trackerLink').href=`../?season=${attempt.season}&week=${attempt.week}`;$('replaceLocked').checked=false}}
+function markPublished(attempt,note=''){if(fileContextCurrent(attempt.file,attempt.generation)){message(`Week ${attempt.week} published and locked successfully. Revision ${attempt.revision}.${note}`,'success');$('publishResult').hidden=false;$('trackerLink').href=`../?season=${attempt.season}&week=${attempt.week}`;$('replaceLocked').checked=false;endApproval()}}
 function requireRevalidation(text){parseGeneration++;invalidateParsedState();message(text,'error')}
 async function reportWriteOutcome(attempt,error){
   const base=error?.message||String(error),code=error?.code?` (${error.code})`:'';
@@ -337,12 +355,12 @@ $('publishBtn').addEventListener('click',async()=>{
   if(!releaseApproved(publishCandidate)){message('Choose the designated game and confirm permission to publish after the deadline.','error');return}
   const preflightErrors=publicationPreflight(publishCandidate);
   if(preflightErrors.length){message('Publish blocked: '+preflightErrors.join(' · '),'error');$('publishBtn').disabled=true;return}
-  forgetPublication();publishInFlight=true;$('file').disabled=true;setBusy(true,'Publishing and locking week…');message('');
+  closeLookup();$('publishResult').hidden=true;publishInFlight=true;$('file').disabled=true;setBusy(true,'Publishing and locking week…');message('');
   const cfg=structuredClone(publishCandidate.config),configSnapshot=JSON.stringify(publishCandidate.config),replaceLocked=$('replaceLocked').checked,errors=validateConfig(cfg);
   const assertPublishContext=()=>{if(!releaseApproved(publishCandidate)||!fileContextCurrent(publishFile,publishGeneration)||candidate!==publishCandidate||candidateFile!==publishFile||candidateFileGeneration!==publishGeneration||!scheduleVerified||JSON.stringify(publishCandidate.config)!==configSnapshot||candidateCompetitionSize!==publishCompetitionSize||!competitionSizeCurrent(publishCompetitionSize)||!absenceShown())throw staleFileError()};
   let attempt=null;
   try{
-    if(cfg.fieldEntries.some((e,i)=>e.id!=='field-'+String(i+1).padStart(3,'0')))throw new Error('Verify anonymous field numbers before publishing.');
+    if(cfg.fieldEntries.some((e,i)=>e.id!==fieldNumber(i)))throw new Error('Verify anonymous field numbers before publishing.');
     if(errors.length||publicationPreflight(publishCandidate).length)throw new Error([...errors,...publicationPreflight(publishCandidate)].join(' · '));
     assertPublishContext();
     // HDC-14: an absence exception holds only while the week's feed still lists no game of either team; it is re-checked

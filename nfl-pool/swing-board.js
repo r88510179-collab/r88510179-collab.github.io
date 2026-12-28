@@ -8,7 +8,7 @@
 // Nothing is fetched, graded or ranked here and no timer is started: weekly-app.js says when its state may have changed
 // (poolcenter:update). While the board cannot be drawn, the list weekly-app.js renders stays on screen instead.
 // Each game is drawn short (teams, the field's split, who is on which side); what either result would do opens under it.
-import {buildSwingCard} from './swing-card.js?v=1';
+import {buildSwingCard} from './swing-card.js?v=2';
 import {markMap} from './entry-marks.js?v=1';
 
 const esc=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));

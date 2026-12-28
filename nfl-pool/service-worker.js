@@ -1,34 +1,34 @@
 'use strict';
-const CACHE='pool-center-shell-v46';
+const CACHE='pool-center-shell-v47';
 const SHELL=[
   './',
   './index.html',
   './style.css?v=premium-v3',
   './slate.css?v=slate-v1',
   './weekly.css?v=premium-v3',
-  './weekly-app.js?v=weekly-v30',
-  './weekly-field.js?v=1',
-  './field-race.js?v=1',
+  './weekly-app.js?v=weekly-v31',
+  './weekly-field.js?v=2',
+  './field-race.js?v=2',
   './score-channel.js?v=1',
-  './field-board.js?v=1',
-  './field-board.css?v=1',
+  './field-board.js?v=2',
+  './field-board.css?v=2',
   './public-math.js?v=3',
   './survivor.css?v=4',
   './survivor-app.js?v=12',
   './survivor-math.js?v=7',
   './contest-rulings.js?v=2',
   './score-feed-proxy.js?v=2',
-  './pool-alerts.mjs?v=2',
+  './pool-alerts.mjs?v=3',
   './push-client.mjs?v=2',
   './pool-alerts.css?v=1',
   './pwa.js?v=1',
   './share-card.js?v=2',
-  './swing-card.js?v=1',
-  './share-ui.js?v=5',
-  './share-render.js?v=2',
-  './results-card.js?v=2',
+  './swing-card.js?v=2',
+  './share-ui.js?v=6',
+  './share-render.js?v=3',
+  './results-card.js?v=3',
   './share.css?v=2',
-  './home-dashboard.js?v=4',
+  './home-dashboard.js?v=5',
   './home-dashboard.css?v=2',
   './picks-mobile.js?v=6',
   './picks-mobile.css?v=5',
@@ -36,11 +36,11 @@ const SHELL=[
   './season-record.css?v=1',
   './week-date-range.js?v=2',
   './week-selector.css?v=1',
-  './pool-center.css?v=2',
+  './pool-center.css?v=3',
   './theme.js?v=1',
-  './app-status.js?v=2',
+  './app-status.js?v=3',
   './insights.js?v=1',
-  './swing-board.js?v=1',
+  './swing-board.js?v=2',
   './entry-marks.js?v=1',
   './manifest.webmanifest',
   './assets/pool-center-icon.svg',
@@ -69,6 +69,10 @@ function isAdminPath(pathname){
 // Install fetches each shell asset from the origin (cache:'reload'), never from a still-fresh HTTP-cache copy, so a new
 // shell cache holds one deployment and the HTTP cache is refreshed with it. Cache.addAll stays all-or-nothing.
 self.addEventListener('install',event=>{
+  // Chromium can start a page load before this worker runs (ServiceWorkerAutoPreload) and hand it that answer, taken from the
+  // HTTP cache, whatever cache mode the fetch below names. A page from before a deploy could then be stored in this shell.
+  // Routing page loads to the fetch handler is the documented way out of that; a browser without the API needs nothing.
+  try{event.addRoutes?.({condition:{requestMode:'navigate'},source:'fetch-event'})?.catch?.(()=>{})}catch{}
   event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(SHELL.map(asset=>new Request(asset,{cache:'reload'})))).then(()=>self.skipWaiting()));
 });
 self.addEventListener('activate',event=>{
@@ -111,7 +115,7 @@ self.addEventListener('fetch',event=>{
   // The typefaces never change under a name, and install has already fetched them from the origin into this shell cache:
   // they are served from it, and from the network only where the cache has no copy.
   if(url.pathname.startsWith('/nfl-pool/assets/fonts/')){event.respondWith(caches.match(request).then(hit=>hit||fetch(request)));return}
-  if(/\.(?:css|js|svg|webmanifest)$/i.test(url.pathname)||url.pathname.endsWith('/')){
+  if(/\.(?:css|m?js|svg|webmanifest)$/i.test(url.pathname)||url.pathname.endsWith('/')){
     event.respondWith(networkFirst(request));
   }
 });

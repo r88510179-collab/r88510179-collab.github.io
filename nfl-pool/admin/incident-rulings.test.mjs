@@ -942,7 +942,7 @@ await regression('rulings.html loads score-feed-proxy.js before the module and n
   assert.deepEqual(scripts,['../score-feed-proxy.js?v=2','rulings-admin.js?v=2'],'HDC-14 loads rulings-admin.js v2');
   assert.match(pageHtml,/<script type="module" src="rulings-admin\.js\?v=2"><\/script>/);
   assert.doesNotMatch(pageHtml+(adminSource||''),/weekly-app\.js|survivor-app\.js/);
-  assert.match(pageHtml,/href="admin\.css\?v=premium-v3"/);assert.match(pageHtml,/href="\.\/"/);assert.match(pageHtml,/href="survivor\.html"/);
+  assert.match(pageHtml,/href="admin\.css\?v=premium-v5"/);assert.match(pageHtml,/href="\.\/"/);assert.match(pageHtml,/href="survivor\.html"/);
 });
 await regression('rulings-admin.js uses the existing Neon client and auth pattern and imports only incident-rulings.js v2 (HDC-14)',()=>{
   assert(adminSource,'rulings-admin.js must exist');

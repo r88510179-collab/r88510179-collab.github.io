@@ -171,6 +171,15 @@ try{
     await permission.check();
     assert.equal(await admin.page.locator('#publishBtn').isEnabled(),true);
 
+    // The private lookup reads what is published each time, so it answers a moment after the press.
+    const lookup=async name=>{
+      await admin.page.locator('#aliasName').fill(name);await admin.page.locator('#findAlias').click();
+      const answer=admin.page.locator('#aliasResult');await answer.filter({hasText:/^(?:Week |No unique match)/}).waitFor({timeout:20000});return answer.textContent();
+    };
+    await admin.page.locator('#aliasLookup summary').click();
+    assert.equal(await lookup(SYNTHETIC.fieldNames[0]),`Week ${SYNTHETIC.week} is not published yet. Field numbers count once it is.`);
+    assert.equal(await permission.isChecked(),true,'looking a number up changes no approval');
+
     await admin.page.locator('#publishBtn').click();
     await admin.page.locator('#message').getByText(`Week ${SYNTHETIC.week} published and locked successfully. Revision 1.`).waitFor({timeout:20000});
     const table=await db(admin),row=table.rows[0],config=row.config;
@@ -187,14 +196,11 @@ try{
     assert.deepEqual([config.fullFieldReady,config.fullFieldEntryCount,config.competitionSize],[true,2,6],label+': complete field');
     for(const name of SYNTHETIC.fieldNames)assert(!JSON.stringify(row).includes(name),'Source participant names cannot be stored');
     assert.equal(admin.library.pinned,1,label+': Weekly Admin read the workbook with the pinned reader');
+    assert.deepEqual([await permission.isChecked(),await game.inputValue(),await admin.page.locator('#publishBtn').isDisabled()],[false,'',true],label+': one permission is for one publication');
     await admin.page.locator('#aliasLookup summary').click();
-    await admin.page.locator('#aliasName').fill(SYNTHETIC.fieldNames[0]);
-    await admin.page.locator('#findAlias').click();
-    assert.equal(await admin.page.locator('#aliasResult').textContent(),`Week ${SYNTHETIC.week} · Revision 1 · field-001`);
+    assert.equal(await lookup(SYNTHETIC.fieldNames[0]),`Week ${SYNTHETIC.week} · Revision 1 · field-001`);
     assert.equal(await admin.page.locator('#aliasName').inputValue(),'');
-    await admin.page.locator('#aliasName').fill('Unknown participant');
-    await admin.page.locator('#findAlias').click();
-    assert.match(await admin.page.locator('#aliasResult').textContent(),/^No unique match/);
+    assert.match(await lookup('Unknown participant'),/^No unique match/);
     assert.equal((await db(admin)).writes,1,'private lookup writes nothing');
     published[file.extension]=row;
     await admin.context.close();

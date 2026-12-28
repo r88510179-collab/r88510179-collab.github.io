@@ -1,6 +1,6 @@
 // Share Studio renderer: every shareable card drawn in the Pool Center look (pool-center.css): a printed sports page under
 // a reversed nameplate band, with a kicker, a gothic headline, a verdict line, hairline tables whose records are reverse
-// slugs (the leader's in red) and a sign-off. Flat ink on paper, no images, gradients or shadows, so drawing never needs
+// slugs (the leader's in the accent) and a sign-off. Flat ink on paper, no images, gradients or shadows, so drawing never needs
 // the network and can never taint the canvas. A card is a still picture, so a week in progress is stamped with the
 // time it shows ("AS OF 4:12 PM EST"), never with the word LIVE. Three formats
 // (Post 4:5, Story 9:16, Square 1:1) and two looks (Paper, Night). No DOM and no scoring: a card is drawn only from the
@@ -15,10 +15,12 @@ export const FORMATS=Object.freeze({
   story:Object.freeze({id:'story',label:'Story',ratio:'9:16',width:1080,height:1920}),
   square:Object.freeze({id:'square',label:'Square',ratio:'1:1',width:1080,height:1080})
 });
-// The same inks as the page's two themes.
+// The same inks as the page's two themes, token for token (pool-center.css): Paper is the light theme, Night the dark one.
+// The accent is the page's slate; red is the loss ink alone. app-shell.test.mjs compares every ink here with the token the
+// page resolves, so a card cannot drift from the page.
 export const LOOKS=Object.freeze({
-  paper:Object.freeze({id:'paper',label:'Paper',bg:'#F3EFE6',ink:'#17140F',ink2:'#4A4338',ink3:'#645C4F',hair:'#D8CFBD',sunken:'#E8E2D4',track:'#D3C9B5',accent:'#D0262E',accentInk:'#B01C24',onAccent:'#FFFFFF',win:'#17713F',loss:'#B01C24',warn:'#7A5200'}),
-  night:Object.freeze({id:'night',label:'Night',bg:'#13110E',ink:'#F4EFE5',ink2:'#C4BBAB',ink3:'#9A9181',hair:'#3A342B',sunken:'#28241E',track:'#3F392E',accent:'#E0303A',accentInk:'#FF7B80',onAccent:'#FFFFFF',win:'#57D08F',loss:'#FF8A8E',warn:'#F0B94F'})
+  paper:Object.freeze({id:'paper',label:'Paper',bg:'#F3EFE6',ink:'#17140F',ink2:'#4A4338',ink3:'#645C4F',hair:'#D8CFBD',sunken:'#E8E2D4',track:'#D3C9B5',accent:'#374452',accentInk:'#314357',onAccent:'#FFFFFF',win:'#17713F',loss:'#B01C24',warn:'#7A5200'}),
+  night:Object.freeze({id:'night',label:'Night',bg:'#13110E',ink:'#F4EFE5',ink2:'#C4BBAB',ink3:'#9A9181',hair:'#3A342B',sunken:'#28241E',track:'#3F392E',accent:'#5C7084',accentInk:'#C4D6E8',onAccent:'#FFFFFF',win:'#57D08F',loss:'#FF8A8E',warn:'#F0B94F'})
 });
 // The faces the cards are set in (the page's own, served from assets/fonts). share-ui.js asks the browser to load each
 // before drawing; where one is missing the stacks below fall back to a condensed or plain system face.
@@ -65,7 +67,7 @@ function put(ctx,L,value,x,y,o){
   return f;
 }
 const rule=(ctx,x,y,w,h,color)=>{ctx.fillStyle=color;ctx.fillRect(x,y,w,h)};
-// A status as a printed stamp: filled for FINAL (ink) and for a week in progress (red), outlined for anything
+// A status as a printed stamp: filled for FINAL (ink) and for a week in progress (the accent), outlined for anything
 // qualified. Returns its width; drawn ending at xRight.
 function stamp(ctx,L,T,label,tone,xRight,baseline,{size=28,max=520}={}){
   const o={size,weight:700,family:TEXT,track:.06,upper:true,max:max-28,min:18},f=fit(ctx,label,o),w=f.width+28,h=Math.round(f.size*1.62),x=xRight-w,y=baseline-Math.round(f.size*1.12),color=T[TONE[tone]||'ink2'];
@@ -101,7 +103,7 @@ const stampOf=(card,status=card.status)=>status.label==='LIVE'?{...status,label:
 
 // ---- The page furniture: nameplate, kicker and stamp, headline, dek, dateline.
 function nameplate(ctx,L,T,F,issue){
-  // A band the width of the card, reversed (ink on Paper, paper on Night), the red mark at its left edge.
+  // A band the width of the card, reversed (ink on Paper, paper on Night), the accent mark at its left edge.
   const W=F.width,top=F.id==='story'?120:0,h=132,base=top+h-38;
   rule(ctx,0,top,W,h,T.ink);rule(ctx,MARGIN,top+34,14,h-68,T.accent);
   put(ctx,L,'Pool Center',MARGIN+34,base,{size:82,upper:true,color:T.bg,max:520,role:'brand'});
@@ -345,8 +347,8 @@ export function asShared(card,snapshot=null){
   const games=card.contest==='dashboard'?snapshot?.pickem?.games:snapshot?.games,apart=text=>apartFromPlaying(text,games);
   const status=st=>st&&typeof st.detail==='string'&&apart(st.detail)!==st.detail?{...st,detail:apart(st.detail)}:st;
   if(games){card={...card,...(card.status?{status:status(card.status)}:{}),summary:apart(card.summary),alt:apart(card.alt)};if(card.pickem?.status)card.pickem={...card.pickem,status:status(card.pickem.status)}}
-  // A Pick'em week that has not started is said so: its stamp is outlined NOT STARTED, not "as of" a time in the red of a
-  // week in progress, and its words never call it in progress. Survivor's own status is left as the card builder made it.
+  // A Pick'em week that has not started is said so: its stamp is outlined NOT STARTED, not "as of" a time on the filled stamp
+  // of a week in progress, and its words never call it in progress. Survivor's own status is left as the card builder made it.
   const dash=card.contest==='dashboard',idle=card.contest!=='survivor'&&notStarted(games)&&(dash?card.pickem?.status:card.status)?.label==='LIVE';
   if(idle){const said=st=>({...st,label:'NOT STARTED',tone:'idle'});card=dash?{...card,pickem:{...card.pickem,status:said(card.pickem.status)}}:{...card,status:said(card.status)}}
   const keep=namesWithTheWord(card);

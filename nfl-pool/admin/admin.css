@@ -78,3 +78,10 @@ button{font:inherit}
   #entryReview .nums{white-space:normal;min-width:0}
 }
 @media(display-mode:standalone){.admin-wrap{padding-top:max(12px,env(safe-area-inset-top))}}
+/* The confirmation row and the private lookup: every control is a full 44px target. */
+.publish-box .replace{min-height:44px}
+#aliasLookup{margin-top:12px;border-top:1px solid var(--admin-line)}
+#aliasLookup summary{min-height:44px;padding:12px 0;box-sizing:border-box;cursor:pointer;font-weight:700}
+#aliasLookup label,#aliasLookup output,#aliasLookup small{display:block;margin:6px 0}
+#aliasLookup input,#aliasLookup button{min-height:44px;box-sizing:border-box;border:1px solid var(--admin-line);border-radius:9px;background:#090c11;color:var(--text);padding:0 12px;font:inherit;font-size:16px}
+#aliasLookup input{width:min(100%,360px)}

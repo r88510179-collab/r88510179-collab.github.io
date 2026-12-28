@@ -7,32 +7,39 @@
    Tokens: --pc-* are the system. The old tokens (--bg, --text, --line, --green ...) are pointed at them so anything this
    sheet does not name still follows the theme. Themes: light by default, dark when the device asks for it, and
    data-theme="light" or "dark" on <html> (set by theme.js from the Appearance control) overrides the device.
-   Sizes: body text 15px, small 13px, captions 12px, labels never under 11px. Targets: 44px. */
+   Sizes: body text 15px, small 13px, captions 12px, labels never under 11px. Targets: 44px.
+
+   Colour: a neutral palette of paper, ink and one slate accent. The accent fills only the nameplate mark, the leader's
+   marks and what is in progress. Red is --pc-loss alone: a loss, a wrong pick or an error. The old --red token, which
+   the page's scripts paint the status dot with when the feed fails or the week is on hold, points at it. Every colour
+   token is set here, once for each theme, and in no other sheet: app-shell.test.mjs resolves the page's stylesheets in
+   the order the page loads them and checks the result. The full-field board keeps two tokens of its own in
+   field-board.css: gold for first place and the ring around a followed entry. */
 @font-face{font-family:"League Gothic";src:url("assets/fonts/league-gothic.woff2") format("woff2");font-weight:400;font-stretch:75% 100%;font-style:normal;font-display:swap}
 @font-face{font-family:"Public Sans";src:url("assets/fonts/public-sans.woff2") format("woff2");font-weight:100 900;font-style:normal;font-display:swap}
 @font-face{font-family:"Gelasio";src:url("assets/fonts/gelasio-italic.woff2") format("woff2");font-weight:400;font-style:italic;font-display:swap}
 :root{
   color-scheme:light;
   --pc-bg:#F3EFE6;--pc-surface:#FBF8F2;--pc-sunken:#E8E2D4;--pc-ink:#17140F;--pc-ink-2:#4A4338;--pc-ink-3:#645C4F;--pc-hair:#D8CFBD;--pc-rule:#17140F;
-  --pc-accent:#D0262E;--pc-accent-ink:#B01C24;--pc-on-accent:#FFFFFF;--pc-win:#17713F;--pc-loss:#B01C24;--pc-warn:#7A5200;--pc-info:#5B3FB5;--pc-hold:#9A4A08;
+  --pc-accent:#374452;--pc-accent-ink:#314357;--pc-on-accent:#FFFFFF;--pc-win:#17713F;--pc-loss:#B01C24;--pc-warn:#7A5200;--pc-info:#435568;--pc-hold:#9A4A08;
   --pc-shadow:0 18px 44px #17140F38;--pc-scrim:#17140F99;--pc-focus:#17140F;--pc-track:#D3C9B5;--pc-logo-blend:multiply;
   --pc-display:"League Gothic","Arial Narrow","Roboto Condensed",sans-serif-condensed,Impact,sans-serif;
   --pc-text:"Public Sans",system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
   --pc-serif:"Gelasio",Georgia,"Times New Roman",serif;
   --pc-gutter:16px;--pc-row:9px;
   --bg:var(--pc-bg);--panel:var(--pc-surface);--panel2:var(--pc-surface);--panel3:var(--pc-sunken);--line:var(--pc-hair);--line2:var(--pc-ink-3);--text:var(--pc-ink);--muted:var(--pc-ink-2);--dim:var(--pc-ink-3);
-  --red:var(--pc-accent);--red2:var(--pc-accent-ink);--redGlow:transparent;--silver:var(--pc-ink);--green:var(--pc-win);--gold:var(--pc-warn);--orange:var(--pc-hold);--shadow:var(--pc-shadow);
+  --red:var(--pc-loss);--red2:var(--pc-loss);--redGlow:transparent;--silver:var(--pc-ink);--green:var(--pc-win);--gold:var(--pc-warn);--orange:var(--pc-hold);--shadow:var(--pc-shadow);
 }
 @media(prefers-color-scheme:dark){:root:not([data-theme="light"]){
   color-scheme:dark;
   --pc-bg:#13110E;--pc-surface:#1C1915;--pc-sunken:#28241E;--pc-ink:#F4EFE5;--pc-ink-2:#C4BBAB;--pc-ink-3:#9A9181;--pc-hair:#3A342B;--pc-rule:#CFC6B4;
-  --pc-accent:#E0303A;--pc-accent-ink:#FF7B80;--pc-on-accent:#FFFFFF;--pc-win:#57D08F;--pc-loss:#FF8A8E;--pc-warn:#F0B94F;--pc-info:#B9A7FF;--pc-hold:#FFB070;
+  --pc-accent:#5C7084;--pc-accent-ink:#C4D6E8;--pc-on-accent:#FFFFFF;--pc-win:#57D08F;--pc-loss:#FF8A8E;--pc-warn:#F0B94F;--pc-info:#B6C3CD;--pc-hold:#FFB070;
   --pc-shadow:0 18px 44px #000000b3;--pc-scrim:#000000b3;--pc-focus:#F4EFE5;--pc-track:#3F392E;--pc-logo-blend:normal;
 }}
 :root[data-theme="dark"]{
   color-scheme:dark;
   --pc-bg:#13110E;--pc-surface:#1C1915;--pc-sunken:#28241E;--pc-ink:#F4EFE5;--pc-ink-2:#C4BBAB;--pc-ink-3:#9A9181;--pc-hair:#3A342B;--pc-rule:#CFC6B4;
-  --pc-accent:#E0303A;--pc-accent-ink:#FF7B80;--pc-on-accent:#FFFFFF;--pc-win:#57D08F;--pc-loss:#FF8A8E;--pc-warn:#F0B94F;--pc-info:#B9A7FF;--pc-hold:#FFB070;
+  --pc-accent:#5C7084;--pc-accent-ink:#C4D6E8;--pc-on-accent:#FFFFFF;--pc-win:#57D08F;--pc-loss:#FF8A8E;--pc-warn:#F0B94F;--pc-info:#B6C3CD;--pc-hold:#FFB070;
   --pc-shadow:0 18px 44px #000000b3;--pc-scrim:#000000b3;--pc-focus:#F4EFE5;--pc-track:#3F392E;--pc-logo-blend:normal;
 }
 
@@ -309,7 +316,7 @@ tbody tr:first-child td{border-top:0}
 .standings td.entry{font-size:15px}
 .standings td.w,.standings td.l{font:400 28px/1 var(--pc-display)}
 .leadrow td{background:none}
-/* Wins and losses are told by their columns, not by colour; only the leader's wins are red. */
+/* Wins and losses are told by their columns, not by colour; only the leader's wins are set in the accent ink. */
 .standings td.w{color:var(--pc-ink)}
 .standings td.l{color:var(--pc-ink-2)}
 .leadrow td:first-child{box-shadow:inset 3px 0 0 var(--pc-accent);color:var(--pc-accent-ink)}
@@ -416,7 +423,7 @@ td.void .pick-result,td.hold .pick-result{font-size:11px;font-weight:700}
 .pm-card,.pm-card.pm-kind-live,.pm-card.pm-kind-tie,.pm-card.pm-kind-void,.pm-card.pm-kind-hold,.pm-card.is-expanded{border:0;border-top:1px solid var(--pc-hair);border-radius:0;background:none;box-shadow:none;overflow:visible}
 .pm-card.pm-kind-live{border-top-color:transparent;box-shadow:inset 0 3px 0 var(--pc-accent)}
 /* A snapshot from a page that does not say which games are halted or stopped (haltedAs, stopped) still draws a game it reports
-   a problem on as live, with the page's own flag. Such a game is not being played: no red rule, no red chip, and no LIVE
+   a problem on as live, with the page's own flag. Such a game is not being played: no live rule, no live chip, and no LIVE
    beside the flag. The page now says it (picks-mobile.js effectiveKind): its card is HALTED or NOT VERIFIED and has no live look. */
 .pm-card.pm-kind-live:has(.pm-flag-issue){border-top-color:var(--pc-hair);box-shadow:none}
 .pm-card.pm-kind-live:has(.pm-flag-issue) .pm-moment{padding:0;background:none;color:var(--pc-hold)}

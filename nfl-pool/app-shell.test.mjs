@@ -2,11 +2,14 @@
 // own contract (pool-center.css and the page that loads it): both themes define every token, text meets WCAG AA contrast on
 // every surface it sits on, nothing is set under 11px, there are no pills, glows or blurs, focus is always visible, motion
 // respects the device setting, and the page loads the sheet last with its typefaces preloaded and its theme applied before
-// the first paint.
+// the first paint. The colours are checked twice: as pool-center.css declares them, and as a browser resolves them from
+// every stylesheet the page loads, in the page's order (the full-field board's gold and focus ring among them), so a token
+// another sheet re-declares, or an accent too dark to see, fails here. The share cards' inks are held to the same values.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {STORAGE_KEY,CHOICES,THEME_COLORS,normalizeChoice,readChoice,writeChoice,resolvedTheme,applyChoice,boot as bootTheme} from './theme.js';
 import {NO_WEEKS,pageStatus,boot as bootStatus,markScrollRegions} from './app-status.js';
+import {LOOKS} from './share-render.js';
 
 const failures=[];
 const check=async(name,fn)=>{try{await fn()}catch(error){failures.push(`${name}: [${error?.code||error?.name}] ${error?.message||error}`)}};
@@ -110,7 +113,7 @@ await check('boot marks the page’s state, shows the line only when there is so
       pickemAnswer={ready:true,feed:{failed:true}};update();update();update();assert.deepEqual([writes,value.startsWith('Scores are not reaching this page.')],[1,true],'three refreshes with the same outage say it once');
       pickemAnswer={ready:true,feed:{failed:false}};update();update();assert.deepEqual([writes,value],[2,'']);Object.defineProperty(text,'textContent',{configurable:true,writable:true,value})}
     assert.equal(lead.dataset.fit,'short','one name is a headline');assert.equal(doc.body.dataset.groupLevel,'false');
-    pickemAnswer={ready:true,feed:{failed:false},entries:[{name:'D.C.',leader:true},{name:'JC',leader:true}]};update();assert.equal(doc.body.dataset.groupLevel,'true','a level group has no leader to mark in red');
+    pickemAnswer={ready:true,feed:{failed:false},entries:[{name:'D.C.',leader:true},{name:'JC',leader:true}]};update();assert.equal(doc.body.dataset.groupLevel,'true','a level group has no leader to mark');
     pickemAnswer={ready:true,feed:{failed:false},entries:[{name:'D.C.',leader:true},{name:'JC',leader:false}]};update();assert.equal(doc.body.dataset.groupLevel,'false');
     pickemAnswer={ready:true,feed:{failed:false},entries:[{name:'D.C.',leader:true}]};update();assert.equal(doc.body.dataset.groupLevel,'false','one entry alone is its own leader');
     // Scores that have not arrived grade nothing, so nobody leads; and while another week loads, the week on screen keeps its mark.
@@ -211,6 +214,120 @@ await check('text meets WCAG AA (4.5:1) on every surface it is set on, in both t
     assert(contrast(t['pc-focus'],t['pc-bg'])>=3&&contrast(t['pc-accent'],t['pc-bg'])>=3&&contrast(t['pc-rule'],t['pc-bg'])>=3,`${theme}: focus ring, accent and rules against the page`);
   }
 });
+// ---- The colours a visitor really gets. The two checks above read pool-center.css alone. A browser reads every stylesheet
+// the page loads, in the page's order, and on the root element the more specific rule wins, then the later one. What follows
+// resolves the root's custom properties that way for the four appearances a visitor can be in (a light or a dark device, on
+// System or with Light or Dark chosen), so a token another sheet re-declares, or a theme block that stops applying, changes
+// what is checked here exactly as it changes the page.
+const styleTags=[...page.matchAll(/<link rel="stylesheet" href="([^"?]+)(?:\?[^"]*)?">|<style>([\s\S]*?)<\/style>/g)];
+const sheets=styleTags.map(m=>m[1]?{name:m[1],text:readFileSync(new URL(`./${m[1]}`,import.meta.url),'utf8')}:{name:'the page’s own style block',text:m[2]});
+const uncommented=text=>text.replace(/\/\*[\s\S]*?\*\//g,'');
+// A sheet as its rules: each with its selectors, its declarations and the media queries it sits in.
+function rulesOf(text,media=[]){
+  const rules=[];let at=0;
+  while(at<text.length){
+    const open=text.indexOf('{',at);if(open<0)break;
+    let depth=0,close=open;for(;close<text.length;close++){if(text[close]==='{')depth++;else if(text[close]==='}'&&--depth===0)break}
+    const prelude=text.slice(at,open).trim(),body=text.slice(open+1,close);at=close+1;
+    if(prelude.startsWith('@media'))rules.push(...rulesOf(body,[...media,prelude]));
+    else if(!prelude.startsWith('@'))rules.push({selectors:prelude.split(',').map(selector=>selector.trim()),body,media});
+  }
+  return rules;
+}
+const sheetRules=sheets.map(sheet=>({name:sheet.name,rules:rulesOf(uncommented(sheet.text))}));
+// A selector that can only be the root element (html, :root or both, then conditions on data-theme) with its specificity
+// there, or null when it is another element's or does not hold in this appearance.
+const ROOT=/^(html)?(:root)?((?:\[data-theme="(?:light|dark)"\]|:not\(\[data-theme="(?:light|dark)"\]\))*)$/;
+function rootSpecificity(selector,appearance){
+  const m=ROOT.exec(selector.replace(/\s+/g,''));if(!m||!(m[1]||m[2]))return null;
+  let classes=m[2]?1:0;
+  for(const [,negated,theme] of m[3].matchAll(/(:not\()?\[data-theme="(light|dark)"\]\)?/g)){classes++;if((appearance.chosen===theme)===Boolean(negated))return null}
+  return classes*10+(m[1]?1:0);
+}
+// A media query on the device's colour scheme is decided by the appearance, and print is not the screen. Any other (a
+// width, reduced motion, an installed app) can hold on some device, so its rules count.
+const mediaHolds=(media,appearance)=>media.every(query=>/prefers-color-scheme:\s*dark/.test(query)?appearance.dark:/prefers-color-scheme:\s*light/.test(query)?!appearance.dark:!/\bprint\b/.test(query));
+function resolved(appearance){
+  const won=new Map();let order=0;
+  for(const sheet of sheetRules)for(const rule of sheet.rules){
+    order++;if(!mediaHolds(rule.media,appearance))continue;
+    const specificity=Math.max(-1,...rule.selectors.map(selector=>rootSpecificity(selector,appearance)??-1));if(specificity<0)continue;
+    for(const [,name,value] of rule.body.matchAll(/(?:^|;)\s*--([\w-]+)\s*:\s*([^;]+)/g)){
+      const held=won.get(name);if(!held||specificity>held.specificity||(specificity===held.specificity&&order>held.order))won.set(name,{value:value.trim(),specificity,order,sheet:sheet.name});
+    }
+  }
+  // A token that only points at another (--red:var(--pc-loss)) has the value of the one it points at.
+  const value=(name,depth=0)=>{const held=won.get(name);if(!held||depth>8)return null;const pointer=/^var\(--([\w-]+)\)$/.exec(held.value);return pointer?value(pointer[1],depth+1):held.value};
+  return{names:[...won.keys()],value,from:name=>won.get(name)?.sheet??null};
+}
+const APPEARANCES=[['a light device on System','light',{dark:false,chosen:null}],['a dark device on System','dark',{dark:true,chosen:null}],['a light device with Dark chosen','dark',{dark:false,chosen:'dark'}],['a dark device with Light chosen','light',{dark:true,chosen:'light'}]];
+const SURFACES=['pc-bg','pc-surface','pc-sunken'];
+await check('the design system is the one source of the page’s colour tokens: no other stylesheet the page loads declares a --pc-* property, each colour token is declared once a theme, and every appearance resolves to what pool-center.css says',()=>{
+  // Every stylesheet of the page is in the cascade, in the page's order, and each one is read whole.
+  assert.equal(styleTags.length,(page.match(/<link\b[^>]*\brel="stylesheet"/g)||[]).length+(page.match(/<style\b/g)||[]).length,'every stylesheet tag of the page is read');
+  assert.equal(sheets.at(-1).name,'pool-center.css','the design system is the last sheet');assert(sheets.some(sheet=>sheet.name==='field-board.css'),'the full-field board’s sheet is one of them');
+  for(const sheet of sheets){const text=uncommented(sheet.text);assert.equal(text.split('{').length,text.split('}').length,`${sheet.name}: every block closes`)}
+  const names=Object.keys(light);
+  for(const sheet of sheets){
+    const declared=[...uncommented(sheet.text).matchAll(/(?:^|[{;\s])--(pc-[\w-]+)\s*:/g)].map(m=>m[1]);
+    if(sheet.name!=='pool-center.css')assert.deepEqual(declared,[],`${sheet.name} declares --${[...new Set(declared)].join(', --')}: the design system’s tokens are set in pool-center.css and in no other sheet`);
+    else for(const name of names)assert.equal(declared.filter(d=>d===name).length,3,`--${name} is declared in pool-center.css once for light, once for a dark device and once for Dark chosen`);
+  }
+  for(const [label,theme,appearance] of APPEARANCES){
+    const t=resolved(appearance),own=theme==='dark'?darkDevice:light;
+    for(const name of names){
+      assert.equal(t.from(name),'pool-center.css',`${label}: --${name} comes from ${t.from(name)}, not from pool-center.css`);
+      assert.equal(t.value(name),own[name],`${label}: --${name} resolves to ${t.value(name)}; pool-center.css sets ${own[name]} for the ${theme} theme`);
+    }
+  }
+  // One light theme and one dark theme for every custom property of the root, the board's gold and ring among them.
+  const [lightSystem,darkSystem,darkChosen,lightChosen]=APPEARANCES.map(([,,appearance])=>resolved(appearance));
+  for(const [a,b,theme] of [[darkSystem,darkChosen,'dark'],[lightSystem,lightChosen,'light']]){
+    assert.deepEqual([...a.names].sort(),[...b.names].sort(),`the ${theme} theme sets the same properties however it was asked for`);
+    for(const name of a.names)assert.equal(a.value(name),b.value(name),`--${name} is the same in the ${theme} theme whether the device or the visitor asked for it`);
+  }
+});
+await check('as the page resolves them, in every appearance: text meets 4.5:1 on every surface, the full-field board’s gold with it; text on the accent meets 4.5:1; an accent fill and the board’s ring meet 3:1 on every surface; the focus ring and the rules meet 3:1 on the page',()=>{
+  for(const [label,,appearance] of APPEARANCES){
+    const t=resolved(appearance),hex=name=>{const value=t.value(name);assert.match(String(value),/^#[0-9A-Fa-f]{6}$/,`${label}: --${name} is ${value}, not a colour`);return value};
+    const ratio=(a,b)=>contrast(hex(a),hex(b)),said=(a,b)=>`${label}: --${a} ${hex(a)} against --${b} ${hex(b)} is ${ratio(a,b).toFixed(2)}:1`;
+    for(const ink of ['pc-ink','pc-ink-2','pc-ink-3','pc-accent-ink','pc-win','pc-loss','pc-warn','pc-info','pc-hold','ff-gold'])for(const surface of SURFACES)assert(ratio(ink,surface)>=4.5,`${said(ink,surface)}; text needs 4.5:1`);
+    assert(ratio('pc-on-accent','pc-accent')>=4.5,`${said('pc-on-accent','pc-accent')}; text on the accent needs 4.5:1`);assert(ratio('pc-bg','pc-ink')>=7,`${said('pc-bg','pc-ink')}; text on an ink plate needs 7:1`);
+    // A fill, a rule or a ring is seen against what it sits on. The accent's plates, stamps and rules sit on the page and on
+    // an open card's surface, and the board's ring on the board's surface; all three surfaces are held, so none is missed.
+    for(const mark of ['pc-accent','ff-focus'])for(const surface of SURFACES)assert(ratio(mark,surface)>=3,`${said(mark,surface)}; a fill, a rule or a ring needs 3:1`);
+    for(const mark of ['pc-focus','pc-rule'])assert(ratio(mark,'pc-bg')>=3,`${said(mark,'pc-bg')}; it needs 3:1`);
+  }
+});
+await check('the accent is neutral and red is kept for what went wrong: the accent, its ink and the info ink are slate in both themes, and the status dot is the loss red on a hold or a failed feed, the caution gold or the win green',()=>{
+  // Neutral: no channel of the colour stands more than a fifth of the range from another. The loss red and the gold stand more than twice that.
+  const channels=hex=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)),spread=hex=>(Math.max(...channels(hex))-Math.min(...channels(hex)))/255;
+  // The page's script paints the dot beside the status with the old tokens (weekly-app.js setSync).
+  const app=readFileSync(new URL('./weekly-app.js',import.meta.url),'utf8');
+  assert(app.includes("$('dot').style.background=hold?'var(--red)':incomplete||delayed||review||stale||published?'var(--gold)':'var(--green)'"),'the dot is red on a hold, gold for a caution and green otherwise');
+  for(const [label,,appearance] of APPEARANCES){
+    const t=resolved(appearance);
+    for(const name of ['pc-accent','pc-accent-ink','pc-info'])assert(spread(t.value(name))<=0.2,`${label}: --${name} ${t.value(name)} is a colour, not a neutral`);
+    {const [r,g,b]=channels(t.value('pc-loss'));assert(r>g&&r>b&&spread(t.value('pc-loss'))>=0.4,`${label}: the loss colour ${t.value('pc-loss')} is still a red`)}
+    for(const [old,token] of [['red','pc-loss'],['gold','pc-warn'],['green','pc-win']]){
+      assert.equal(t.value(old),t.value(token),`${label}: the dot’s --${old} is ${t.value(old)}, and --${token} is ${t.value(token)}`);
+      assert(contrast(t.value(old),t.value('pc-bg'))>=3,`${label}: the dot in --${old} stands out from the page`);
+    }
+    assert.notEqual(t.value('red'),t.value('pc-accent'),`${label}: a failed feed is not drawn in the accent`);
+  }
+});
+await check('a shared card is drawn in the page’s own colours: every ink of the Paper look is the light theme’s token as the page resolves it, and every ink of Night the dark theme’s',()=>{
+  const TOKEN_OF={bg:'pc-bg',ink:'pc-ink',ink2:'pc-ink-2',ink3:'pc-ink-3',hair:'pc-hair',sunken:'pc-sunken',track:'pc-track',accent:'pc-accent',accentInk:'pc-accent-ink',onAccent:'pc-on-accent',win:'pc-win',loss:'pc-loss',warn:'pc-warn'};
+  assert.deepEqual(Object.keys(LOOKS),['paper','night']);
+  for(const [look,theme] of [['paper','light'],['night','dark']]){
+    const inks=Object.entries(LOOKS[look]).filter(([,value])=>/^#/.test(value));
+    assert.deepEqual(inks.map(([key])=>key).sort(),Object.keys(TOKEN_OF).sort(),`${look}: every ink of the look is one of the page’s tokens`);
+    for(const [label,of,appearance] of APPEARANCES)if(of===theme){
+      const t=resolved(appearance);
+      for(const [key,value] of inks)assert.equal(value.toUpperCase(),String(t.value(TOKEN_OF[key])).toUpperCase(),`the ${LOOKS[look].label} look’s ${key} is ${value}; on ${label} the page’s --${TOKEN_OF[key]} is ${t.value(TOKEN_OF[key])}`);
+    }
+  }
+});
 await check('nothing is set under 11px, and the sheet has no pills, glows, blurs or gradients-as-decoration',()=>{
   const sizes=[...css.matchAll(/font-size:([\d.]+)px|font:[^;{}]*?\s([\d.]+)px\//g)].map(m=>Number(m[1]??m[2]));
   assert(sizes.length>150,'the sheet sets type throughout');assert.equal(Math.min(...sizes),11,'the smallest type is 11px');
@@ -222,13 +339,13 @@ await check('nothing is set under 11px, and the sheet has no pills, glows, blurs
   const flat=/^(?:inset )?-?\d+(?:px)? -?\d+(?:px)? 0(?: -?\d+px)? var\(--pc-[a-z0-9-]+\)$/;
   for(const v of shadows)assert(v==='var(--pc-shadow)'||v.split(',').every(part=>flat.test(part.trim())),`box-shadow "${v}" is a rule or a marker, or the one sheet shadow`);
 });
-await check('the colour contract: red fills only what is in progress and the leader; the one filled action is ink; a team’s colour stays in its logo; small figures are not set in the gothic',()=>{
+await check('the colour contract: the accent fills only the nameplate mark, what is in progress and the leader; the one filled action is ink; a team’s colour stays in its logo; small figures are not set in the gothic',()=>{
   const rule=selector=>{const at=css.indexOf(`${selector}{`);assert(at>=0,selector);return css.slice(at+selector.length+1,css.indexOf('}',at))};
-  const redFills=[...css.matchAll(/([^{}]+)\{[^{}]*background:var\(--pc-accent\)[^{}]*\}/g)].map(m=>m[1].trim().split('\n').pop());
+  const accentFills=[...css.matchAll(/([^{}]+)\{[^{}]*background:var\(--pc-accent\)[^{}]*\}/g)].map(m=>m[1].trim().split('\n').pop());
   // Everything filled with the accent: the mark on the nameplate, LIVE stamps and clocks, a live row's label, and the leader's record, span and mark.
-  assert.deepEqual(redFills.sort(),['.brand-copy b::before','.dash-status.tone-ok','.fl-mark.is-lead b','.fl-span.is-lead','.game.live .status','.home-standing-row.lead .home-record','.pm-kind-live .pm-moment','.pm-slate-pill-live,.pm-status-live','.record','.sb-matrix tr.is-live th small','.sb-status.is-live'].sort());
+  assert.deepEqual(accentFills.sort(),['.brand-copy b::before','.dash-status.tone-ok','.fl-mark.is-lead b','.fl-span.is-lead','.game.live .status','.home-standing-row.lead .home-record','.pm-kind-live .pm-moment','.pm-slate-pill-live,.pm-status-live','.record','.sb-matrix tr.is-live th small','.sb-status.is-live'].sort());
   assert.match(rule('.share-action.primary,.dash-tool.pa-primary'),/^background:var\(--pc-ink\);border-color:var\(--pc-ink\);color:var\(--pc-bg\)$/,'the primary action is ink');
-  assert.match(rule('.eyebrow,.section-kicker,.kicker'),/^color:var\(--pc-ink-2\);/,'labels are ink, not red');assert.match(rule('.text-action'),/color:var\(--pc-ink\);/);
+  assert.match(rule('.eyebrow,.section-kicker,.kicker'),/^color:var\(--pc-ink-2\);/,'labels are ink, not the accent');assert.match(rule('.text-action'),/color:var\(--pc-ink\);/);
   assert.equal(/var\(--tc/.test(css),false,'no team colour outside a logo');assert.match(css,/\.team-logo\{[^}]*mix-blend-mode:var\(--pc-logo-blend\)\}/,'logos sit in the paper by day');
   assert.match(css,/--pc-logo-blend:multiply;/);assert.equal(css.split('--pc-logo-blend:normal;').length-1,2,'and are left alone at night');
   // The record is a reverse slug: ink on paper by day, paper on ink at night, by the same two tokens.
@@ -281,7 +398,7 @@ await check('the page’s own words say LIVE only of a game being played: the fe
   assert.equal(feed.text,'Scores are not reaching this page. Standings show the last verified results until they do.');assert.doesNotMatch(feed.text,/\blive\b/i);
 });
 await check('the page loads the design system last, preloads its typefaces, applies a saved theme before the first paint, and carries the shell’s landmarks',()=>{
-  const sheet=page.indexOf('<link rel="stylesheet" href="pool-center.css?v=2">'),lastOther=Math.max(...[...page.matchAll(/<link rel="stylesheet" href="(?!pool-center)[^"]+">/g)].map(m=>m.index));
+  const sheet=page.indexOf('<link rel="stylesheet" href="pool-center.css?v=3">'),lastOther=Math.max(...[...page.matchAll(/<link rel="stylesheet" href="(?!pool-center)[^"]+">/g)].map(m=>m.index));
   assert(sheet>lastOther&&sheet>page.indexOf('</style>'),'pool-center.css is the last stylesheet, after the page’s own style block');
   for(const face of ['league-gothic','public-sans'])assert.equal(page.split(`<link rel="preload" href="assets/fonts/${face}.woff2" as="font" type="font/woff2" crossorigin>`).length,2,`${face} is preloaded`);
   assert.equal(page.includes('gelasio-italic.woff2'),false,'the italic is not preloaded: it is used under the fold');
@@ -297,8 +414,8 @@ await check('the page loads the design system last, preloads its typefaces, appl
   assert.match(page,/<a class="pc-skip" href="#main">Skip to content<\/a>\n<a class="pc-skip" href="#tabs">Skip to the tabs<\/a>\n/);
   assert.deepEqual([...page.matchAll(/<button type="button" data-view-target="(\w+)"(?: aria-current="page")?><span class="nav-icon">/g)].map(m=>m[1]),['home','standings','games','picks','survivor']);
   assert.equal(/league-shield|hero-nfl-shield|teamlogos\/leagues/.test(page),false,'the page no longer requests a league mark');
-  for(const module of ['theme.js?v=1','app-status.js?v=2','insights.js?v=1','swing-board.js?v=1'])assert.equal(page.split(`<script type="module" src="${module}"></script>`).length,2,module);
+  for(const module of ['theme.js?v=1','app-status.js?v=3','insights.js?v=1','swing-board.js?v=2'])assert.equal(page.split(`<script type="module" src="${module}"></script>`).length,2,module);
 });
 
 assert.equal(failures.length,0,`App shell regressions failed (${failures.length}):\n  ${failures.join('\n  ')}\n`);
-console.log('App shell regressions passed: appearance choice, storage and cross-tab behaviour; the page status line and its recovery actions; both themes’ tokens, AA contrast on every surface, the 11px floor, no pills, glows or blurs, visible focus, reduced motion, self-hosted typefaces, 44px targets, and the page’s shell contract');
+console.log('App shell regressions passed: appearance choice, storage and cross-tab behaviour; the page status line and its recovery actions; both themes’ tokens, AA contrast on every surface, the colours as the page resolves them from every stylesheet it loads (one source, the full-field gold and ring, a neutral accent, the status dot), the share cards’ inks, the 11px floor, no pills, glows or blurs, visible focus, reduced motion, self-hosted typefaces, 44px targets, and the page’s shell contract');

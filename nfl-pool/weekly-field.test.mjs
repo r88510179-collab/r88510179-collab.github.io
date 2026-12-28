@@ -25,8 +25,8 @@ async function page(t,address){
   globalThis.keep=model=>drawn.push(model)
   globalThis.document={visibilityState:'visible',getElementById:id=>id,addEventListener:(n,f)=>(listeners[n]||=[]).push(f),removeEventListener(){}}
   globalThis.WebSocket=class{constructor(...args){this.args=args;sockets.push(this)} send(){assert.fail('the page sent something')} close(){this.closed=true}}
-  let text=once(source,"import {fieldBoard} from './field-board.js?v=1'",'const fieldBoard=(...at)=>(assert(at),globalThis.keep),assert=x=>x')
-  for(const file of ['./field-race.js?v=1','./score-channel.js?v=1'])text=once(text,`'${file}'`,`'${new URL(file,import.meta.url)}'`)
+  let text=once(source,"import {fieldBoard} from './field-board.js?v=2'",'const fieldBoard=(...at)=>(assert(at),globalThis.keep),assert=x=>x')
+  for(const file of ['./field-race.js?v=2','./score-channel.js?v=1'])text=once(text,`'${file}'`,`'${new URL(file,import.meta.url)}'`)
   if(address)text=once(text,ADDRESS,`const SCORE_CHANNEL_URL='${address}'`)
   await import('data:text/javascript,'+encodeURIComponent(text+'\n//'+ ++instance))
   return {drawn,sockets,wait:ms=>mock.timers.tick(ms),last:()=>drawn.at(-1),
@@ -102,6 +102,16 @@ test('one connection for the week on show; another week, a finished one or none 
   p.say(pool());assert.equal(open(),1)
   p.say(pool({},[{},{live:false,final:true}]));assert.equal(open(),0);assert.equal(p.last().mode,'Final results');p.wait(24*3600*SECOND);assert.equal(p.sockets.length,3,'a finished week asks for nothing')
   p.say(pool());assert.equal(open(),1);p.say(null);assert.equal(open(),0);p.wait(24*3600*SECOND);assert.equal(open(),0)
+})
+test('an address that cannot be used is the same as none: the board follows the feed and nothing connects',async t=>{
+  const warned=t.mock.method(console,'warn',()=>{})
+  for(const address of ['not an address','http://scores.invalid/x','wss://scores.invalid/scores?key=1']){
+    const p=await page(t,address)
+    p.say(pool());assert.equal(order(p.last()),'1 ONE 0, 2 THREE 2, 3 TWO 3',address);assert.equal(p.last().mode,'Live projection')
+    p.say(pool({},[{},{home:27}]));assert.equal(p.last().total,47,`${address}: the next refresh is drawn too`)
+    assert.equal(p.sockets.length,0);p.say(null);mock.timers.reset()
+  }
+  assert.equal(warned.mock.callCount(),3,'said once for each week, not at every refresh')
 })
 test('no page asset names a socket address, a provider or a key',()=>{
   const shell=[.../const SHELL=\[([\s\S]*?)\n\];/.exec(read('service-worker.js'))[1].matchAll(/'\.\/([^'?]+\.(?:m?js|html))/g)].map(m=>m[1])

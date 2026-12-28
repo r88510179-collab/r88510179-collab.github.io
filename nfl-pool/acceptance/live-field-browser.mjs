@@ -1,7 +1,7 @@
 // The full field while games are played, on the real page with made-up data and no network: 264 and 512 entries, from 44 points in the
 // tiebreak game to 47, with exact ties, missing and zero predictions, a suspended game, a void, scores that stop, and the finals. Every
 // row the page draws is compared with a count made here, from the published picks and the scores alone.
-//   node nfl-pool/acceptance/live-field-browser.mjs [--commercial <checkout>] [--axe <axe.min.js>] [--screenshots <dir>]
+//   node nfl-pool/acceptance/live-field-browser.mjs [--engine webkit] [--commercial <checkout>] [--axe <axe.min.js>] [--screenshots <dir>]
 // The page is first checked as it ships: it follows the protected score feed and opens no other connection. With --commercial, a copy
 // that differs only by an address for the shared score channel is then fed by the real score hub of that checkout (live-scores/).
 import assert from 'node:assert/strict'
@@ -11,6 +11,8 @@ import {join,resolve} from 'node:path'
 import {Worker} from 'node:worker_threads'
 import {MATCHUPS,ORIGIN,T,WEEK,event,serveSite,weekConfig} from './synthetic-week.mjs'
 const arg=name=>{const i=process.argv.indexOf('--'+name);return i<0?null:resolve(process.argv[i+1])}
+const engine=process.argv.includes('--engine')?process.argv[process.argv.indexOf('--engine')+1]:'chromium'
+assert(['chromium','webkit'].includes(engine),'--engine is chromium or webkit')
 const root=resolve(import.meta.dirname,'../..'),commercial=arg('commercial'),shots=arg('screenshots'),axeSource=arg('axe')&&readFileSync(arg('axe'),'utf8')
 const HOUR=3600000,TB=13,OTHER=5,dash='\u2013',dot=' \u00b7 ',ADDRESS='wss://scores.invalid/scores'
 
@@ -35,14 +37,15 @@ const rulingsOf=facts=>(facts??[]).flatMap(([state],g)=>state!=='void'?[]:[{ruli
   evidence_source:'nflscores2',public_note:null,created_at:'2026-10-08T12:00:00+00:00'}])
 
 // ---- what the page must say, counted again. An NFL tie and a missing pick are losses, a void is no game, a missing prediction is the
-// furthest from any score, and equal is equal. A game that is level now, or on hold, counts for nobody yet. ----
+// furthest from any score, and equal is equal. A game that is level now, or on hold, counts for nobody yet. An entry that sent no
+// pick and no prediction is ranked with the rest and has no path to say anything about. ----
 function recount(config,facts,{withheld=false}={}){
   const winner=g=>facts[g][1]>facts[g][2]?'away':facts[g][2]>facts[g][1]?'home':null,is=(g,...states)=>states.includes(facts[g][0]),all=MATCHUPS.map((_,g)=>g)
   const finals=all.filter(g=>is(g,'final')),counted=all.filter(g=>is(g,'final')||is(g,'live')&&winner(g)),open=all.filter(g=>!is(g,'final','void')),others=open.filter(g=>g!==TB)
   const total=is(TB,'live','final')?facts[TB][1]+facts[TB][2]:null,sideOf=n=>n?(n%2?'away':'home'):null
   const field=[...config.participants.map(p=>({...p,name:p.displayName+dot+'Group'})),...config.fieldEntries.map(p=>({...p,name:p.id}))].map(p=>{
     const picks=p.pickNumbers.map(sideOf),hits=(games,side=winner)=>games.filter(g=>picks[g]&&picks[g]===side(g)).length
-    return{name:p.name,guess:p.tiebreak,hits,w:hits(counted),fw:hits(finals),off:total===null||p.tiebreak===null?Infinity:Math.abs(total-p.tiebreak)}
+    return{name:p.name,none:p.tiebreak===null&&!picks.some(Boolean),guess:p.tiebreak,hits,w:hits(counted),fw:hits(finals),off:total===null||p.tiebreak===null?Infinity:Math.abs(total-p.tiebreak)}
   })
   const ends=others.reduce((list,g)=>list.flatMap(end=>['away','home',null].map(side=>({...end,[g]:side}))),[{}]),can=new Set()
   const [a,h]=is(TB,'live')?facts[TB].slice(1):[0,0],tbOpen=open.includes(TB)
@@ -55,7 +58,7 @@ function recount(config,facts,{withheld=false}={}){
   const top=Math.max(...field.map(e=>e.w)),near=Math.min(...field.filter(e=>e.w===top).map(e=>e.off))
   for(const e of field){
     e.place=1+field.filter(o=>o.w>e.w||o.w===e.w&&o.off<e.off).length
-    e.first=!open.length?[e.place===1?'First on results':'Out of first']:withheld?['First undecided']:can.has(e)?['Can finish first','First undecided']:['Out of first']
+    e.first=e.none?['No picks']:!open.length?[e.place===1?'First on results':'Out of first']:withheld?['First undecided']:can.has(e)?['Can finish first','First undecided']:['Out of first']
     e.record=e.w+dash+(counted.length-e.w)
     e.closest=e.off===Infinity?'':`${dot}${e.off} off`
     e.cells=first=>[`#${e.place}  ${e.name}`,`${e.record}${dot}${top-e.w} back`,`Finals ${e.fw}${dash}${finals.length-e.fw}${e.guess===null?'':`${dot}Pick ${e.guess}`}${e.closest}${
@@ -79,7 +82,8 @@ async function agrees(page,facts,options,words){
 const says=(page,pattern)=>page.locator('#overallLead span').filter({hasText:pattern}).waitFor({state:'visible',timeout:8000})
   .catch(async()=>assert.fail(`${pattern} was awaited; the page says ${JSON.stringify(await strip(page))}`))
 
-const browser=await createRequire(import.meta.url)('playwright').chromium.launch()
+const browser=await createRequire(import.meta.url)('playwright')[engine].launch()
+console.log(`${engine} ${browser.version()}`)
 const sockets=[],outside=[],errors=[];let hub=null
 async function open(size,{width=390,scheme='light',channel=false,facts}){
   const context=await browser.newContext({viewport:{width,height:844},colorScheme:scheme,deviceScaleFactor:shots?2:1,serviceWorkers:'block'})
@@ -116,6 +120,7 @@ try{
   assert.deepEqual(want.leaders.map(e=>[e.name,e.guess,e.off]),[['D.C.'+dot+'Group',47,3],['field-0001',41,3],['field-0002',47,3]])
   assert.deepEqual(want.field.filter(e=>e.w===13).map(e=>[e.place,e.guess]),[[1,47],[1,41],[1,47],[4,50],[5,0],[6,null]],'a prediction of 0 is a prediction; none at all is the furthest')
   assert.deepEqual(want.field.find(e=>e.name.startsWith('Thaddeus')).record,'0'+dash+'13','no submission is ranked, and wins nothing')
+  assert.match((await rowsOf(phone)).find(r=>r[0].includes('Thaddeus'))[2],/ \u00b7 No picks$/,'and says so in place of a path to first')
   await shot(phone,'personal-264-at-44-light-390')
   passed('264 and 512 entries: the app opens on the full field, ranked at 44 points with three exactly tied for first')
 

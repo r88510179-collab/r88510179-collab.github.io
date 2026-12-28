@@ -10,9 +10,9 @@
 // (home-dashboard.js) holds the same buttons and Copy dashboard link, all handled here: there is one share controller on
 // the page. The format and look last chosen are remembered in this browser only.
 import {buildCard,shareSupport,sharePayload} from './share-card.js?v=2';
-import {buildSwingCard} from './swing-card.js?v=1';
-import {buildResultsCard} from './results-card.js?v=2';
-import {drawStudioCard,FORMATS,LOOKS,FONT_FACES,isFormat,isLook,asShared} from './share-render.js?v=2';
+import {buildSwingCard} from './swing-card.js?v=2';
+import {buildResultsCard} from './results-card.js?v=3';
+import {drawStudioCard,FORMATS,LOOKS,FONT_FACES,isFormat,isLook,asShared} from './share-render.js?v=3';
 
 const TITLES={pickem:"Share Pick'em standings",results:'Share weekly results',swings:'Share Swing Games',survivor:'Share Survivor results',dashboard:'Share combined dashboard card'};
 // The Studio's card switcher, in this order, whichever button opened it.

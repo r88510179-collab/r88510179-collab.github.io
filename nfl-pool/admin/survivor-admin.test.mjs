@@ -129,6 +129,7 @@ const sheets={'week2.pdf':sheetItems(SHEET),'week2-complete.pdf':sheetItems(COMP
   const row=t.db.rows.find(r=>r.week===2);
   assert.equal(row.status,'locked');assert.equal(row.revision,1);assert.match(row.source_sha256,/^[0-9a-f]{64}$/);
   assert.equal(row.config.source.sha256,row.source_sha256);
+  assert.deepEqual([row.source_filename,row.config.source.filename],['survivor-2026-2.pdf','survivor-2026-2.pdf'],'the file\'s own name, which can hold a participant\'s, is not stored');
   assert.deepEqual(Object.keys(row.config.fieldEntries[0]).sort(),['id','picks']);
   assert.equal(JSON.stringify(row.config).includes('Charlie'),false);
   assert.match(t.$('message').textContent,/published and locked\. Revision 1\./);
@@ -335,11 +336,11 @@ const sheets={'week2.pdf':sheetItems(SHEET),'week2-complete.pdf':sheetItems(COMP
   };
   const writes=t=>t.db.log.filter(l=>l[0]==='insert'||l[0]==='update').length;
 
-  await regression('survivor.html: the Absent games field, its format, every element the script uses, and survivor-admin.js v4 importing checks v3',()=>{
+  await regression('survivor.html: the Absent games field, its format, every element the script uses, and survivor-admin.js v5 importing checks v3',()=>{
     assert(/<textarea id="absenceConfirm"[^>]*>/.test(html),'an #absenceConfirm textarea');
     assert.match(html,/<label for="absenceConfirm">Absent games/);assert.match(html,/WEEK N AWAY @ HOME ABSENT/);
     for(const [,id] of source.matchAll(/\$\('([A-Za-z]+)'\)/g))assert(html.includes(`id="${id}"`),`survivor.html lacks #${id}`);
-    assert.match(html,/<script type="module" src="survivor-admin\.js\?v=4"><\/script>/);
+    assert.match(html,/<script type="module" src="survivor-admin\.js\?v=5"><\/script>/);
     assert.equal(checksImport[1],'3','survivor-admin.js imports survivor-publish-checks.js v3');
   });
   await regression('without the typed confirmation the moved-game pick still blocks, naming the exact phrase',async()=>{

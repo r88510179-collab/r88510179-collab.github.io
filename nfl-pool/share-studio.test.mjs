@@ -3,7 +3,9 @@
 // every format and look on a recording Canvas 2D stand-in: each string inside the card and inside the column it was given,
 // no two strings over each other, only the look's own inks, the furniture every card carries, and the worst cases (long
 // names, long statuses, the most rows, more Swing Games than a card lists). The cards' own models, statuses and privacy are
-// checked in share-card.test.mjs; the Studio's page part on a fake DOM is checked there too.
+// checked in share-card.test.mjs; the Studio's page part on a fake DOM is checked there too. The looks' inks are the page's
+// own (app-shell.test.mjs compares each with the token the page resolves); here the accent is checked by luminance, and
+// what it marks (the leader, a game being played) is checked to be said by place, shape and words as well.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {buildCard,MAX_ROWS} from './share-card.js';
@@ -70,6 +72,9 @@ function assertSound(layout,name){
 }
 const roles=(layout,role)=>layout.texts.filter(t=>t.role===role).map(t=>t.text);
 const F0=FORMATS.post;
+// WCAG relative luminance and contrast: what tells two inks apart when their hue does not.
+const lum=hex=>{const [r,g,b]=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255).map(c=>c<=0.03928?c/12.92:((c+0.055)/1.055)**2.4);return 0.2126*r+0.7152*g+0.0722*b};
+const contrast=(a,b)=>{const [hi,lo]=[lum(a),lum(b)].sort((x,y)=>y-x);return(hi+0.05)/(lo+0.05)};
 
 // ---- The Weekly Results card.
 await check('weekly results are the standings card’s own checks plus one rule: FINAL, with nothing qualifying it',()=>{
@@ -166,23 +171,51 @@ await check('a card says what its model says: the week, the status, the leader, 
   const off=draw(buildCard('dashboard',{pickem:pickem(),survivor:survivor({week:4})},OPTS),{format:'post',look:'paper'}).layout;
   assert.deepEqual([roles(off,'issue'),roles(off,'kicker')],[['2026 · WEEKLY DASHBOARD'],['PICK’EM · WEEK 5','SURVIVOR · WEEK 4']],'contests on different weeks are each named');
 });
-await check('every record is a reverse slug in one column; the leader’s is red only while someone trails; a status is a stamp in its own tone',()=>{
+await check('every record is a reverse slug in one column; the leader’s is in the accent only while someone trails; a status is a stamp in its own tone',()=>{
   for(const look of ['paper','night']){
     const T=LOOKS[look],lead=draw(cards.pickem(),{format:'post',look}),records=lead.layout.texts.filter(t=>t.role==='record');
-    // Each record sits on a filled block: red under the leader's, the look's ink under the others, all the same width and right edge.
+    // Each record sits on a filled block: the accent under the leader's, the look's ink under the others, all the same width and right edge.
     const slugs=records.map(t=>lead.rects.find(r=>r.h>t.size*0.9&&r.x<=t.x&&r.x+r.w>=t.x+t.width&&r.y<t.y&&r.y+r.h>t.y-t.size*0.5&&r.w<F0.width/2));
     assert(slugs.every(Boolean),`${look}: every record has its slug`);
     assert.deepEqual(slugs.map(r=>r.fill),[T.accent,T.ink,T.ink,T.ink],look);assert.deepEqual(records.map(t=>t.fill),[T.onAccent,T.bg,T.bg,T.bg],look);
     assert.equal(new Set(slugs.map(r=>r.w)).size,1,'one column');assert.equal(new Set(slugs.map(r=>r.x+r.w)).size,1,'flush right');assert.equal(slugs[0].x+slugs[0].w,F0.width-MARGIN);
   }
   const level=draw(buildCard('pickem',pickem({entries:['D.C.','JC','DJS','Thaddeus'].map(n=>entry(n,9,3,4,1,rank(8,9,10,2)))}),OPTS),{format:'post',look:'paper'});
-  assert.deepEqual(level.layout.texts.filter(t=>t.role==='record').map(t=>t.fill),Array(4).fill(LOOKS.paper.bg),'a level group has no red slug');assert.deepEqual([roles(level.layout,'headline'),roles(level.layout,'second')],[['ALL LEVEL'],['AT 9–3']]);
+  assert.deepEqual(level.layout.texts.filter(t=>t.role==='record').map(t=>t.fill),Array(4).fill(LOOKS.paper.bg),'a level group has no slug in the accent');assert.deepEqual([roles(level.layout,'headline'),roles(level.layout,'second')],[['ALL LEVEL'],['AT 9–3']]);
   const tone=(snapshot,look='paper')=>draw(buildCard('pickem',snapshot,OPTS),{format:'post',look}).layout.texts.find(t=>t.role==='stamp').fill;
-  assert.equal(tone(pickem()),LOOKS.paper.onAccent,'a week in progress: white on the red block');
+  assert.equal(tone(pickem()),LOOKS.paper.onAccent,'a week in progress: white on the accent block');
   assert.equal(tone(allFinal()),LOOKS.paper.bg,'FINAL is paper on an ink plate');
   assert.equal(tone(pickem({publishedStale:true})),LOOKS.paper.warn);assert.equal(tone(pickem({hold:true})),LOOKS.paper.loss);assert.equal(tone(pickem(),'night'),LOOKS.night.onAccent);
-  // An entry still alive in Survivor is outlined in the win colour: red blocks are for what is in progress and for the leader.
+  // An entry still alive in Survivor is outlined in the win colour: accent blocks are for what is in progress and for the leader.
   const sv=draw(cards.survivor(),{format:'post',look:'paper'});assert.equal(sv.layout.texts.find(t=>t.text==='ALIVE').fill,LOOKS.paper.win);
+});
+await check('nothing on a card rests on hue: the accent reads against the paper by luminance in both looks; the leader comes first, says 1ST and is the headline; a game being played has a heavy rule over its row and its score and clock in words, and a game not started or halted has neither',()=>{
+  for(const look of Object.keys(LOOKS)){
+    const T=LOOKS[look],said=(a,b)=>`${look}: ${a} against ${b} is ${contrast(a,b).toFixed(2)}:1`;
+    // The accent as a fill, the text set on it, and the accent ink on the paper.
+    assert(contrast(T.accent,T.bg)>=3,`${said(T.accent,T.bg)}; an accent fill or rule needs 3:1 on the paper`);
+    assert(contrast(T.onAccent,T.accent)>=4.5,`${said(T.onAccent,T.accent)}; text on the accent needs 4.5:1`);
+    assert(contrast(T.accentInk,T.bg)>=4.5,`${said(T.accentInk,T.bg)}; the accent ink needs 4.5:1 on the paper`);
+    // The leader: the first row, "1ST" in words and the headline. Its slug is the one in the accent, and every record reads on its slug.
+    const lead=draw(cards.pickem(),{format:'post',look}),L=lead.layout,records=L.texts.filter(t=>t.role==='record');
+    assert.deepEqual(roles(L,'place'),['1ST','T-2','T-2','4'],`${look}: the leader’s place is said in words`);
+    assert.deepEqual([roles(L,'headline'),roles(L,'second'),roles(L,'name')[0]],[['D.C.'],['LEADS THE GROUP AT 10–2'],'D.C.'],`${look}: the headline names the leader, who is the first row`);
+    const slugs=records.map(t=>lead.rects.find(r=>r.h>t.size*0.9&&r.x<=t.x&&r.x+r.w>=t.x+t.width&&r.y<t.y&&r.y+r.h>t.y-t.size*0.5&&r.w<F0.width/2));
+    assert.deepEqual(slugs.map(r=>r?.fill),[T.accent,T.ink,T.ink,T.ink],`${look}: one slug in the accent, the leader’s`);
+    for(const [i,t] of records.entries())assert(contrast(t.fill,slugs[i].fill)>=4.5,`${look}: the record ${t.text} reads on its slug (${said(t.fill,slugs[i].fill)})`);
+    // Three games: one not started, one being played, one the feed has halted.
+    const board=draw(buildSwingCard(swings([swing(13,'DEN','KC',31),swing(14,'NYJ','NE',null,{status:'3rd 7:41',live:true,awayScore:14,homeScore:10}),swing(15,'SEA','SF',null,{status:'Suspended',live:true,halted:true,awayScore:7,homeScore:3})]),OPTS),{format:'post',look});
+    const states=board.layout.texts.filter(t=>t.role==='status'),span=F0.width-2*MARGIN;
+    assert.deepEqual(states.map(t=>t.text),['Sun 4:25 PM EDT','14–10 · 3rd 7:41','7–3 · Suspended'],`${look}: each game’s state in words: a kickoff time, a score and a clock, a score and the feed’s own word`);
+    // The table is ruled across its width: 3px above the first row, 2px between rows. Only the game being played has a
+    // heavier rule over its row, and that rule is seen against the paper whatever its hue.
+    const top=board.rects.find(r=>r.w===span&&r.h===3&&r.fill===T.ink);assert(top&&top.y<states[0].y,`${look}: the table’s top rule`);
+    const heavyOver=i=>board.rects.filter(r=>r.w===span&&r.h>3&&r.y>(i?states[i-1].y:top.y)&&r.y<states[i].y);
+    assert.deepEqual(states.map((_,i)=>heavyOver(i).length),[0,1,0],`${look}: a heavy rule over the game being played and over no other`);
+    const [heavy]=heavyOver(1);assert.deepEqual([heavy.h,heavy.fill],[5,T.accent],look);assert(contrast(heavy.fill,T.bg)>=3,`${said(heavy.fill,T.bg)}; the rule over a game being played needs 3:1`);
+    assert.deepEqual(states.map(t=>t.fill),[T.ink3,T.accentInk,T.ink3],`${look}: the state of a game being played is set in the accent ink, the others in grey`);
+    for(const t of states)assert(contrast(t.fill,T.bg)>=4.5,`${look}: the state "${t.text}" reads on the paper (${said(t.fill,T.bg)})`);
+  }
 });
 await check('on a card a game the feed has halted, or the page will not count, is said apart from the games in progress; the page’s own builder and count are untouched',()=>{
   const LINE='12 of 16 games final · 2 live';
@@ -282,7 +315,7 @@ await check('what leaves the page is a snapshot: the picture, the text sent with
   assert.deepEqual(asShared({ok:false,reason:'This week is LIVE'}),{ok:false,reason:'This week is LIVE'});
   assert.equal(snapshotWords('LIVE · 2 live · Live now · ALIVE · delivered · olive'),'IN PROGRESS · 2 in progress · In progress now · ALIVE · delivered · olive');
 });
-await check('a week that has not started is NOT STARTED on every card: an outlined stamp, never "as of" in the red of a week in progress, and words that call it neither in progress nor LIVE',()=>{
+await check('a week that has not started is NOT STARTED on every card: an outlined stamp, never "as of" on the filled stamp of a week in progress, and words that call it neither in progress nor LIVE',()=>{
   const idle=pickem({games:{total:16,final:0,void:0,live:0,remaining:16},entries:pickem().entries.map(e=>({...e,w:0,l:0,left:16,groupRank:1,leader:true}))}),SURVIVOR=survivor();
   const built=buildCard('pickem',idle,OPTS),shared=asShared(built,idle);
   assert.equal(built.ok,true,built.reason);assert.equal(built.status.label,'LIVE','the card builder is untouched: it calls any clean, unfinished week LIVE');
@@ -291,7 +324,7 @@ await check('a week that has not started is NOT STARTED on every card: an outlin
   assert.match(first,/^2026 Week 5 Pick'em Standings · NOT STARTED · snapshot [A-Z][a-z]{2} \d{1,2}, 2026, \d{1,2}:\d{2} [AP]M \S+$/);
   assert.match(shared.summary,/^NOT STARTED — 0 of 16 games final$/m);assert.match(shared.alt,/^Pick'em Standings card, 2026 Week 5: NOT STARTED — 0 of 16 games final/);
   for(const text of [first,shared.alt,...shared.summary.split('\n').filter(line=>!/^https?:/.test(line))])assert.doesNotMatch(text,/IN PROGRESS|\bLIVE\b/i,text);
-  // The picture: an outlined stamp in plain ink; a week in progress is the filled red one, stamped with its time.
+  // The picture: an outlined stamp in plain ink; a week in progress is the filled accent one, stamped with its time.
   const stamp=layout=>layout.texts.find(t=>t.role==='stamp');
   for(const look of ['paper','night']){
     const picture=draw(shared,{format:'post',look}).layout,mark=stamp(picture);
@@ -396,9 +429,9 @@ await check('Swing Games: who is on each side as the entries’ marks under each
   // An entry out of the race is a hollow, struck mark in the grey ink; the others are reverse slugs.
   assert.deepEqual(marks.slice(0,4).map(t=>t.fill),[LOOKS.paper.bg,LOOKS.paper.bg,LOOKS.paper.ink3,LOOKS.paper.bg]);
   assert.deepEqual(roles(L,'versus'),[],'a game without published ownership has no bar and no share');assert.deepEqual(roles(L,'status'),['Sun 4:25 PM EDT','14–10 · 3rd 7:41']);
-  assert.equal(L.texts.find(t=>t.text==='14–10 · 3rd 7:41').fill,LOOKS.paper.accentInk,'a game in progress is said in red');
-  assert.equal(d.rects.filter(r=>r.fill===LOOKS.paper.accent&&r.h===5).length,1,'and has the red rule over its row');
-  // A game the feed has halted is not being played: its score as it stood, in the grey ink, and no red rule.
+  assert.equal(L.texts.find(t=>t.text==='14–10 · 3rd 7:41').fill,LOOKS.paper.accentInk,'a game in progress is said in the accent ink');
+  assert.equal(d.rects.filter(r=>r.fill===LOOKS.paper.accent&&r.h===5).length,1,'and has the accent rule over its row');
+  // A game the feed has halted is not being played: its score as it stood, in the grey ink, and no accent rule.
   const stopped=draw(buildSwingCard(swings([swing(14,'DEN','KC',31),swing(15,'NYJ','NE',null,{status:'Suspended',live:true,halted:true,awayScore:14,homeScore:10})]),OPTS),{format:'post',look:'paper'});
   assert.equal(stopped.layout.texts.find(t=>t.text==='14–10 · Suspended').fill,LOOKS.paper.ink3);
   assert.equal(stopped.rects.filter(r=>r.fill===LOOKS.paper.accent&&r.h===5).length,0);
@@ -442,4 +475,4 @@ await check('a drawing holds only what the card holds: public values, never anyt
 });
 
 assert.equal(failures.length,0,`Share Studio regressions failed (${failures.length}):\n  ${failures.join('\n  ')}\n`);
-console.log('Share Studio regressions passed: weekly results (final only, shared leads, level groups, no field), formats and looks, every card sound in every format and look, what each card says, the leader rule and status tones, worst cases, Swing Games rows, refusals and privacy');
+console.log('Share Studio regressions passed: weekly results (final only, shared leads, level groups, no field), formats and looks, every card sound in every format and look, what each card says, the leader rule and status tones, nothing resting on hue, worst cases, Swing Games rows, refusals and privacy');

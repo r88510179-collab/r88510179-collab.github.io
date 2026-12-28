@@ -47,16 +47,17 @@ function announce(){
 // What the full-field board (weekly-field.js) draws: the published week, with no name beyond the ones already on this page.
 // settled: the publication and the rulings are verified. fed: the protected score feed is as well. They are told apart because
 // the shared score channel can stand in for the feed, never for the pool. hold: why paths to first are withheld while a game
-// waits for the pool. Such a game counts for nobody, and one the feed has halted is not being played, whatever its state says.
+// waits for the pool. Such a game counts for nobody, and one the feed has halted, or the page cannot verify now (not listed, listed
+// twice, contradicted), is not being played, whatever its last known state says: the same games the Live figure counts.
 function fieldDetail(){
   if(!fieldAvailable()||!PUB)return null;
-  const feed=SHARE_FEED?.cfg===CFG?SHARE_FEED:null,issues=FEED_ISSUES.filter(reportableIssue),halted=new Set(issues.filter(x=>x.halted===true).map(x=>x.i));
+  const feed=SHARE_FEED?.cfg===CFG?SHARE_FEED:null,issues=FEED_ISSUES.filter(reportableIssue),halted=new Set(issues.filter(x=>x.halted===true).map(x=>x.i)),stopped=new Set(issues.map(x=>x.i));
   return{
-    key:JSON.stringify([PUB.season,PUB.week,PUB.revision]),season:PUB.season,week:PUB.week,stamp:feed?lastFetchedAt:null,
+    key:JSON.stringify([PUB.season,PUB.week,PUB.revision]),season:PUB.season,week:PUB.week,stamp:feed?.fetchedAt??null,
     settled:!PUB_STALE&&!rulingsUnavailable()&&!rulingsStale(),fed:!!feed?.fetchedAt&&!feed.failed&&issues.length===halted.size,
     hold:rulingsUnavailable()?'rulings unavailable':G.some((g,i)=>g.hold||halted.has(i))?'game on hold':G.some(g=>g.underReview)?'ruling under review':'',
     losses:true,designated:TIEBREAK_INDEX,
-    games:G.map((g,i)=>({teams:M[i],home:score(g.homeScore),away:score(g.awayScore),live:g.state==='in'&&!g.hold&&!halted.has(i),
+    games:G.map((g,i)=>({teams:M[i],home:score(g.homeScore),away:score(g.awayScore),live:g.state==='in'&&!g.hold&&!stopped.has(i),
       final:g.completed&&!g.hold,void:g.void,hold:!!g.hold||halted.has(i)})),
     entries:allCompetitionEntries().map((p,i)=>({
       id:i,mine:p._tracked,name:p._tracked?p.name:/^field-[0-9]{3,6}$/.test(p.id)?p.id:'Entry '+(i-P.length+1),
@@ -237,14 +238,7 @@ function validateConfig(c){
 function applyConfig(c,publication){
   CFG=validateConfig(c);PUB=publication;PUB_STALE=null;M=CFG.games.map(g=>[norm(g.away),norm(g.home)]);
   const numberMap=pickNumberMap(CFG);
-  const mapField=(p,fi)=>{
-    const picks=Array(M.length).fill(null);
-    for(const n of p.pickNumbers){
-      const hit=numberMap.get(n);
-      if(hit)picks[hit.i]=hit.team;
-    }
-    return {name:null,id:p.id||`field-${fi+1}`,mnf:p.tiebreak,picks,pickNumbers:p.pickNumbers.slice()};
-  };
+  const mapField=(p,fi)=>{const picks=p.pickNumbers.map((n,i)=>{const g=CFG.games[i];if(n===g.awayNumber)return norm(g.away);if(n===g.homeNumber)return norm(g.home);return null});return{name:null,id:p.id||`field-${fi+1}`,mnf:p.tiebreak,picks,pickNumbers:p.pickNumbers.slice()}};
   P=CFG.participants.map((p,pi)=>trackedEntry(p,p.id||String(pi),p.displayName,numberMap,M.length));
   // Only tracked entries that submitted picks take part in the group race while games remain.
   S=P.filter(p=>!p.noSubmission);

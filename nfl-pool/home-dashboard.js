@@ -9,7 +9,7 @@
 // no rendered text, computes no result, and starts no timer: each app says when its snapshot may have changed
 // (poolcenter:update) and the dashboard re-reads it then.
 import {pickemStatus,survivorStatus} from './share-card.js?v=2';
-import {apartFromPlaying,weekStatus} from './share-render.js?v=2';
+import {apartFromPlaying,weekStatus} from './share-render.js?v=3';
 
 // Preferences live under one versioned key; anything stored under it that does not validate falls back to the defaults.
 // Version 2 added the Pool Alerts and Field Report sections and the layout presets. Version 1's key is read whenever
