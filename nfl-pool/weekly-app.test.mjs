@@ -534,12 +534,12 @@ const nsScheduled=()=>[scheduled({away:'DEN',home:'KC'}),scheduled({away:'MIA',h
   settled('NS-G before kickoff');
   assert.equal(v.$('swingLeft').textContent,'0');
   assert.equal(v.$('swingMeta').textContent,'0 left');
-  assert.equal(v.$('scenarioCount').textContent,'81 outcomes · 1 race paths');
+  assert.equal(v.$('scenarioCount').textContent,'81 outcomes · 1 race path','one path is singular');
   assert.deepEqual(race(v),names.map(name=>[name,'OUT','No picks submitted',[]]));
   v.setPayload({events:[game({away:'DEN',home:'KC',awayScore:'17',homeScore:'24'}),...events.slice(1)]});await v.refresh();
   settled('NS-G one final');
   assert.equal(v.$('swingLeft').textContent,'0');
-  assert.equal(v.$('scenarioCount').textContent,'27 outcomes · 1 race paths');
+  assert.equal(v.$('scenarioCount').textContent,'27 outcomes · 1 race path');
   assert.deepEqual(race(v),names.map(name=>[name,'OUT','No picks submitted',[]]));
   v.setPayload({events:[game({away:'DEN',home:'KC',awayScore:'17',homeScore:'24'}),game({away:'MIA',home:'BUF',awayScore:'10',homeScore:'20'}),game({away:'NYJ',home:'NE',awayScore:'9',homeScore:'13'}),game({away:'WSH',home:'PHI',awayScore:'17',homeScore:'23'})]});await v.refresh();
   settled('NS-G all final');

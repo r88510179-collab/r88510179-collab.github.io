@@ -184,7 +184,8 @@ export function groupFieldPulse(snapshot,{now=Date.now()}={}){
   const percent=e=>Math.max(1,Math.ceil(e.field.rank/size*100));
   return{
     state:'ready',fieldSize:size,submittedCount:submitted.length,trackedCount:entries.length,
-    bestName:best.name,bestRank:best.field.rank,
+    // Entries level on the best rank share it, so all of them are named, as the leader line names them.
+    bestName:submitted.filter(e=>e.field.rank===best.field.rank).map(e=>e.name).join(' / '),bestRank:best.field.rank,
     bestLabel:Number.isInteger(best.field.tieCount)&&best.field.tieCount>1?`T-${best.field.rank}`:`#${best.field.rank}`,
     bestPercent:percent(best),
     topQuarter:submitted.filter(e=>percent(e)<=25).length,

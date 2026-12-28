@@ -726,7 +726,10 @@ await check('Group vs full pool: no misleading rank when no NFL games are final,
 await check('Group vs full pool: non-submitters cannot inflate top-25 placement, incomplete field ranks fail closed',()=>{
   const noPick=pickem({entries:pickem().entries.map((e,i)=>i===0?{...e,noPicks:true,w:0,l:12,left:4}:e)});
   const p=groupFieldPulse(noPick,{now:NOW});
-  assert.deepEqual([p.bestName,p.topQuarter,p.submittedCount,p.trackedCount],['JC',2,3,4]);
+  // JC and DJS are level on the best rank left (T-8), so both are named, not only the first of them.
+  assert.deepEqual([p.bestName,p.bestLabel,p.topQuarter,p.submittedCount,p.trackedCount],['JC / DJS','T-8',2,3,4]);
+  assert.match(groupFieldPulseHtml(noPick,{now:NOW}),/<strong>T-8 <small>of 87<\/small><\/strong><span class="field-pulse-detail">JC \/ DJS · Top 10%<\/span>/);
+  assert.match(groupFieldPulseHtml(pickem(),{now:NOW}),/<span class="field-pulse-detail">D\.C\. · Top 4%<\/span>/,'one entry alone on the best rank is named alone');
   const incomplete=pickem({entries:pickem().entries.map((e,i)=>i===0?{...e,field:null}:e)});
   assert.equal(groupFieldPulse(incomplete,{now:NOW}).state,'unavailable');
 });

@@ -410,7 +410,7 @@ function raceStatus(games=G){
   return{outcomes,racePaths,items:P.map(p=>items.get(p)||noPicks(p))};
 }
 function renderRace(race){
-  $('scenarioCount').textContent=race.outcomes===1?'Final':`${race.outcomes.toLocaleString()} outcomes · ${race.racePaths.toLocaleString()} race paths`;
+  $('scenarioCount').textContent=race.outcomes===1?'Final':`${race.outcomes.toLocaleString()} outcomes · ${race.racePaths.toLocaleString()} race ${race.racePaths===1?'path':'paths'}`;
   $('raceList').innerHTML=race.items.map(x=>`<div class="race-row"><div class="race-copy"><div class="race-name">${esc(x.name)}</div><div class="race-sub">${esc(x.note)}</div></div><span class="status-pill ${x.status.toLowerCase()}">${x.status}</span><div class="rooting">${x.roots.length?x.roots.map(t=>{const gi=gameIndexForTeam(t),share=gi>=0?fieldShare(gi,t):null;return`<span class="root-chip${share&&share.pct<=35?' contrarian':''}">${badge(t,'tiny')}${esc(t)}${share?`<span class="field-pct">${share.pct}%</span>`:''}</span>`}).join(''):'<span class="race-sub">—</span>'}</div></div>`).join('');
 }
 function simulateGame(games,i,winner){return games.map((g,gi)=>gi===i?{...g,state:'post',completed:true,winner:winner||null,awayScore:null,homeScore:null,detail:winner?'Simulated final':'Simulated tie'}:{...g})}

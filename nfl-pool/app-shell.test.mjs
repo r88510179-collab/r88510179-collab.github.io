@@ -374,6 +374,16 @@ await check('the colour contract: the accent fills only the nameplate mark, what
   assert.match(css,/\n\.home-game-preview:empty::after\{content:"Games appear here once the week is on screen\.";/);
   // The nameplate: the mark, then a thick rule over a thin one.
   assert.match(rule('.app-header'),/border-bottom:4px solid var\(--pc-rule\)/);assert.match(rule('.app-header::after'),/height:1px;background:var\(--pc-rule\)/);
+  // The words under the field line stand under its ticks: "Top 25%" is centred on the 25% tick and "Middle" on the 50% one.
+  const ticks=[...readFileSync(new URL('./insights.js',import.meta.url),'utf8').matchAll(/<span class="fl-tick" style="left:(\d+)%?">/g)].map(m=>+m[1]);
+  assert.deepEqual(ticks,[0,25,50,75,100]);const scale=css.match(/\n\.fl-scale\{display:grid;grid-template-columns:([^;}]+);gap:0\}\n/)?.[1];assert(scale,'the scale is a grid of its own');
+  const cols=[...scale.matchAll(/minmax\(0,(\d+)fr\)/g)].map(m=>+m[1]),whole=cols.reduce((a,b)=>a+b,0),centre=i=>(cols.slice(0,i).reduce((a,b)=>a+b,0)+cols[i]/2)/whole*100;
+  assert.equal(cols.length,5,'one column for each of the five words');assert.deepEqual([centre(1),centre(2)],[ticks[1],ticks[2]]);
+  assert.match(css,/\n\.fl-scale span\{text-align:center;white-space:nowrap\}\n\.fl-scale span:first-child\{text-align:left\}\n\.fl-scale span:last-child\{text-align:right\}\n/);assert.equal(/\.fl-scale span\{[^}]*flex:/.test(css),false,'not five equal columns');
+  // The menu opens on Appearance when the Install button over it is hidden: no rule is drawn over the first thing in it.
+  assert.match(page,/<div class="menu-popover">\s*<button type="button" data-install-app hidden>Install Pool Center<\/button>\s*<div class="pc-theme" /);
+  assert.match(rule('.menu-popover .pc-theme'),/border-top:1px solid var\(--pc-hair\);margin-top:4px$/);assert.equal(rule('.menu-popover>[hidden]:first-child+.pc-theme'),'margin-top:0;border-top:0');
+  assert(css.indexOf('.menu-popover>[hidden]:first-child+.pc-theme{')>css.indexOf('.menu-popover .pc-theme{'));
   // Every row of the win ladder shares its columns, so its bars share one scale.
   assert.match(rule('.fr-rung'),/grid-template-columns:24px minmax\(60px,1fr\) 30px 92px/);
 });
@@ -402,8 +412,11 @@ await check('the page keeps still while the week loads: one line for the lead, r
   // The placeholder stands on the board's real layout: the controls' two columns and gap, the count's line, the 44px link.
   assert.match(board,/\n#overallField \.ff-tools\{display:grid;grid-template-columns:1\.3fr 1fr;gap:8px\}\n/);assert.match(board,/\n#overallField p\{font-size:13px\}\n/);assert.match(css,/\n\.sb-jump\{display:flex;align-items:center;min-height:44px;/);
   assert.match(page,/<section id="overallField" hidden><a class="sb-jump" href="#stand-title">/);
-  // The strip is as tall without a leader as with one: the hidden button's 44px stays under it, so the first score moves nothing.
-  has('#overallLead:has(>button[hidden]){margin-bottom:44px}');assert.match(board,/\n#overallLead button,#overallField button\{[^}]*min-height:44px[^}]*\}\n/);assert.match(board,/\n#overallLead button\{font-size:15px;padding:3px 0\}\n/);
+  // The strip is as tall without a leader as with one: the hidden button's 44px stays inside it, above its line, so the first
+  // score moves nothing, the line included. No bare gap is left under the strip (the page shows this state for days), and it
+  // sticks 44px higher, so the part that stays in sight on a scrolled page is the one line.
+  has('#overallLead:has(>button[hidden]){padding-top:54px;top:-44px}');assert.match(board,/\n#overallLead,#overallField\{[^}]*padding:10px 14px[^}]*\}\n/,'54px is the strip\'s own 10px and the button\'s 44px');assert.match(board,/\n#overallLead\{position:sticky;top:0;/);
+  assert.doesNotMatch(board,/#overallLead[^{}\n]*\{[^}]*margin-bottom/,'the reserved room is not a gap under the strip');assert.match(board,/\n#overallLead button,#overallField button\{[^}]*min-height:44px[^}]*\}\n/);assert.match(board,/\n#overallLead button\{font-size:15px;padding:3px 0\}\n/);
   // Once the list is there a lead change moves nearly every row. No row is a scroll anchor, so the browser does not follow one
   // down the page; the pane and its list still are, so room that opens above the rows is still made up for.
   has('#overallField .ff-row{overflow-anchor:none}');assert.equal([...`${css}\n${board}`.matchAll(/overflow-anchor/g)].length,1,'the rows alone are left out');

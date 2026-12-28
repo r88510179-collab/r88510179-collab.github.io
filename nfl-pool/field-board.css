@@ -9,10 +9,12 @@
 #overallLead[hidden],#overallField[hidden],#overallLead button[hidden],body[data-view="survivor"] #overallLead{display:none}
 /* While the week loads the strip's room is kept, so the page does not move when the leaders arrive. */
 body[data-pool-state="loading"]:not([data-view="survivor"]) #overallLead[hidden]{display:block!important;min-height:83px;visibility:hidden}
-/* Before the first score there is no leader and the strip is one line, 44px shorter (its button's height). That room stays
-   under it at the top of the page, so nothing moves when the scores arrive or when the first leader does; once the page
-   is scrolled the strip that stays in sight is still the one line. */
-#overallLead:has(>button[hidden]){margin-bottom:44px}
+/* Before the first score there is no leader and the strip is one line, 44px shorter (its button's height). That room is
+   kept inside the strip, above the line, where the leader will stand: the strip is as tall as it will be, its line is
+   where it will stay, and nothing moves when the scores arrive or when the first leader does. It is not left as a bare gap
+   under the strip, which the page shows for days before a kickoff. The strip sticks 44px higher, so once the page is
+   scrolled what stays in sight is still the one line. */
+#overallLead:has(>button[hidden]){padding-top:54px;top:-44px}
 /* While the week loads the full field is drawn as it will arrive: its surface and its heading where they will be, a quiet
    bar for the link, the two controls and each row, and at least a screen of them. Whatever follows it is below the screen
    before the list arrives and after, so nothing in sight moves. The link and the controls keep their room but cannot be
