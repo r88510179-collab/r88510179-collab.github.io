@@ -439,12 +439,51 @@ await check('the page keeps still while the week loads and when the first leader
   // Motion: a plate glides only where motion is welcome, the dots under the same condition in the script, and neither on a hidden page.
   assert.equal([...board.matchAll(/transition:/g)].length,1);has('@media(prefers-reduced-motion:no-preference){.rt[data-glide="on"] .rt-spot{transition:left .6s cubic-bezier(.2,.7,.2,1)}}');
   const track=readFileSync(new URL('./field-track.js',import.meta.url),'utf8');assert.match(track,/const still=\(\)=>!!view\.matchMedia\?\.\('\(prefers-reduced-motion: reduce\)'\)\.matches\|\|doc\.hidden===true\n/);
+  // The race moves (field-track.js says when, by a mark on the picture; the sheet says how). Nothing in the sheet moves on its
+  // own account: every animation is inside the wish for motion, and the one for slow screens only takes motion away.
+  const moving=board.split('\n').filter(line=>/animation(?:-name)?:/.test(line));assert.equal(moving.length,13);
+  for(const line of moving)assert.match(line,/^@media\(prefers-reduced-motion:no-preference\)\{[^{}]+\{[^{}]+\}\}$|^@media\(update:slow\)\{[^{}]+\{animation:none\}\}$/,line);
+  assert.match(track,/\n  const quiet=\(\)=>still\(\)\|\|motion\.paused\|\|!seen\n/,'and the script starts nothing while motion is paused or the picture is out of sight');
+  // Each of them moves by transform and opacity alone, which a phone draws without laying the page out or painting it again.
+  const frames=[...board.matchAll(/^@keyframes (rt-[a-z-]+)\{(.+)\}$/gm)];assert.deepEqual(frames.map(m=>m[1]),['rt-flow','rt-roll-a','rt-roll-b','rt-fill-a','rt-fill-b','rt-in','rt-set','rt-stroke','rt-under']);
+  for(const [,name,body] of frames)assert.deepEqual([...new Set([...body.matchAll(/([a-z-]+):/g)].map(m=>m[1]))].filter(property=>property!=='transform'&&property!=='opacity'),[],name);
+  for(const used of [...board.matchAll(/animation(?:-name)?:(rt-[a-z-]+)/g)].map(m=>m[1]))assert(frames.some(m=>m[1]===used),`${used} is defined`);
+  // Between checks: the lanes are marked only while the track runs or is paused, a lane with no picks never, and the marks run
+  // at one speed under plates that keep their places. It is the one thing in the race that runs without end, so it has a
+  // control (below), and on Home it runs for four seconds a check and stops, which needs none.
+  has('.rt:is([data-flow="on"],[data-flow="held"]) .rt-lane:not(.is-none)::before{content:"";position:absolute;top:-1px;left:0;width:calc(100% + 28px);height:2px;background:repeating-linear-gradient(to right,var(--pc-ink-3,GrayText) 0 12px,transparent 12px 28px);pointer-events:none}');
+  has('@media(prefers-reduced-motion:no-preference){.rt[data-flow="on"] .rt-lane::before{animation:rt-flow 2s linear infinite;will-change:transform}}');has('@keyframes rt-flow{to{transform:translateX(-28px)}}');
+  has('@media(prefers-reduced-motion:no-preference){.rt-mini[data-flow="on"] .rt-lane::before{animation:rt-roll-a 4s cubic-bezier(.45,0,.2,1) 1}}');has('@media(prefers-reduced-motion:no-preference){.rt-mini[data-flow="on"][data-beat="1"] .rt-lane::before{animation-name:rt-roll-b}}');
+  assert.equal([...board.matchAll(/\binfinite\b/g)].length,2,'the waiting pulse and the running track: nothing else is endless');assert(board.indexOf('.rt-mini[data-flow="on"] .rt-lane::before{')>board.indexOf('.rt[data-flow="on"] .rt-lane::before{'),'Home\'s rule comes after the one it replaces');
+  has('@media(update:slow){.rt[data-flow] .rt-lane::before,.rt[data-flow] .rt-meter{animation:none}}');
+  // The line that fills until the next check lasts exactly as long as the page waits between two (weekly-app.js), and a play is
+  // a change inside the time the page calls scores current (weekly-field.js): field-track.js holds both numbers.
+  has('@media(prefers-reduced-motion:no-preference){.rt[data-flow="on"] .rt-meter{animation:rt-fill-a 20s linear calc(var(--rt-age,0ms)*-1) 1 both}}');has('@media(prefers-reduced-motion:no-preference){.rt[data-flow="on"][data-beat="1"] .rt-meter{animation-name:rt-fill-b}}');
+  assert.match(track,/\nexport const CHECK=20000,NEAR=1\.5\*CHECK\n/);assert.match(readFileSync(new URL('./weekly-app.js',import.meta.url),'utf8'),/\nsetInterval\(autoRefresh,20000\);/);assert.match(readFileSync(new URL('./weekly-field.js',import.meta.url),'utf8'),/\nconst FRESH=30000\n/);
+  assert.match(rule('.rt-meter'),/^position:absolute;left:0;right:0;bottom:-1px;height:2px;[^}]*transform:scaleX\(0\);transform-origin:0 50%;pointer-events:none$/,'out of the flow and empty until it runs');
+  // A play: each part is one mark (data-step) and happens once. The plates take longer over it and are still the one transition.
+  for(const [step,rest] of [['game',' .rt-play{animation:rt-in .4s cubic-bezier(.2,.7,.2,1) both}'],['game',' .rt-line>em{animation:rt-in .4s cubic-bezier(.2,.7,.2,1) .35s both}'],['move',' .rt-spot{transition-duration:1.2s}'],
+    ['pass',' .rt-first>span{animation:rt-in .5s cubic-bezier(.2,.7,.2,1) both}'],['pass',' :is(.rt-first>b,.is-first .rt-tag>b){animation:rt-set .6s cubic-bezier(.2,.7,.2,1) both}'],
+    ['say',' .rt-say::before{content:"";position:absolute;left:-8px;top:.2em;width:3px;height:1em;background:var(--pc-ink,CanvasText);transform-origin:50% 0;animation:rt-stroke .6s ease-out both}']])has(`@media(prefers-reduced-motion:no-preference){.rt[data-step="${step}"]${rest}}`);
+  assert.match(track,/\nexport const STEPS=\{game:1000,move:1300,pass:800,say:600\}\nconst GLIDE=600,MOVE=1200,/,'the plates and the dots travel for the same 1.2s, inside the part that is theirs');
+  // The strip stays one line: when first place passes it is underlined in gold once, by a line that takes no room.
+  has('@media(prefers-reduced-motion:no-preference){#overallLead[data-pass="on"]::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--ff-gold);transform-origin:0 50%;pointer-events:none;animation:rt-under 1.4s ease-out both}}');
+  assert.equal([...board.matchAll(/--ff-gold/g)].length,11,'gold is first place and nothing else: no rule of the motion takes it but that underline');
+  // Nothing of it moves the page. The score line is one height whatever it holds and in every state of the week; what a
+  // sequence adds is out of the flow (the held name of first place, the mark under a place, the stroke, the underline).
+  assert.match(rule('.rt-news'),/^position:relative;display:flex;align-items:center;gap:8px;height:44px;/);assert.match(rule('.rt-told'),/^flex:1 1 0;min-width:0;margin:0;/);assert.match(rule('.rt-line'),/;font:400 22px\/22px /);assert.equal(2*22,px('.rt-news','height'),'two games are two lines, and fill it');
+  has('.rt-check,.rt-play,.rt-play>span{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}');
+  has('.rt-first.is-held>span:not(.rt-was){position:absolute;width:1px;height:1px;clip-path:inset(50%)}');has('#overallLead button.is-held>span:first-child{position:absolute;width:1px;height:1px;clip-path:inset(50%)}');has('#overallLead button.first>:is(span:first-child,.ff-was),#overallField button.first{color:var(--ff-gold);font-weight:800}');assert.match(rule('.rt-tag em'),/^position:absolute;top:100%;left:0;/);has('.is-flip .rt-tag em{left:auto;right:0}');
+  assert(px('.rt-lane','height')/2>=13*1.4/2+12,'a mark fits under a place inside its lane');assert.match(rule('.rt-say'),/;position:relative$/);
+  has('@media(max-width:400px){.rt-say{min-height:63px}}');assert.equal(63,Math.round(3*15*1.4),'three lines of the sentence on a narrow phone, where a score would otherwise change its height');
+  // The control that pauses it is a 44px target with its word; paused, its sign is the one for play.
+  assert.match(rule('.rt-pause'),/^flex:none;display:flex;[^}]*min-width:44px;min-height:44px;/);has('.rt[data-flow="held"] .rt-pause::before{width:0;height:0;border:solid transparent;border-width:6px 0 6px 10px;border-left-color:currentColor}');
   // The board's sheet keeps the system's floor and manners: nothing under 11px, no pill, glow or blur, and a target is 44px.
   const sizes=[...board.matchAll(/font-size:([\d.]+)px|font:[^;{}]*?\s([\d.]+)px[\/ ]/g)].map(m=>Number(m[1]??m[2]));assert(sizes.length>20);assert.equal(Math.min(...sizes),11);
   assert.equal(/999px|border-radius:\s*(?:[4-9]|[1-9]\d)px|border-radius:50%|blur\(|text-shadow|radial-gradient/.test(board),false);
   for(const selector of ['.rt-open,.rt-more','#overallLead button','#overallField .ff-row'])assert.match(rule(selector),/min-height:44px/,selector);assert.equal(px('.rt-lane','height'),44);
   // The track cuts what leaves a lane (a long place never widens the page), so the focus ring of a lane and of a pile is drawn inside it.
-  has('.rt-lanes{overflow:hidden}');has('#overallField :is(.rt-lane,.rt-col):focus-visible{outline-offset:-2px!important}');assert.equal([...board.matchAll(/overflow:hidden/g)].length,3,'the lanes, a long name on a plate and the axis line: nothing else is cut');
+  has('.rt-lanes{overflow:hidden}');has('#overallField :is(.rt-lane,.rt-col):focus-visible{outline-offset:-2px!important}');assert.equal([...board.matchAll(/overflow:hidden/g)].length,4,'the lanes, a long name on a plate, the axis line and a line of the score line: nothing else is cut');
 });
 await check('focus is always visible, motion follows the device, the typefaces are served from this site, and controls keep a 44px target',()=>{
   assert.match(css,/:is\(a,button,summary,select,input,textarea,\[tabindex\]\):focus-visible\{outline:2px solid var\(--pc-focus\)!important;outline-offset:2px!important\}/);

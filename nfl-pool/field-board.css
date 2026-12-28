@@ -11,7 +11,9 @@
    It is as tall before the first score as after, and while the week loads its room is kept, so nothing under it ever moves. */
 body[data-pool-state="loading"]:not([data-view="survivor"]) #overallLead[hidden]{display:block!important;min-height:57px;visibility:hidden}
 #overallLead button{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:44px;padding:0;border:0;border-radius:0;background:none;color:inherit;font:800 15px/1.25 var(--pc-text,system-ui);letter-spacing:normal;text-transform:none;text-align:left;white-space:normal;cursor:pointer}
-#overallLead button.first>span:first-child,#overallField button.first{color:var(--ff-gold);font-weight:800}
+#overallLead button.first>:is(span:first-child,.ff-was),#overallField button.first{color:var(--ff-gold);font-weight:800}
+/* While first place is about to pass in the race, the strip too shows its last holder and reads the new one (field-board.js). */
+#overallLead button.is-held>span:first-child{position:absolute;width:1px;height:1px;clip-path:inset(50%)}
 #overallLead div{font-weight:700}
 #overallLead div:empty{display:none}
 /* The week's state, always as a word: outlined, and filled only while a projection is live. */
@@ -26,12 +28,31 @@ body[data-pool-state="loading"]:not([data-view="survivor"]) #overallLead[hidden]
 .rt-head{display:flex;align-items:center;gap:10px;min-height:32px}
 .rt-head :is(h2,h3){margin:0;font:400 28px/1 var(--pc-display,inherit);letter-spacing:.015em;text-transform:uppercase}
 .rt-size{margin-left:auto;color:var(--pc-ink-3,GrayText);font-size:12px}
+/* The score line, over the picture: the game a score check changed (field-track.js), or when the scores were last checked; the
+   control that pauses the motion; and along its foot the line that fills until the next check. It is 44px in every state of
+   the week, so nothing under it ever moves. One game is its score over a few words; two are two lines. */
+.rt-news{position:relative;display:flex;align-items:center;gap:8px;height:44px;border-bottom:1px solid var(--pc-hair,GrayText)}
+.rt-told{flex:1 1 0;min-width:0;margin:0;color:var(--pc-ink-2,CanvasText);font-size:12.5px;line-height:1.3}
+.rt-check,.rt-play,.rt-play>span{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.rt-line{color:var(--pc-ink-2,CanvasText);font:400 22px/22px var(--pc-display,inherit);letter-spacing:.03em;text-transform:uppercase}
+.rt-line>*{margin-right:.3em;font:inherit;text-decoration:none}
+.rt-line>:is(i,s){color:var(--pc-ink-3,GrayText)}
+.rt-line>:is(.is-up,em){color:var(--pc-ink,CanvasText)}
+/* The number a side had, an arrow, the number it has now. */
+.rt-line>s::after{content:"";display:inline-block;margin-left:.3em;border:solid transparent;border-width:.2em 0 .2em .26em;border-left-color:currentColor;vertical-align:.12em}
+.rt-cap{margin-top:2px;font:700 11px/1.2 var(--pc-text,system-ui);letter-spacing:.06em;text-transform:uppercase}
+.rt-pause{flex:none;display:flex;align-items:center;justify-content:flex-end;gap:6px;min-width:44px;min-height:44px;margin:0;padding:0 0 0 8px;border:0;border-radius:0;background:none;color:var(--pc-ink-2,CanvasText);font:700 11px/1 var(--pc-text,system-ui);letter-spacing:.08em;text-transform:uppercase;cursor:pointer}
+.rt-pause::before{content:"";box-sizing:border-box;width:9px;height:11px;border-inline:3px solid currentColor}
+.rt[data-flow="held"] .rt-pause::before{width:0;height:0;border:solid transparent;border-width:6px 0 6px 10px;border-left-color:currentColor}
+.rt-meter{position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--pc-accent,currentColor);transform:scaleX(0);transform-origin:0 50%;pointer-events:none}
 .rt-plot{position:relative;margin-top:2px}
 /* First place: who holds it, and the one gold plate that marks the finish. */
 .rt-first{display:flex;justify-content:flex-end;align-items:center;gap:8px;height:26px;margin:0;color:var(--pc-ink-3,GrayText);font-size:13px;font-weight:800;white-space:nowrap}
 .rt-first b{display:none;padding:3px 6px 4px;background:var(--ff-gold);color:var(--pc-surface,Canvas);font:400 18px/1 var(--pc-display,inherit);letter-spacing:.04em;text-transform:uppercase}
 .rt-first.is-led{color:var(--ff-gold)}
 .rt-first.is-led b{display:block}
+/* While first place is about to pass, its last holder is what is seen and the new one is already what is read. */
+.rt-first.is-held>span:not(.rt-was){position:absolute;width:1px;height:1px;clip-path:inset(50%)}
 .rt-finish{position:absolute;top:26px;bottom:18px;border-left:2px solid var(--ff-gold);pointer-events:none}
 .rt-finish::before{content:"";position:absolute;inset:0;background:var(--pc-sunken,transparent);opacity:.55}
 /* Nothing in a lane reaches past the track: a place that is longer than its side of the plate is cut there, never the page widened. */
@@ -44,7 +65,9 @@ body[data-pool-state="loading"]:not([data-view="survivor"]) #overallLead[hidden]
 .rt-tag>b{display:block;max-width:76px;overflow:hidden;text-overflow:ellipsis;padding:3px 7px 4px;background:var(--pc-ink,CanvasText);color:var(--pc-surface,Canvas);font:400 20px/1 var(--pc-display,inherit);letter-spacing:.04em;text-transform:uppercase}
 .rt-tag>span{position:absolute;top:50%;left:calc(100% + 7px);transform:translateY(-50%);color:var(--pc-ink-2,CanvasText);font-size:13px}
 .is-flip .rt-tag>span{left:auto;right:calc(100% + 7px)}
-.rt-tag em{margin-left:6px;font-style:normal;font-weight:700;color:var(--pc-ink,CanvasText)}
+/* Up or down since the last scores, in places: under the place, on its side of the plate, so no place is ever cut for it. */
+.rt-tag em{position:absolute;top:100%;left:0;color:var(--pc-ink,CanvasText);font:700 11px/12px var(--pc-text,system-ui)}
+.is-flip .rt-tag em{left:auto;right:0}
 .rt-tag em:empty{display:none}
 .is-first .rt-tag>b{background:var(--ff-gold)}
 .is-first .rt-tag>span{color:var(--ff-gold);font-weight:700}
@@ -59,11 +82,47 @@ body[data-pool-state="loading"]:not([data-view="survivor"]) #overallLead[hidden]
 .rt-axis{height:18px;margin:0;color:var(--pc-ink-3,GrayText);font-size:12px;line-height:18px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rt-lane[aria-pressed=true],.rt-col[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--ff-focus)}
 /* What was pressed, or who is first and where the best tracked entry stands; then what kind of picture this is, in words. */
-.rt-say{min-height:42px;margin:10px 0 0;font-size:15px;font-weight:600;line-height:1.4}
+.rt-say{min-height:42px;margin:10px 0 0;font-size:15px;font-weight:600;line-height:1.4;position:relative}
+/* On a narrow phone the sentence is as often three lines as two. It keeps three, so a score that changes it moves nothing under it. */
+@media(max-width:400px){.rt-say{min-height:63px}}
 .rt-note{margin:6px 0 0;color:var(--pc-ink-3,GrayText);font-size:12.5px;line-height:1.4}
 /* A plate glides to its new column when the scores move it (field-track.js says when: data-glide), and only where motion is
    welcome. The dots follow on the canvas, under the same conditions. */
 @media(prefers-reduced-motion:no-preference){.rt[data-glide="on"] .rt-spot{transition:left .6s cubic-bezier(.2,.7,.2,1)}}
+/* ---- What moves, and when (field-track.js sets each mark; nothing here runs on its own account).
+   While a game is being played the lanes are marked like a track and the marks run back under the plates, which keep their
+   places: every lane at one speed, so nothing is said that the scores do not say. A lane with no picks is not marked. Paused,
+   the marks stand still (data-flow="held"); in any other state of the week there are none. Only a transform moves, on five thin
+   strips, and only where motion is welcome and the screen can keep up. On Home the track runs on for four seconds at each
+   score check and then rests, so nothing there moves for longer than that and no control is needed to stop it. */
+.rt:is([data-flow="on"],[data-flow="held"]) .rt-lane:not(.is-none)::before{content:"";position:absolute;top:-1px;left:0;width:calc(100% + 28px);height:2px;background:repeating-linear-gradient(to right,var(--pc-ink-3,GrayText) 0 12px,transparent 12px 28px);pointer-events:none}
+@media(prefers-reduced-motion:no-preference){.rt[data-flow="on"] .rt-lane::before{animation:rt-flow 2s linear infinite;will-change:transform}}
+@media(prefers-reduced-motion:no-preference){.rt-mini[data-flow="on"] .rt-lane::before{animation:rt-roll-a 4s cubic-bezier(.45,0,.2,1) 1}}
+@media(prefers-reduced-motion:no-preference){.rt-mini[data-flow="on"][data-beat="1"] .rt-lane::before{animation-name:rt-roll-b}}
+/* The line that fills until the next score check is due, 20 seconds after the last one: each check starts it again (data-beat
+   names the same fill twice over, so a new check is a new animation) from however long ago that check was (--rt-age). */
+@media(prefers-reduced-motion:no-preference){.rt[data-flow="on"] .rt-meter{animation:rt-fill-a 20s linear calc(var(--rt-age,0ms)*-1) 1 both}}
+@media(prefers-reduced-motion:no-preference){.rt[data-flow="on"][data-beat="1"] .rt-meter{animation-name:rt-fill-b}}
+@media(update:slow){.rt[data-flow] .rt-lane::before,.rt[data-flow] .rt-meter{animation:none}}
+/* A play, told in order (data-step): the game comes in and its new number after it; the plates take 1.2s to their places; the
+   gold is set down once where first place now is; one stroke beside the sentence says it has been brought up to date. Each
+   happens once. The strip over the page stays one line and is underlined in gold once when first place passes. */
+@media(prefers-reduced-motion:no-preference){.rt[data-step="game"] .rt-play{animation:rt-in .4s cubic-bezier(.2,.7,.2,1) both}}
+@media(prefers-reduced-motion:no-preference){.rt[data-step="game"] .rt-line>em{animation:rt-in .4s cubic-bezier(.2,.7,.2,1) .35s both}}
+@media(prefers-reduced-motion:no-preference){.rt[data-step="move"] .rt-spot{transition-duration:1.2s}}
+@media(prefers-reduced-motion:no-preference){.rt[data-step="pass"] .rt-first>span{animation:rt-in .5s cubic-bezier(.2,.7,.2,1) both}}
+@media(prefers-reduced-motion:no-preference){.rt[data-step="pass"] :is(.rt-first>b,.is-first .rt-tag>b){animation:rt-set .6s cubic-bezier(.2,.7,.2,1) both}}
+@media(prefers-reduced-motion:no-preference){.rt[data-step="say"] .rt-say::before{content:"";position:absolute;left:-8px;top:.2em;width:3px;height:1em;background:var(--pc-ink,CanvasText);transform-origin:50% 0;animation:rt-stroke .6s ease-out both}}
+@media(prefers-reduced-motion:no-preference){#overallLead[data-pass="on"]::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--ff-gold);transform-origin:0 50%;pointer-events:none;animation:rt-under 1.4s ease-out both}}
+@keyframes rt-flow{to{transform:translateX(-28px)}}
+@keyframes rt-roll-a{to{transform:translateX(-56px)}}
+@keyframes rt-roll-b{to{transform:translateX(-56px)}}
+@keyframes rt-fill-a{from{transform:scaleX(0)}to{transform:none}}
+@keyframes rt-fill-b{from{transform:scaleX(0)}to{transform:none}}
+@keyframes rt-in{from{opacity:0;transform:translateY(5px)}}
+@keyframes rt-set{from{transform:scale(1.2)}}
+@keyframes rt-stroke{from{transform:scaleY(0)}}
+@keyframes rt-under{from{transform:scaleX(0)}55%{transform:none;opacity:1}to{opacity:0}}
 /* On Home the same picture is smaller and all of a piece: no pile to press, one way through to the full one. */
 .rt-mini .rt-head{min-height:44px}
 .rt-mini .rt-head :is(h2,h3){font-size:24px}
@@ -73,6 +132,8 @@ body[data-pool-state="loading"]:not([data-view="survivor"]) #overallLead[hidden]
 .rt-mini .rt-lane{height:26px;cursor:inherit}
 .rt-mini .rt-tag>b{max-width:64px;padding:2px 5px 3px;font-size:18px}
 .rt-mini .rt-tag>span{font-size:12px}
+.rt-mini .rt-tag em,.rt-mini .is-flip .rt-tag em{position:static;margin-left:6px;font-size:12px}
+.rt-mini .rt-lane::before{opacity:.55}
 .rt-mini .rt-crowd{height:42px}
 .rt-mini .rt-crowd canvas{height:40px}
 .rt-mini .rt-say{min-height:59px;margin-top:8px;font-size:14px}

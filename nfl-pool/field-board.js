@@ -2,7 +2,7 @@
 // What it draws, top to bottom: the strip that stays in sight (who is first, in one line, with a word for live or final); the
 // race (field-track.js) and the games that can still change it; then every entry as a list to search, filter and follow.
 // Every word and place comes from the model; this file only decides where each is put.
-import {raceTrack,raceGames,racePrint,leadLine,stateWords,tiesOf,placeWords,behindWords,entrySentence,outlookShort,ordinal} from './field-track.js?v=1'
+import {raceTrack,raceMotion,raceGames,racePrint,leadLine,stateWords,tiesOf,placeWords,behindWords,entrySentence,outlookShort,ordinal} from './field-track.js?v=1'
 export function fieldBoard(pane,strip,group='My entries',home=null) {
   const doc=pane.ownerDocument
   const el=(tag,text,cls)=>{
@@ -24,8 +24,25 @@ export function fieldBoard(pane,strip,group='My entries',home=null) {
   summary.setAttribute('aria-live','polite')
   let model=null,selected=null,own=null,chosen=null,live=null,print='',all=false,drawn=''
   const stars=new Set(), nodes=new Map(), ifs=new Map()
+  // Motion is paused for both pictures at once, for this visit, and when first place passes in either the strip is told: its
+  // one line gets one quiet mark (field-board.css) and stays one line.
+  const motion=raceMotion(doc.defaultView||{},()=>{track.flow();mini?.flow()})
+  // The strip, like the race under it, keeps the last holder of first place in sight until the gold passes: kept is for the eye
+  // alone, and the line that is read says the new holder from the first moment. handed: how the strip read before this draw,
+  // and led: whether somebody was first then.
+  const kept=el('span',null,'ff-was');kept.setAttribute('aria-hidden','true')
+  let handed=null,led=false
+  const hold=on=>{
+    if(on&&handed){update(kept,handed.text);lead.insertBefore(kept,mark);lead.className=handed.led?'first is-held':'is-held'}
+    else if(kept.parentNode){kept.remove();lead.className=model?.leaders[0]?'first':''}
+  }
+  const onstep=(step,pass)=>{
+    if(step==='game'){if(pass)hold(true)}
+    else if(step==='pass'){hold(false);strip.setAttribute('data-pass','on')}
+    else if(!step){hold(false);strip.setAttribute('data-pass','off')}
+  }
   // Pressing a lane or a pile explains it under the race; pressing it again, or another, lets it go.
-  const track=raceTrack(doc,{focus:next=>{chosen=chosen&&chosen.id===next.id&&chosen.col===next.col?null:next;draw()}})
+  const track=raceTrack(doc,{motion,onstep,focus:next=>{chosen=chosen&&chosen.id===next.id&&chosen.col===next.col?null:next;draw()}})
   const games=el('section',null,'rt-games'),gamesTitle=el('h2'),gamesNote=el('p',null,'rt-games-note'),cards=el('div'),more=el('button',null,'rt-more')
   more.type='button';more.onclick=()=>{all=true;draw()}
   games.append(gamesTitle,gamesNote,cards,more)
@@ -34,7 +51,7 @@ export function fieldBoard(pane,strip,group='My entries',home=null) {
   pane.append(heading,controls,count,list)
   // Home has the same picture, smaller and all of a piece: it explains nothing itself and opens the full one.
   const go=el('button','Open the race','rt-open');go.type='button';go.setAttribute('data-view-target','standings')
-  const mini=home?raceTrack(doc,{compact:true,action:go}):null
+  const mini=home?raceTrack(doc,{compact:true,action:go,motion,onstep}):null
   if(home)home.append(mini.root)
   const update=(n,s)=>{if(n.textContent!==s)n.textContent=s}
   // Asked once for each state of the race: the same model with one game ended one way (weekly-field.js).
@@ -84,11 +101,13 @@ export function fieldBoard(pane,strip,group='My entries',home=null) {
     const {leaders,rows}=model
     const top=leaders[0], pick=rows.find(r=>r.id===selected), state=stateWords(model), ties=tiesOf(model)
     // The strip is one line whatever the week is doing, so nothing under it moves when the first leader arrives.
+    handed={text:line.textContent,led};led=!!top
     update(line,leadLine(model));update(mark,state.mark)
-    lead.className=top?'first':'';strip.setAttribute('data-state',model.state)
+    if(!kept.parentNode)lead.className=top?'first':''
+    strip.setAttribute('data-state',model.state)
     update(summary,pick?.picks?'Following '+pick.name+(pick.rank==null?'':': '+placeWords(pick,ties)+(pick.lead?'':', '+behindWords(pick))):'')
     const kick=drawGames()
-    track.draw(model,{chosen,stars,print,kick});mini?.draw(model,{print,kick})
+    track.draw(model,{chosen,stars,print,kick,games:live?.games});mini?.draw(model,{print,kick,games:live?.games})
     const q=input.value.trim().toLowerCase(), f=filter.selectedIndex
     const matches=rows.filter(r=>r.name.toLowerCase().includes(q)&&
       (!f||f===1&&stars.has(r.id)||f===2&&r.mine||f===3&&r.lead))
