@@ -9,6 +9,23 @@
 #overallLead[hidden],#overallField[hidden],#overallLead button[hidden],body[data-view="survivor"] #overallLead{display:none}
 /* While the week loads the strip's room is kept, so the page does not move when the leaders arrive. */
 body[data-pool-state="loading"]:not([data-view="survivor"]) #overallLead[hidden]{display:block!important;min-height:83px;visibility:hidden}
+/* Before the first score there is no leader and the strip is one line, 44px shorter (its button's height). That room stays
+   under it at the top of the page, so nothing moves when the scores arrive or when the first leader does; once the page
+   is scrolled the strip that stays in sight is still the one line. */
+#overallLead:has(>button[hidden]){margin-bottom:44px}
+/* While the week loads the full field is drawn as it will arrive: its surface and its heading where they will be, a quiet
+   bar for the link, the two controls and each row, and at least a screen of them. Whatever follows it is below the screen
+   before the list arrives and after, so nothing in sight moves. The link and the controls keep their room but cannot be
+   reached before there is something to find, and the sections after the field appear with their figures, not ahead of them. */
+body[data-pool-state="loading"] #overallField[hidden]{display:block!important;min-height:100vh}
+body[data-pool-state="loading"] #overallField[hidden]~*,body[data-pool-state="loading"] #overallField[hidden] :is(.sb-jump,input,select){visibility:hidden}
+body[data-pool-state="loading"] #overallField[hidden] .sb-jump{pointer-events:none}
+body[data-pool-state="loading"] #overallField[hidden] .sb-jump::before{content:"";visibility:visible;width:min(78%,300px);height:12px;border-radius:2px;background:var(--pc-sunken,transparent)}
+body[data-pool-state="loading"] #overallField[hidden] .ff-tools{border-radius:3px;background:linear-gradient(var(--pc-sunken,transparent),var(--pc-sunken,transparent)) 0 0/calc((100% - 8px)*1.3/2.3) 100% no-repeat,linear-gradient(var(--pc-sunken,transparent),var(--pc-sunken,transparent)) 100% 0/calc((100% - 8px)/2.3) 100% no-repeat}
+body[data-pool-state="loading"] #overallField[hidden] p{min-height:1.4em}
+body[data-pool-state="loading"] #overallField[hidden] p+div{height:100vh;background:repeating-linear-gradient(var(--pc-hair,GrayText) 0 1px,transparent 1px 61px)}
+body[data-pool-state="loading"] #overallField[hidden] p+div::before{content:"";display:block;height:100%;background:repeating-linear-gradient(transparent 0 14px,var(--pc-sunken,transparent) 14px 27px,transparent 27px 61px) 3px 0/44% 100% no-repeat,repeating-linear-gradient(transparent 0 14px,var(--pc-sunken,transparent) 14px 27px,transparent 27px 61px) calc(100% - 3px) 0/52px 100% no-repeat,repeating-linear-gradient(transparent 0 38px,var(--pc-sunken,transparent) 38px 48px,transparent 48px 61px) 3px 0/70% 100% no-repeat}
+@media(prefers-reduced-motion:no-preference){body[data-pool-state="loading"] #overallField[hidden] .sb-jump::before,body[data-pool-state="loading"] #overallField[hidden] .ff-tools,body[data-pool-state="loading"] #overallField[hidden] p+div::before{animation:pc-wait 1.4s ease-in-out infinite alternate}}
 #overallLead button,#overallField button{width:100%;text-transform:none;letter-spacing:normal;background:none;color:inherit;font:inherit;text-align:left;padding:9px 3px;border:0;border-radius:0;min-height:44px;cursor:pointer;white-space:normal}
 #overallLead button,#overallField button.first{color:var(--ff-gold);font-weight:800}
 #overallLead button{font-size:15px;padding:3px 0}

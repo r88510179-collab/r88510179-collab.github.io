@@ -383,10 +383,30 @@ await check('the page keeps still while the week loads: one line for the lead, r
   assert.match(css,/\nbody\[data-pool-state="loading"\] \.field-line\[hidden\]\{display:block!important;height:113px;box-sizing:border-box;visibility:hidden\}\n/);
   assert.match(css,/\nbody\[data-pool-state="loading"\] \.pc-status\{position:absolute;width:1px;height:1px;[^}]*clip-path:inset\(50%\)[^}]*\}\n/,'still announced, but it takes no room');
   assert.match(board,/\nbody\[data-pool-state="loading"\]:not\(\[data-view="survivor"\]\) #overallLead\[hidden\]\{display:block!important;min-height:83px;visibility:hidden\}\n/);
-  // Everything hidden is out of the page by one rule marked important, so the two that keep room while loading are marked too.
+  // Everything hidden is out of the page by one rule marked important, so the three that keep room while loading are marked too.
   // They name the loading state, so in every other state that one rule holds again.
   assert.match(readFileSync(new URL('./style.css',import.meta.url),'utf8'),/\n\[hidden\]\{display:none!important\}\n/);
-  assert.equal([...`${css}\n${board}`.matchAll(/^[^\n{]*\[hidden\][^\n{]*\{display:block/gm)].length,2,'only those two are ever shown while hidden');
+  // Standings, the page the app opens on: the full field has at least a screen to itself while it loads, drawn as it will arrive.
+  // The list that takes its place then starts where the placeholder rows did, and whatever follows is below the screen both
+  // before and after. What cannot be used yet keeps its room and is out of reach; the sections after it wait with it.
+  const waiting='body[data-pool-state="loading"] #overallField[hidden]',sunken='var(--pc-sunken,transparent)',has=text=>assert.ok(board.includes(`\n${text}\n`),text);
+  has(`${waiting}{display:block!important;min-height:100vh}`);
+  has(`${waiting}~*,${waiting} :is(.sb-jump,input,select){visibility:hidden}`);
+  has(`${waiting} .sb-jump{pointer-events:none}`);
+  has(`${waiting} .sb-jump::before{content:"";visibility:visible;width:min(78%,300px);height:12px;border-radius:2px;background:${sunken}}`);
+  has(`${waiting} .ff-tools{border-radius:3px;background:linear-gradient(${sunken},${sunken}) 0 0/calc((100% - 8px)*1.3/2.3) 100% no-repeat,linear-gradient(${sunken},${sunken}) 100% 0/calc((100% - 8px)/2.3) 100% no-repeat}`);
+  has(`${waiting} p{min-height:1.4em}`);
+  has(`${waiting} p+div{height:100vh;background:repeating-linear-gradient(var(--pc-hair,GrayText) 0 1px,transparent 1px 61px)}`);
+  assert.match(board,new RegExp(`\\n${waiting.replace(/[[\]"=]/g,'\\$&')} p\\+div::before\\{content:"";display:block;height:100%;background:(repeating-linear-gradient\\(transparent 0 \\d+px,var\\(--pc-sunken,transparent\\) \\d+px \\d+px,transparent \\d+px 61px\\) [^,]+ no-repeat,?){3}\\}\\n`),'three bars to a row, on the rows\' own 61px pitch');
+  has(`@media(prefers-reduced-motion:no-preference){${waiting} .sb-jump::before,${waiting} .ff-tools,${waiting} p+div::before{animation:pc-wait 1.4s ease-in-out infinite alternate}}`);
+  // The placeholder stands on the board's real layout: the controls' two columns and gap, the count's line, the 44px link.
+  assert.match(board,/\n#overallField \.ff-tools\{display:grid;grid-template-columns:1\.3fr 1fr;gap:8px\}\n/);assert.match(board,/\n#overallField p\{font-size:13px\}\n/);assert.match(css,/\n\.sb-jump\{display:flex;align-items:center;min-height:44px;/);
+  assert.match(page,/<section id="overallField" hidden><a class="sb-jump" href="#stand-title">/);
+  // The strip is as tall without a leader as with one: the hidden button's 44px stays under it, so the first score moves nothing.
+  has('#overallLead:has(>button[hidden]){margin-bottom:44px}');assert.match(board,/\n#overallLead button,#overallField button\{[^}]*min-height:44px[^}]*\}\n/);assert.match(board,/\n#overallLead button\{font-size:15px;padding:3px 0\}\n/);
+  // Every rule of the placeholder names the loading state and the hidden pane, so the ready and the failed page are untouched.
+  assert.equal(board.split('\n').filter(line=>/pc-sunken|visibility:hidden|100vh|pointer-events/.test(line)&&!line.startsWith('/*')&&!line.startsWith(' ')).every(line=>line.includes('body[data-pool-state="loading"]')),true);
+  assert.equal([...`${css}\n${board}`.matchAll(/^[^\n{]*\[hidden\][^\n{]*\{display:block/gm)].length,3,'only those three are ever shown while hidden');
   assert.match(page,/<aside id="overallLead" aria-label="Overall standings" hidden><\/aside>/);assert.match(page,/<div class="field-line" data-field-line hidden><\/div>/);
 });
 await check('focus is always visible, motion follows the device, the typefaces are served from this site, and controls keep a 44px target',()=>{
