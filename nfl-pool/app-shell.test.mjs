@@ -377,6 +377,18 @@ await check('the colour contract: the accent fills only the nameplate mark, what
   // Every row of the win ladder shares its columns, so its bars share one scale.
   assert.match(rule('.fr-rung'),/grid-template-columns:24px minmax\(60px,1fr\) 30px 92px/);
 });
+await check('the page keeps still while the week loads: one line for the lead, room for the strip and the field line, none for the loading line',()=>{
+  const board=readFileSync(new URL('./field-board.css',import.meta.url),'utf8');
+  assert.match(css,/\nbody\[data-pool-state="loading"\] \.leader-name,body\[data-pool-state="failed"\] \.leader-name\{width:min\(60%,280px\);height:\.9em;overflow:hidden;white-space:nowrap\}\n/,'however many names are in it, the bar is one line');
+  assert.match(css,/\nbody\[data-pool-state="loading"\] \.field-line\[hidden\]\{display:block!important;height:113px;box-sizing:border-box;visibility:hidden\}\n/);
+  assert.match(css,/\nbody\[data-pool-state="loading"\] \.pc-status\{position:absolute;width:1px;height:1px;[^}]*clip-path:inset\(50%\)[^}]*\}\n/,'still announced, but it takes no room');
+  assert.match(board,/\nbody\[data-pool-state="loading"\]:not\(\[data-view="survivor"\]\) #overallLead\[hidden\]\{display:block!important;min-height:83px;visibility:hidden\}\n/);
+  // Everything hidden is out of the page by one rule marked important, so the two that keep room while loading are marked too.
+  // They name the loading state, so in every other state that one rule holds again.
+  assert.match(readFileSync(new URL('./style.css',import.meta.url),'utf8'),/\n\[hidden\]\{display:none!important\}\n/);
+  assert.equal([...`${css}\n${board}`.matchAll(/^[^\n{]*\[hidden\][^\n{]*\{display:block/gm)].length,2,'only those two are ever shown while hidden');
+  assert.match(page,/<aside id="overallLead" aria-label="Overall standings" hidden><\/aside>/);assert.match(page,/<div class="field-line" data-field-line hidden><\/div>/);
+});
 await check('focus is always visible, motion follows the device, the typefaces are served from this site, and controls keep a 44px target',()=>{
   assert.match(css,/:is\(a,button,summary,select,input,textarea,\[tabindex\]\):focus-visible\{outline:2px solid var\(--pc-focus\)!important;outline-offset:2px!important\}/);
   assert.match(css,/@media\(prefers-reduced-motion:reduce\)\{\.view-panel\{animation:none\}/);assert.match(css,/@media\(prefers-reduced-motion:no-preference\)\{body\[data-pool-state="loading"\]/,'the waiting pulse runs only where motion is welcome');

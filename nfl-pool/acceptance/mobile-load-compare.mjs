@@ -14,6 +14,10 @@
 // Order and noise: each round loads every condition once in a rotating order, and the first round is discarded as a warm-up.
 // "base-again" is the base checkout a second time (an A/A control): a difference smaller than the one between base and
 // base-again is noise.
+// Two moments are timed for the standings, because the two versions draw them differently. "On screen" is the first draw that
+// shows a leader: a version from before data-pool-state draws every record as 0-0 at that point, one with it keeps a placeholder
+// until the page has asked for the scores. "With the scores in" is the same moment for both: the page's own feed line has
+// stopped saying Connecting or Updating, so the records are the week's. Compare versions by the second.
 import {createRequire} from 'node:module';
 import {existsSync, writeFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
@@ -29,9 +33,9 @@ const OUT = arg('out', null), WANT = arg('scenarios', 'home-pre,home-live,picks-
 for (const [name, dir] of [['--base', BASE], ['--candidate', CANDIDATE]]) if (!existsSync(join(dir, 'nfl-pool', 'index.html'))) { console.error(`${name} must be a checkout that holds nfl-pool/index.html (got ${dir})`); process.exit(2); }
 
 const SCENARIOS = {
-  'home-pre': {feed: 'pre', path: '/nfl-pool/?view=home', ready: ['standings']},            // a week that has not started
-  'home-live': {feed: 'live', path: '/nfl-pool/?view=home', ready: ['standings']},          // finals, a game being played, one suspended, one postponed
-  'picks-live': {feed: 'live', path: '/nfl-pool/?view=picks', ready: ['standings', 'board']} // the Pick Board of the same week
+  'home-pre': {feed: 'pre', path: '/nfl-pool/?view=home', ready: ['standings', 'scored']},            // a week that has not started
+  'home-live': {feed: 'live', path: '/nfl-pool/?view=home', ready: ['standings', 'scored']},          // finals, a game being played, one suspended, one postponed
+  'picks-live': {feed: 'live', path: '/nfl-pool/?view=picks', ready: ['standings', 'scored', 'board']} // the Pick Board of the same week
 };
 
 // ---- Measuring. A condition is one checkout; a run is one cold load in a fresh context.
@@ -42,8 +46,10 @@ const probe = () => {
   watch('largest-contentful-paint', e => { m.lcp = e.startTime; });
   watch('layout-shift', e => { if (!e.hadRecentInput) m.cls += e.value; });
   watch('longtask', e => { m.longTasks.push(e.duration); });
+  const shown = () => (document.body?.dataset?.poolState ?? 'ready') === 'ready' && (document.getElementById('leaderName')?.textContent || '').trim().replace('—', '') !== '';
   const tests = {
-    standings: () => document.body?.dataset?.poolState === 'ready' && (document.getElementById('leaderName')?.textContent || '').trim().replace('—', '') !== '',
+    standings: shown,
+    scored: () => shown() && !/^(?:Connecting|Updating|$)/.test((document.getElementById('sync')?.textContent || '').trim()),
     board: () => document.querySelectorAll('#picksBoard .pm-card').length > 0
   };
   const check = () => { for (const [name, test] of Object.entries(tests)) if (m.ready[name] === undefined) { try { if (test()) m.ready[name] = performance.now(); } catch {} } };
@@ -73,7 +79,7 @@ async function load(browser, tree, name) {
   await sleep(1200); // let layout shifts and the last paint settle
   const result = await page.evaluate(() => {
     const nav = performance.getEntriesByType('navigation')[0], m = window.__perf;
-    return {fcp: m.fcp, lcp: m.lcp, cls: m.cls, dcl: nav.domContentLoadedEventEnd, load: nav.loadEventEnd, standings: m.ready.standings ?? NaN, board: m.ready.board ?? NaN,
+    return {fcp: m.fcp, lcp: m.lcp, cls: m.cls, dcl: nav.domContentLoadedEventEnd, load: nav.loadEventEnd, standings: m.ready.standings ?? NaN, scored: m.ready.scored ?? NaN, board: m.ready.board ?? NaN,
       tbt: m.longTasks.reduce((n, d) => n + Math.max(0, d - 50), 0), longTasks: m.longTasks.length};
   });
   const perf = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map(x => [x.name, x.value]));
@@ -84,7 +90,7 @@ async function load(browser, tree, name) {
 
 // ---- The run: every condition once a round, in a rotating order; round 0 is the warm-up.
 const CONDITIONS = [['base', BASE], ['candidate', CANDIDATE], ['base-again', BASE]];
-const METRICS = [['fcp', 'First Contentful Paint (ms)'], ['lcp', 'Largest Contentful Paint (ms)'], ['standings', 'Standings on screen (ms)'], ['board', 'Pick Board on screen (ms)'], ['load', 'load event (ms)'],
+const METRICS = [['fcp', 'First Contentful Paint (ms)'], ['lcp', 'Largest Contentful Paint (ms)'], ['standings', 'Standings on screen (ms)'], ['scored', 'Standings with the scores in (ms)'], ['board', 'Pick Board on screen (ms)'], ['load', 'load event (ms)'],
   ['tbt', 'Total Blocking Time (ms)'], ['script', 'Script time (ms)'], ['layout', 'Layout time (ms)'], ['style', 'Style recalculation (ms)'], ['cls', 'Layout shift'], ['heapMB', 'JS heap (MB)'], ['requests', 'Requests'], ['bytes', 'Bytes transferred']];
 const browser = await chromium.launch();
 const data = {};

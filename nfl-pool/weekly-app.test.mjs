@@ -617,6 +617,46 @@ const nsScheduled=()=>[scheduled({away:'DEN',home:'KC'}),scheduled({away:'MIA',h
   await sameAsAbsent(v,cfg,['Drew'],events,'15-game');
 }
 
+// The group race against a plain enumeration. raceStatus holds every reachable set of win totals as one number (a BigInt past 12
+// submitters), so it is checked here against an answer worked out the long way: every outcome of the games that can still move
+// the race is played, winner by winner and tied, and the leaders of each are counted. Seeded, so every run sees the same weeks.
+{
+  let seed=20261228;const random=()=>{seed=Math.imul(seed^seed>>>15,seed|1);seed^=seed+Math.imul(seed^seed>>>7,seed|61);return((seed^seed>>>14)>>>0)/4294967296},die=n=>Math.floor(random()*n);
+  const TEAMS=[['ARI','ATL'],['BAL','BUF'],['CAR','CHI'],['CIN','CLE'],['DAL','DEN'],['DET','GB'],['HOU','IND'],['JAX','KC'],['LV','LAC'],['LAR','MIA'],['MIN','NE'],['NO','NYG'],['NYJ','PHI'],['PIT','SF'],['SEA','TB'],['TEN','WAS']];
+  const longWay=({games,entries,results,designated})=>{
+    const open=games.map((_,i)=>i).filter(i=>!results[i]),swings=open.filter(i=>new Set(entries.map(e=>e.sides[i])).size>1);
+    const settled=results[designated],total=settled?settled.away+settled.home:null,won=(e,i,side)=>side!==null&&e.sides[i]===side?1:0;
+    const side=r=>r.away===r.home?null:r.away>r.home?'away':'home';
+    const base=entries.map(e=>results.reduce((n,r,i)=>n+(r?won(e,i,side(r)):0),0)),can=entries.map(()=>false),always=entries.map(()=>true),paths=entries.map(()=>0);
+    const play=(at,wins)=>{
+      if(at<swings.length){for(const s of [null,'away','home'])play(at+1,wins.map((w,k)=>w+won(entries[k],swings[at],s)));return}
+      const best=Math.max(...wins);let lead=wins.map((w,k)=>w===best?k:-1).filter(k=>k>=0);
+      if(total!==null&&lead.length>1){const off=k=>Math.abs(entries[k].tiebreak-total),least=Math.min(...lead.map(off));lead=lead.filter(k=>off(k)===least)}
+      for(const k of lead){can[k]=true;paths[k]++}
+      entries.forEach((_,k)=>{if(lead.length!==1||lead[0]!==k)always[k]=false});
+    };
+    play(0,base);
+    const inIt=entries.filter((_,k)=>can[k]),live=swings.filter(i=>new Set(inIt.map(e=>e.sides[i])).size>1);
+    return{outcomes:3**open.length,racePaths:3**live.length,items:entries.map((e,k)=>({name:e.name,status:always[k]?'CLINCHED':can[k]?'ALIVE':'OUT',ceiling:base[k]+open.length,topPaths:paths[k],roots:can[k]?live.map(i=>games[i][e.sides[i]]):[]}))};
+  };
+  const seen=new Set();let compared=0;
+  for(let round=0;round<60;round++){
+    // Two to five entries for most weeks; every tenth week has thirteen or more, past what a plain number holds, and every
+    // tenth is a full slate with a few games left, where the win totals have two digits.
+    const many=round%10===9,late=round%10===4,count=many?13+die(4):2+die(4),games=TEAMS.slice(0,late?16:3+die(many?3:6)).map(([away,home],i)=>({away,home,awayNumber:2*i+1,homeNumber:2*i+2,date:'2026-09-27'}));
+    const entries=Array.from({length:count},(_,k)=>({name:`Entry ${k+1}`,sides:games.map(()=>random()<.5?'away':'home'),tiebreak:30+die(30)}));
+    // At least one game is open; a decided one is a win for either side or a tie.
+    const openGame=die(games.length),results=games.map((_,i)=>i===openGame||random()<(late?.2:.55)?null:{away:10+die(20),home:10+die(20)}),designated=die(games.length);
+    const cfg={schemaVersion:1,season:2026,week:3,tiebreakGameIndex:designated,games,participants:entries.map((e,k)=>({id:`e${k+1}`,displayName:e.name,pickNumbers:games.map((g,i)=>e.sides[i]==='away'?g.awayNumber:g.homeNumber),tiebreak:e.tiebreak}))};
+    const events=games.map((g,i)=>results[i]?game({away:g.away,home:g.home,awayScore:String(results[i].away),homeScore:String(results[i].home)}):scheduled({away:g.away,home:g.home}));
+    const v=await view({weekConfig:cfg,initialScorePayload:{events}}),got=v.mod.raceStatus(),want=longWay({games,entries,results,designated});
+    assert.equal(v.warning(),'',`round ${round}: the made-up week is a clean one`);
+    assert.deepEqual({outcomes:got.outcomes,racePaths:got.racePaths,items:got.items.map(({name,status,ceiling,topPaths,roots})=>({name,status,ceiling,topPaths,roots}))},want,`round ${round}: ${count} entries, ${games.length} games`);
+    for(const x of want.items)seen.add(x.status);if(many)seen.add('many');if(want.items.some(x=>x.ceiling>11))seen.add('late');if(results[designated])seen.add('tiebreak');compared+=want.items.length;
+  }
+  assert.deepEqual([...seen].sort(),['ALIVE','CLINCHED','OUT','late','many','tiebreak'],'the made-up weeks reach every state');assert(compared>=250);
+}
+
 // HDC-10. Pick'em grades a completed event only when the final evidence the feed exposes agrees with it, as Survivor
 // (survivor-math.js) requires: the event state is 'post'; a status name, where given, names a FINAL and no halted game; the
 // competition status does not explicitly contradict the event; no winner flag claims a team that did not outscore its

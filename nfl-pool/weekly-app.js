@@ -277,11 +277,17 @@ function tiedWith(a,b,t=tiebreak()){return a.w===b.w&&a.l===b.l&&(!t.final||a.di
 function fieldAvailable(){return CFG?.fullFieldReady===true&&Array.isArray(CFG?.fieldEntries)&&Number.isInteger(CFG?.competitionSize)&&CFG.competitionSize===P.length+F.length&&F.length>0}
 function allCompetitionEntries(){return fieldAvailable()?[...P.map((p,i)=>({...p,_order:i,_tracked:true})),...F.map((p,i)=>({...p,_order:P.length+i,_tracked:false}))]:[]}
 function sameFieldStanding(a,b,t){return !!a&&!!b&&a.w===b.w&&a.l===b.l&&(!t.final||a.diff===b.diff)}
+// Ranking the whole field is the costly step, and in one refresh Home, the page status, the Field Report and the cards all
+// ask about the same games. render() makes a new list of games every time, so an answer is kept for as long as its list is
+// (RANKINGS, OUTLOOKS): it is worked out once for each state of the week and never carried into the next. Readers never write to it.
+const RANKINGS=new WeakMap(),OUTLOOKS=new WeakMap();
 function rankCompetition(games=G){
   if(!fieldAvailable())return null;
+  const known=RANKINGS.get(games);if(known)return known;
   const t=tiebreak(games),all=allCompetitionEntries();
   const ranked=competitionRanks(all.map(p=>({...p,...stats(p,games),diff:tiebreakDiff(p,t)})),{tiebreakFinal:t.final});
-  return{rows:ranked,byId:new Map(ranked.map(p=>[p.id,p])),size:ranked.length,bestWins:ranked[0]?.w??0,t};
+  const ranking={rows:ranked,byId:new Map(ranked.map(p=>[p.id,p])),size:ranked.length,bestWins:ranked[0]?.w??0,t};
+  RANKINGS.set(games,ranking);return ranking;
 }
 // Full-field eligibility is separate from the tracked-group race. A theoretical high score is not a win.
 // Without a verified score/ruling/publication snapshot, do not display a first-place projection.
@@ -293,8 +299,8 @@ function fullFieldProjectionVerified(){
 }
 function fieldSnapshot(games=G){
   const base=rankCompetition(games);if(!base)return null;
-  const reliable=fullFieldProjectionVerified(),t=tiebreak(games),allFinal=games.every(g=>g.completed);
-  const metrics=new Map();
+  const reliable=fullFieldProjectionVerified(),known=OUTLOOKS.get(games);if(known?.reliable===reliable)return known;
+  const t=tiebreak(games),allFinal=games.every(g=>g.completed),metrics=new Map();
   for(const p of P){
     const current=base.byId.get(p.id);
     let ceilingRank=null,ceilingTieCount=0,maxWins=null,outlook='UNVERIFIED';
@@ -319,7 +325,7 @@ function fieldSnapshot(games=G){
       aliveForFirst:outlook==='FIRST POSSIBLE'||outlook==='FIELD WINNER'
     });
   }
-  return{...base,metrics,reliable};
+  const outlooks={...base,metrics,reliable};OUTLOOKS.set(games,outlooks);return outlooks;
 }
 function fieldRankLabel(metric){if(!metric)return'—';return`${metric.tieCount>1?'T-':'#'}${metric.rank}`}
 function ceilingRankLabel(metric){if(!metric||metric.ceilingRank===null)return'—';return`${metric.ceilingTieCount>1?'T-':'#'}${metric.ceilingRank}`}
@@ -378,7 +384,6 @@ function teamLogoUrl(t){const team=norm(String(t||'').toUpperCase()),code=ESPN_L
 function badge(t,size=''){const team=norm(String(t||'').toUpperCase());return`<span class="badge${size?` ${size}`:''}" style="--tc:${TEAM_COLORS[team]||'#33465f'}" aria-hidden="true"><span class="badge-fallback">${esc(team)}</span>${team?`<img class="team-logo" src="${teamLogoUrl(team)}" alt="" loading="lazy" decoding="async" onerror="this.hidden=true">`:''}</span>`}
 function pickTeam(t){if(!t)return'<span class="pick-team no-pick"><span>NO PICK</span></span>';const team=norm(String(t).toUpperCase());return`<span class="pick-team">${badge(team,'mini')}<span>${esc(team)}</span></span>`}
 function swingIndexes(unfinishedOnly=false,games=G){return M.map((_,i)=>i).filter(i=>new Set(S.map(p=>p.picks[i])).size>1&&(!unfinishedOnly||!games[i].completed))}
-function addState(map,wins,count){const key=wins.join(',');map.set(key,(map.get(key)||0)+count)}
 function raceStatus(games=G){
   const unfinished=games.map((g,i)=>!g.completed?i:-1).filter(i=>i>=0),swings=swingIndexes(true,games),t=tiebreak(games);
   if(!unfinished.length){const base=P.map(p=>stats(p,games).w),winners=finalWinnerIndices(games,t),co=winners.length>1,coNote=tiebreakVoid(games)?'Co-winner · no tiebreak (tiebreak game void)':'Co-winner · exact tiebreak tied';return{outcomes:1,racePaths:1,items:P.map((p,i)=>({name:p.name,status:winners.includes(i)?'WINNER':'OUT',ceiling:base[i],roots:[],topPaths:winners.includes(i)?1:0,note:winners.includes(i)?(co?coNote:'Pool winner'):'Slate complete'}))}}
@@ -387,10 +392,19 @@ function raceStatus(games=G){
   const outcomes=3**unfinished.length,noPicks=p=>({name:p.name,status:'OUT',ceiling:null,roots:[],topPaths:0,note:'No picks submitted'});
   if(!S.length)return{outcomes,racePaths:1,items:P.map(noPicks)};
   const base=S.map(p=>stats(p,games).w),ceiling=base.map(w=>w+unfinished.length);
-  let states=new Map([[base.join(','),1]]);
-  for(const gi of swings){const next=new Map();for(const [key,count] of states){const w0=key.split(',').map(Number);addState(next,w0,count);for(const winner of M[gi]){const w=w0.slice();S.forEach((p,si)=>{if(p.picks[gi]===winner)w[si]++});addState(next,w,count)}}states=next}
+  // Every reachable set of win totals is held as one number, with a base-19 digit for each submitter (a week has at most 18
+  // games), so a result adds the same amount to all of them. This runs for every impact on the Swing Games list, and text
+  // keys took half of a slow phone's first draw. Past 12 submitters the digits no longer fit a plain number: a BigInt has them.
+  const whole=S.length>12?BigInt:Number,radix=whole(19),digits=S.map((_,si)=>radix**whole(si)),pack=wins=>wins.reduce((key,w,si)=>key+whole(w)*digits[si],whole(0));
+  const unpack=key=>digits.map(()=>{const w=key%radix;key=(key-w)/radix;return Number(w)});
+  let states=new Map([[pack(base),1]]);
+  for(const gi of swings){
+    const next=new Map(),gains=[whole(0),...M[gi].map(winner=>pack(S.map(p=>p.picks[gi]===winner?1:0)))];
+    for(const [key,count] of states)for(const gain of gains)next.set(key+gain,(next.get(key+gain)||0)+count);
+    states=next;
+  }
   const canTop=Array(S.length).fill(false),clinched=Array(S.length).fill(true),topPaths=Array(S.length).fill(0);
-  for(const [key,count] of states){const wins=key.split(',').map(Number),leaders=topIndices(wins,t,S);leaders.forEach(si=>{canTop[si]=true;topPaths[si]+=count});for(let si=0;si<S.length;si++)if(!(leaders.length===1&&leaders[0]===si))clinched[si]=false}
+  for(const [key,count] of states){const wins=unpack(key),leaders=topIndices(wins,t,S);leaders.forEach(si=>{canTop[si]=true;topPaths[si]+=count});for(let si=0;si<S.length;si++)if(!(leaders.length===1&&leaders[0]===si))clinched[si]=false}
   const contenders=S.map((_,i)=>canTop[i]?i:-1).filter(i=>i>=0),activeSwings=swings.filter(gi=>new Set(contenders.map(si=>S[si].picks[gi])).size>1),racePaths=3**activeSwings.length;
   const items=new Map(S.map((p,i)=>{const status=clinched[i]?'CLINCHED':canTop[i]?'ALIVE':'OUT',roots=status==='OUT'?[]:activeSwings.map(gi=>p.picks[gi]);return[p,{name:p.name,status,ceiling:ceiling[i],roots,topPaths:topPaths[i],note:status==='CLINCHED'?'Sole pool win guaranteed':status==='OUT'?'Cannot finish first':`Ceiling ${ceiling[i]} wins`}]}));
   return{outcomes,racePaths,items:P.map(p=>items.get(p)||noPicks(p))};
