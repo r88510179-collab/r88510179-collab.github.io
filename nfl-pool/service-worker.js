@@ -11,6 +11,7 @@ const SHELL=[
   './field-race.js?v=2',
   './score-channel.js?v=1',
   './field-board.js?v=2',
+  './field-track.js?v=1',
   './field-board.css?v=2',
   './public-math.js?v=3',
   './survivor.css?v=4',

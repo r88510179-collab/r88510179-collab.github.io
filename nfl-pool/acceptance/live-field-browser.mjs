@@ -61,26 +61,31 @@ function recount(config,facts,{withheld=false}={}){
     e.first=e.none?['No picks']:!open.length?[e.place===1?'First on results':'Out of first']:withheld?['First undecided']:can.has(e)?['Can finish first','First undecided']:['Out of first']
     e.record=e.w+dash+(counted.length-e.w)
     e.closest=e.off===Infinity?'':`${dot}${e.off} off`
-    e.cells=first=>[`#${e.place}  ${e.name}`,`${e.record}${dot}${top-e.w} back`,`Finals ${e.fw}${dash}${finals.length-e.fw}${e.guess===null?'':`${dot}Pick ${e.guess}`}${e.closest}${
-      e.w===top&&e.off<Infinity&&near<Infinity?`${dot}TB gap ${e.off-near}`:''}${dot}${first}`]
+    // A row as the page words it: place, name, record and distance, and under them whether first is still possible, in plain words.
+    e.cells=first=>[`${nth(e.place)}  ${e.name}`,`${e.record}${dot}${top-e.w?`${top-e.w} behind`:e.place===1&&!e.none?'first':'level on wins'}`,PLAIN[first]]
   }
   const leaders=field.filter(e=>e.place===1),one=leaders[0]
-  return{field:[...field].sort((x,y)=>x.place-y.place),leaders,strip:leaders.length>1?`Overall #1${dot}${leaders.length} tied${dot}${one.record}${one.closest}${dot}View all`:
-    `Overall #1 of ${field.length} ${one.name.split(dot)[0]}${dot}${one.record}${dot}0 back${dot}Pick ${one.guess}${one.closest}${dot}TB gap 0`}
+  return{field:[...field].sort((x,y)=>x.place-y.place),leaders,strip:leaders.length>1?`${leaders.length} tied for 1st at ${one.record}`:`1st: ${one.name.split(dot)[0]}, ${one.record}`}
 }
+const nth=n=>{const t=n%100,o=n%10;return n+(t>=11&&t<=13?'th':o===1?'st':o===2?'nd':o===3?'rd':'th')}
+const PLAIN={'No picks':'No picks','First on results':'First on the results','Out of first':'Cannot finish first','First undecided':'First place not settled','Can finish first':'Can still finish first'}
 const rowsOf=page=>page.locator('#overallField .ff-row').evaluateAll(rows=>rows.map(row=>[...row.children].map(cell=>cell.textContent)))
-const strip=page=>page.locator('#overallLead').evaluate(node=>node.getClientRects().length?[...node.children].map(part=>part.getClientRects().length?part.textContent:''):null)
+// The strip's line, its word for the week's state, and the entry being followed (empty when none is).
+const strip=page=>page.locator('#overallLead').evaluate(node=>node.getClientRects().length?['button>span:first-child','button>.ff-state',':scope>div'].map(part=>node.querySelector(part)?.textContent??''):null)
 async function agrees(page,facts,options,words){
   const {config}=page.pool,want=recount(config,facts,options),rows=await rowsOf(page)
   assert.equal(rows.length,config.competitionSize,`${words}: every entry is listed`)
   want.field.forEach((e,i)=>assert(e.first.some(first=>JSON.stringify(e.cells(first))===JSON.stringify(rows[i])),
     `${words}, row ${i+1}: the page says ${JSON.stringify(rows[i])}; the count ${JSON.stringify(e.cells(e.first[0]))}`))
-  assert.equal(rows.some(r=>/First undecided/.test(r[2])),!!options?.withheld,`${words}: a path to first is left undecided only while a game is on hold or the scores are old`)
+  assert.equal(rows.some(r=>/First place not settled/.test(r[2])),!!options?.withheld,`${words}: a path to first is left undecided only while a game is on hold or the scores are old`)
   assert.equal((await strip(page))[0],want.strip,`${words}: the overall leaders`)
   return want
 }
-const says=(page,pattern)=>page.locator('#overallLead span').filter({hasText:pattern}).waitFor({state:'visible',timeout:8000})
-  .catch(async()=>assert.fail(`${pattern} was awaited; the page says ${JSON.stringify(await strip(page))}`))
+// What kind of picture the race is, with the tiebreak game's total, is said in words under it (field-track.js). It is read
+// whichever tab of the app is showing.
+const note=page=>page.evaluate(()=>document.querySelector('#overallField .rt-note')?.textContent??'')
+const says=(page,pattern)=>page.waitForFunction(source=>new RegExp(source).test(document.querySelector('#overallField .rt-note')?.textContent??''),pattern.source,{timeout:8000})
+  .catch(async()=>assert.fail(`${pattern} was awaited; the page says ${JSON.stringify([await strip(page),await note(page)])}`))
 
 const browser=await createRequire(import.meta.url)('playwright')[engine].launch()
 console.log(`${engine} ${browser.version()}`)
@@ -116,18 +121,18 @@ try{
   const all=async(facts,pattern,words,options)=>{let want;for(const page of [...pages].reverse()){await says(page,pattern);want=await agrees(page,facts,options,`${page.pool.config.competitionSize} entries, ${words}`)}return want}
 
   assert.deepEqual([await phone.locator('body').getAttribute('data-view'),await phone.locator('#overallField .ff-row').first().isVisible()],['standings',true])
-  let want=await all(at44,/^Live projection · Total 44 · /,'at 44')
+  let want=await all(at44,/^Live projection: a game in progress counts as it stands now\. Not official until every game is final\. Tiebreak game total so far: 44\./,'at 44')
   assert.deepEqual(want.leaders.map(e=>[e.name,e.guess,e.off]),[['D.C.'+dot+'Group',47,3],['field-0001',41,3],['field-0002',47,3]])
   assert.deepEqual(want.field.filter(e=>e.w===13).map(e=>[e.place,e.guess]),[[1,47],[1,41],[1,47],[4,50],[5,0],[6,null]],'a prediction of 0 is a prediction; none at all is the furthest')
   assert.deepEqual(want.field.find(e=>e.name.startsWith('Thaddeus')).record,'0'+dash+'13','no submission is ranked, and wins nothing')
-  assert.match((await rowsOf(phone)).find(r=>r[0].includes('Thaddeus'))[2],/ \u00b7 No picks$/,'and says so in place of a path to first')
+  assert.match((await rowsOf(phone)).find(r=>r[0].includes('Thaddeus'))[2],/^No picks$/,'and says so in place of a path to first')
   await shot(phone,'personal-264-at-44-light-390')
   passed('264 and 512 entries: the app opens on the full field, ranked at 44 points with three exactly tied for first')
 
   for(const page of pages){
     const lead=(await strip(page))[0],pick=label=>page.selectOption('#overallField select',{label}),count=()=>page.locator('.ff-row').count()
     await page.locator('.ff-row').nth(60).click()
-    assert.match((await strip(page))[2],/^Following · #/)
+    assert.match((await strip(page))[2],/^Following field-\d+: (tied )?\d+(st|nd|rd|th)/)
     for(const [label,rows] of [['Group',4],['Following',1],['Leaders',3],['All entries',page.pool.config.competitionSize]]){await pick(label);assert.equal(await count(),rows,label);assert.equal((await strip(page))[0],lead,label)}
     await page.fill('#overallField input','field-0100');assert.equal(await count(),1);assert.equal((await strip(page))[0],lead)
     await page.locator('#overallLead button').click();assert.equal(await count(),3)
@@ -149,7 +154,7 @@ try{
   passed('the overall leaders stay in sight across Group, Following, Leaders, a search, Home, Games and Picks; one tap leads past the field to the group')
 
   await play(at47)
-  want=await all(at47,/^Live projection · Total 47 · /,'at 47')
+  want=await all(at47,/^Live projection: a game in progress counts as it stands now\. Not official until every game is final\. Tiebreak game total so far: 47\./,'at 47')
   assert.deepEqual(want.leaders.map(e=>[e.name,e.off]),[['D.C.'+dot+'Group',0],['field-0002',0]],'the exact tie is still a tie')
   for(const page of pages)assert.equal(await page.evaluate(()=>window.sameVisit),true,'without a reload')
   await shot(phone,'personal-264-at-47-light-390');await shot(dark,'personal-512-at-47-dark-375')
@@ -182,22 +187,22 @@ try{
   passed('375, 390, 430 and 1280 px, light and dark: nothing cut off, 44 px controls'+(axeSource?', no axe-core WCAG A or AA finding':' (axe-core not run: pass --axe)'))
 
   const leading=played(['live',10,17],['live',20,27]),held=played(['held',10,17],['live',20,27]),voided=played(['void',0,0],['live',20,27])
-  await play(leading);await phone.locator('.ff-row span').filter({hasText:/^14–0/}).first().waitFor({timeout:8000});await all(leading,/Total 47 · /,'the other game counted')
-  await play(held);await all(held,/^Live projection · game on hold · Total 47 · /,'a suspended game',{withheld:true})
+  await play(leading);await phone.locator('.ff-row span').filter({hasText:/^14–0/}).first().waitFor({timeout:8000});await all(leading,/ Tiebreak game total so far: 47\./,'the other game counted')
+  await play(held);await all(held,/^Live projection: a game in progress counts as it stands now\. Not official until every game is final\. A game is on hold and counts for nobody\. Tiebreak game total so far: 47\./,'a suspended game',{withheld:true})
   await shot(phone,'personal-264-game-on-hold-light-390')
-  await play(voided);await all(voided,/^Live projection · Total 47 · /,'a voided game')
+  await play(voided);await all(voided,/^Live projection: a game in progress counts as it stands now\. Not official until every game is final\. Tiebreak game total so far: 47\./,'a voided game')
   passed('a suspended game counts for nobody and withholds the paths to first; a voided game is no game and withholds nothing')
 
   await play(null);for(const page of pages)await page.clock.fastForward(20000)
-  await all(voided,/^Delayed · last known · Total 47 · /,'scores that stopped',{withheld:true})
+  await all(voided,/^Scores are delayed\. This is the last known picture, not the current one\. Tiebreak game total so far: 47\./,'scores that stopped',{withheld:true})
   const at50=played(['void',0,0],['live',23,27])
-  await play(at50);want=await all(at50,/^Live projection · Total 50 · /,'the feed back')
+  await play(at50);want=await all(at50,/^Live projection: a game in progress counts as it stands now\. Not official until every game is final\. Tiebreak game total so far: 50\./,'the feed back')
   assert.deepEqual(want.leaders.map(e=>e.name),['field-0003'])
   passed('scores that stop are kept and called late, never current, until the feed is back')
 
   // A tie in the tiebreak game itself: a loss for both sides, and the total still decides among equal wins.
   const end=played(['void',0,0],['final',24,24])
-  await play(end);want=await all(end,/^Final results · Total 48 · /,'every game final')
+  await play(end);want=await all(end,/^Official: every game is final\. Tiebreak game total: 48\./,'every game final')
   assert.deepEqual([want.leaders.map(e=>e.name),want.leaders[0].record],[['D.C.'+dot+'Group','field-0002'],'12'+dash+'1'])
   await shot(phone,'personal-264-final-light-390')
   const official=await phone.locator('#standings tr').evaluateAll(rows=>rows.map(row=>[...row.cells].slice(0,5).map(cell=>cell.innerText.replace(/\s+/g,' ').trim())))
@@ -226,16 +231,16 @@ try{
     await say(at44,0)
     const live=await open(512,{channel:true,facts:at44})
     pages.splice(0,2,live)
-    await all(at44,/^Live projection · Total 44 · /,'the channel at 44')
+    await all(at44,/^Live projection: a game in progress counts as it stands now\. Not official until every game is final\. Tiebreak game total so far: 44\./,'the channel at 44')
     // From here the protected feed is down, and the shared channel carries the week alone.
-    await play(null);await say(at47);await all(at47,/^Live projection · Total 47 · /,'the channel at 47, the feed down')
+    await play(null);await say(at47);await all(at47,/^Live projection: a game in progress counts as it stands now\. Not official until every game is final\. Tiebreak game total so far: 47\./,'the channel at 47, the feed down')
     await shot(live,'personal-512-shared-channel-at-47-light-390')
-    await say(held);await all(held,/^Live projection · game on hold · Total 47 · /,'the channel, a suspended game',{withheld:true})
+    await say(held);await all(held,/^Live projection: a game in progress counts as it stands now\. Not official until every game is final\. A game is on hold and counts for nobody\. Tiebreak game total so far: 47\./,'the channel, a suspended game',{withheld:true})
     await say(null);await say(null,64);await live.clock.fastForward(95000)
-    await all(held,/^Delayed · last known · game on hold · Total 47 · /,'the channel stopped',{withheld:true})
+    await all(held,/^Scores are delayed\. This is the last known picture, not the current one\. A game is on hold and counts for nobody\. Tiebreak game total so far: 47\./,'the channel stopped',{withheld:true})
     const back=played(['live',13,17],['live',23,27])
     await say(back,61);await live.clock.fastForward(8000)
-    await all(back,/^Live projection · Total 50 · /,'the channel back')
+    await all(back,/^Live projection: a game in progress counts as it stands now\. Not official until every game is final\. Tiebreak game total so far: 50\./,'the channel back')
     assert.equal(await live.evaluate(()=>window.sameVisit),true)
     assert(sockets.length>1&&packets.length>3)
     assert.deepEqual([[...new Set(sockets.map(s=>s.url))],sockets.flatMap(s=>s.sent)],[[ADDRESS],[]],'one address with nothing added to it, and nothing ever sent')

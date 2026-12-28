@@ -49,6 +49,8 @@ function announce(){
 // the shared score channel can stand in for the feed, never for the pool. hold: why paths to first are withheld while a game
 // waits for the pool. Such a game counts for nobody, and one the feed has halted, or the page cannot verify now (not listed, listed
 // twice, contradicted), is not being played, whatever its last known state says: the same games the Live figure counts.
+// For the cards under the race each game also carries what the Games grid shows of it and nothing ranks by: its kickoff, the
+// clock of a game being played, and which one is the tiebreak game.
 function fieldDetail(){
   if(!fieldAvailable()||!PUB)return null;
   const feed=SHARE_FEED?.cfg===CFG?SHARE_FEED:null,issues=FEED_ISSUES.filter(reportableIssue),halted=new Set(issues.filter(x=>x.halted===true).map(x=>x.i)),stopped=new Set(issues.map(x=>x.i));
@@ -57,8 +59,8 @@ function fieldDetail(){
     settled:!PUB_STALE&&!rulingsUnavailable()&&!rulingsStale(),fed:!!feed?.fetchedAt&&!feed.failed&&issues.length===halted.size,
     hold:rulingsUnavailable()?'rulings unavailable':G.some((g,i)=>g.hold||halted.has(i))?'game on hold':G.some(g=>g.underReview)?'ruling under review':'',
     losses:true,designated:TIEBREAK_INDEX,
-    games:G.map((g,i)=>({teams:M[i],home:score(g.homeScore),away:score(g.awayScore),live:g.state==='in'&&!g.hold&&!stopped.has(i),
-      final:g.completed&&!g.hold,void:g.void,hold:!!g.hold||halted.has(i)})),
+    games:G.map((g,i)=>{const live=g.state==='in'&&!g.hold&&!stopped.has(i);return{teams:M[i],home:score(g.homeScore),away:score(g.awayScore),live,
+      final:g.completed&&!g.hold,void:g.void,hold:!!g.hold||halted.has(i),kickoff:NFL[i]?.kickoff??null,clock:live&&!g.completed?String(g.detail||''):'',tiebreak:i===TIEBREAK_INDEX}}),
     entries:allCompetitionEntries().map((p,i)=>({
       id:i,mine:p._tracked,name:p._tracked?p.name:/^field-[0-9]{3,6}$/.test(p.id)?p.id:'Entry '+(i-P.length+1),
       guess:p.mnf,picks:p.picks.map((pick,j)=>pick===M[j][0]?'away':pick===M[j][1]?'home':null)

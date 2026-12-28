@@ -1,5 +1,6 @@
 // The full-field board: one event from weekly-app.js, one pure projection, one drawing. Nothing here grades, ranks or records an
-// official result, and nothing is sent anywhere.
+// official result, and nothing is sent anywhere. The drawing is the race on Standings, the same race small on Home, the strip
+// above every Pick'em page and the list of every entry (field-board.js).
 import {fieldRace} from './field-race.js?v=2'
 import {fieldBoard} from './field-board.js?v=2'
 import {scoreChannel} from './score-channel.js?v=1'
@@ -7,7 +8,7 @@ import {scoreChannel} from './score-channel.js?v=1'
 // board follows the protected score feed alone. An address that cannot be used is the same as none: the board never waits for it.
 const SCORE_CHANNEL_URL=''
 const FRESH=30000
-const render=fieldBoard(document.getElementById('overallField'),document.getElementById('overallLead'),'Group')
+const render=fieldBoard(document.getElementById('overallField'),document.getElementById('overallLead'),'Group',document.getElementById('homeRace'))
 let pool=null,shared=null,slate='',leave=()=>{},expiry
 
 // The channel is told which public games to match and nothing else, and only while one is left to decide. A published week keeps
@@ -45,6 +46,20 @@ function draw(){
   if(fed)expiry=setTimeout(draw,left)
   // The channel while it is current; otherwise whichever source spoke last.
   const channel=facts&&(!shared.stale||!fed&&!(Date.parse(facts.fetchedAt)<=Date.parse(pool.stamp)))
-  render(fieldRace(channel?{...pool,...overlay(facts,fed),delayed:!pool.settled||shared.stale}:{...pool,delayed:!pool.settled||!fed}))
+  const race=channel?{...pool,...overlay(facts,fed),delayed:!pool.settled||shared.stale}:{...pool,delayed:!pool.settled||!fed}
+  render(fieldRace(race),undefined,{games:race.games,whatIf:what(race)})
+}
+// "And if this game ended that way?" is the same projection asked again: the same entries and games with that one game over and
+// won by that side, every other game as it stands. Only places and wins behind are read from the answer, so its paths to first
+// are left out. The tiebreak game's own result is asked without its total, which nobody can know: equal records then share a
+// place. Nothing is asked of a game that is over, void or on hold, or while paths to first are withheld (old scores, a hold).
+function what(race){
+  if(race.delayed||race.hold)return null
+  return(i,side)=>{
+    const g=race.games[i]
+    if(!g||g.final||g.void||g.hold||side!=='home'&&side!=='away')return null
+    return fieldRace({...race,paths:false,designated:i===race.designated?-1:race.designated,
+      games:race.games.map((x,j)=>j===i?{...x,live:false,final:true,home:Number(side==='home'),away:Number(side==='away')}:x)})
+  }
 }
 document.addEventListener('poolcenter:field',({detail})=>{pool=detail;follow();draw()})

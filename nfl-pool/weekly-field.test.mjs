@@ -21,15 +21,16 @@ const packet=(b=row('JAX','TEN','live',20,27),a=row('BUF','MIA','final',14,20))=
 let instance=0
 async function page(t,address){
   mock.timers.enable({apis:['setTimeout','Date'],now});t.after(()=>mock.timers.reset())
-  const drawn=[],sockets=[],listeners={}
-  globalThis.keep=model=>drawn.push(model)
+  const drawn=[],extras=[],sockets=[],listeners={}
+  globalThis.keep=(model,focus,extra)=>{drawn.push(model);extras.push(extra)}
   globalThis.document={visibilityState:'visible',getElementById:id=>id,addEventListener:(n,f)=>(listeners[n]||=[]).push(f),removeEventListener(){}}
   globalThis.WebSocket=class{constructor(...args){this.args=args;sockets.push(this)} send(){assert.fail('the page sent something')} close(){this.closed=true}}
-  let text=once(source,"import {fieldBoard} from './field-board.js?v=2'",'const fieldBoard=(...at)=>(assert(at),globalThis.keep),assert=x=>x')
+  // The board is given the pane, the strip, the group's word and the place on Home for the small race.
+  let text=once(source,"import {fieldBoard} from './field-board.js?v=2'",'const fieldBoard=(...at)=>(globalThis.mounts=at,globalThis.keep)')
   for(const file of ['./field-race.js?v=2','./score-channel.js?v=1'])text=once(text,`'${file}'`,`'${new URL(file,import.meta.url)}'`)
   if(address)text=once(text,ADDRESS,`const SCORE_CHANNEL_URL='${address}'`)
   await import('data:text/javascript,'+encodeURIComponent(text+'\n//'+ ++instance))
-  return {drawn,sockets,wait:ms=>mock.timers.tick(ms),last:()=>drawn.at(-1),
+  return {drawn,extras,sockets,wait:ms=>mock.timers.tick(ms),last:()=>drawn.at(-1),beside:()=>extras.at(-1),
     say:detail=>{for(const f of listeners['poolcenter:field'])f({detail})},
     push:value=>sockets.at(-1).onmessage?.({data:JSON.stringify(value)})}
 }
@@ -112,6 +113,34 @@ test('an address that cannot be used is the same as none: the board follows the 
     assert.equal(p.sockets.length,0);p.say(null);mock.timers.reset()
   }
   assert.equal(warned.mock.callCount(),3,'said once for each week, not at every refresh')
+})
+test('beside the race the board is handed the games as they stand and one question: the same projection with one game over',async t=>{
+  const {fieldRace}=await import('./field-race.js')
+  const p=await page(t);assert.deepEqual(globalThis.mounts,['overallField','overallLead','Group','homeRace'])
+  // The designated game is being played at 20 to 24; the first game is final. Three entries, with different sides in the live game.
+  const entries=[['A',44,['home','home']],['B',47,['home','away']],['C',46,['away','home']]].map(([name,guess,picks],id)=>({id,mine:id<2,name,guess,picks}))
+  const week=pool({entries});p.say(week)
+  const {games,whatIf}=p.beside();assert.deepEqual(games,week.games,'the games the race was made from, untouched');assert.equal(typeof whatIf,'function')
+  const places=m=>m.rows.map(r=>[r.name,r.rank,r.w,r.l,r.back,r.diff]).sort()
+  // Each answer is fieldRace itself on that one change, with every other game as it stands: nothing is ranked a second way.
+  for(const [i,side] of [[1,'home'],[1,'away']]){
+    const after=whatIf(i,side),direct=fieldRace({...week,delayed:false,paths:false,designated:-1,games:week.games.map((g,j)=>j===i?{...g,live:false,final:true,home:+(side==='home'),away:+(side==='away')}:g)})
+    assert.deepEqual(places(after),places(direct),side);assert(after.rows.every(r=>r.outlook===undefined&&r.diff===null),'no path to first is worked out, and the tiebreak game\'s own result is asked without a total')
+  }
+  // Worked by hand. JAX at TEN is 20 to 24: A (TEN) is 2–0, B (JAX) and C (TEN) are 1–1. TEN winning leaves that; JAX winning makes B 2–0 and A 1–1.
+  assert.deepEqual(places(whatIf(1,'home')),[['A',1,2,0,0,null],['B',2,1,1,1,null],['C',2,1,1,1,null]]);assert.deepEqual(places(whatIf(1,'away')),[['A',2,1,1,1,null],['B',1,2,0,0,null],['C',3,0,2,2,null]])
+  // The model on the page is not the answer to a question: it still counts the game as it stands, with its total.
+  assert.deepEqual([p.last().total,p.last().state,p.last().rows.map(r=>r.name+r.rank).sort()],[44,'live',['A1','B3','C2']])
+  // Nothing is asked of a game that is over, of one that does not exist or of a side that is not one.
+  assert.deepEqual([whatIf(0,'home'),whatIf(7,'home'),whatIf(1,'tie'),whatIf(1)],[null,null,null,null])
+  // A game other than the tiebreak game keeps the tiebreak as it stands: with both games open, the first one's result is asked with the total.
+  p.say(pool({entries},[{final:false,live:true}]));const open=p.beside().whatIf(0,'home')
+  assert.deepEqual(places(open),places(fieldRace({...pool({entries}),delayed:false,paths:false,games:[{...week.games[0],home:1,away:0},week.games[1]]})));assert(open.rows.every(r=>r.diff!==null))
+  // While paths to first are withheld there is no question to ask: old scores, rules that cannot be read, a game on hold.
+  for(const change of [{fed:false},{settled:false},{stamp:null},{hold:'game on hold'}]){p.say(pool({entries,...change}));assert.deepEqual([p.beside().whatIf,p.beside().games.length],[null,2],JSON.stringify(change))}
+  p.say(pool({entries}));assert.equal(typeof p.beside().whatIf,'function');p.wait(30*SECOND);assert.equal(p.last().state,'delayed');assert.equal(p.beside().whatIf,null,'and scores that have grown old')
+  // With no week on the page there is nothing beside it either.
+  p.say(null);assert.equal(p.beside(),undefined)
 })
 test('no page asset names a socket address, a provider or a key',()=>{
   const shell=[.../const SHELL=\[([\s\S]*?)\n\];/.exec(read('service-worker.js'))[1].matchAll(/'\.\/([^'?]+\.(?:m?js|html))/g)].map(m=>m[1])

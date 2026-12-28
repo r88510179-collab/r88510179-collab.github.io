@@ -116,6 +116,8 @@ const PAGE_LOADS="  // Chromium can start a page load before this worker runs (S
 // Applied before V46_UNDO and V45_UNDO, so the layers above keep reading the bytes they were written for.
 const V47_UNDO={
   'index.html':[
+    // The race on Home stands where the field line stood (field-board.js draws it; insights.js is left as v44 shipped it).
+    ['<div class="race-home" id="homeRace" hidden></div>','<div class="field-line" data-field-line hidden></div>'],
     ['href="pool-center.css?v=3"','href="pool-center.css?v=2"'],['href="field-board.css?v=2"','href="field-board.css?v=1"'],
     ['src="pool-alerts.mjs?v=3"','src="pool-alerts.mjs?v=2"'],['src="weekly-field.js?v=2"','src="weekly-field.js?v=1"'],
     ['src="weekly-app.js?v=weekly-v31"','src="weekly-app.js?v=weekly-v30"'],['src="share-ui.js?v=6"','src="share-ui.js?v=5"'],
@@ -123,6 +125,8 @@ const V47_UNDO={
     ['src="swing-board.js?v=2"','src="swing-board.js?v=1"']
   ],
   'service-worker.js':[
+    // The race's drawing (field-track.js) joined the shell with the rest of V2, before its first release: v46 did not hold it.
+    ["  './field-track.js?v=1',\n",''],
     ["const CACHE='pool-center-shell-v47';","const CACHE='pool-center-shell-v46';"],
     ["'./weekly-app.js?v=weekly-v31'","'./weekly-app.js?v=weekly-v30'"],["'./weekly-field.js?v=2'","'./weekly-field.js?v=1'"],
     ["'./field-race.js?v=2'","'./field-race.js?v=1'"],["'./field-board.js?v=2'","'./field-board.js?v=1'"],["'./field-board.css?v=2'","'./field-board.css?v=1'"],
@@ -3209,7 +3213,7 @@ function memoryIndexedDb(){
 // (shells v45 and v46 were review builds of the same work and never reached production), then against production itself.
 // Version discipline against v44 (d08354d, read through v44Bytes): nothing v44 precached is dropped; an asset whose bytes changed is
 // requested at a new version and one whose bytes did not keeps its version (no unrelated bump), judged for every file the v44
-// shell held by its SHA-256 (V44_SHA); five field assets are new; and the shell cache rolls to v47. The page, the worker, the modules and
+// shell held by its SHA-256 (V44_SHA); six field assets are new; and the shell cache rolls to v47. The page, the worker, the modules and
 // the stylesheet name every shell asset at exactly its precached version. The worker differs from v44 only in its cache name,
 // its precache list, one line that sends page loads through its own fetch handler and one letter that lets it answer for .mjs
 // modules: Pool Alerts push handling and the typeface route are byte for byte what v44 shipped. A page cached before the
@@ -3246,7 +3250,7 @@ function memoryIndexedDb(){
     else assert.deepEqual([old.version,current.version],ROLLED[old.path],`${old.path} changed, so it is requested at a new version`);
   }
   assert.notEqual(sha(shipped('index.html')),V44_SHA['index.html'],'the page changed');
-  assert.deepEqual(now.filter(entry=>!was.some(old=>part(old).path===part(entry).path)),['./weekly-field.js?v=2','./field-race.js?v=2','./score-channel.js?v=1','./field-board.js?v=2','./field-board.css?v=2'],'only field assets added');
+  assert.deepEqual(now.filter(entry=>!was.some(old=>part(old).path===part(entry).path)),['./weekly-field.js?v=2','./field-race.js?v=2','./score-channel.js?v=1','./field-board.js?v=2','./field-track.js?v=1','./field-board.css?v=2'],'only field assets added');
   // Stated outright: the hardened share-card builder, the competition and ruling math and Survivor's are byte for byte what v44
   // shipped (the loop above implies it for every file that is not in ROLLED; these are the ones that must never move).
   for(const name of ['share-card.js','swing-card.js','public-math.js','contest-rulings.js','survivor-math.js','survivor-app.js','season-record.js','insights.js'])
@@ -3273,7 +3277,7 @@ function memoryIndexedDb(){
   assert(imports>=12,'the modules name their imports this way');
   assert.deepEqual(importers['share-render.js?v=3'].sort(),['home-dashboard.js','results-card.js','share-ui.js'],'every importer of share-render.js names the new version');
   assert.deepEqual(importers['results-card.js?v=3'],['share-ui.js']);
-  assert.deepEqual(importers['swing-card.js?v=2'].sort(),['share-ui.js','swing-board.js']);assert.deepEqual(importers['field-race.js?v=2'],['weekly-field.js']);assert.deepEqual(importers['field-board.js?v=2'],['weekly-field.js']);
+  assert.deepEqual(importers['swing-card.js?v=2'].sort(),['share-ui.js','swing-board.js']);assert.deepEqual(importers['field-race.js?v=2'],['weekly-field.js']);assert.deepEqual(importers['field-board.js?v=2'],['weekly-field.js']);assert.deepEqual(importers['field-track.js?v=1'],['field-board.js'],'the race is drawn by the board alone');
   assert.equal(new Set(Object.keys(importers).map(k=>k.split('?')[0])).size,Object.keys(importers).length,'and no module is imported at two versions');
   const faces=[...shipped('pool-center.css').toString('utf8').matchAll(/url\("([^"]+)"\)/g)].map(m=>m[1]).filter(u=>!u.startsWith('data:'));
   assert.deepEqual(faces.sort(),['assets/fonts/gelasio-italic.woff2','assets/fonts/league-gothic.woff2','assets/fonts/public-sans.woff2']);
@@ -3352,5 +3356,5 @@ function memoryIndexedDb(){
   for(const name of ['public-math.js','contest-rulings.js','survivor-math.js','survivor-app.js','season-record.js','score-feed-proxy.js','share-card.js','push-client.mjs','pwa.js'])
     assert.equal(sha(shipped(name)),PRODUCTION_SHA[name],`${name} is byte for byte what production serves`);
   assert.equal(pushOf(worker),pushOf(live.toString('utf8')),'Pool Alerts push handling is byte for byte what production runs');
-  console.log('Shell v47: version discipline against production v43 (eight changed files, each versioned one under a new name) and against v44 (nine changed files, two renamed, five new assets), page loads routed to the fetch handler, page, module and stylesheet coherence, every module named at one version by all its importers, an unchanged push block and typeface route, install, activation and offline shell verified');
+  console.log('Shell v47: version discipline against production v43 (eight changed files, each versioned one under a new name) and against v44 (nine changed files, two renamed, six new assets), page loads routed to the fetch handler, page, module and stylesheet coherence, every module named at one version by all its importers, an unchanged push block and typeface route, install, activation and offline shell verified');
 }

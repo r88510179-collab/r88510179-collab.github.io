@@ -69,7 +69,11 @@ function outlook(row, rows, tb, final, shares, confirmed) {
 
 // delayed: the scores are old. hold: why paths to first are withheld although the scores are current, in the words shown.
 // recorded: the finals were recorded for the pool. settled: nothing else is needed, so a week of finals is the result.
-export function fieldRace({entries,games,designated=-1,losses=false,delayed=false,hold='',recorded=false,settled=false,shares=false,stamp,key}) {
+// paths: false leaves every outlook out. The race drawing asks "and if this one game ended that way?" of this same function
+// (weekly-field.js), reads only the places and the wins behind, and has no use for the costly part.
+// MODES: what the line says for each state. The drawing reads the state, never the words.
+const MODES={pre:'Awaiting scores',delayed:'Delayed · last known',provisional:'Provisional',recorded:'Recorded results',final:'Final results',live:'Live projection'}
+export function fieldRace({entries,games,designated=-1,losses=false,delayed=false,hold='',recorded=false,settled=false,shares=false,paths=true,stamp,key}) {
   if (!entries?.length || !games?.length || games.length>16 ||
     new Set(entries.map(r=>r.id)).size!==entries.length ||
     games.some(g=>(g.live||g.final)&&!g.void&&(!valid(g.home)||!valid(g.away)))) return null
@@ -108,9 +112,10 @@ export function fieldRace({entries,games,designated=-1,losses=false,delayed=fals
     if (!r.back && (!losses||rows[0].l===r.l) && r.diff!==null && rows[0].diff!==null)
       r.gap=r.diff-rows[0].diff
     r.lead=r.rank===1&&!r.none
-    r.outlook=r.none?'No picks':delayed||hold?'First undecided':outlook(r,eligible,tb,final,shares,recorded||settled)
+    if (paths) r.outlook=r.none?'No picks':delayed||hold?'First undecided':outlook(r,eligible,tb,final,shares,recorded||settled)
   })
-  return {key,stamp,rows,size:eligible.length,leaders:eligible.filter(r=>r.lead),total,
-    mode:(!started&&!level?'Awaiting scores':delayed?'Delayed · last known':hold&&final&&(settled||recorded)?'Provisional':recorded?'Recorded results':
-      final&&settled?'Final results':'Live projection')+(hold?' · '+hold:'')}
+  // state: the same decision the line's words are made from, for a drawing to read. started: somebody has a win or a loss.
+  const state=!started&&!level?'pre':delayed?'delayed':hold&&final&&(settled||recorded)?'provisional':recorded?'recorded':final&&settled?'final':'live'
+  return {key,stamp,rows,size:eligible.length,leaders:eligible.filter(r=>r.lead),total,state,started,hold,
+    mode:MODES[state]+(hold?' · '+hold:'')}
 }
