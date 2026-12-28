@@ -220,7 +220,7 @@ export const racePrint=m=>[m.key,m.state,m.hold,m.total,m.size,m.rows.map(r=>[r.
 // story: a first arrival, another week, old scores, a ruling, a long gap, a score that went down. That last one is a correction
 // and is said as one. Who scored is said only where the numbers show it: that side's number rose. The order in which several
 // games changed inside one check is not known, so they are one story and the places between them are never shown.
-export const CHECK=20000,NEAR=1.5*CHECK
+export const CHECK=10000,NEAR=3*CHECK
 const whole=n=>Number.isSafeInteger(n)&&n>=0
 const shape=g=>[+!!g.live,+!!g.final,+!!g.void,+!!g.hold,g.home??'',g.away??''].join(':')
 const leading=m=>m.leaders.map(r=>r.id).sort().join()

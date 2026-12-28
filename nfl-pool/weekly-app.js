@@ -938,4 +938,4 @@ setupViewNavigation();
 $('refresh').addEventListener('click',()=>void refresh());
 document.addEventListener('visibilitychange',autoRefresh);
 loadWeeks().catch(e=>{$('sync').textContent='CONFIG UNAVAILABLE';$('dot').style.background='var(--red)';$('error').innerHTML=`<div class="error">Unable to load weekly pool data: ${esc(e.message)}</div>`;console.error(e);BOOT_ERROR=e?.message||String(e);announce()});
-setInterval(autoRefresh,20000);
+setInterval(autoRefresh,10000);

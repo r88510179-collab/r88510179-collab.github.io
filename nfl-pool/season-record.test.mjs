@@ -265,7 +265,7 @@ await check('reads: the page’s own refresh is unchanged; the history reads eac
   from=v.calls.length;await v.refresh();
   assert.deepEqual(lane(v,from),QUIET);
   assert.deepEqual(v.chips(),SEASON,'and the season record never moved');
-  assert.deepEqual(v.intervals.map(t=>t.ms),[20000],'the season record adds no timer of its own: only the page’s 20 s refresh exists');
+  assert.deepEqual(v.intervals.map(t=>t.ms),[10000],'the season record adds no timer of its own: only the page’s 10 s refresh exists');
   assert.deepEqual(v.storage,[],'and nothing is read from or written to browser storage');
 });
 

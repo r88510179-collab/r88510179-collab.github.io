@@ -116,7 +116,8 @@ const PAGE_LOADS="  // Chromium can start a page load before this worker runs (S
 // Applied before V46_UNDO and V45_UNDO, so the layers above keep reading the bytes they were written for.
 const V47_UNDO={
   'index.html':[
-    // The race on Home stands where the field line stood (field-board.js draws it; insights.js is left as v44 shipped it).
+    // Pick'em looks for scores every 10 s since V2, and the page says so. The race on Home stands where the field line stood (field-board.js draws it; insights.js is left as v44 shipped it).
+   ['<span>Scores refresh every 10 sec</span>','<span>Scores refresh every 20 sec</span>'],['final results · 10 sec refresh</div>','final results · 20 sec refresh</div>'],
     ['<div class="race-home" id="homeRace" hidden></div>','<div class="field-line" data-field-line hidden></div>'],
     ['href="pool-center.css?v=3"','href="pool-center.css?v=2"'],['href="field-board.css?v=2"','href="field-board.css?v=1"'],
     ['src="pool-alerts.mjs?v=3"','src="pool-alerts.mjs?v=2"'],['src="weekly-field.js?v=2"','src="weekly-field.js?v=1"'],

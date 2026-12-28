@@ -100,9 +100,9 @@ body[data-pool-state="loading"]:not([data-view="survivor"]) #overallLead[hidden]
 @media(prefers-reduced-motion:no-preference){.rt[data-flow="on"] .rt-lane::before{animation:rt-flow 2s linear infinite;will-change:transform}}
 @media(prefers-reduced-motion:no-preference){.rt-mini[data-flow="on"] .rt-lane::before{animation:rt-roll-a 4s cubic-bezier(.45,0,.2,1) 1}}
 @media(prefers-reduced-motion:no-preference){.rt-mini[data-flow="on"][data-beat="1"] .rt-lane::before{animation-name:rt-roll-b}}
-/* The line that fills until the next score check is due, 20 seconds after the last one: each check starts it again (data-beat
+/* The line that fills until the next score check is due, 10 seconds after the last one: each check starts it again (data-beat
    names the same fill twice over, so a new check is a new animation) from however long ago that check was (--rt-age). */
-@media(prefers-reduced-motion:no-preference){.rt[data-flow="on"] .rt-meter{animation:rt-fill-a 20s linear calc(var(--rt-age,0ms)*-1) 1 both}}
+@media(prefers-reduced-motion:no-preference){.rt[data-flow="on"] .rt-meter{animation:rt-fill-a 10s linear calc(var(--rt-age,0ms)*-1) 1 both}}
 @media(prefers-reduced-motion:no-preference){.rt[data-flow="on"][data-beat="1"] .rt-meter{animation-name:rt-fill-b}}
 @media(update:slow){.rt[data-flow] .rt-lane::before,.rt[data-flow] .rt-meter{animation:none}}
 /* A play, told in order (data-step): the game comes in and its new number after it; the plates take 1.2s to their places; the

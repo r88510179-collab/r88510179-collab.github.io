@@ -460,8 +460,8 @@ await check('the page keeps still while the week loads and when the first leader
   has('@media(update:slow){.rt[data-flow] .rt-lane::before,.rt[data-flow] .rt-meter{animation:none}}');
   // The line that fills until the next check lasts exactly as long as the page waits between two (weekly-app.js), and a play is
   // a change inside the time the page calls scores current (weekly-field.js): field-track.js holds both numbers.
-  has('@media(prefers-reduced-motion:no-preference){.rt[data-flow="on"] .rt-meter{animation:rt-fill-a 20s linear calc(var(--rt-age,0ms)*-1) 1 both}}');has('@media(prefers-reduced-motion:no-preference){.rt[data-flow="on"][data-beat="1"] .rt-meter{animation-name:rt-fill-b}}');
-  assert.match(track,/\nexport const CHECK=20000,NEAR=1\.5\*CHECK\n/);assert.match(readFileSync(new URL('./weekly-app.js',import.meta.url),'utf8'),/\nsetInterval\(autoRefresh,20000\);/);assert.match(readFileSync(new URL('./weekly-field.js',import.meta.url),'utf8'),/\nconst FRESH=30000\n/);
+  has('@media(prefers-reduced-motion:no-preference){.rt[data-flow="on"] .rt-meter{animation:rt-fill-a 10s linear calc(var(--rt-age,0ms)*-1) 1 both}}');has('@media(prefers-reduced-motion:no-preference){.rt[data-flow="on"][data-beat="1"] .rt-meter{animation-name:rt-fill-b}}');
+  assert.match(track,/\nexport const CHECK=10000,NEAR=3\*CHECK\n/);assert.match(readFileSync(new URL('./weekly-app.js',import.meta.url),'utf8'),/\nsetInterval\(autoRefresh,10000\);/);assert.match(readFileSync(new URL('./weekly-field.js',import.meta.url),'utf8'),/\nconst FRESH=30000\n/);
   assert.match(rule('.rt-meter'),/^position:absolute;left:0;right:0;bottom:-1px;height:2px;[^}]*transform:scaleX\(0\);transform-origin:0 50%;pointer-events:none$/,'out of the flow and empty until it runs');
   // A play: each part is one mark (data-step) and happens once. The plates take longer over it and are still the one transition.
   for(const [step,rest] of [['game',' .rt-play{animation:rt-in .4s cubic-bezier(.2,.7,.2,1) both}'],['game',' .rt-line>em{animation:rt-in .4s cubic-bezier(.2,.7,.2,1) .35s both}'],['move',' .rt-spot{transition-duration:1.2s}'],
@@ -519,8 +519,8 @@ await check('the tour moves the scene by a transform inside the picture’s own 
   // The line at their foot fills for as long as the stop is held: the script's own time for that part.
   has('@media(prefers-reduced-motion:no-preference){.rt[data-tour="hold"] .rt-stop::after{animation:rt-fill-a var(--rt-t,2.4s) linear both}}');assert.equal(TOUR.hold,2400);
   assert.match(track,/\n    root\.style\.setProperty\?\.\('--rt-t',\(ms\|\|TOUR\.home\)\+'ms'\);root\.setAttribute\('data-tour',phase\)\n/);
-  // A stop is five seconds, so four pass between two score checks; and the camera is home well before a plate sets out.
-  assert.deepEqual(TOUR,{pick:900,go:1000,hold:2400,back:700,home:400,rest:15000});assert.equal(4*(TOUR.pick+TOUR.go+TOUR.hold+TOUR.back),CHECK);assert(TOUR.home<=STEPS.game/2);
+  // A stop is five seconds, so two pass between two score checks; and the camera is home well before a plate sets out.
+  assert.deepEqual(TOUR,{pick:900,go:1000,hold:2400,back:700,home:400,rest:15000});assert.equal(2*(TOUR.pick+TOUR.go+TOUR.hold+TOUR.back),CHECK);assert(TOUR.home<=STEPS.game/2);
   // The sizes the camera counts on are the sheet's own: the line over the finish, a lane and the plate in it, the box of the
   // dots, the line under it; and where the camera stays on the whole race the words take the box of the dots and that line.
   const plate=selector=>{const m=/padding:(\d+)px \d+px (\d+)px;(?:[^}]*font:400 (\d+)px\/1 |font-size:(\d+)px)/.exec(rule(selector));assert(m,selector);return Number(m[1])+Number(m[2])+Number(m[3]??m[4])};
@@ -559,7 +559,7 @@ await check('focus is always visible, motion follows the device, the typefaces a
 });
 await check('the page’s own words say LIVE only of a game being played: the feed is about scores, the Standings title starts plain and the status line never calls the feed live',()=>{
   // Static copy: the menu and the Games header describe the feed's cadence, which does not depend on a game being played.
-  assert(page.includes('<span>Scores refresh every 20 sec</span>')&&page.includes('<div class="meta">Scores · final results · 20 sec refresh</div>'));
+  assert(page.includes('<span>Scores refresh every 10 sec</span>')&&page.includes('<div class="meta">Scores · final results · 10 sec refresh</div>'));
   assert.equal(/Live scores/.test(page.replace('<span>Pool Center · ESPN live scoreboard</span>','')),false,'no static line calls the feed live (the footer names ESPN’s own product)');
   // Before the page knows the week, the Standings section carries no claim about it; home-dashboard.js writes the week's own.
   assert(page.includes('<span class="dash-title" id="dash-standings-title">Standings</span>'));assert.equal(page.includes('Live Standings'),false);

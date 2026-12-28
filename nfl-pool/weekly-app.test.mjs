@@ -96,7 +96,7 @@ async function view({weekConfig=config,initialScorePayload={events:[game()]},sto
   globalThis.history={state:null,pushState(_s,_t,u){historyCalls.push(['push',String(u)])},replaceState(_s,_t,u){historyCalls.push(['replace',String(u)])}};
   let tick=null,scorePayload=structuredClone(initialScorePayload),scoreFailure=false,scoreCalls=0;const rulingRequests=[],calls=[],hooks={...bootHooks};
   const pub=published?structuredClone(published):[{season:weekConfig?.season??2026,week:weekConfig?.week??3,status:'locked',revision:1,config:structuredClone(weekConfig)}];
-  globalThis.setInterval=(fn,ms)=>{assert.equal(ms,20000);tick=fn;return 0};
+  globalThis.setInterval=(fn,ms)=>{assert.equal(ms,10000);tick=fn;return 0};
   const mint=()=>'x.'+Buffer.from(JSON.stringify({exp:Math.floor(Date.now()/1000)+tokenTtl})).toString('base64url')+'.y',token=mint();
   globalThis.fetch=async (url,init={})=>{
     const u=new URL(url);
@@ -1762,12 +1762,12 @@ function virtualClock(){
 // Pick'em score feed had no time limit at all. At 10-14 s a request no refresh ever completed: each was replaced at the next
 // 20 s tick, the header stayed on "Updating…", and a score feed that never answered never reached FEED UNAVAILABLE. These
 // regressions run the page on the virtual clock above, which keeps every real duration (the network latency, the 15 s time
-// limits, the 20 s timer and the stall limit), so they relate exactly as in a browser; nothing is shortened. Each regression
+// limits, the page’s own timer (10 s since V2, 20 s when these were found) and the stall limit), so they relate exactly as in a browser; nothing is shortened. Each regression
 // reports through one collector; the block fails at its end if any did.
 {
   const failures=[];
   const regression=async(name,check)=>{try{await check()}catch(error){failures.push(`${name}: [${error?.code||error?.name}] ${error?.message||error}`)}};
-  const S=1000,PERIOD=20*S,LIMIT=15*S,PUBLISHED_AT='2026-09-27T16:43:08.115+00:00';
+  const S=1000,PERIOD=10*S,LIMIT=15*S,PUBLISHED_AT='2026-09-27T16:43:08.115+00:00';
   // Week 3 (DEN at KC, BUF at CIN, the tiebreak game) as in the HDC-15 regressions above: revision 3 has D.C. on DEN and BUF,
   // revision 4 on KC and BUF, revision 5 on KC and CIN. Weeks 4 and 5 have one game each.
   const wk3=(dc=[1,3])=>({schemaVersion:1,season:2026,week:3,tiebreakGameIndex:1,
@@ -1781,7 +1781,7 @@ function virtualClock(){
     4:{events:[game({week:4,away:'MIA',home:'BUF',awayScore:'10',homeScore:'20'})]},5:{events:[game({week:5,away:'NYJ',home:'NE',awayScore:'24',homeScore:'13'})]}};
   const json=data=>({ok:true,status:200,json:async()=>structuredClone(data)});
   const R4=[['D.C.','1','1'],['DJS','0','2']],R5=[['DJS','0','2'],['D.C.','0','2']];
-  // A Pick'em page on the virtual clock, visible, its 20 s timer running on the clock from boot. Every publication read, rules
+  // A Pick'em page on the virtual clock, visible, its 10 s timer running on the clock from boot. Every publication read, rules
   // and rulings read and score-feed request is answered lag(kind, request) ms after it is sent (Infinity: never), from the
   // data as it was when it was sent; one the page abandons fails at once with an AbortError, as fetch does, unless
   // deaf(kind, request): a response already on its way, which arrives anyway. The anonymous token is minted at boot and stays
@@ -1859,14 +1859,14 @@ function virtualClock(){
   const click=v=>v.$('refresh').listeners.click[0]();
   const FULL={index:1,row:0,rulings:3,score:1};
 
-  for(const L of [10,11,12,14]){
-    await regression(`${L} s a request: a healthy refresh (the index, then the scores with the rules and rulings: ${2*L} s) completes, the timer ticks while it runs join it instead of replacing it, nothing is abandoned, and six timer periods complete at least two refreshes`,()=>onSlowPage({lag:()=>L*S},async p=>{
+  for(const L of [8,9,11,12,14]){
+    await regression(`${L} s a request: a healthy refresh (the index, then the scores with the rules and rulings: ${2*L} s) completes, the timer ticks while it runs join it instead of replacing it, nothing is abandoned, and twelve timer periods (two minutes) complete at least two refreshes`,()=>onSlowPage({lag:()=>L*S},async p=>{
       await p.clock.advance(3*L*S);
       assert.equal(p.sync(),'Updated just now','boot (the index, the row, then the scores with the rules and rulings) completes');
       const from=p.seen.length,sent=p.life.length,t0=p.clock.now();
-      await p.clock.advance(6*PERIOD);
+      await p.clock.advance(12*PERIOD);
       const done=p.settled(from),starts=p.life.slice(sent).filter(r=>r.kind==='index').map(r=>r.sent);
-      assert.equal(p.ticks.filter(t=>t>t0).length,6,'six timer periods');
+      assert.equal(p.ticks.filter(t=>t>t0).length,12,'twelve timer periods');
       assert(done.length>=2,`completed refreshes: ${done.length}, want at least 2; requests: ${p.trace(sent,t0)}`);
       for(const d of done)assert.deepEqual([d.sync,d.dot],['Updated just now','var(--green)'],`the refresh completed at +${(d.t-t0)/S} s`);
       assert.deepEqual(p.aborted(sent),[],'no request is abandoned');
@@ -1917,9 +1917,9 @@ function virtualClock(){
         assert.equal(p.dot(),'var(--red)');
         assert.match(p.banner(),/Automatic score refresh failed/);
         if(lagScore===Infinity)assert.deepEqual(p.aborted(sent),[{kind:'score',sent:T,after:LIMIT}],'the request is abandoned at its limit, not before');
-        await p.clock.advance(5*PERIOD);
+        await p.clock.advance(10*PERIOD);
         const done=p.settled(from);
-        assert.deepEqual(done.map(d=>(d.t-T)/S),[15,35,55,75,95,115],`a refresh at each tick, each failing at its limit; requests: ${p.trace(sent,T)}`);
+        assert.deepEqual(done.map(d=>(d.t-T)/S),[15,35,55,75,95,115],`a refresh at every second tick (the tick in between joins it), each failing at its limit; requests: ${p.trace(sent,T)}`);
         for(const d of done)assert.match(d.sync,/^FEED UNAVAILABLE · last good \d+s ago$/);
         const headers=p.headers(from);
         assert(!headers.some(([,text])=>/^Updated /.test(text)),'never presented as a clean feed');
@@ -1942,18 +1942,46 @@ function virtualClock(){
       assert.match(p.weekLine(),/^PUBLISHED DATA STALE · revision 3 · /,'at 15 s the index is abandoned and the week strip says the publication is stale at once');
       assert.equal(p.sync(),'Updating…','the scores are still awaited: the header claims nothing');
       await p.clock.advance(LIMIT);
-      assert.match(p.sync(),/^FEED UNAVAILABLE · PUBLISHED DATA STALE · last good \d+s ago$/,'at 30 s the score feed is abandoned and the refresh completes');
+      // The third tick falls in the same moment: the failure is on the page before that tick starts the next refresh.
+      assert.deepEqual(p.headers(from).filter(([t])=>t===T+2*LIMIT).map(([,text])=>text.replace(/\d+s ago/,'N ago')),['FEED UNAVAILABLE · PUBLISHED DATA STALE · last good N ago','Updating…'],'at 30 s the score feed is abandoned and the refresh completes');
       assert.equal(p.dot(),'var(--red)');
       assert.match(p.banner(),/^PUBLISHED DATA STALE · the published week list could not be checked \(published week data timed out\)/m);
       assert.match(p.banner(),/Automatic score refresh failed/);
       assert.deepEqual(graded(p.v),before,'revision 3 still scores the page');
-      await p.clock.advance(6*PERIOD-2*LIMIT);
+      await p.clock.advance(12*PERIOD-2*LIMIT);
       const done=p.settled(from);
-      assert.deepEqual(done.map(d=>(d.t-T)/S),[30,70,110],`one refresh every two ticks, each taking its two 15 s limits; requests: ${p.trace(sent,T)}`);
+      assert.deepEqual(done.map(d=>(d.t-T)/S),[30,60,90,120],`one refresh every three ticks, each taking its two 15 s limits; requests: ${p.trace(sent,T)}`);
       for(const d of done)assert.match(d.sync,/^FEED UNAVAILABLE · PUBLISHED DATA STALE · last good \d+s ago$/);
       assert(!p.headers(from).some(([,text])=>/^Updated /.test(text)),'never presented as a clean feed');
       assert(p.aborted(sent).every(r=>r.after===LIMIT),'nothing is abandoned before its own limit: no refresh is replaced');
       assert.deepEqual([p.maxOpen(sent).index,p.maxOpen(sent).score],[1,1],'one refresh at a time');
+    });
+  });
+
+  // What ten seconds gives on a network that is only somewhat slow. A refresh is two requests one after the other (the index,
+  // then the scores with the rules and rulings): while both fit between two ticks every tick is a check, and once they do not,
+  // the tick in between joins the one still out, so the page checks every 20 s, as it did before, and never twice at once.
+  for(const [L,every] of [[1,1],[4,1],[4.9,1],[5.1,2],[7,2]]){
+    await regression(`${L} s a request: the page checks at every ${every===1?'tick':'second tick'}, one check at a time, and nothing is abandoned`,()=>onSlowPage({lag:()=>L*S},async p=>{
+      await p.clock.advance(3*L*S);await p.clock.advance(p.toNextTick()-1);
+      const from=p.seen.length,sent=p.life.length,T=p.clock.now()+1;
+      await p.clock.advance(1+12*PERIOD-1);
+      const starts=p.life.slice(sent).filter(r=>r.kind==='index').map(r=>(r.sent-T)/S),done=p.settled(from).filter(d=>d.t>=T);
+      const busy=p.life.some(r=>r.kind==='score'&&r.sent<T&&(r.ended===null||r.ended>=T)),first=busy?10:0;
+      assert.deepEqual(starts,Array.from({length:12},(_,i)=>i*10).filter(t=>t>=first&&(t-first)%(10*every)===0),`checks start at; requests: ${p.trace(sent,T)}`);
+      for(const d of done)assert.equal(d.sync,'Updated just now');
+      assert.deepEqual([p.aborted(sent),p.maxOpen(sent)],[[],FULL]);
+    }));
+  }
+
+  await regression('one failed answer (502) is on the page for one check only: ten seconds later the scores are current again, and the page asked no more often for it',async()=>{
+    let fail=false;
+    await onSlowPage({scoreResponse:()=>fail?{ok:false,status:502,json:async()=>({error:'upstream_unavailable'})}:null},async p=>{
+      await p.clock.advance(0);fail=true;const sent=p.life.length;
+      await p.clock.advance(p.toNextTick());assert.match(p.sync(),/^FEED UNAVAILABLE · last good \d+s ago$/);assert.equal(p.dot(),'var(--red)');
+      fail=false;await p.clock.advance(PERIOD-1);assert.match(p.sync(),/^FEED UNAVAILABLE/,'no extra check in between');
+      await p.clock.advance(1);assert.deepEqual([p.sync(),p.dot()],['Updated just now','var(--green)']);
+      assert.deepEqual(p.tally(sent),{index:2,row:0,rulings:6,score:2});
     });
   });
 
@@ -1968,7 +1996,7 @@ function virtualClock(){
     assert.deepEqual(p.aborted(0),[]);
   }));
 
-  await regression('a refresh that reaches every phase’s full 15 s limit (the index answering at 14.9 s with revision 4, its row and then the score feed never answering) is never replaced: it completes at 44.9 s with PUBLISHED DATA STALE and FEED UNAVAILABLE; ticks at 4.5, 24.5 and 44.5 s join it',async()=>{
+  await regression('a refresh that reaches every phase’s full 15 s limit (the index answering at 14.9 s with revision 4, its row and then the score feed never answering) is never replaced: it completes at 44.9 s with PUBLISHED DATA STALE and FEED UNAVAILABLE; ticks at 4.5, 14.5, 24.5, 34.5 and 44.5 s join it',async()=>{
     let T=Infinity;
     await onSlowPage({lag:(kind,r)=>r.sent<T?0:kind==='index'?14.9*S:kind==='row'||kind==='score'?Infinity:0},async p=>{
       await p.clock.advance(p.toNextTick()+15.5*S);
@@ -1976,7 +2004,7 @@ function virtualClock(){
       const from=p.seen.length,sent=p.life.length;T=p.clock.now();
       click(p.v);
       await p.clock.advance(46*S);
-      assert.deepEqual(p.ticks.filter(t=>t>T).map(t=>(t-T)/S),[4.5,24.5,44.5]);
+      assert.deepEqual(p.ticks.filter(t=>t>T).map(t=>(t-T)/S),[4.5,14.5,24.5,34.5,44.5]);
       assert.deepEqual(p.settled(from).map(d=>(d.t-T)/S),[44.9],`one refresh, completed at 44.9 s; requests: ${p.trace(sent,T)}`);
       assert.match(p.sync(),/^FEED UNAVAILABLE · PUBLISHED DATA STALE · last good \d+s ago$/);
       assert.match(p.weekLine(),/^PUBLISHED DATA STALE · revision 3 · /);
@@ -1993,8 +2021,8 @@ function virtualClock(){
       p.v.pub[0]=pubRow(wk3([2,3]),4);
       const from=p.seen.length,sent=p.life.length;T=p.clock.now();
       choose(p.v,'2026-4');
-      await p.clock.advance(60*S);
-      assert.deepEqual(p.ticks.filter(t=>t>T).map(t=>(t-T)/S),[10,30,50]);
+      await p.clock.advance(59*S);
+      assert.deepEqual(p.ticks.filter(t=>t>T).map(t=>(t-T)/S),[10,20,30,40,50]);
       assert.deepEqual(p.settled(from).map(d=>[(d.t-T)/S,d.sync]),[[57,'Updated just now']],`the choice fails at 15 s; its fallback (index 14 s, row 14 s, scores 14 s) completes at 57 s; requests: ${p.trace(sent,T)}`);
       assert.match(p.weekLine(),/^WEEK 4 UNAVAILABLE · Week 3 · revision 4 · /);
       assert.deepEqual(records(p.v),R4);
@@ -2202,7 +2230,7 @@ function virtualClock(){
   await regression('where fetch’s own abort error reaches the race first, a chosen week whose row runs out of time is still a failed choice: at 15 s the error is shown, the selector goes back and the week on screen is refreshed',()=>abortAlgorithmsFirst(async()=>{
     let T=Infinity;
     await onSlowPage({published:[pubRow(wk3(),3),pubRow(wk4(),2)],lag:(kind,r)=>kind==='row'&&r.sent>=T?Infinity:0},async p=>{
-      await p.clock.advance(p.toNextTick()+5*S);
+      await p.clock.advance(p.toNextTick()+4*S);
       const sent=p.life.length;T=p.clock.now();
       choose(p.v,'2026-4');
       await p.clock.advance(LIMIT);
@@ -2213,14 +2241,14 @@ function virtualClock(){
     });
   }));
 
-  for(const L of [10,12,14]){
+  for(const L of [9,12,14]){
     await regression(`${L} s for every request from the very first, the anonymous token included: boot completes (the token, then the index, the row and the scores with the rules and rulings: ${4*L} s), then so do the refreshes; no read waits for the token inside its own time limit`,()=>onSlowPage({lag:()=>L*S,tokenLag:()=>L*S},async p=>{
       await p.clock.advance(4*L*S);
       assert.equal(p.sync(),'Updated just now',`boot completes at ${4*L} s`);
       assert.match(p.weekLine(),/^Week 3 · revision 3 · /);
       assert.deepEqual(p.life.map(r=>[r.kind,r.sent/S-p.life[0].sent/S]).filter(([kind])=>kind!=='rulings'),[['token',0],['index',L],['row',2*L],['score',3*L]],'one phase after another, the token first');
       const from=p.seen.length,sent=p.life.length;
-      await p.clock.advance(6*PERIOD);
+      await p.clock.advance(12*PERIOD);
       const done=p.settled(from);
       assert(done.length>=2,`completed refreshes after boot: ${done.length}, want at least 2`);
       for(const d of done)assert.equal(d.sync,'Updated just now');

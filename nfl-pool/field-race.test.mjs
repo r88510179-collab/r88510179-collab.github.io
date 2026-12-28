@@ -516,7 +516,7 @@ const iso=sec=>new Date(Date.UTC(2026,11,7,1,0,sec)).toISOString()
 const pair=[['Ann',41,true,'home'],['Bo',47,true,'away'],['field-001',60,false,'home'],['field-002',50,false,'home'],['field-003',30,false,'away']].map(([name,guess,mine,side],id)=>({id,name,guess,mine,picks:[id===3?'away':'home',side]}))
 const duel=(away,home,sec,o={},game={})=>{const input={key:'d',entries:pair,designated:1,losses:true,stamp:sec==null?undefined:iso(sec),games:[{teams:['AAA','BBB'],home:3,away:0,final:true},{teams:['CCC','DDD'],home,away,live:true,clock:'3rd 9:12',tiebreak:true,...game}],...o};return{model:fieldRace(input),games:input.games}}
 test('a play is told only between two current pictures one check apart, from what the numbers show; anything else is the new picture and no story',()=>{
- assert.equal(CHECK,20000);assert.equal(NEAR,30000)
+ assert.equal(CHECK,10000);assert.equal(NEAR,30000)
  const was=duel(20,24,0),story=(a,b)=>{const t=raceStory(a,b);return t&&[t.kind,t.said,t.passed]}
  // CCC 20 to 27: the game, who scored (CCC's number rose, DDD's did not), and first place passing.
  const told=raceStory(was,duel(27,24,20))
@@ -780,7 +780,7 @@ const week3=(sec=0,o={},...games)=>{
 const told=(d,o={})=>tourStops(d.model,d.games,{whatIf:d.whatIf,timeZone:'UTC',...o})
 const idle={live:false,away:null,home:null},done={live:false,final:true},unplayed={final:false,away:null,home:null},ended={away:10,home:7,final:true}
 test('the tour says the basics of a week in the words of its own state: first place, each tracked entry, who is still in it and each game being played; before kickoff when it starts and who has whom; old scores, a hold and a result are called what they are',()=>{
- assert.deepEqual(TOUR,{pick:900,go:1000,hold:2400,back:700,home:400,rest:15000});assert.equal(TOUR.pick+TOUR.go+TOUR.hold+TOUR.back,5000,'a stop is five seconds, the way there and back included');assert.equal(4*5000,CHECK,'so four stops pass between two score checks')
+ assert.deepEqual(TOUR,{pick:900,go:1000,hold:2400,back:700,home:400,rest:15000});assert.equal(TOUR.pick+TOUR.go+TOUR.hold+TOUR.back,5000,'a stop is five seconds, the way there and back included');assert.equal(2*5000,CHECK,'so two stops pass between two score checks')
  const rows=d=>told(d).map(s=>[s.key,s.kind,s.name,s.fact,s.line]),words=d=>told(d).flatMap(s=>[s.name,s.fact,s.line,...(s.tags||[]).map(t=>t[1])]).join(' | ')
  // Being played, current scores, nothing on hold. One name, one large fact, one short line, in the order of the race's story.
  const live=week3()
@@ -1115,4 +1115,23 @@ test('where nothing may move the tour is not there: reduced motion, a hidden pag
  const track=readFileSync(new URL('./field-track.js',import.meta.url),'utf8'),own=track.slice(track.indexOf('\n  const trip='),track.indexOf('\n  function draw('))
  assert(own.length>2000);assert.doesNotMatch(own,/requestAnimationFrame|setTimeout|setInterval|Date\.now\(\)\s*[-+]|fetch|Storage|getBoundingClientRect|offset(?:Width|Height)|client(?:Width|Height)/,'the tour asks for no frame and measures nothing')
  assert.equal([...track.matchAll(/\.animate\(/g)].length,1);assert.match(own,/const ticking=trip\.clock=clock\.animate\(\[\{opacity:0\},\{opacity:0\}\],\{duration:ms\}\)/);assert.equal([...own.matchAll(/\bpaint\(/g)].length,1,'and paints once for a stop that shows the dots, never while one is held')
+})
+// Scores can land at every check. Ten seconds apart, each is told to its end, and the stop about what it changed is held for its
+// whole time before the next one begins: nothing is cut short, nothing is left running, and no score is passed over.
+test('a score at every check, ten seconds apart: each is told whole, the stop about it is held to its end, and the next one finds nothing still running',()=>{
+ const total=STEPS.game+STEPS.move+STEPS.pass+STEPS.say,stop=TOUR.pick+TOUR.go+TOUR.hold+TOUR.back;assert(total+stop<=CHECK,'a telling and one whole stop fit between two checks')
+ const s=arena({tour:true});s.show(week3(),0);let away=20,home=24
+ for(let k=1;k<=12;k++){
+  const at=k*CHECK;if(k%2)away+=7;else home+=7
+  s.pass(at);assert.deepEqual([s.steps,s.frames],[['',''],0],`before score ${k} nothing is still being told`)
+  s.show(week3(at/1000,{},{away,home}),at);assert.deepEqual([s.tour,s.steps,s.told()[0]],[['wait','wait'],['game','game'],`${k%2?'CCC':'DDD'} scored: CCC ${away}, DDD ${home}.`],`score ${k} is told`)
+  const steps=[],held=new Map();for(let ms=at;ms<at+CHECK;ms+=100){s.pass(ms);s.run(ms);if(s.steps[0]!==steps.at(-1))steps.push(s.steps[0]);if(s.tour[0]==='hold')held.set(s.said()[0],(held.get(s.said()[0])||0)+100)}
+  assert.deepEqual(steps,['game','move','pass','say',''],`score ${k}: every part of the telling, in order`)
+  assert.deepEqual([...held],[['First place',TOUR.hold]],`score ${k}: the stop about who is first now is held for its whole time`)
+  assert.deepEqual([s.told()[0],s.b.lanes()[1].attrs['aria-label'].split(',')[1].trim()],[`${k%2?'CCC':'DDD'} scored: CCC ${away}, DDD ${home}.`,k%2?'tied 1st':'tied 3rd'],`score ${k}: Bo, who has CCC, is where the score puts them`)
+ }
+})
+// A slow answer: the page skips the checks that fall while one is still out, so two pictures can be up to thirty seconds apart.
+test('a slow answer does not lose a score: with one or two checks skipped it is still told as a play, and past thirty seconds it is only the new picture',()=>{
+ for(const [gap,steps] of [[CHECK,['game','game']],[2*CHECK,['game','game']],[NEAR,['game','game']],[NEAR+1000,['','']]]){const s=arena({tour:true});s.show(week3(),0);s.pass(gap);s.show(week3(gap/1000,{},{away:27}),gap);assert.deepEqual(s.steps,steps,`${gap/1000} s apart`)}
 })

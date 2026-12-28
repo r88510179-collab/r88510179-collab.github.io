@@ -1263,9 +1263,9 @@ async function poolPage(view,{respond=(app,kind,u,init,answer)=>answer}={}){
   const regression=async(name,check)=>{try{await check()}catch(error){failures.push(`${name}: [${error?.code||error?.name}] ${error?.message||error}`)}};
   const NONE={index:0,row:0,rulings:0,score:0},FULL={index:1,row:0,rulings:3,score:1};
   const only=app=>({pickem:app==='pickem'?FULL:NONE,survivor:app==='survivor'?FULL:NONE,token:0});
-  await regression('page: both apps boot, each with one 20 s timer; with a Pick’em view active a visible timer refresh is Pick’em’s full refresh alone',async()=>{
+  await regression('page: both apps boot, each with one timer; with a Pick’em view active a visible timer refresh is Pick’em’s full refresh alone',async()=>{
     const p=await poolPage('home');
-    assert.deepEqual(p.timers.map(t=>t.ms),[20000,20000],'one 20 s timer per app');
+    assert.deepEqual(p.timers.map(t=>t.ms),[10000,20000],'one timer per app: Pick’em every 10 s, Survivor every 20 s');
     assert.match(p.$('weekLine').textContent,/^Week 3 · revision 1 · /,'Pick’em booted');assert.equal(p.$('svMeta').textContent,'Week 2 · revision 7','Survivor booted');
     for(const view of ['home','standings','games','picks']){
       if(view!=='home')p.click(view);await flush();
@@ -1793,7 +1793,7 @@ function virtualClock(){
   }
 
   // The whole page (both apps, as index.html loads them) on the virtual clock, every Data API and score-feed request of the
-  // given apps answered lag(app, kind, request) ms after it is sent. Both 20 s timers run on the clock from boot.
+  // given apps answered lag(app, kind, request) ms after it is sent. Both timers run on the clock from boot, each at its own pace.
   const slowPool=async(viewName,lag)=>{
     const clock=virtualClock(),life=[],seen=[],ticks=[];
     try{
@@ -1801,7 +1801,7 @@ function virtualClock(){
       const p=await poolPage(viewName,{respond:(app,kind,u,init,answer)=>send(kind,u,init,answer,app)});
       const watch=watcher(clock,seen);
       watch('sync',p.$('sync'),'textContent');watch('refresh',p.$('refresh'),'disabled');watch('feed',p.$('svFeed'),'textContent');watch('feedClass',p.$('svFeed'),'className');watch('summary',p.$('svSummaryNote'),'textContent');
-      const start=clock.now();clock.every(PERIOD,()=>{ticks.push(clock.now());p.tickAll()});
+      const start=clock.now();clock.every(PERIOD,()=>ticks.push(clock.now()));for(const t of p.timers)clock.every(t.ms,t.fn);
       return{...p,clock,life,seen,ticks,
         toNextTick:()=>(ticks.length?ticks[ticks.length-1]:start)+PERIOD-clock.now(),
         sent:(app,from=0)=>life.slice(from).filter(r=>r.app===app).map(r=>r.kind),
