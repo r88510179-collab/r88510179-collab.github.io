@@ -138,6 +138,7 @@ test('an entry that sent nothing is ranked with the field and never leads it',()
  assert.equal(r.rows.find(x=>x.id==='guess').none,false,'a prediction alone, even of zero, is an entry')
 })
 // The board, drawn as shipped on a small stand-in for the page: enough of the DOM for its text, order, filters and presses.
+// As on a real page, a node that is taken out, or moved, loses the focus; a test may give the page its measures (doc.rect).
 class Node{
  constructor(doc,tag){Object.assign(this,{ownerDocument:doc,tag,children:[],parentNode:null,own:'',attrs:{},className:'',hidden:false,value:'',selectedIndex:0})
    this.classList={toggle:(name,on)=>{const all=new Set(this.className.split(' ').filter(Boolean));all[on?'add':'delete'](name);this.className=[...all].join(' ')}}}
@@ -146,14 +147,14 @@ class Node{
  append(...nodes){for(const n of nodes)this.insertBefore(n,null)}
  insertBefore(node,next){node.remove();const at=next?this.children.indexOf(next):this.children.length;assert(at>=0);this.children.splice(at,0,node);node.parentNode=this}
  replaceChildren(){for(const c of this.children)c.parentNode=null;this.children=[]}
- remove(){const list=this.parentNode?.children;if(list)list.splice(list.indexOf(this),1);this.parentNode=null}
+ remove(){const list=this.parentNode?.children,doc=this.ownerDocument;if(list)list.splice(list.indexOf(this),1);this.parentNode=null;if(doc.activeElement===this)doc.activeElement=doc.root}
  get firstChild(){return this.children[0]??null}
  get nextSibling(){const list=this.parentNode?.children??[];return list[list.indexOf(this)+1]??null}
  get isConnected(){return this===this.ownerDocument.root||!!this.parentNode?.isConnected}
  contains(n){for(;n;n=n.parentNode)if(n===this)return true;return false}
  setAttribute(k,v){this.attrs[k]=v}
  focus(){this.ownerDocument.activeElement=this}
- getBoundingClientRect(){return {top:0}} getClientRects(){return [1]} scrollIntoView(){this.shown=true}
+ getBoundingClientRect(){return this.ownerDocument.rect?.(this)??{top:0}} getClientRects(){return [1]} scrollIntoView(){this.shown=true}
 }
 function board(){
  const doc={createElement:tag=>new Node(doc,tag),querySelector:()=>null,defaultView:{scrollBy(){},requestAnimationFrame:f=>f()}}
@@ -196,4 +197,29 @@ test('the board draws first place, every row, the filters and what a press follo
  // Another week starts clean, and no week hides the board.
  b.show(0);b.list.children[1].onclick();assert.equal(pressed().length,1);b.draw(model(24,{key:'other'}));assert.deepEqual([pressed(),b.filter.selectedIndex,b.summary.textContent],[[],0,''])
  b.draw(null);assert.deepEqual([b.pane.hidden,b.strip.hidden,names()],[true,true,[]])
+})
+test('a lead change leaves the page where it is, and holds only a focused row that is in sight',()=>{
+ // A 600px screen: the strip covers its top 80px and the tabs its bottom 60px. The rows are 60px apart from 200px down the page.
+ const field=Array.from({length:12},(_,id)=>({id,name:'entry-'+id,guess:40+2*id,mine:false,picks:['home']}))
+ const b=board(),calls=[],tabs=new Node(b.doc,'nav'),none={top:0,left:0,width:0,height:0};let at=0,home=24,shown=true
+ const top=n=>200+60*b.list.children.indexOf(n)-at
+ b.doc.rect=n=>shown&&n.parentNode===b.list?{top:top(n),left:0,width:320,height:60}:none
+ b.doc.elementFromPoint=(x,y)=>!shown?b.doc.root:y<0||y>=600?null:y<80?b.lead:y>=540?tabs:b.list.children.find(n=>top(n)<=y&&y<top(n)+60)?.children[0]??b.pane
+ b.doc.defaultView.scrollBy=(...how)=>{calls.push(how);at+=how[0].top}
+ // 44 to 62 and back: whoever was first is tenth, the last is first, and the sixth is seventh.
+ const change=()=>{calls.length=0;b.draw(fieldRace({key:'k',entries:field,designated:0,games:[{home:home=66-home,away:20,live:true}]}))}
+ const still=(node,text)=>{const y=at;change();assert.deepEqual([calls,at,b.doc.activeElement===node],[[],y,true],text)}
+ home=42;change();const [first,,,,,sixth]=b.list.children,last=b.list.children[11],place=n=>b.list.children.indexOf(n)
+ change();assert.deepEqual([first,sixth,last].map(place),[9,6,0]);change();assert.deepEqual([first,sixth,last].map(place),[0,5,11])
+ // Nothing focused, though an entry is followed and the page is far down the list.
+ at=300;first.onclick();b.filter.focus();still(b.filter,'a followed row is not a held one');still(b.filter)
+ // The focused row is in sight: the page moves by exactly what the row did, at once, and the row is where it was.
+ at=100;first.focus();assert.equal(top(first),100);change()
+ assert.deepEqual([calls,top(first),b.doc.activeElement===first],[[[{top:540,behavior:'instant'}]],100,true]);assert.equal(at,640)
+ calls.length=0;b.draw(fieldRace({key:'k',entries:field,designated:0,games:[{home,away:20,live:true}]}));assert.deepEqual(calls,[],'a row that did not move is no reason to scroll')
+ // Tapped, then scrolled on: above the screen, then below it. The page stays and the row keeps the focus.
+ last.focus();assert.equal(top(last),-440);still(last,'above the screen');at=0;assert.equal(top(last),860);still(last,'below the screen')
+ // On the screen but covered: by the strip, then by the tabs. And on a view that is not shown nothing has a place at all.
+ at=540;sixth.focus();assert.equal(top(sixth),20);still(sixth,'under the strip');at=340;last.focus();assert.equal(top(last),520);still(last,'under the tabs')
+ shown=false;still(last,'on a hidden view');assert.equal(place(last),11)
 })

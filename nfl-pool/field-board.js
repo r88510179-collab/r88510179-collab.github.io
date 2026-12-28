@@ -40,8 +40,11 @@ export function fieldBoard(pane,strip,group='My entries') {
     const matches=rows.filter(r=>r.name.toLowerCase().includes(q)&&
       (!f||f===1&&stars.has(r.id)||f===2&&r.mine||f===3&&r.lead))
     count.textContent=matches.length+' of '+rows.length+' entries · '+model.size+' ranked or pending · Tap to follow'
-    const focus=doc.activeElement, anchor=list.contains(focus)?focus:null
-    const y=anchor?.getBoundingClientRect().top
+    // When the lead changes nearly every row moves. The page stays where it is: no row is a scroll anchor (field-board.css),
+    // and only a focused row that is really in sight, not off the screen or under the strip, the tabs or a dialog, is held
+    // under the finger. Wherever it is it keeps the focus, which moving a node drops.
+    const focus=doc.activeElement, anchor=list.contains(focus)?focus:null, was=anchor?.getBoundingClientRect()
+    const held=was&&anchor.contains(doc.elementFromPoint(was.left+was.width/2,was.top+was.height/2))
     let cursor=list.firstChild
     for(const r of matches){
       let node=nodes.get(r.id)
@@ -72,7 +75,8 @@ export function fieldBoard(pane,strip,group='My entries') {
     while(cursor){const next=cursor.nextSibling;cursor.remove();cursor=next}
     if(anchor?.isConnected){
       anchor.focus({preventScroll:true})
-      doc.defaultView.scrollBy(0,anchor.getBoundingClientRect().top-y)
+      const top=held?anchor.getBoundingClientRect().top-was.top:0
+      if(top)doc.defaultView.scrollBy({top,behavior:'instant'})
     }
   }
   input.oninput=filter.onchange=draw

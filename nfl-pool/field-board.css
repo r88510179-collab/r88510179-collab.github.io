@@ -37,6 +37,10 @@ body[data-pool-state="loading"] #overallField[hidden] p+div::before{content:"";d
 #overallField input::placeholder{color:var(--pc-ink-3,GrayText);opacity:1}
 #overallField p{font-size:13px}
 #overallField .ff-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 8px;border-top:1px solid var(--pc-hair,GrayText);scroll-margin-top:36dvh}
+/* No row is a scroll anchor. When the lead changes nearly every row moves, and a browser that anchors on one follows it down
+   the page. With the rows left out the list itself is the anchor: its top stays put when the rows change places, and still
+   moves, and is followed, when the strip or the count line above it grows. field-board.js holds a focused row in sight. */
+#overallField .ff-row{overflow-anchor:none}
 #overallField small{grid-column:1/-1;color:var(--pc-ink-2,CanvasText);font-size:13px}
 #overallField .ff-row[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--ff-focus);padding-inline:8px}
 #overallField :focus-visible,#overallLead :focus-visible{outline:3px solid var(--ff-focus);outline-offset:1px}

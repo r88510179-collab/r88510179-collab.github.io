@@ -404,6 +404,9 @@ await check('the page keeps still while the week loads: one line for the lead, r
   assert.match(page,/<section id="overallField" hidden><a class="sb-jump" href="#stand-title">/);
   // The strip is as tall without a leader as with one: the hidden button's 44px stays under it, so the first score moves nothing.
   has('#overallLead:has(>button[hidden]){margin-bottom:44px}');assert.match(board,/\n#overallLead button,#overallField button\{[^}]*min-height:44px[^}]*\}\n/);assert.match(board,/\n#overallLead button\{font-size:15px;padding:3px 0\}\n/);
+  // Once the list is there a lead change moves nearly every row. No row is a scroll anchor, so the browser does not follow one
+  // down the page; the pane and its list still are, so room that opens above the rows is still made up for.
+  has('#overallField .ff-row{overflow-anchor:none}');assert.equal([...`${css}\n${board}`.matchAll(/overflow-anchor/g)].length,1,'the rows alone are left out');
   // Every rule of the placeholder names the loading state and the hidden pane, so the ready and the failed page are untouched.
   assert.equal(board.split('\n').filter(line=>/pc-sunken|visibility:hidden|100vh|pointer-events/.test(line)&&!line.startsWith('/*')&&!line.startsWith(' ')).every(line=>line.includes('body[data-pool-state="loading"]')),true);
   assert.equal([...`${css}\n${board}`.matchAll(/^[^\n{]*\[hidden\][^\n{]*\{display:block/gm)].length,3,'only those three are ever shown while hidden');
