@@ -2900,7 +2900,8 @@ console.log('weekly V1.3 mobile UX regressions passed: the Picks snapshot is the
   assert.equal((await sentence([pre('DEN','KC',D0),pre('BUF','MIA',D1),postponed('SEA','SF',D2)])).note,idle.note,'a postponed game does not make a rank either');
   assert.equal((await sentence([live('DEN','KC',D0),pre('BUF','MIA',D1),pre('SEA','SF',D2)])).note,idle.note,'nor does a game still being played');
   const mid=await sentence([final1,live('BUF','MIA',D1),pre('SEA','SF',D2)]);
-  assert.equal(mid.note,'Overall #1 of 6 · best case #1 · up to 3 wins.','once a game is final: where it stands, and the best place it can reach, in one notation');
+  assert.equal(mid.note,'Final games only: Overall #1 of 6 · best case #1 · up to 3 wins.','once a game is final: where it stands, and the best place it can reach, in one notation; with a game on, that it leaves that game out, since the race under it does not');
+  assert.equal((await sentence([final1,pre('BUF','MIA',D1),pre('SEA','SF',D2)])).note,'Overall #1 of 6 · best case #1 · up to 3 wins.','between games the two agree, and it says no more');
   assert.doesNotMatch(mid.note,/Top \d+%|at the field lead|1ST POSSIBLE|Best-case rank/,'first place is said once, not three ways');
   assert.equal((await sentence(all)).note,'Overall #1 of 6 · FIELD WINNER.','a finished week says its final place');
 
