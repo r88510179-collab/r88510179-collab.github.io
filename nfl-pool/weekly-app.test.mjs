@@ -472,6 +472,19 @@ const nsScheduled=()=>[scheduled({away:'DEN',home:'KC'}),scheduled({away:'MIA',h
 }
 
 {
+  // Before any game has started nobody leads: entries level at 0–0 are named as the tracked entries. Once a game is final
+  // the same tie at the top is a shared lead again.
+  const cfg=nsWeek([]);
+  const none=[scheduled({away:'DEN',home:'KC'}),scheduled({away:'MIA',home:'BUF'}),scheduled({away:'NYJ',home:'NE'}),scheduled({away:'WSH',home:'PHI'})];
+  const before=await view({weekConfig:cfg,initialScorePayload:{events:none}});
+  assert.deepEqual([before.$('leaderKicker').textContent,before.$('leaderRecord').textContent,before.$('finals').textContent,before.$('liveCount').textContent],['Tracked entries','0–0','0/4','0']);
+  assert.equal(before.$('leaderName').textContent.split(' / ').length,4,'all four are level before kickoff');
+  const after=await view({weekConfig:cfg,initialScorePayload:{events:[game({away:'DEN',home:'KC',awayScore:'20',homeScore:'20'}),...none.slice(1)]}});
+  assert.equal(after.$('finals').textContent,'1/4');
+  assert.match(after.$('leaderKicker').textContent,/^(Tracked leaders|Group leader)$/,'with a game final the top of the group is a lead');
+}
+
+{
   // HDC-06 NS-F. Completed weeks are unchanged: with every game final the race shows the result exactly as before, and the
   // no-submission entry keeps its completed-week row (OUT · Slate complete).
   const cfg=nsWeek(['Thaddeus']);
@@ -514,7 +527,7 @@ const nsScheduled=()=>[scheduled({away:'DEN',home:'KC'}),scheduled({away:'MIA',h
   const v=await view({weekConfig:nsWeek(names),initialScorePayload:{events}});
   const settled=label=>{
     assert.equal(v.warning(),'',label);
-    assert.match(v.$('sync').textContent,/^LIVE/,label);
+    assert.match(v.$('sync').textContent,/^Updated /,label);
     assert.doesNotMatch(v.html(),/NaN|Infinity/,`${label}: no NaN or Infinity may render`);
     noEmptyLogo(v,label);
   };
@@ -696,7 +709,7 @@ const PROJECTED_AT='2026-09-27T20:00:00.000Z';
   for(const [label,final,result] of VALID_FINALS){
     const v=await view({initialScorePayload:{events:[structuredClone(final)]}}),page=graded(v);
     assert.equal(page.warning,'',`${label}: no warning`);
-    assert.equal(page.sync,'LIVE',`${label}: a clean final`);
+    assert.equal(page.sync,'Updated just now',`${label}: a clean final`);
     assert.equal(page.finals,'1/1',`${label}: graded final`);
     assert.deepEqual(records(v),expected[result],`${label}: graded as before`);
     assert.deepEqual(pickCells(v),cells[result],`${label}: pick board graded as before`);
@@ -729,7 +742,7 @@ console.log('weekly public feed-context, malformed-event isolation, fail-safe pr
 // (canceled, postponed, suspended, forfeit) stays ungraded exactly as before: it is not a final, and the standings, pick
 // board, games, race and tiebreak are those of the same game without its status name. The page now says why the week is
 // incomplete: a warning names the matchup and the halted status (and says when it is the tiebreak game) and that the week
-// awaits a pool ruling or official resolution, so the sync label reads INCOMPLETE instead of a clean LIVE. Fixtures follow
+// awaits a pool ruling or official resolution, so the sync label reads INCOMPLETE instead of a clean feed's "Updated ...". Fixtures follow
 // ESPN 2022 Week 17 BUF at CIN (event 401437947): STATUS_CANCELED, state post, completed:false, 0-0, the competition
 // repeating the event status. BUF-CIN is game 2; D.C. picked DEN and BUF, DJS picked KC and CIN.
 const haltConfig=(tiebreakGameIndex=1)=>({schemaVersion:1,season:2026,week:3,tiebreakGameIndex,
@@ -756,21 +769,27 @@ const HALTED_GAMES=[
 ];
 
 {
-  // HDC-11 R4. The halted game is never graded and changes nothing but the warning and the sync label, as the tiebreak
-  // game (index 1) and as an ordinary game (index 0).
+  // HDC-11 R4. The halted game is never graded and changes nothing but the warning, the sync label and the Live figure (which
+  // counts games being played, so a game halted mid-game is not in it), as the tiebreak game (index 1) and as an ordinary
+  // game (index 0).
   for(const tiebreakGameIndex of [1,0]){
     for(const [label,halted,name] of HALTED_GAMES){
       const cfg=haltConfig(tiebreakGameIndex),as=`${label}${tiebreakGameIndex===1?' (tiebreak game)':''}`;
       const unnamed=await view({weekConfig:cfg,initialScorePayload:{events:[espnFinal(),withoutNames(structuredClone(halted))]}});
       const before={page:haltPage(unnamed),warning:unnamed.warning(),sync:syncLabel(unnamed)};
-      assert.deepEqual([before.warning,before.sync],['','LIVE'],`${as}: without its status name the same game raises no warning (production behaviour)`);
+      assert.deepEqual([before.warning,before.sync],['','Updated just now'],`${as}: without its status name the same game raises no warning (production behaviour)`);
       const v=await view({weekConfig:cfg,initialScorePayload:{events:[espnFinal(),structuredClone(halted)]}});
-      assert.deepEqual(haltPage(v),before.page,`${as}: standings, picks, games, race and tiebreak are those of the same game without its status name`);
+      // The one amendment to this contract (the report's decision 3): the Live figure counts the games being played, and a
+      // game the feed has halted is not being played. Everything else on the page is still exactly that of the same game
+      // without its status name; the Live figure is pinned on its own.
+      const withoutLive=page=>{const {liveCount,...rest}=page;return rest};
+      assert.deepEqual(withoutLive(haltPage(v)),withoutLive(before.page),`${as}: standings, picks, games, race and tiebreak are those of the same game without its status name`);
+      assert.equal(v.$('liveCount').textContent,'0',`${as}: the Live figure counts games being played, and a halted game is not one`);
       assert.equal(v.$('finals').textContent,'1/2',`${as}: never counted as a final`);
       assert.deepEqual(records(v),[['D.C.','1','0'],['DJS','0','1']],`${as}: only the DEN-KC final is graded`);
       assert.deepEqual(pickCells(v),['ok','pending','bad','pending'],`${as}: the halted game's picks stay ungraded`);
       assert.equal(v.warning(),`Some feed data was ignored to protect standings: BUF-CIN: ${tiebreakGameIndex===1?'tiebreak game':'game'} halted (${name}), not graded; awaiting a pool ruling or official resolution`,`${as}: the warning names the matchup, the halted status and the pending ruling`);
-      assert.match(v.$('sync').textContent,/^INCOMPLETE · .* · 1 warning$/,`${as}: sync reports an incomplete week, not a clean LIVE state`);
+      assert.match(v.$('sync').textContent,/^INCOMPLETE · .* · 1 warning$/,`${as}: sync reports an incomplete week, not a clean feed`);
       assert.doesNotMatch(v.warning(),/pending/i,`${as}: not merely a pending game`);
     }
   }
@@ -782,7 +801,7 @@ const HALTED_GAMES=[
 }
 
 {
-  // HDC-11 R5. Ordinary unfinished games keep exactly the production page: no warning, a LIVE sync label, ungraded picks.
+  // HDC-11 R5. Ordinary unfinished games keep exactly the production page: no warning, a clean "Updated ..." sync line (it never says LIVE: the line is about the feed), ungraded picks.
   for(const [label,event] of [
     ['scheduled (STATUS_SCHEDULED)',bufCin(espnStatus('STATUS_SCHEDULED','pre','Sun 8:15 PM'))],
     ['pregame without a status name',bufCin(espnStatus(undefined,'pre','Sun 8:15 PM'))],
@@ -797,7 +816,7 @@ const HALTED_GAMES=[
   ]){
     const v=await view({weekConfig:haltConfig(1),initialScorePayload:{events:[espnFinal(),structuredClone(event)]}});
     assert.equal(v.warning(),'',`${label}: no warning`);
-    assert.match(v.$('sync').textContent,/^LIVE · /,`${label}: a clean LIVE sync label`);
+    assert.match(v.$('sync').textContent,/^Updated /,`${label}: a clean feed line`);
     assert.equal(v.$('finals').textContent,'1/2',`${label}: not a final`);
     assert.deepEqual(pickCells(v),['ok','pending','bad','pending'],`${label}: ungraded`);
   }
@@ -810,9 +829,9 @@ const HALTED_GAMES=[
     const v=await view({weekConfig:haltConfig(1),initialScorePayload:{events:[espnFinal(),halted]}});
     assert.match(v.warning(),/BUF-CIN: tiebreak game halted/,`${label}: awaiting a ruling first`);
     v.setPayload({events:[espnFinal(),midGame(bufCin(espnStatus('STATUS_IN_PROGRESS','in','10:00 - 3rd')))]});await v.refresh();
-    assert.deepEqual([v.warning(),syncLabel(v),v.$('liveCount').textContent,v.$('finals').textContent],['','LIVE','1','1/2'],`${label}: resumed as an ordinary live game`);
+    assert.deepEqual([v.warning(),syncLabel(v),v.$('liveCount').textContent,v.$('finals').textContent],['','Updated just now','1','1/2'],`${label}: resumed as an ordinary live game`);
     v.setPayload({events:[espnFinal(),{...espnFinal({away:'BUF',home:'CIN',awayScore:'27',homeScore:'24'}),id:'401437947'}]});await v.refresh();
-    assert.deepEqual([v.warning(),syncLabel(v),v.$('finals').textContent],['','LIVE','2/2'],`${label}: the verified final grades`);
+    assert.deepEqual([v.warning(),syncLabel(v),v.$('finals').textContent],['','Updated just now','2/2'],`${label}: the verified final grades`);
     assert.deepEqual(records(v),[['D.C.','2','0'],['DJS','0','2']]);
     assert.equal(v.$('tbNote').textContent,'Tiebreak final total: 51. Tiebreak differences are active.');
   }
@@ -846,7 +865,7 @@ const HALTED_GAMES=[
   }
   const forfeitFinal=finalWith(e=>{for(const t of [eventType(e),competitionType(e)])Object.assign(t,{detail:'Final - Forfeit',shortDetail:'Final - Forfeit'})},{away:'BUF',home:'CIN',awayScore:'0',homeScore:'2'});
   const v=await view({weekConfig:haltConfig(1),initialScorePayload:{events:[espnFinal(),forfeitFinal]}});
-  assert.deepEqual([v.warning(),syncLabel(v),v.$('finals').textContent],['','LIVE','2/2'],'a consistent completed final mentioning a forfeit grades');
+  assert.deepEqual([v.warning(),syncLabel(v),v.$('finals').textContent],['','Updated just now','2/2'],'a consistent completed final mentioning a forfeit grades');
   assert.deepEqual(records(v),[['D.C.','1','1'],['DJS','1','1']]);
 }
 
@@ -901,7 +920,7 @@ console.log('weekly HDC-11 halted-game warning, ungraded halted game, unchanged 
     assert.equal(v.$('left').textContent,'0','the void game is not remaining');
     assert.equal(v.$('progressText').textContent,'100%');
     assert.equal(v.warning(),'','the week is not incomplete merely because the canceled game never finished');
-    assert.equal(syncLabel(v),'LIVE');
+    assert.equal(syncLabel(v),'Updated just now');
     const buf=card(v,'BUF');
     assert.match(buf,/VOID/);assert.match(buf,/Commissioner ruling/);
     assert.doesNotMatch(buf,/FINAL TIE|final tie|Canceled<\/div>/,'never shown as an NFL tie');
@@ -964,7 +983,7 @@ console.log('weekly HDC-11 halted-game warning, ungraded halted game, unchanged 
     assert.equal(v.$('mnf').textContent,'VOID');
     assert.deepEqual([v.$('leaderKicker').textContent,v.$('leaderName').textContent,v.$('leaderRecord').textContent],['Group co-winners','D.C. / DJS','0–0'],'the no-submission entry is never a co-winner');
     assert.deepEqual(race(v).map(([name,status])=>[name,status]),[['D.C.','WINNER'],['DJS','WINNER'],['Thaddeus','OUT']]);
-    assert.equal(v.warning(),'');assert.equal(syncLabel(v),'LIVE');
+    assert.equal(v.warning(),'');assert.equal(syncLabel(v),'Updated just now');
     assert.doesNotMatch(v.html(),/NaN|Infinity|\b0\/0\b/);
   });
   await regression('an invalid ruling holds only its slot; the other game still grades',async()=>{
@@ -1033,7 +1052,7 @@ console.log('weekly HDC-11 halted-game warning, ungraded halted game, unchanged 
     const v=await page({rulings:misKeyed,events:[espnFinal(),{...espnFinal({away:'BUF',home:'CIN',awayScore:'27',homeScore:'24'}),id:'401437947'}]});
     assert.deepEqual(pickCells(v),['ok','ok','bad','bad'],'both games grade from the NFL fact');
     assert.deepEqual(records(v),[['D.C.','2','0'],['DJS','0','2']]);
-    assert.equal(syncLabel(v),'LIVE');
+    assert.equal(syncLabel(v),'Updated just now');
     assert.match(rules(v),/rules-status">WITHDRAWN</);assert.doesNotMatch(rules(v),/rules-status">HOLD</);
     const fixed=await page({rulings:[...misKeyed,...voids(['void'],{},10)]});
     assert.deepEqual(pickCells(fixed),['ok','void','bad','void']);
@@ -1081,12 +1100,12 @@ console.log('weekly HDC-11 halted-game warning, ungraded halted game, unchanged 
   // MAJOR-3: rulings kept after a failed refresh are stale, and the always-visible header says so (scores stay separate).
   await regression('MAJOR-3: rulings kept after a failed refresh still apply, and the header and a notice say RULINGS STALE (never a clean LIVE) until a refresh succeeds',async()=>{
     const v=await page();
-    assert.match(v.$('sync').textContent,/^LIVE · data \d+s old$/,'verified: a clean LIVE');assert.equal(v.$('dot').style.background,'var(--green)');
+    assert.match(v.$('sync').textContent,/^Updated (?:just now|\d+s ago)$/,'verified: a clean feed');assert.equal(v.$('dot').style.background,'var(--green)');
     v.store.nfl_incident_rulings=503;await v.refresh();
     assert.deepEqual(pickCells(v),['ok','void','bad','void'],'the last verified void still applies');
     assert.deepEqual(records(v),[['D.C.','1','0'],['DJS','0','1']]);
-    assert.match(v.$('sync').textContent,/^LIVE · RULINGS STALE · data \d+s old$/,'the header says the rulings, not the scores, are stale');
-    assert.equal(v.$('dot').style.background,'var(--gold)','never the clean LIVE dot');
+    assert.match(v.$('sync').textContent,/^RULINGS STALE · Updated (?:just now|\d+s ago)$/,'the header says the rulings, not the scores, are stale');
+    assert.equal(v.$('dot').style.background,'var(--gold)','never the clean dot');
     assert.match(banner(v),/RULINGS STALE · /,'a persistent notice says so');assert.doesNotMatch(banner(v),/ON HOLD/,'not a global hold');
     assert.match(rules(v),/could not be refreshed/,'the Rules & rulings card keeps its stale note');
     // The score feed failing as well: the header and the notice still say the rulings are stale.
@@ -1095,7 +1114,7 @@ console.log('weekly HDC-11 halted-game warning, ungraded halted game, unchanged 
     assert.deepEqual(pickCells(v),['ok','void','bad','void']);
     // A refresh that loads the rulings again clears it.
     v.setFailure(false);v.store.nfl_incident_rulings=voids(['void']);await v.refresh();
-    assert.match(v.$('sync').textContent,/^LIVE · data \d+s old$/);assert.equal(v.$('dot').style.background,'var(--green)');
+    assert.match(v.$('sync').textContent,/^Updated (?:just now|\d+s ago)$/);assert.equal(v.$('dot').style.background,'var(--green)');
     assert.doesNotMatch(banner(v),/RULINGS STALE/);assert.doesNotMatch(rules(v),/could not be refreshed/);
   });
 
@@ -1214,7 +1233,7 @@ console.log('weekly HDC-11 halted-game warning, ungraded halted game, unchanged 
     assert.deepEqual(pickCells(v),['ok','void','bad','void']);
     assert.equal(v.$('finals').textContent,'1/2 · 1 void');assert.equal(v.$('left').textContent,'0');assert.equal(v.$('progressText').textContent,'100%');
     assert.equal(v.warning(),'','the absent game the ruling covers is no longer a missing-game warning');
-    assert.equal(syncLabel(v),'LIVE');
+    assert.equal(syncLabel(v),'Updated just now');
     assert.deepEqual([v.$('leaderKicker').textContent,v.$('leaderName').textContent],['Group winner','D.C.']);
     assert.match(pitCard(v),/VOID · Commissioner ruling/);assert.doesNotMatch(pitCard(v),/UNDER REVIEW|FINAL|HOLD/);
     assert.equal(v.$('tbNote').textContent,'Tiebreak final total: 41. Tiebreak differences are active.','the DEN-KC tiebreak is unaffected');
@@ -1338,13 +1357,13 @@ console.log("weekly HDC-12 contest-ruling load and HDC-14 absent-game, privacy, 
   // Published data that could not be verified: kept on screen, and said so everywhere a participant looks.
   const stale=(v,label)=>{
     assert.match(v.$('sync').textContent,/PUBLISHED DATA STALE/,`${label}: the header says the published data is stale`);
-    assert.doesNotMatch(v.$('sync').textContent,/^LIVE\b/,`${label}: never LIVE`);
-    assert.notEqual(v.$('dot').style.background,'var(--green)',`${label}: never the clean LIVE dot`);
+    assert.doesNotMatch(v.$('sync').textContent,/^Updated /,`${label}: never presented as a clean feed`);
+    assert.notEqual(v.$('dot').style.background,'var(--green)',`${label}: never the clean dot`);
     assert.match(weekLine(v),/^(WEEK \d+ UNAVAILABLE · )?PUBLISHED DATA STALE · revision \d+ · /,`${label}: the week strip leads with it (a phone's ellipsis never cuts it), then the revision on screen`);
     assert.match(banner(v),/^PUBLISHED DATA STALE · /m,`${label}: a notice explains it`);
   };
   const current=(v,label)=>{
-    assert.match(v.$('sync').textContent,/^LIVE · data \d+s old$/,`${label}: a clean LIVE`);
+    assert.match(v.$('sync').textContent,/^Updated (?:just now|\d+s ago)$/,`${label}: a clean feed`);
     assert.equal(v.$('dot').style.background,'var(--green)',label);
     assert.doesNotMatch(`${weekLine(v)}\n${banner(v)}`,/PUBLISHED DATA STALE/,`${label}: nothing is marked stale`);
   };
@@ -1505,18 +1524,18 @@ console.log("weekly HDC-12 contest-ruling load and HDC-14 absent-game, privacy, 
     };
     // ON HOLD: the rules and rulings never loaded on this page.
     const hold=await open({store:pickemStore({nfl_incident_rulings:503})});staleNext(hold);await hold.refresh();
-    shows(hold,'ON HOLD',/^ON HOLD · PUBLISHED DATA STALE · data \d+s old$/,'var(--red)',/^ON HOLD · Ruling data unavailable/m);
+    shows(hold,'ON HOLD',/^ON HOLD · PUBLISHED DATA STALE · Updated (?:just now|\d+s ago)$/,'var(--red)',/^ON HOLD · Ruling data unavailable/m);
     // INCOMPLETE: the BUF-CIN game is missing from the feed.
     const incomplete=await open();staleNext(incomplete);incomplete.hooks.score=()=>json({events:[game()]});await incomplete.refresh();
-    shows(incomplete,'INCOMPLETE',/^INCOMPLETE · PUBLISHED DATA STALE · data \d+s old · 1 warning$/,'var(--gold)',/BUF-CIN: expected game missing from feed/);
+    shows(incomplete,'INCOMPLETE',/^INCOMPLETE · PUBLISHED DATA STALE · Updated (?:just now|\d+s ago) · 1 warning$/,'var(--gold)',/BUF-CIN: expected game missing from feed/);
     // UNDER REVIEW: BUF-CIN was voided as canceled, and the feed now reports the same event as a completed final.
     const voided={ruling_id:1,contest_id:PK_CONTEST,contest_type:'pickem',week:3,away_team:'BUF',home_team:'CIN',policy_revision:1,chain_seq:1,parent_ruling_id:null,consequence:'void',
       incident_status:'STATUS_CANCELED',event_id:'401437947',evidence_source:'nflscores2',public_note:'League canceled the game; voided for this contest.',created_at:'2026-10-08T12:00:00+00:00',...PRIVATE};
     const review=await open({store:pickemStore({nfl_incident_rulings:[voided]})});staleNext(review);await review.refresh();
-    shows(review,'UNDER REVIEW',/^UNDER REVIEW · PUBLISHED DATA STALE · data \d+s old$/,'var(--gold)',/^UNDER REVIEW · BUF-CIN: VOID by commissioner ruling stays applied/m);
+    shows(review,'UNDER REVIEW',/^UNDER REVIEW · PUBLISHED DATA STALE · Updated (?:just now|\d+s ago)$/,'var(--gold)',/^UNDER REVIEW · BUF-CIN: VOID by commissioner ruling stays applied/m);
     // RULINGS STALE: a ruling refresh fails after a verified load.
     const rulings=await open();staleNext(rulings);rulings.store.nfl_incident_rulings=503;await rulings.refresh();
-    shows(rulings,'RULINGS STALE',/^PUBLISHED DATA STALE · RULINGS STALE · data \d+s old$/,'var(--gold)',/^RULINGS STALE · /m);
+    shows(rulings,'RULINGS STALE',/^PUBLISHED DATA STALE · RULINGS STALE · Updated (?:just now|\d+s ago)$/,'var(--gold)',/^RULINGS STALE · /m);
     // FEED UNAVAILABLE, and then with the rulings stale as well.
     const down=await open();staleNext(down);down.hooks.score=()=>httpError(503);await down.refresh();
     shows(down,'FEED UNAVAILABLE',/^FEED UNAVAILABLE · PUBLISHED DATA STALE · last good \d+s ago$/,'var(--red)',/Automatic score refresh failed/);
@@ -1640,23 +1659,23 @@ console.log("weekly HDC-12 contest-ruling load and HDC-14 absent-game, privacy, 
   await regression("while Survivor has the page the Pick'em header says PICK'EM PAUSED, never a frozen LIVE, even when a refresh lands after the switch; coming back refreshes it",async()=>{
     const PAUSED="PICK'EM PAUSED · refreshes on return";
     const v=await open();v.doc.visibilityState='visible';
-    assert.match(v.$('sync').textContent,/^LIVE · /);
+    assert.match(v.$('sync').textContent,/^Updated /);
     v.click('survivor');
     assert.deepEqual([v.$('sync').textContent,v.$('dot').style.background],[PAUSED,'var(--dim)'],'Survivor takes the page');
     v.click('home');await flush();
-    assert.match(v.$('sync').textContent,/^LIVE · data \d+s old$/,'coming back refreshes it');
+    assert.match(v.$('sync').textContent,/^Updated (?:just now|\d+s ago)$/,'coming back refreshes it');
     for(const [label,answer] of [['scores that load',()=>json(wk3Final())],['a score feed that fails',()=>httpError(503)]]){
       const late=deferred();v.hooks.score=()=>late.promise;
       v.tick();v.click('survivor');   // a refresh still on its way when Survivor takes the page
       late.resolve(answer());await flush();
       assert.deepEqual([v.$('sync').textContent,v.$('dot').style.background],[PAUSED,'var(--dim)'],`${label}: landing after the switch keeps the pause`);
       v.hooks.score=byWeek;v.click('home');await flush();
-      assert.match(v.$('sync').textContent,/^LIVE · data \d+s old$/,`${label}: coming back refreshes it`);
+      assert.match(v.$('sync').textContent,/^Updated (?:just now|\d+s ago)$/,`${label}: coming back refreshes it`);
     }
     const s=await open({search:'?view=survivor&season=2026&week=3'});
     assert.equal(s.$('sync').textContent,PAUSED,'a page opened on Survivor shows Pick’em paused from the start');
     s.doc.visibilityState='visible';s.click('standings');await flush();
-    assert.match(s.$('sync').textContent,/^LIVE · data \d+s old$/);
+    assert.match(s.$('sync').textContent,/^Updated (?:just now|\d+s ago)$/);
   });
 
   assert.equal(failures.length,0,`HDC-15 Pick'em refresh-lifecycle regressions failed (${failures.length}):\n  ${failures.join('\n  ')}`);
@@ -1803,13 +1822,13 @@ function virtualClock(){
   for(const L of [10,11,12,14]){
     await regression(`${L} s a request: a healthy refresh (the index, then the scores with the rules and rulings: ${2*L} s) completes, the timer ticks while it runs join it instead of replacing it, nothing is abandoned, and six timer periods complete at least two refreshes`,()=>onSlowPage({lag:()=>L*S},async p=>{
       await p.clock.advance(3*L*S);
-      assert.equal(p.sync(),'LIVE · data 0s old','boot (the index, the row, then the scores with the rules and rulings) completes');
+      assert.equal(p.sync(),'Updated just now','boot (the index, the row, then the scores with the rules and rulings) completes');
       const from=p.seen.length,sent=p.life.length,t0=p.clock.now();
       await p.clock.advance(6*PERIOD);
       const done=p.settled(from),starts=p.life.slice(sent).filter(r=>r.kind==='index').map(r=>r.sent);
       assert.equal(p.ticks.filter(t=>t>t0).length,6,'six timer periods');
       assert(done.length>=2,`completed refreshes: ${done.length}, want at least 2; requests: ${p.trace(sent,t0)}`);
-      for(const d of done)assert.deepEqual([d.sync,d.dot],['LIVE · data 0s old','var(--green)'],`the refresh completed at +${(d.t-t0)/S} s`);
+      for(const d of done)assert.deepEqual([d.sync,d.dot],['Updated just now','var(--green)'],`the refresh completed at +${(d.t-t0)/S} s`);
       assert.deepEqual(p.aborted(sent),[],'no request is abandoned');
       starts.slice(1).forEach((s,k)=>assert(s>=done[k].t,`refresh ${k+2} started at +${(s-t0)/S} s, before refresh ${k+1} completed at +${(done[k].t-t0)/S} s`));
       assert(starts.length===done.length||starts.length===done.length+1,`${starts.length} refreshes started, ${done.length} completed`);
@@ -1826,7 +1845,7 @@ function virtualClock(){
       const from=p.seen.length,sent=p.life.length;
       await p.clock.advance(p.toNextTick());const T=p.clock.now();
       await p.clock.advance(3*L*S);
-      assert.deepEqual(p.settled(from).map(d=>[(d.t-T)/S,d.sync]),[[3*L,'LIVE · data 0s old']],`one refresh, completed at ${3*L} s; requests: ${p.trace(sent,T)}`);
+      assert.deepEqual(p.settled(from).map(d=>[(d.t-T)/S,d.sync]),[[3*L,'Updated just now']],`one refresh, completed at ${3*L} s; requests: ${p.trace(sent,T)}`);
       assert.match(p.weekLine(),/^Week 3 · revision 4 · /);
       assert.deepEqual(records(p.v),R4);assert.deepEqual(pickCells(p.v),['bad','ok','bad','bad'],'D.C. holds KC (lost) and BUF (won)');
       assert.deepEqual(p.tally(sent),{index:1,row:1,rulings:3,score:1},'the index, the row of revision 4, then its scores and rulings; the ticks during it sent nothing');
@@ -1834,7 +1853,7 @@ function virtualClock(){
       assert.deepEqual(p.aborted(sent),[],'nothing is abandoned');
       const next=p.life.length;await p.clock.advance(p.toNextTick()+2*L*S);
       assert.deepEqual(p.tally(next),FULL,'the next refresh finds revision 4 unchanged: no row');
-      assert.match(p.weekLine(),/^Week 3 · revision 4 · /);assert.equal(p.sync(),'LIVE · data 0s old');
+      assert.match(p.weekLine(),/^Week 3 · revision 4 · /);assert.equal(p.sync(),'Updated just now');
     }));
   }
 
@@ -1846,7 +1865,7 @@ function virtualClock(){
       let hang=false;
       await onSlowPage({lag:kind=>kind==='score'&&hang?lagScore:0,scoreResponse:()=>hang?scoreResponse():null},async p=>{
         await p.clock.advance(0);
-        assert.equal(p.sync(),'LIVE · data 0s old','boot');
+        assert.equal(p.sync(),'Updated just now','boot');
         hang=true;
         const from=p.seen.length,sent=p.life.length;
         await p.clock.advance(p.toNextTick());const T=p.clock.now();
@@ -1863,7 +1882,7 @@ function virtualClock(){
         assert.deepEqual(done.map(d=>(d.t-T)/S),[15,35,55,75,95,115],`a refresh at each tick, each failing at its limit; requests: ${p.trace(sent,T)}`);
         for(const d of done)assert.match(d.sync,/^FEED UNAVAILABLE · last good \d+s ago$/);
         const headers=p.headers(from);
-        assert(!headers.some(([,text])=>/^LIVE\b/.test(text)),'never LIVE');
+        assert(!headers.some(([,text])=>/^Updated /.test(text)),'never presented as a clean feed');
         headers.forEach(([t,text],i)=>{if(text==='Updating…'){const end=headers[i+1]?.[0]??p.clock.now();assert(end-t<=LIMIT,`"Updating…" from +${(t-T)/S} s lasted ${(end-t)/S} s`)}});
         assert(p.maxOpen(sent).score<=1,'one score request at a time');
         if(lagScore===Infinity)assert(p.aborted(sent).every(r=>r.kind==='score'&&r.after===LIMIT),'every score request is abandoned exactly at its limit');
@@ -1892,7 +1911,7 @@ function virtualClock(){
       const done=p.settled(from);
       assert.deepEqual(done.map(d=>(d.t-T)/S),[30,70,110],`one refresh every two ticks, each taking its two 15 s limits; requests: ${p.trace(sent,T)}`);
       for(const d of done)assert.match(d.sync,/^FEED UNAVAILABLE · PUBLISHED DATA STALE · last good \d+s ago$/);
-      assert(!p.headers(from).some(([,text])=>/^LIVE\b/.test(text)),'never LIVE');
+      assert(!p.headers(from).some(([,text])=>/^Updated /.test(text)),'never presented as a clean feed');
       assert(p.aborted(sent).every(r=>r.after===LIMIT),'nothing is abandoned before its own limit: no refresh is replaced');
       assert.deepEqual([p.maxOpen(sent).index,p.maxOpen(sent).score],[1,1],'one refresh at a time');
     });
@@ -1904,7 +1923,7 @@ function virtualClock(){
       const from=p.seen.length,sent=p.life.length;
       await p.clock.advance(p.toNextTick());const T=p.clock.now();
       assert.deepEqual(p.tally(sent),FULL,`tick ${i}`);
-      assert.deepEqual(p.settled(from).map(d=>[d.t-T,d.sync,d.dot]),[[0,'LIVE · data 0s old','var(--green)']],`tick ${i}: completes at once`);
+      assert.deepEqual(p.settled(from).map(d=>[d.t-T,d.sync,d.dot]),[[0,'Updated just now','var(--green)']],`tick ${i}: completes at once`);
     }
     assert.deepEqual(p.aborted(0),[]);
   }));
@@ -1936,7 +1955,7 @@ function virtualClock(){
       choose(p.v,'2026-4');
       await p.clock.advance(60*S);
       assert.deepEqual(p.ticks.filter(t=>t>T).map(t=>(t-T)/S),[10,30,50]);
-      assert.deepEqual(p.settled(from).map(d=>[(d.t-T)/S,d.sync]),[[57,'LIVE · data 0s old']],`the choice fails at 15 s; its fallback (index 14 s, row 14 s, scores 14 s) completes at 57 s; requests: ${p.trace(sent,T)}`);
+      assert.deepEqual(p.settled(from).map(d=>[(d.t-T)/S,d.sync]),[[57,'Updated just now']],`the choice fails at 15 s; its fallback (index 14 s, row 14 s, scores 14 s) completes at 57 s; requests: ${p.trace(sent,T)}`);
       assert.match(p.weekLine(),/^WEEK 4 UNAVAILABLE · Week 3 · revision 4 · /);
       assert.deepEqual(records(p.v),R4);
       assert.deepEqual(p.aborted(sent).map(r=>[r.kind,r.after/S]),[['row',15]],'only the chosen week’s row is abandoned, at its limit');
@@ -1959,7 +1978,7 @@ function virtualClock(){
       assert(p.life.some(r=>r.kind==='row'&&r.sent===T+12*S&&r.how==='answered'&&r.ended===T+24*S),'revision 4’s row did arrive, late');
       assert.match(p.weekLine(),/^Week 3 · revision 5 · /,'revision 4 arriving last changes nothing');
       assert.deepEqual(records(p.v),R5);assert.deepEqual(pickCells(p.v),['bad','bad','bad','bad']);
-      assert.equal(p.sync(),'LIVE · data 0s old');
+      assert.equal(p.sync(),'Updated just now');
     });
   });
 
@@ -2008,7 +2027,7 @@ function virtualClock(){
       p.v.click('home');const B=p.clock.now();
       await p.clock.advance(2*12*S);
       assert.deepEqual(p.tally(back),FULL,'one full refresh');
-      assert.deepEqual(p.settled(from).map(d=>[(d.t-B)/S,d.sync]),[[24,'LIVE · data 0s old']]);
+      assert.deepEqual(p.settled(from).map(d=>[(d.t-B)/S,d.sync]),[[24,'Updated just now']]);
       assert.deepEqual(p.aborted(0),[]);
     });
   });
@@ -2022,12 +2041,12 @@ function virtualClock(){
       const sent=p.life.length;
       await p.clock.advance(3*PERIOD);
       assert.deepEqual(p.tally(sent),{index:0,row:0,rulings:3,score:1},'only the refresh already on its way continues (its scores and rulings); hidden ticks send nothing');
-      assert.equal(p.sync(),'LIVE · data 0s old','the refresh on its way completed');
+      assert.equal(p.sync(),'Updated just now','the refresh on its way completed');
       const back=p.life.length;p.v.setVisibility('visible');
       await p.clock.advance(0);
       assert.deepEqual(p.tally(back),{index:1,row:0,rulings:0,score:0},'becoming visible starts one full refresh at once');
       await p.clock.advance(24*S);
-      assert.deepEqual(p.tally(back),FULL);assert.equal(p.sync(),'LIVE · data 0s old');
+      assert.deepEqual(p.tally(back),FULL);assert.equal(p.sync(),'Updated just now');
     });
   });
 
@@ -2043,7 +2062,7 @@ function virtualClock(){
       const back=p.life.length;p.v.setVisibility('visible');await p.clock.advance(0);
       assert.deepEqual(p.tally(back),{index:0,row:0,rulings:0,score:0},'becoming visible 30 s in starts nothing');
       await p.clock.advance(12*S);
-      assert.deepEqual(p.settled(from).map(d=>[(d.t-T)/S,d.sync]),[[42,'LIVE · data 0s old']],`requests: ${p.trace(sent,T)}`);
+      assert.deepEqual(p.settled(from).map(d=>[(d.t-T)/S,d.sync]),[[42,'Updated just now']],`requests: ${p.trace(sent,T)}`);
       assert.match(p.weekLine(),/^Week 3 · revision 4 · /);assert.deepEqual(records(p.v),R4);
       assert.deepEqual(p.aborted(sent),[]);
     });
@@ -2063,7 +2082,7 @@ function virtualClock(){
       assert.deepEqual(p.aborted(sent).map(r=>[r.kind,(r.sent-T)/S,(r.sent+r.after-T)/S]),[['index',0,305]],'the frozen refresh is abandoned as the page becomes visible');
       assert.deepEqual(p.life.slice(sent).filter(r=>r.sent===V).map(r=>r.kind),['index'],'one new full refresh starts at once');
       await p.clock.advance(24*S);
-      assert.deepEqual(p.settled(from).map(d=>[(d.t-V)/S,d.sync]),[[24,'LIVE · data 0s old']],`requests: ${p.trace(sent,T)}`);
+      assert.deepEqual(p.settled(from).map(d=>[(d.t-V)/S,d.sync]),[[24,'Updated just now']],`requests: ${p.trace(sent,T)}`);
       assert.deepEqual(p.tally(sent),{index:2,row:0,rulings:3,score:1});
     });
   });
@@ -2134,8 +2153,8 @@ function virtualClock(){
       await p.clock.advance(p.toNextTick());
       await p.clock.advance(LIMIT);
       assert.match(p.weekLine(),/^PUBLISHED DATA STALE · revision 3 · /,'the publication is marked stale at its limit');
-      assert.match(p.sync(),/^PUBLISHED DATA STALE · data 0s old$/,'the refresh completes with the stale state, not LIVE');
-      assert(!p.headers(from).some(([,text])=>/^LIVE\b/.test(text)),'never LIVE');
+      assert.match(p.sync(),/^PUBLISHED DATA STALE · Updated just now$/,'the refresh completes with the stale state, not a clean feed');
+      assert(!p.headers(from).some(([,text])=>/^Updated /.test(text)),'never presented as a clean feed');
       assert.match(p.banner(),/^PUBLISHED DATA STALE · the published week list could not be checked \(published week data timed out\)/m);
     });
   }));
@@ -2150,21 +2169,21 @@ function virtualClock(){
       assert.match(p.banner(),/Unable to switch Pick.em week: 2026 Week 4 could not be loaded \(published week data timed out\)/);
       assert.match(p.weekLine(),/^WEEK 4 UNAVAILABLE · Week 3 · revision 3 · /);assert.equal(p.v.$('weekSelect').value,'2026-3');
       assert.deepEqual(p.tally(sent),{index:1,row:1,rulings:3,score:1},'the week on screen is refreshed at once');
-      assert.equal(p.sync(),'LIVE · data 0s old');
+      assert.equal(p.sync(),'Updated just now');
     });
   }));
 
   for(const L of [10,12,14]){
     await regression(`${L} s for every request from the very first, the anonymous token included: boot completes (the token, then the index, the row and the scores with the rules and rulings: ${4*L} s), then so do the refreshes; no read waits for the token inside its own time limit`,()=>onSlowPage({lag:()=>L*S,tokenLag:()=>L*S},async p=>{
       await p.clock.advance(4*L*S);
-      assert.equal(p.sync(),'LIVE · data 0s old',`boot completes at ${4*L} s`);
+      assert.equal(p.sync(),'Updated just now',`boot completes at ${4*L} s`);
       assert.match(p.weekLine(),/^Week 3 · revision 3 · /);
       assert.deepEqual(p.life.map(r=>[r.kind,r.sent/S-p.life[0].sent/S]).filter(([kind])=>kind!=='rulings'),[['token',0],['index',L],['row',2*L],['score',3*L]],'one phase after another, the token first');
       const from=p.seen.length,sent=p.life.length;
       await p.clock.advance(6*PERIOD);
       const done=p.settled(from);
       assert(done.length>=2,`completed refreshes after boot: ${done.length}, want at least 2`);
-      for(const d of done)assert.equal(d.sync,'LIVE · data 0s old');
+      for(const d of done)assert.equal(d.sync,'Updated just now');
       assert.deepEqual(p.aborted(0),[],'nothing is abandoned, at boot or after');
       assert.equal(p.life.slice(sent).filter(r=>r.kind==='token').length,0,'the token is not fetched again');
     }));
@@ -2202,8 +2221,8 @@ console.log('weekly HDC-15 slow-network regressions passed: slow refreshes compl
     assert.deepEqual(table(v),s.entries.map(e=>({groupRank:e.groupRank,name:e.name,overall:'—',w:e.w,l:e.l,left:e.left})));
     assert.deepEqual(s.entries.map(e=>[e.name,e.w,e.l,e.leader,e.field]),[['D.C.',1,0,true,null],['DJS',0,1,false,null]]);
     assert.deepEqual([s.feed.failed,s.feed.incomplete,s.feed.review,s.hold,s.rulingsStale,s.publishedStale],[false,false,false,false,false,false]);
-    assert.equal(header(v),'LIVE');
-    assert.equal(card(v).status.label,'FINAL','the one game is final: the header says LIVE, the card FINAL');
+    assert.equal(header(v),'Updated just now');
+    assert.equal(card(v).status.label,'FINAL','the one game is final: the header says only that the feed is fresh, the card FINAL');
   });
   await regression('full-field ranks are the ones the standings show, and no field entry, pick or id leaves the page',async()=>{
     const v=await view({weekConfig:fieldWeek,initialScorePayload:fieldScores}),s=ask(v);
@@ -2305,7 +2324,7 @@ console.log('weekly share-card regressions passed: the share snapshot is the ren
     assert.equal(v.$('sync').textContent,"PICK'EM PAUSED · refreshes on return");
     seen.length=0;from=v.calls.length;v.click('picks');await flush();
     assert.deepEqual(seen,[['survivor','picks']]);assert.deepEqual(tally(v,from),FULL,'leaving Survivor: one full Pick’em refresh');
-    assert.match(v.$('sync').textContent,/^LIVE · /);
+    assert.match(v.$('sync').textContent,/^Updated /);
   });
   await regression('each refresh, a failed refresh, a publication found stale or verified again, a chosen week installed and a boot failure announce poolcenter:update for Pick’em, carrying no data',async()=>{
     const v=await view({published:twoWeeks(),search:'?view=home&season=2026&week=3'});
@@ -2582,4 +2601,351 @@ console.log('weekly V1.3 mobile UX regressions passed: the Picks snapshot is the
   assert.deepEqual(read('swings').swingGames,[],'finals remove the Swing Games just like the live section');
 }
 
-console.log('Week 9 full-field elimination, outage and tiebreak regressions passed');
+// Field insights (insights.js, swing-board.js) ask with a poolcenter:insights event. The answer is aggregates and tracked
+// names only, from exactly the entries and games the page scores, under the share snapshot's own readiness rule; rank
+// projections are given only while the full-field projection is verified.
+{
+  const cfg={schemaVersion:1,season:2026,week:3,tiebreakGameIndex:2,fullFieldReady:true,competitionSize:6,fullFieldEntryCount:4,
+    games:[{away:'DEN',home:'KC',awayNumber:1,homeNumber:2,date:'2026-09-27'},{away:'BUF',home:'MIA',awayNumber:3,homeNumber:4,date:'2026-09-27'},{away:'SEA',home:'SF',awayNumber:5,homeNumber:6,date:'2026-09-28'}],
+    participants:[{id:'dc',displayName:'D.C.',pickNumbers:[1,3,5],tiebreak:41},{id:'djs',displayName:'DJS',pickNumbers:[2,3,6],tiebreak:44}],
+    fieldEntries:[{id:'field-001',pickNumbers:[1,3,5],tiebreak:40},{id:'field-002',pickNumbers:[2,4,6],tiebreak:45},{id:'field-003',pickNumbers:[2,3,6],tiebreak:42},{id:'field-004',pickNumbers:[2,3,5],tiebreak:50}]};
+  const upcoming=(away,home)=>{const e=game({away,home,awayScore:'0',homeScore:'0'});e.status={type:{state:'pre',completed:false,shortDetail:'Sun 4:25 PM'}};return e};
+  const events=[game({away:'DEN',home:'KC',awayScore:'24',homeScore:'17'}),upcoming('BUF','MIA'),upcoming('SEA','SF')];
+  const v=await view({weekConfig:cfg,initialScorePayload:{events}});
+  const ask=(contest='pickem')=>{const detail={contest,snapshot:null};v.doc.dispatchEvent({type:'poolcenter:insights',detail});return detail.snapshot};
+  const share=()=>{const detail={contest:'pickem',snapshot:null};v.doc.dispatchEvent({type:'poolcenter:share',detail});return detail.snapshot};
+  assert.equal(ask('survivor'),null,'only the Pick’em contest is answered');
+  const s=ask(),base=share();
+  assert.equal(s.ready,true,s.reason);assert.equal(s.contest,'insights');
+  assert.deepEqual([s.season,s.week,s.revision,s.fieldSize],[base.season,base.week,base.revision,6]);
+  assert.deepEqual([s.games.length,s.hold,s.rulingsStale,s.publishedStale,s.feed.failed],[3,false,false,false,false],'the week, feed and ruling state ride along as the share snapshot gives them');
+  assert.equal(s.verified,true);assert.equal(s.contrarianPct,35);
+  // The field's win totals: two entries won the one final, four lost it.
+  assert.deepEqual(s.spread,[{wins:1,count:2},{wins:0,count:4}]);assert.equal(s.spread.reduce((n,x)=>n+x.count,0),s.fieldSize);
+  assert.deepEqual(s.leaders,{wins:1,count:2});
+  // Ownership counts every stored entry, tracked ones included; the field's majority side lost the one final.
+  assert.deepEqual(s.games[0].ownership,{away:{pct:33,count:2,total:6},home:{pct:67,count:4,total:6}});
+  assert.deepEqual(s.favorites,{won:0,lost:1});
+  assert.deepEqual(s.games.map(g=>[g.away,g.home,g.kind,g.winner,g.tiebreak,g.split]),[['DEN','KC','final','DEN',false,true],['BUF','MIA','upcoming',null,false,false],['SEA','SF','upcoming',null,true,true]]);
+  assert.deepEqual(s.agreement,{total:3,split:2,splitOpen:1});
+  assert.deepEqual(s.games[0].picks,[{name:'D.C.',team:'DEN',result:'correct'},{name:'DJS',team:'KC',result:'incorrect'}],'each grade is the table’s own');
+  // Each tracked entry against the field: its average share of the field, and the picks it made against the grain.
+  assert.deepEqual(s.entries.map(e=>[e.name,e.noPicks,e.w,e.l,e.rank,e.tieCount,e.label,e.chalk]),[['D.C.',false,1,0,1,2,'T-1',55],['DJS',false,0,1,3,4,'T-3',67]]);
+  assert.deepEqual(s.entries[0].contrarian,[{index:0,team:'DEN',opponent:'KC',pct:33,result:'correct'}]);assert.deepEqual(s.entries[1].contrarian,[]);
+  // Where each tracked entry would rank if one open game went either way, every other game as it stands.
+  assert.equal(s.games[0].swing,null,'a final game has no projection');
+  assert.deepEqual(s.games[1].swing,{away:[{name:'D.C.',rank:1,tieCount:2,label:'T-1'},{name:'DJS',rank:3,tieCount:3,label:'T-3'}],home:[{name:'D.C.',rank:1,tieCount:3,label:'T-1'},{name:'DJS',rank:4,tieCount:3,label:'T-4'}]});
+  assert.deepEqual(s.games[2].swing.away.map(x=>[x.label,x.tieCount]),[['T-1',2],['T-4',3]],'SEA would keep D.C. level with the one field entry that shares its picks');
+  assert.deepEqual(s.games[2].swing.home.map(x=>[x.label,x.tieCount]),[['T-1',5],['T-1',5]],'SF would leave five entries level at one win');
+  // Privacy: tracked names and aggregates only, never a field entry, its id or one of its picks.
+  const text=JSON.stringify(s);
+  assert(!/field-00|pickNumbers|"id"|tiebreak":\d/.test(text),'no field entry, id, pick list or tiebreak guess leaves the page');
+  assert.deepEqual([...new Set([...text.matchAll(/"name":"([^"]+)"/g)].map(m=>m[1]))].sort(),['D.C.','DJS'],'the only names are the tracked entries');
+  // A feed that fails keeps the last verified results and pauses the projections, exactly as the Standings outlook does.
+  v.setFailure(true);await v.refresh();
+  const failed=ask();
+  assert.equal(failed.ready,true);assert.equal(failed.feed.failed,true);assert.equal(failed.verified,false);
+  assert.deepEqual(failed.spread,s.spread,'the last verified win totals stay');assert(failed.games.every(g=>g.swing===null),'no projection without verified scores');
+  v.setFailure(false);await v.refresh();assert.equal(ask().verified,true,'projections return on their own');
+  // Every game resolved: nothing is open, so nothing is projected.
+  v.setPayload({events:[events[0],game({away:'BUF',home:'MIA',awayScore:'20',homeScore:'10'}),game({away:'SEA',home:'SF',awayScore:'13',homeScore:'30'})]});await v.refresh();
+  const done=ask();
+  assert(done.games.every(g=>g.swing===null&&g.kind==='final'));assert.deepEqual(done.agreement,{total:3,split:2,splitOpen:0});
+  assert.deepEqual(done.favorites,{won:1,lost:1},'a game the field split evenly has no favorite');
+  // A week without a published field answers with its identity and no field numbers; nothing is invented.
+  const bare=await view({initialScorePayload:{events:[game()]}});
+  const none={contest:'pickem',snapshot:null};bare.doc.dispatchEvent({type:'poolcenter:insights',detail:none});
+  assert.equal(none.snapshot.ready,true);assert.equal(none.snapshot.contest,'insights');assert.equal(none.snapshot.fieldSize,null);assert.equal(none.snapshot.verified,false);
+  assert.deepEqual(Object.keys(none.snapshot).sort(),['contest','feed','fieldSize','games','hold','publishedStale','ready','revision','rulingsStale','season','verified','week']);
+  // Before this page's own scores arrive there is nothing to report, with the share snapshot's own reason.
+  const early=await view({bootHooks:{score:()=>new Promise(()=>{})}});
+  const waiting={contest:'pickem',snapshot:null};early.doc.dispatchEvent({type:'poolcenter:insights',detail:waiting});
+  assert.equal(waiting.snapshot.ready,false);assert.match(waiting.snapshot.reason,/still loading/);
+}
+
+
+// Held and postponed games through the parts that read the page's snapshots (swing-board.js, insights.js, the Swing Games
+// card and the words that leave with it), from the page's own answers and no stand-in data. A postponed game shows the
+// status the page gives it and never its original kickoff time; nothing is projected from it; a contest on hold is not a
+// week with games still to kick off; and the week is never called resolved while a game is held.
+{
+  const cfg={schemaVersion:1,season:2026,week:3,tiebreakGameIndex:0,fullFieldReady:true,competitionSize:6,fullFieldEntryCount:4,
+    games:[{away:'DEN',home:'KC',awayNumber:1,homeNumber:2,date:'2026-09-27'},{away:'BUF',home:'MIA',awayNumber:3,homeNumber:4,date:'2026-09-27'},{away:'SEA',home:'SF',awayNumber:5,homeNumber:6,date:'2026-09-28'}],
+    participants:[{id:'dc',displayName:'D.C.',pickNumbers:[1,3,5],tiebreak:41},{id:'djs',displayName:'DJS',pickNumbers:[2,4,6],tiebreak:44}],
+    fieldEntries:[{id:'field-001',pickNumbers:[1,3,5],tiebreak:40},{id:'field-002',pickNumbers:[2,4,6],tiebreak:45},{id:'field-003',pickNumbers:[2,3,6],tiebreak:42},{id:'field-004',pickNumbers:[2,3,5],tiebreak:50}]};
+  const at=(away,home,type,date)=>{const e=game({away,home,awayScore:'0',homeScore:'0'});e.status={type};e.date=date;return e};
+  const pre=(away,home,date)=>at(away,home,{name:'STATUS_SCHEDULED',state:'pre',completed:false,shortDetail:'9/28 - 4:25 PM EDT',detail:'Sun, September 28th at 4:25 PM EDT'},date);
+  const postponed=(away,home,date)=>at(away,home,{name:'STATUS_POSTPONED',state:'pre',completed:false,shortDetail:'Postponed',detail:'Postponed'},date);
+  const final=game({away:'DEN',home:'KC',awayScore:'24',homeScore:'17'});
+  // The modules boot themselves on a page that has their containers; only their models and markup are used here.
+  const page=globalThis.document;delete globalThis.document;
+  const {swingBoardModel,swingBoardHtml}=await import('./swing-board.js'),{insightsModel,insightsHtml}=await import('./insights.js'),{asShared}=await import('./share-render.js'),{buildSwingCard}=await import('./swing-card.js');
+  globalThis.document=page;
+  const OPT={now:Date.now(),href:'https://example.test/nfl-pool/?view=games',timeZone:'America/New_York'};
+  const reader=v=>{const ask=(type,contest)=>{const detail={contest,snapshot:null};v.doc.dispatchEvent({type,detail});return detail.snapshot};
+    return()=>({swings:ask('poolcenter:share','swings'),picks:ask('poolcenter:picks','pickem'),insights:ask('poolcenter:insights','pickem')})};
+
+  // ---- One game postponed, one simply scheduled.
+  const v=await view({weekConfig:cfg,initialScorePayload:{events:[final,pre('BUF','MIA','2026-09-28T20:25Z'),postponed('SEA','SF','2026-09-28T20:05Z')]}});
+  const read=reader(v);
+  assert.match(v.warning(),/SEA-SF: game halted \(STATUS_POSTPONED\), not graded/);
+  const snap=read();
+  assert.deepEqual(snap.picks.games.map(g=>[g.kind,g.status,g.kickoff,g.issue!==null]),[['final','FINAL',null,false],['upcoming','9/28 - 4:25 PM EDT','2026-09-28T20:25Z',false],['upcoming','Postponed','2026-09-28T20:05Z',true]],
+    'the page still carries the postponed game’s original kickoff; what marks it is its status and the feed issue');
+  const board=swingBoardModel(snap,OPT),game1=board.games.find(g=>g.index===1),game2=board.games.find(g=>g.index===2);
+  assert.equal(board.state,'ready');assert.notEqual(board.claim,'LIVE','a week with a halted game is not cleanly live');
+  assert.deepEqual([game1.status,game1.kickoff],['9/28 - 4:25 PM EDT','Mon, 4:25 PM EDT'],'a game that is simply scheduled shows its kickoff');
+  assert.deepEqual([game2.status,game2.kickoff],['Postponed',null],'a postponed game keeps the status the page gives it');
+  const html=swingBoardHtml(board);
+  assert(html.includes('<span class="sb-at">at</span><span class="sb-status">Postponed</span>'),'on its own game');
+  assert(html.includes('<b>SEA–SF</b><small>Postponed</small>'),'and on its row of the rooting guide');
+  assert.equal(html.includes('4:05 PM'),false,'the original kickoff time of the postponed game is printed nowhere');
+  assert(html.includes('The board shows the last verified picture.'),'and the board says the week is not cleanly live');
+  // The Field Report: nothing is projected, and the week is not called resolved.
+  const report=insightsModel(snap.insights),reportHtml=insightsHtml(report,{mode:'full'});
+  assert.equal(report.state,'ready');assert.deepEqual([report.verified,report.open],[false,2]);assert(snap.insights.games.every(g=>g.swing===null),'no projection while a game is halted');
+  assert.match(reportHtml,/Projections pause until the scores, the rulings and the publication are all verified/);assert.doesNotMatch(reportHtml,/Every game is resolved/);assert.match(reportHtml,/· not verified<\/p>/);
+  // The Swing Games card and the words that leave with it.
+  const card=buildSwingCard(snap.swings,OPT),words=asShared(card);
+  assert.equal(card.ok,true);assert.equal(card.games.find(g=>g.index===2).status,'Postponed');
+  assert.match(words.summary,/SEA vs SF · Postponed/);assert.doesNotMatch(words.shareText.split('\n')[0],/\bLIVE\b/);assert.match(words.shareText,/ · snapshot [A-Z][a-z]{2} \d{1,2}, 20\d\d, \d{1,2}:\d{2} [AP]M E[SD]T\n/);
+  // Rescheduled: once the feed calls it an ordinary scheduled game again, it shows a kickoff again.
+  v.setPayload({events:[final,pre('BUF','MIA','2026-09-28T20:25Z'),pre('SEA','SF','2026-09-29T00:15Z')]});await v.refresh();
+  const again=swingBoardModel(read(),OPT).games.find(g=>g.index===2);
+  assert.equal(v.warning(),'');assert.deepEqual([again.status,again.kickoff],['9/28 - 4:25 PM EDT','Mon, 8:15 PM EDT']);
+
+  // ---- A game suspended while it was being played. The page's own grid and counts are as HDC-11 leaves them (the game
+  // as the feed last described it); the Swing board and the card do not draw it in the colour of a game being played.
+  const suspended=(away,home,date)=>{const e=at(away,home,{name:'STATUS_SUSPENDED',state:'in',completed:false,shortDetail:'Suspended',detail:'Suspended'},date);
+    for(const c of e.competitions[0].competitors)c.score=c.homeAway==='home'?'13':'7';return e};
+  const live=(away,home,date)=>{const e=at(away,home,{name:'STATUS_IN_PROGRESS',state:'in',completed:false,shortDetail:'3rd 7:41',detail:'3rd Quarter'},date);
+    for(const c of e.competitions[0].competitors)c.score=c.homeAway==='home'?'10':'14';return e};
+  const stop=await view({weekConfig:cfg,initialScorePayload:{events:[final,live('BUF','MIA','2026-09-28T20:25Z'),suspended('SEA','SF','2026-09-28T20:05Z')]}});
+  assert.match(stop.warning(),/SEA-SF: game halted \(STATUS_SUSPENDED\), not graded/);
+  const stopSnap=reader(stop)();
+  assert.deepEqual(stopSnap.swings.swingGames.map(g=>[g.index,g.status,g.live,g.halted,g.awayScore,g.homeScore]),[[1,'3rd 7:41',true,false,14,10],[2,'Suspended',true,true,7,13]],
+    'the page says which game the feed halted, and nothing else about it changes');
+  assert.equal(stop.$('liveCount').textContent,'1','the Live figure counts the one game being played; the suspended game is said apart, not counted as live (decision 3)');
+  const stopBoard=swingBoardModel(stopSnap,OPT),stopHtml=swingBoardHtml(stopBoard);
+  assert.deepEqual(stopBoard.games.map(g=>[g.index,g.live,g.stopped,g.status,g.score]),[[1,true,false,'3rd 7:41',{away:14,home:10}],[2,false,true,'Suspended',{away:7,home:13}]]);
+  assert.equal(stopBoard.live,1,'one game is being played');
+  assert(stopHtml.includes('<span class="sb-score">7–13</span><span class="sb-status">Suspended</span>'),'the suspended game: its score as it stood, in plain ink');
+  assert(stopHtml.includes('<span class="sb-score">14–10</span><span class="sb-status is-live">3rd 7:41</span>'),'the game being played: in the live colour');
+  assert.equal((stopHtml.match(/class="sb-game is-live"/g)||[]).length,1);
+  const stopCard=buildSwingCard(stopSnap.swings,OPT);
+  assert.equal(stopCard.ok,true,stopCard.reason);assert.deepEqual(stopCard.games.map(g=>[g.index,g.live,g.halted]),[[1,true,false],[2,true,true]],'the card carries the flag to its renderer');
+  assert.match(asShared(stopCard).summary,/SEA vs SF · Suspended 7–13/);assert.doesNotMatch(asShared(stopCard).shareText,/\bLIVE\b/);
+  // The count that leaves the page says the suspended game apart from the one being played; the page's own line keeps
+  // the feed's count, and an ordinary week's snapshot has neither of the two new counts.
+  assert.deepEqual([stopSnap.swings.games.live,stopSnap.swings.games.halted,stopSnap.swings.games.unverified],[2,1,undefined]);
+  assert.match(stopCard.status.detail,/1 of 3 games final · 2 live$/,'the card as the page’s own builder makes it carries the feed’s count');
+  assert.match(asShared(stopCard,stopSnap.swings).status.detail,/1 of 3 games final · 1 live · 1 halted$/,'the line of totals drawn on the Swings card that is shared');
+  const {buildCard:standingsCard,pickemStatus:homeLine}=await import('./share-card.js');
+  const stopPickem={...stopSnap.swings,contest:'pickem'},stopStandings=asShared(standingsCard('pickem',stopPickem,OPT),stopPickem);
+  assert.equal(stopStandings.ok,true,stopStandings.reason);
+  assert.match(stopStandings.summary,/1 of 3 games final · 1 in progress · 1 halted/);assert.doesNotMatch(stopStandings.summary,/2 in progress/);
+  assert.match(stopStandings.alt,/1 of 3 games final · 1 in progress · 1 halted/);
+  assert.match(homeLine(stopPickem).detail,/1 of 3 games final · 2 live$/,'Home’s line is the feed’s own count');
+  assert.deepEqual(Object.keys(snap.swings.games).filter(key=>key==='halted'||key==='unverified'),[],'a week with no game in progress has neither count');
+  assert.deepEqual(stopSnap.swings.swingGames.map(g=>[g.index,g.halted,g.stopped]),[[1,false,false],[2,true,true]],'a halted game is a stopped one');
+  // ---- A game in progress that the feed then describes twice. The page keeps what it last verified and reports the
+  // problem; that is not a halt, and the game is still not drawn as being played, on the board or on the card.
+  const twice=await view({weekConfig:cfg,initialScorePayload:{events:[final,live('BUF','MIA','2026-09-28T20:25Z'),live('SEA','SF','2026-09-28T20:05Z')]}});
+  twice.setPayload({events:[final,live('BUF','MIA','2026-09-28T20:25Z'),live('SEA','SF','2026-09-28T20:05Z'),live('SEA','SF','2026-09-28T20:05Z')]});await twice.refresh();
+  const twiceSnap=reader(twice)();
+  assert.equal(twice.warning(),'Some feed data was ignored to protect standings: SEA-SF: duplicate events ignored');
+  assert.deepEqual(twiceSnap.swings.swingGames.map(g=>[g.index,g.status,g.live,g.halted,g.stopped]),[[1,'3rd 7:41',true,false,false],[2,'3rd 7:41',true,false,true]],
+    'not halted, and still stopped: the one fact the card has is the two the Picks snapshot gives the board');
+  assert.deepEqual(twiceSnap.picks.games.map(g=>[g.index,g.kind,g.issue,g.hold]),[[0,'final',null,null],[1,'live',null,null],[2,'live','SEA-SF: duplicate events ignored',null]]);
+  assert.equal(twice.$('liveCount').textContent,'1','a game the page cannot verify is not counted as being played either: one of the two in progress is');
+  const twiceBoard=swingBoardModel(twiceSnap,OPT),twiceCard=buildSwingCard(twiceSnap.swings,OPT);
+  assert.deepEqual(twiceBoard.games.map(g=>[g.index,g.live,g.stopped]),[[1,true,false],[2,false,true]]);
+  assert.equal(twiceCard.ok,true,twiceCard.reason);
+  assert.deepEqual(twiceCard.games.map(g=>[g.index,g.live,g.halted,g.stopped]),[[1,true,false,false],[2,true,false,true]],'the card and the board agree on which game is being played');
+  assert.deepEqual([twiceSnap.swings.games.live,twiceSnap.swings.games.halted,twiceSnap.swings.games.unverified],[2,undefined,1]);
+  assert.match(asShared(twiceCard,twiceSnap.swings).status.detail,/1 of 3 games final · 1 live · 1 unverified$/);
+
+  // ---- The contest on hold (the rulings cannot be read) with every game actually played.
+  const done=[final,game({away:'BUF',home:'MIA',awayScore:'20',homeScore:'10'}),game({away:'SEA',home:'SF',awayScore:'13',homeScore:'30'})];
+  const held=await view({weekConfig:cfg,initialScorePayload:{events:done},store:pickemStore({nfl_incident_rulings:503})});
+  assert.equal(held.$('leaderKicker').textContent,'ON HOLD');
+  const heldSnap=reader(held)(),heldBoard=swingBoardModel(heldSnap,OPT);
+  assert(heldSnap.picks.games.every(g=>g.kind==='hold'&&/^HOLD · /.test(g.status)),'the page holds every game');
+  // The board is drawn, from the last verified picture, and says so. (One outcome, stated: a board that was refused
+  // here instead would fail this test rather than pass it another way.)
+  assert.deepEqual([heldBoard.state,heldBoard.games.length],['ready',3]);
+  assert(heldBoard.games.every(g=>g.kickoff===null&&g.status==='HOLD'),'a held game shows HOLD, never a kickoff time');
+  const heldHtml=swingBoardHtml(heldBoard);assert.doesNotMatch(heldHtml,/\d{1,2}:\d{2} [AP]M/);assert(heldHtml.includes('The board shows the last verified picture.'));
+  const heldReport=insightsModel(heldSnap.insights);
+  assert.equal(heldReport.state,'unavailable');assert.match(heldReport.reason,/on hold/);
+  assert.doesNotMatch(insightsHtml(heldReport,{mode:'full'}),/Every game is resolved/);
+}
+// Game and week status words (the report's decisions 3 and 7), from the page's own answers and no stand-in data. The word LIVE
+// is said only of a game being played: not by the feed line (which says how fresh the feed is and nothing about the games), not
+// of a week before its first kickoff or after its last final, and not of a game the feed has halted or the page cannot verify.
+// Every surface (the page, the Pick Board, Home, the cards) says a game and a week in the same words. The group leader's
+// sentence says nothing of rank until a game is final, and then says two facts in one notation. Scoring is untouched.
+{
+  const cfg={schemaVersion:1,season:2026,week:3,tiebreakGameIndex:0,fullFieldReady:true,competitionSize:6,fullFieldEntryCount:4,
+    games:[{away:'DEN',home:'KC',awayNumber:1,homeNumber:2,date:'2026-09-27'},{away:'BUF',home:'MIA',awayNumber:3,homeNumber:4,date:'2026-09-27'},{away:'SEA',home:'SF',awayNumber:5,homeNumber:6,date:'2026-09-28'}],
+    participants:[{id:'dc',displayName:'D.C.',pickNumbers:[1,3,5],tiebreak:41},{id:'djs',displayName:'DJS',pickNumbers:[2,4,6],tiebreak:44}],
+    fieldEntries:[{id:'field-001',pickNumbers:[1,3,5],tiebreak:40},{id:'field-002',pickNumbers:[2,4,6],tiebreak:45},{id:'field-003',pickNumbers:[2,3,6],tiebreak:42},{id:'field-004',pickNumbers:[2,3,5],tiebreak:50}]};
+  const at=(away,home,type,date)=>{const e=game({away,home,awayScore:'0',homeScore:'0'});e.status={type};e.date=date;return e};
+  const scores=(e,away,home)=>{for(const c of e.competitions[0].competitors)c.score=c.homeAway==='home'?home:away;return e};
+  const pre=(away,home,date)=>at(away,home,{name:'STATUS_SCHEDULED',state:'pre',completed:false,shortDetail:'9/28 - 4:25 PM EDT',detail:'Sun, September 28th at 4:25 PM EDT'},date);
+  const halted=(name,state,word)=>(away,home,date)=>at(away,home,{name,state,completed:false,shortDetail:word,detail:word},date);
+  const postponed=halted('STATUS_POSTPONED','pre','Postponed'),canceled=halted('STATUS_CANCELED','post','Canceled'),forfeit=halted('STATUS_FORFEIT','post','Forfeit');
+  const suspended=(away,home,date)=>scores(at(away,home,{name:'STATUS_SUSPENDED',state:'in',completed:false,shortDetail:'Suspended',detail:'Suspended'},date),'7','13');
+  const live=(away,home,date)=>scores(at(away,home,{name:'STATUS_IN_PROGRESS',state:'in',completed:false,shortDetail:'3rd 7:41',detail:'3rd Quarter'},date),'14','10');
+  const won=(away,home,a,h)=>game({away,home,awayScore:a,homeScore:h});
+  const D0='2026-09-27T17:00Z',D1='2026-09-27T20:25Z',D2='2026-09-28T20:05Z',final1=won('DEN','KC','24','17');
+  const ask=(v,type,contest)=>{const detail={contest,snapshot:null};v.doc.dispatchEvent({type,detail});return detail.snapshot};
+  const page=globalThis.document;delete globalThis.document;
+  const pm=await import('./picks-mobile.js'),hd=await import('./home-dashboard.js'),sr=await import('./share-render.js'),sc=await import('./share-card.js'),rc=await import('./results-card.js');
+  globalThis.document=page;
+  const OPT={now:Date.now(),href:'https://example.test/nfl-pool/?view=home',timeZone:'America/New_York'};
+  const all=[final1,won('BUF','MIA','20','10'),won('SEA','SF','13','30')];
+  const week=(label,events,o)=>({label,events,...o});
+  // A commissioner's ruling that voids a game: the game is decided, but a void does not say whether it was played.
+  const voidRow=(away,home,status='STATUS_CANCELED')=>({ruling_id:1,contest_id:PK_CONTEST,contest_type:'pickem',week:3,away_team:away,home_team:home,policy_revision:1,chain_seq:1,parent_ruling_id:null,consequence:'void',incident_status:status,event_id:null,evidence_source:'espn-scoreboard',public_note:'Voided for this contest.',created_at:'2026-10-08T12:00:00+00:00',...PRIVATE});
+  const voided=(...rows)=>pickemStore({nfl_incident_rulings:rows});
+  // Not a single claim is made of a week the feed's fresh state alone could not make: the feed line names the feed.
+  const WEEKS=[
+    week('not started',[pre('DEN','KC',D0),pre('BUF','MIA',D1),pre('SEA','SF',D2)],{chip:'NOT STARTED',tone:'idle',title:'Standings',playing:'0',kicker:'Tracked entries'}),
+    week('in progress, a game being played',[final1,live('BUF','MIA',D1),pre('SEA','SF',D2)],{chip:'IN PROGRESS',tone:'ok',title:'Live Standings',playing:'1',kicker:'Group leader'}),
+    week('in progress, between games',[final1,pre('BUF','MIA',D1),pre('SEA','SF',D2)],{chip:'IN PROGRESS',tone:'ok',title:'Live Standings',playing:'0',kicker:'Group leader'}),
+    week('final',all,{chip:'FINAL',tone:'final',title:'Final Standings',playing:'0',kicker:'Group winner'}),
+    week('a game postponed',[final1,pre('BUF','MIA',D1),postponed('SEA','SF',D2)],{chip:'INCOMPLETE',tone:'warn',title:'Standings',playing:'0',kicker:'Group leader'}),
+    week('a game canceled',[final1,pre('BUF','MIA',D1),canceled('SEA','SF',D2)],{chip:'INCOMPLETE',tone:'warn',title:'Standings',playing:'0',kicker:'Group leader'}),
+    week('a game forfeited',[final1,pre('BUF','MIA',D1),forfeit('SEA','SF',D2)],{chip:'INCOMPLETE',tone:'warn',title:'Standings',playing:'0',kicker:'Group leader'}),
+    week('a game suspended beside one being played',[final1,live('BUF','MIA',D1),suspended('SEA','SF',D2)],{chip:'INCOMPLETE',tone:'warn',title:'Standings',playing:'1',kicker:'Group leader',note:'1 halted'}),
+    week('a game suspended and none other being played',[final1,pre('BUF','MIA',D1),suspended('SEA','SF',D2)],{chip:'INCOMPLETE',tone:'warn',title:'Standings',playing:'0',kicker:'Group leader',note:'1 halted'}),
+    week('a game postponed and nothing yet final',[pre('DEN','KC',D0),pre('BUF','MIA',D1),postponed('SEA','SF',D2)],{chip:'INCOMPLETE',tone:'warn',title:'Standings',playing:'0',kicker:'Tracked entries'}),
+    // A void is a game decided, not necessarily a game played. Where the feed shows nothing was played, the week has not started.
+    week('a game canceled and voided before anything was played',[pre('DEN','KC',D0),canceled('BUF','MIA',D1),pre('SEA','SF',D2)],{store:voided(voidRow('BUF','MIA')),chip:'NOT STARTED',tone:'idle',title:'Standings',playing:'0',kicker:'Tracked entries'}),
+    week('a game suspended mid-game and then voided, nothing else decided',[pre('DEN','KC',D0),suspended('BUF','MIA',D1),pre('SEA','SF',D2)],{store:voided(voidRow('BUF','MIA','STATUS_SUSPENDED')),chip:'IN PROGRESS',tone:'ok',title:'Live Standings',playing:'0',kicker:'Tracked entries'}),
+    week('a game voided beside a final',[final1,canceled('BUF','MIA',D1),pre('SEA','SF',D2)],{store:voided(voidRow('BUF','MIA')),chip:'IN PROGRESS',tone:'ok',title:'Live Standings',playing:'0',kicker:'Group leader'}),
+    week('a game voided beside one being played',[canceled('DEN','KC',D0),live('BUF','MIA',D1),pre('SEA','SF',D2)],{store:voided(voidRow('DEN','KC')),chip:'IN PROGRESS',tone:'ok',title:'Live Standings',playing:'1',kicker:'Tracked entries'})
+  ];
+  for(const w of WEEKS){
+    const v=await view({weekConfig:cfg,initialScorePayload:{events:w.events},store:w.store}),snap=ask(v,'poolcenter:share','pickem'),chip=hd.contestStatus('pickem',snap,{now:Date.now()});
+    // The feed line says how fresh the feed is, and that its data can be trusted: never what the games are doing.
+    const sync=v.$('sync').textContent;
+    assert.match(sync,w.chip==='INCOMPLETE'?/^INCOMPLETE · Updated (?:just now|\d+s ago) · 1 warning$/:/^Updated (?:just now|\d+s ago)$/,`${w.label}: the feed line`);
+    assert.doesNotMatch(sync,/\b(?:LIVE|FINAL|IN PROGRESS|NOT STARTED)\b/,`${w.label}: the feed line says nothing of the games`);
+    // The Live figure is the games being played, and says the rest apart; the kicker does not name leaders where nothing is graded.
+    assert.equal(v.$('liveCount').textContent,w.playing,`${w.label}: the Live figure counts games being played`);
+    assert.equal(v.$('leaderKicker').textContent,w.kicker,`${w.label}: the leader's kicker`);
+    // Home and the page's week agree: the chip, the Standings title and the note under the Live figure.
+    assert.deepEqual([chip.label,chip.tone],[w.chip,w.tone],`${w.label}: Home's chip`);
+    assert.equal(hd.standingsTitle(snap),w.title,`${w.label}: the Standings title follows the week`);
+    assert.equal(hd.liveNote(snap),w.note||'',`${w.label}: what the Live figure left out`);
+    assert.equal(hd.sectionSummary('overview',{pickem:snap,survivor:null},{now:Date.now()}).startsWith(`Pick'em ${w.chip} · `),true,`${w.label}: the collapsed summary`);
+    // The card says the same: the status it is built with, the stamp and the words that leave with it.
+    const built=sc.buildCard('pickem',snap,OPT);assert.equal(built.ok,true,`${w.label}: ${built.reason}`);
+    const shared=sr.asShared(built,snap),said=shared.shareText.split('\n')[0];
+    assert.equal(shared.status.label==='LIVE'?'IN PROGRESS':shared.status.label,w.chip,`${w.label}: the card's status`);
+    assert(said.includes(` · ${w.chip}`),`${w.label}: the shared text says ${w.chip}: ${said}`);
+    for(const text of [said,shared.summary,shared.alt])assert.doesNotMatch(text,/\bLIVE\b/,`${w.label}: nothing that leaves the page says LIVE`);
+    if(w.chip==='NOT STARTED')for(const text of [said,shared.summary,shared.alt])assert.doesNotMatch(text,/IN PROGRESS/,`${w.label}: a week that has not started is never in progress`);
+    assert.match(rc.buildResultsCard(snap,OPT).reason||'FINAL',w.chip==='FINAL'?/FINAL/:new RegExp(`This week is ${w.chip};`),`${w.label}: the results card says the same`);
+  }
+
+  // ---- The group leader's sentence.
+  const sentence=async events=>{const v=await view({weekConfig:cfg,initialScorePayload:{events}});return{note:v.$('leaderNote').textContent,rows:v.$('homeStandings').innerHTML.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim()}};
+  const idle=await sentence([pre('DEN','KC',D0),pre('BUF','MIA',D1),pre('SEA','SF',D2)]);
+  assert.equal(idle.note,'No game is final yet. Standings count final results only.','before a game is final it says only that');
+  assert.doesNotMatch(`${idle.note} ${idle.rows}`,/Top \d+%|field lead|1ST POSSIBLE|Best-case|#1|T-1/,'no rank, share, lead or outlook is claimed where nothing is graded');
+  assert.equal(idle.rows,'1 D.C. 0–0 3 left 1 DJS 0–0 3 left','Home lists the entries as they stand (level, so both first), with what they have left');
+  assert.equal((await sentence([pre('DEN','KC',D0),pre('BUF','MIA',D1),postponed('SEA','SF',D2)])).note,idle.note,'a postponed game does not make a rank either');
+  assert.equal((await sentence([live('DEN','KC',D0),pre('BUF','MIA',D1),pre('SEA','SF',D2)])).note,idle.note,'nor does a game still being played');
+  const mid=await sentence([final1,live('BUF','MIA',D1),pre('SEA','SF',D2)]);
+  assert.equal(mid.note,'Overall #1 of 6 · best case #1 · up to 3 wins.','once a game is final: where it stands, and the best place it can reach, in one notation');
+  assert.doesNotMatch(mid.note,/Top \d+%|at the field lead|1ST POSSIBLE|Best-case rank/,'first place is said once, not three ways');
+  assert.equal((await sentence(all)).note,'Overall #1 of 6 · FIELD WINNER.','a finished week says its final place');
+
+  // ---- What the page tells the Pick Board, and what the board makes of it.
+  const HALTS=[['Postponed',[final1,pre('BUF','MIA',D1),postponed('SEA','SF',D2)],'STATUS_POSTPONED'],['Canceled',[final1,pre('BUF','MIA',D1),canceled('SEA','SF',D2)],'STATUS_CANCELED'],
+    ['Forfeit',[final1,pre('BUF','MIA',D1),forfeit('SEA','SF',D2)],'STATUS_FORFEIT'],['Suspended',[final1,live('BUF','MIA',D1),suspended('SEA','SF',D2)],'STATUS_SUSPENDED']];
+  for(const [word,events,name] of HALTS){
+    const v=await view({weekConfig:cfg,initialScorePayload:{events}}),snap=ask(v,'poolcenter:picks','pickem'),halt=snap.games[2],ok=snap.games[1];
+    assert.deepEqual([halt.haltedAs,halt.stopped,ok.haltedAs,ok.stopped,snap.games[0].haltedAs],[word,true,null,false,null],`${word}: the page names the halt; no other game has one`);
+    assert.match(halt.issue,new RegExp(`game halted \\(${name}\\)`),`${word}: and its own warning stays`);
+    assert.equal(pm.effectiveKind(halt),'halted',`${word}: the board says a halted game is halted`);
+    const card=pm.cardHtml(halt,['D.C.','DJS'],{time:'4:05 PM EDT'}),summary=pm.summaryHtml(halt,['D.C.','DJS'],{time:'4:05 PM EDT'});
+    assert(card.includes(`aria-label="SEA at SF, ${word.toUpperCase()}"`),`${word}: said aloud as ${word.toUpperCase()}, not as ${halt.kind.toUpperCase()}`);
+    assert(summary.includes(`<span class="pm-status pm-status-halted">${word.toUpperCase()}</span><span class="pm-flag pm-flag-issue">NOT GRADED</span>`),`${word}: drawn as ${word.toUpperCase()}, not graded`);
+    assert.equal(summary.includes('pm-moment'),false,`${word}: no kickoff time or clock is printed for a game that is halted`);
+    assert.equal(summary.includes('4:05 PM'),false,`${word}: the old kickoff is printed nowhere`);
+    assert.doesNotMatch(card,/\bLIVE\b|UPCOMING|pm-status-live|pm-status-upcoming/,`${word}: neither live nor upcoming`);
+    // The filters: a halted game is never listed as live or upcoming and never hides behind a filter; the counts follow.
+    const counts=pm.statusCounts(snap.games),live=events.some(e=>e.status.type.state==='in'&&e.status.type.name==='STATUS_IN_PROGRESS');
+    assert.deepEqual(counts,{all:3,final:1,live:live?1:0,upcoming:live?0:1,exceptions:1,halted:1},`${word}: counted apart`);
+    assert.deepEqual(pm.filterGames(snap.games,'live').map(g=>g.index),live?[1,2]:[2],`${word}: the Live filter lists the games being played, and the halted game rides along`);
+    assert.deepEqual(pm.filterGames(snap.games,'upcoming').map(g=>g.index),live?[2]:[1,2],`${word}: the Upcoming filter does not list a game that is not going to kick off`);
+    const listed=pm.filterGames(snap.games,'live').length;
+    assert.equal(pm.filterNote(['D.C.','DJS'],['D.C.','DJS'],'live',counts,listed),`All 2 entries · ${listed} of 3 games · Live · 1 HALTED shown in every status filter`,`${word}: the note names what is shown whatever the filter`);
+    const slate=pm.slateSummary({games:snap.games.map(game=>({game}))});
+    assert.deepEqual([slate.halted,slate.issue,slate.live,slate.upcoming],[1,0,live?1:0,live?0:1],`${word}: a slate counts it once, as halted (its word says what is wrong, so it is not also NOT VERIFIED)`);
+    assert.equal(pm.slateHasLive({games:[{game:halt}]}),false,`${word}: a halted game does not open its slate as a live one`);
+    // The scoring is exactly what it was: a halted game is never graded and changes nothing but its own words.
+    assert.deepEqual([v.$('finals').textContent,v.$('left').textContent],['1/3','2'],`${word}: standings, finals and what is left are unchanged`);
+  }
+  // A game last seen in progress that the page cannot verify is not live either, and says so; a scheduled game the feed lost
+  // stays what it was, with the page's flag.
+  {
+    const v=await view({weekConfig:cfg,initialScorePayload:{events:[final1,live('BUF','MIA',D1),live('SEA','SF',D2)]}});
+    v.setPayload({events:[final1,live('BUF','MIA',D1),live('SEA','SF',D2),live('SEA','SF',D2)]});await v.refresh();
+    const snap=ask(v,'poolcenter:picks','pickem'),bad=snap.games[2];
+    assert.deepEqual([bad.kind,bad.haltedAs,bad.stopped],['live',null,true],'the snapshot keeps the grid’s fact and says the game is stopped');
+    assert.equal(pm.effectiveKind(bad),'unverified');
+    assert(pm.cardHtml(bad,['D.C.'],{}).includes('aria-label="SEA at SF, NOT VERIFIED"'),'said aloud as NOT VERIFIED, not LIVE');
+    assert.deepEqual(pm.statusCounts(snap.games),{all:3,final:1,live:1,upcoming:0,exceptions:1,unverified:1},'counted apart from the game being played');
+    assert.equal(v.$('liveCount').textContent,'1','as the Live figure counts it');
+    assert.match(pm.filterNote(['D.C.'],['D.C.'],'all',pm.statusCounts(snap.games),3),/1 NOT VERIFIED shown in every status filter$/);
+  }
+  {
+    const v=await view({weekConfig:cfg,initialScorePayload:{events:[final1,pre('BUF','MIA',D1)]}}),snap=ask(v,'poolcenter:picks','pickem'),lost=snap.games[2];
+    assert.deepEqual([pm.effectiveKind(lost),lost.stopped,lost.haltedAs],['upcoming',true,null],'a scheduled game missing from the feed is still scheduled');
+    assert(pm.summaryHtml(lost,['D.C.'],{time:'4:05 PM EDT'}).includes('UPCOMING</span><span class="pm-flag pm-flag-issue">NOT VERIFIED</span>'),'with the page’s flag, as it always was');
+  }
+  console.log('weekly status words: the feed line says only how fresh the feed is, a week is NOT STARTED, IN PROGRESS, FINAL or INCOMPLETE the same way on the page, Home, the Pick Board and the cards, a halted or unverified game is never live or upcoming (label, kickoff, filters, counts, accessible name), the Live figure counts games being played, and the leader sentence claims no rank before a game is final');
+}
+{
+  // What the page hands to the full-field board (weekly-field.js): each game's state, whether the pool and the feed are verified, why
+  // paths to first are withheld, and the field under the anonymous labels it was published with.
+  const week={schemaVersion:1,season:2026,week:3,tiebreakGameIndex:3,fullFieldReady:true,fullFieldValidationVersion:3,competitionSize:4,fullFieldEntryCount:2,
+    games:[['DEN','KC'],['MIA','BUF'],['SEA','SF'],['JAX','TEN']].map(([away,home],i)=>({away,home,awayNumber:2*i+1,homeNumber:2*i+2,date:'2026-09-27'})),
+    participants:[{id:'dc',displayName:'D.C.',pickNumbers:[1,3,5,7],tiebreak:0},{id:'djs',displayName:'DJS',pickNumbers:[2,4,6,8],tiebreak:47}],
+    fieldEntries:[{id:'field-001',pickNumbers:[0,4,5,8],tiebreak:null},{id:'a.name@example.test',pickNumbers:[1,4,6,7],tiebreak:44}]};
+  const at=(away,home,awayScore,homeScore,type)=>({...game({away,home,awayScore:String(awayScore),homeScore:String(homeScore)}),status:{type}});
+  const done={state:'post',completed:true,name:'STATUS_FINAL',shortDetail:'Final'},on={state:'in',completed:false,name:'STATUS_IN_PROGRESS',shortDetail:'4:12 - 3rd'};
+  const off={...at('SEA','SF',0,0,{state:'post',completed:false,name:'STATUS_CANCELED',shortDetail:'Canceled'}),id:'401437947'};
+  const night=type=>[at('DEN','KC',24,17,done),at('MIA','BUF',10,10,on),off,at('JAX','TEN',20,24,type)];
+  const ruling={ruling_id:1,contest_id:PK_CONTEST,contest_type:'pickem',week:3,away_team:'SEA',home_team:'SF',policy_revision:1,chain_seq:1,parent_ruling_id:null,consequence:'void',
+    incident_status:'STATUS_CANCELED',event_id:off.id,evidence_source:'nflscores2',public_note:null,created_at:'2026-10-08T12:00:00+00:00',...PRIVATE};
+  const board=async(options={})=>{
+    const v=await view({weekConfig:week,initialScorePayload:{events:night(on)},store:pickemStore({nfl_incident_rulings:[ruling]}),...options}),said=[];
+    v.doc.addEventListener('poolcenter:field',e=>said.push(e.detail));
+    return{v,next:async payload=>{if(payload)v.setPayload({events:payload});await v.refresh();return said.at(-1)}};
+  };
+  const {v,next}=await board(),now=await next();
+  assert.deepEqual([now.season,now.week,now.designated,now.losses,now.settled,now.fed,now.hold],[2026,3,3,true,true,true,'']);
+  const states=said=>said.games.map(g=>[...g.teams,g.away,g.home,g.void?'void':g.hold?'hold':g.final?'final':g.live?'live':'open']);
+  assert.deepEqual(states(now),[['DEN','KC',24,17,'final'],['MIA','BUF',10,10,'live'],['SEA','SF',null,null,'void'],['JAX','TEN',20,24,'live']]);
+  assert.deepEqual(now.entries.map(e=>[e.name,e.mine,e.guess,e.picks]),[['D.C.',true,0,['away','away','away','away']],['DJS',true,47,['home','home','home','home']],
+    ['field-001',false,null,[null,'home','away','home']],['Entry 2',false,44,['away','home','home','away']]],'no pick and no prediction stay nothing, and a label that is no anonymous label is not passed on');
+  assert.doesNotMatch(JSON.stringify(now),/example|PRIVATE|auth-user/);
+  const halted=await next(night({state:'in',completed:false,name:'STATUS_SUSPENDED',shortDetail:'Suspended'}));
+  assert.deepEqual([states(halted)[3][4],halted.games[3].live,halted.hold,halted.fed],['hold',false,'game on hold',true],'a suspended game is not being played, whatever its state says, and the feed that says so is sound');
+  assert.equal((await next(night(on).slice(0,3))).fed,false,'a feed that lost a game is not a verified one');
+  v.setFailure(true);
+  const down=await next();
+  assert.deepEqual([down.fed,down.settled,down.games[0].final],[false,true,true],'without the feed the pool still stands');
+  const unruled=await (await board({store:pickemStore({nfl_incident_rulings:503})})).next();
+  assert.deepEqual([unruled.settled,unruled.hold],[false,'rulings unavailable']);
+  const small=structuredClone(week);delete small.fieldEntries;delete small.competitionSize;delete small.fullFieldEntryCount;small.fullFieldReady=false;
+  assert.equal(await (await board({weekConfig:small})).next(),null,'a week published without its field has no board');
+  console.log('weekly full-field hand-over passed: states, holds, anonymous labels, a lost or failed feed, unverified rulings and a week without its field');
+}
+console.log('Week 9 full-field elimination, outage, tiebreak and field-insights snapshot regressions passed');

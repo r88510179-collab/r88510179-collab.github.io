@@ -5,8 +5,8 @@
 // survivor-app.js do. share-ui.js runs on the same DOM for the Home share menu.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {STORAGE_KEY,PREFERENCES_VERSION,SECTIONS,DENSITIES,SPOTLIGHT_ENTRANT,defaultPreferences,normalizePreferences,readPreferences,writePreferences,
-  formatAge,contestStatus,leaderText,groupFieldPulse,groupFieldPulseHtml,spotlightText,sectionSummary,overviewHtml,survivorQuickViewHtml} from './home-dashboard.js';
+import {STORAGE_KEY,LEGACY_STORAGE_KEY,PREFERENCES_VERSION,SECTIONS,DENSITIES,PRESETS,SPOTLIGHT_ENTRANT,defaultPreferences,presetPreferences,matchingPreset,migrateLegacy,normalizePreferences,readPreferences,writePreferences,
+  formatAge,contestStatus,liveNote,standingsTitle,gamesInPlay,leaderText,groupFieldPulse,groupFieldPulseHtml,spotlightText,sectionSummary,overviewHtml,survivorQuickViewHtml} from './home-dashboard.js';
 
 const failures=[];
 const check=async(name,fn)=>{try{await fn()}catch(error){failures.push(`${name}: [${error?.code||error?.name}] ${error?.message||error}`)}};
@@ -31,46 +31,122 @@ const survivor=(o={})=>({ready:true,contest:'survivor',season:2026,week:5,revisi
 // The page part reads the real clock, so page fixtures are fresh against it.
 const pickemFresh=(o={})=>({...pickem(),feed:{...pickem().feed,fetchedAt:iso(Date.now()-2000)},...o});
 const survivorFresh=(o={})=>({...survivor(),feed:{...survivor().feed,at:Date.now()-2000},...o});
-const DEFAULT_ORDER=['overview','standings','survivor','pulse','scenarios','games'];
+const DEFAULT_ORDER=['overview','standings','games','alerts','survivor','scenarios','pulse','insights'];
+// A group whose Survivor run has ended (the page says so on <body>): its Survivor Quick View goes last and folded.
+const ARCHIVED={survivorArchived:true},ARCHIVED_ORDER=['overview','standings','games','alerts','scenarios','pulse','insights','survivor'];
+const DEFAULT_COLLAPSED=['scenarios','pulse','insights'];
+// The sections whose collapsed line the dashboard writes from the apps' snapshots, in the default order.
+const SUMMARISED=['overview','standings','survivor','games','scenarios','pulse'];
 
 // ---- Preferences.
-await check('the defaults: six sections in order, none hidden, the three optional ones collapsed, compact; the Quick Overview is the one required section',()=>{
-  assert.equal(STORAGE_KEY,'poolcenter.home.dashboard.v1');assert.equal(PREFERENCES_VERSION,1);assert.deepEqual(DENSITIES,['compact','detailed']);assert.equal(SPOTLIGHT_ENTRANT,'DJS');
-  assert.deepEqual(SECTIONS.map(s=>[s.id,s.title,s.required,s.expanded]),[['overview','Quick Overview',true,true],['standings','Live Standings',false,true],['survivor','Survivor Quick View',false,true],['pulse','Pool Status',false,false],['scenarios','Group Scenarios',false,false],['games','Game Watch',false,false]]);
-  assert.deepEqual(defaultPreferences(),{version:1,order:DEFAULT_ORDER,hidden:[],collapsed:['pulse','scenarios','games'],density:'compact'});
+await check('the defaults: eight sections in order, none hidden, the three deeper ones collapsed, compact; the Quick Overview is the one required section; an ended Survivor run goes last and folded',()=>{
+  assert.equal(STORAGE_KEY,'poolcenter.home.dashboard.v2');assert.equal(LEGACY_STORAGE_KEY,'poolcenter.home.dashboard.v1');assert.equal(PREFERENCES_VERSION,2);assert.deepEqual(DENSITIES,['compact','detailed']);assert.equal(SPOTLIGHT_ENTRANT,'DJS');
+  assert.deepEqual(SECTIONS.map(s=>[s.id,s.title,s.required,s.expanded]),[['overview','Quick Overview',true,true],['standings','Standings',false,true],['games','Game Watch',false,true],['alerts','Pool Alerts',false,true],['survivor','Survivor Quick View',false,true],
+    ['scenarios','Group Scenarios',false,false],['pulse','Pool Status',false,false],['insights','Field Report',false,false]]);
+  assert.deepEqual(defaultPreferences(),{version:2,order:DEFAULT_ORDER,hidden:[],collapsed:DEFAULT_COLLAPSED,density:'compact'});
+  assert.deepEqual(defaultPreferences(ARCHIVED),{version:2,order:ARCHIVED_ORDER,hidden:[],collapsed:['survivor',...DEFAULT_COLLAPSED],density:'compact'});
   assert(Object.isFrozen(SECTIONS)&&Object.isFrozen(SECTIONS[0]));
   const a=defaultPreferences(),b=defaultPreferences();a.order.push('x');assert.deepEqual(b.order,DEFAULT_ORDER,'each call is a fresh copy');
 });
 await check('stored preferences are validated: unknown versions and shapes are the defaults, unknown or repeated sections are dropped and missing ones follow, the required section is never hidden, an unknown density is compact',()=>{
-  const valid={version:1,order:['games','survivor','overview','standings','pulse','scenarios'],hidden:['pulse','games'],collapsed:['overview'],density:'detailed'};
+  const valid={version:2,order:['games','survivor','overview','standings','pulse','scenarios','insights','alerts'],hidden:['pulse','games'],collapsed:['overview'],density:'detailed'};
   assert.deepEqual(normalizePreferences(valid),valid);
-  for(const raw of [null,undefined,'{}',42,[],{},{version:2,order:DEFAULT_ORDER},{version:'1',order:DEFAULT_ORDER},{version:1}])assert.deepEqual(normalizePreferences(raw),defaultPreferences(),JSON.stringify(raw));
-  assert.deepEqual(normalizePreferences({version:1,order:['games','bogus','games','overview']}).order,['games','overview','standings','survivor','pulse','scenarios'],'unknown and repeated ids dropped, the rest follow in default order');
-  assert.deepEqual(normalizePreferences({version:1,order:'games'}).order,DEFAULT_ORDER,'an order that is not a list is the default');
-  assert.deepEqual(normalizePreferences({version:1,hidden:['overview','pulse','pulse','nope',7]}).hidden,['pulse'],'the required section cannot be hidden');
-  assert.deepEqual(normalizePreferences({version:1,collapsed:[]}).collapsed,[],'everything expanded is a choice');
-  assert.deepEqual(normalizePreferences({version:1,collapsed:'x'}).collapsed,['pulse','scenarios','games'],'a collapsed list that is not a list is the default');
-  assert.deepEqual(normalizePreferences({version:1,collapsed:['overview','nope']}).collapsed,['overview']);
-  for(const density of ['huge',null,1,'DETAILED'])assert.equal(normalizePreferences({version:1,density}).density,'compact',String(density));
-  assert.equal(normalizePreferences({version:1,density:'detailed'}).density,'detailed');
+  for(const raw of [null,undefined,'{}',42,[],{},{version:3,order:DEFAULT_ORDER},{version:1,order:DEFAULT_ORDER},{version:'2',order:DEFAULT_ORDER},{version:2}])assert.deepEqual(normalizePreferences(raw),defaultPreferences(),JSON.stringify(raw));
+  assert.deepEqual(normalizePreferences({version:2,order:['games','bogus','games','overview']}).order,['games','overview','standings','alerts','survivor','scenarios','pulse','insights'],'unknown and repeated ids dropped, the rest follow in default order');
+  assert.deepEqual(normalizePreferences({version:2,order:['games','overview']},ARCHIVED).order,['games','overview','standings','alerts','scenarios','pulse','insights','survivor'],'the rest follow in this page’s default order');
+  assert.deepEqual(normalizePreferences({version:2,order:'games'}).order,DEFAULT_ORDER,'an order that is not a list is the default');
+  assert.deepEqual(normalizePreferences({version:2,hidden:['overview','pulse','pulse','nope',7]}).hidden,['pulse'],'the required section cannot be hidden');
+  assert.deepEqual(normalizePreferences({version:2,collapsed:[]}).collapsed,[],'everything expanded is a choice');
+  assert.deepEqual(normalizePreferences({version:2,collapsed:'x'}).collapsed,DEFAULT_COLLAPSED,'a collapsed list that is not a list is the default');
+  assert.deepEqual(normalizePreferences({version:2,collapsed:['overview','nope']}).collapsed,['overview']);
+  for(const density of ['huge',null,1,'DETAILED'])assert.equal(normalizePreferences({version:2,density}).density,'compact',String(density));
+  assert.equal(normalizePreferences({version:2,density:'detailed'}).density,'detailed');
 });
 await check('reading storage: absent, refusing, empty, malformed or old values are the defaults; writing touches only the one key and reports failure instead of throwing',()=>{
   const store=new Map(),storage={getItem:k=>store.has(k)?store.get(k):null,setItem:(k,v)=>store.set(k,v)};
   assert.deepEqual(readPreferences(storage),defaultPreferences(),'nothing stored');
+  assert.deepEqual(readPreferences(storage,ARCHIVED),defaultPreferences(ARCHIVED),'nothing stored, Survivor ended');
   assert.deepEqual(readPreferences(undefined),defaultPreferences(),'no storage at all');
   assert.deepEqual(readPreferences({getItem(){throw new Error('denied')}}),defaultPreferences(),'storage that refuses');
   store.set(STORAGE_KEY,'{not json');assert.deepEqual(readPreferences(storage),defaultPreferences(),'malformed');
-  store.set(STORAGE_KEY,JSON.stringify({version:0,order:['games']}));assert.deepEqual(readPreferences(storage),defaultPreferences(),'an older version');
-  store.set(STORAGE_KEY,JSON.stringify({version:1,order:['games'],hidden:['overview'],collapsed:[],density:'detailed'}));
-  assert.deepEqual(readPreferences(storage),{version:1,order:['games','overview','standings','survivor','pulse','scenarios'],hidden:[],collapsed:[],density:'detailed'});
+  store.set(STORAGE_KEY,JSON.stringify({version:0,order:['games']}));assert.deepEqual(readPreferences(storage),defaultPreferences(),'an older version under the current key');
+  store.set(STORAGE_KEY,JSON.stringify({version:2,order:['games'],hidden:['overview'],collapsed:[],density:'detailed'}));
+  assert.deepEqual(readPreferences(storage),{version:2,order:['games','overview','standings','alerts','survivor','scenarios','pulse','insights'],hidden:[],collapsed:[],density:'detailed'});
   store.set('other','keep');
   assert.equal(writePreferences(defaultPreferences(),storage),true);
   assert.deepEqual([...store.keys()].sort(),['other',STORAGE_KEY]);assert.deepEqual(JSON.parse(store.get(STORAGE_KEY)),defaultPreferences());assert.equal(store.get('other'),'keep');
   assert.equal(writePreferences(defaultPreferences(),undefined),false);
   assert.equal(writePreferences(defaultPreferences(),{setItem(){throw new Error('quota')}}),false);
 });
+await check('version 1 preferences are carried over once: the participant’s order, hidden and collapsed sections and density kept, Pool Alerts first and open, the Field Report last and folded; the old key is never written or removed',()=>{
+  const v1={version:1,order:['games','survivor','overview','standings','pulse','scenarios'],hidden:['pulse'],collapsed:['overview','games'],density:'detailed'};
+  assert.deepEqual(migrateLegacy(v1),{version:2,order:['alerts','games','survivor','overview','standings','pulse','scenarios','insights'],hidden:['pulse'],collapsed:['overview','games','insights'],density:'detailed'});
+  for(const raw of [null,undefined,'x',[],{},{version:2,order:[]},{version:1},{version:1,order:'games'}])assert.equal(migrateLegacy(raw),null,JSON.stringify(raw));
+  const store=new Map([[LEGACY_STORAGE_KEY,JSON.stringify(v1)]]),writes=[],storage={getItem:k=>store.has(k)?store.get(k):null,setItem:(k,v)=>{writes.push(k);store.set(k,v)},removeItem:k=>{writes.push(k);store.delete(k)}};
+  assert.deepEqual(readPreferences(storage),{version:2,order:['alerts','games','survivor','overview','standings','pulse','scenarios','insights'],hidden:['pulse'],collapsed:['overview','games','insights'],density:'detailed'});
+  assert.deepEqual(writes,[],'reading carries the old preferences over without writing anything');
+  assert.equal(store.get(LEGACY_STORAGE_KEY),JSON.stringify(v1),'the version 1 key stays for a page still cached from before');
+  // Hostile or broken version 1 values are cleaned exactly as stored version 2 values are.
+  store.set(LEGACY_STORAGE_KEY,JSON.stringify({version:1,order:['games','bogus',7,'games'],hidden:['overview','nope'],collapsed:'x',density:'huge'}));
+  assert.deepEqual(readPreferences(storage),{version:2,order:['alerts','games','insights','overview','standings','survivor','scenarios','pulse'],hidden:[],collapsed:['insights'],density:'compact'});
+  store.set(LEGACY_STORAGE_KEY,'{not json');assert.deepEqual(readPreferences(storage),defaultPreferences(),'a malformed old value is the defaults');
+  // Once version 2 preferences exist they are the only ones read.
+  store.set(LEGACY_STORAGE_KEY,JSON.stringify(v1));store.set(STORAGE_KEY,JSON.stringify(defaultPreferences()));
+  assert.deepEqual(readPreferences(storage),defaultPreferences());
+  assert.equal(writePreferences(defaultPreferences(),storage),true);assert.deepEqual(writes,[STORAGE_KEY],'only the version 2 key is ever written');
+});
+await check('layout presets: four named arrangements of the same preferences, each valid as stored, each recognised again, none hiding the Quick Overview; anything else is a custom layout',()=>{
+  assert.deepEqual(PRESETS.map(p=>p.id),['standard','gameday','analyst','essentials']);
+  assert(Object.isFrozen(PRESETS)&&PRESETS.every(p=>Object.isFrozen(p)&&p.title&&p.note));
+  for(const context of [{},ARCHIVED]){
+    assert.deepEqual(presetPreferences('standard',context),defaultPreferences(context),'Standard is the default layout');
+    for(const {id} of PRESETS){
+      const p=presetPreferences(id,context);
+      assert.deepEqual(normalizePreferences(p,context),p,`${id} is valid as stored`);
+      assert.equal(p.order[0],'overview',`${id} leads with the Quick Overview`);
+      assert(!p.hidden.includes('overview'),`${id} never hides the Quick Overview`);
+      assert.deepEqual([...p.order].sort(),[...DEFAULT_ORDER].sort(),`${id} places every section`);
+      assert.equal(matchingPreset(p,context),id,`${id} is recognised`);
+    }
+    assert.equal(matchingPreset({...defaultPreferences(context),collapsed:[]},context),null,'a layout of the participant’s own is custom');
+  }
+  assert.deepEqual(presetPreferences('gameday').order.slice(0,4),['overview','games','scenarios','standings']);
+  assert.deepEqual(presetPreferences('gameday').collapsed,['alerts','pulse','insights'],'Game day opens the games and what each entry needs');
+  assert.deepEqual(presetPreferences('analyst'),{version:2,order:['overview','standings','insights','scenarios','pulse','games','alerts','survivor'],hidden:[],collapsed:['alerts'],density:'detailed'});
+  assert.deepEqual(presetPreferences('essentials').hidden,['survivor','scenarios','pulse','insights']);
+  assert(presetPreferences('gameday',ARCHIVED).collapsed.includes('survivor')&&presetPreferences('analyst',ARCHIVED).collapsed.includes('survivor'),'an ended Survivor run stays folded in every preset');
+  assert.equal(presetPreferences('nope'),null);assert.equal(presetPreferences(undefined),null);
+  // The same order compared with the sets in any order: stored preferences keep the sections' own order.
+  assert.equal(matchingPreset({...presetPreferences('gameday'),collapsed:['insights','alerts','pulse']}),'gameday');
+});
 
 // ---- Statuses and summaries.
+await check('in a week with a halted game Home says it apart from the games being played, as the cards do; the feed’s own count stays under the Live figure and is annotated there',()=>{
+  const games=o=>({games:{total:16,final:12,void:0,live:2,remaining:4,...o}});
+  // The chip's line of totals: the same split the cards make, on the page's own word "live".
+  assert.equal(contestStatus('pickem',pickem(games({halted:1})),{now:NOW}).detail,'12 of 16 games final · 1 live · 1 halted');
+  assert.equal(contestStatus('pickem',pickem(games({unverified:1})),{now:NOW}).detail,'12 of 16 games final · 1 live · 1 unverified');
+  assert.equal(contestStatus('pickem',pickem(games({halted:2})),{now:NOW}).detail,'12 of 16 games final · 2 halted');
+  assert.equal(contestStatus('pickem',pickem(games({halted:1,unverified:1})),{now:NOW}).detail,'12 of 16 games final · 1 halted · 1 unverified');
+  // An ordinary week is exactly as it was, with the counts absent or zero, and Survivor is not touched.
+  for(const o of [{},{halted:0},{halted:0,unverified:0}])assert.equal(contestStatus('pickem',pickem(games(o)),{now:NOW}).detail,'12 of 16 games final · 2 live',JSON.stringify(o));
+  assert.equal(contestStatus('survivor',survivor(),{now:NOW}).detail,contestStatus('survivor',survivor({}),{now:NOW}).detail);
+  // Counts that do not add up are not acted on: the feed's line stands.
+  for(const o of [{halted:3},{halted:2,unverified:1},{halted:-1},{halted:1.5},{halted:'1'}])assert.equal(contestStatus('pickem',pickem(games(o)),{now:NOW}).detail,'12 of 16 games final · 2 live',JSON.stringify(o));
+  // The note under the page's Live figure, which keeps the feed's number.
+  assert.deepEqual([liveNote(pickem(games({halted:1}))),liveNote(pickem(games({unverified:1}))),liveNote(pickem(games({halted:1,unverified:1}))),liveNote(pickem(games({halted:2})))],
+    ['1 halted','1 unverified','1 halted · 1 unverified','2 halted']);
+  for(const snap of [null,undefined,{},{ready:false},pickem(),pickem(games({halted:0})),pickem(games({halted:3})),pickem(games({halted:1,live:'2'}))])assert.equal(liveNote(snap),'',JSON.stringify(snap)?.slice(0,60));
+  // Home's other lines of totals say the same: the Quick Overview's facts and Pool Status's collapsed line.
+  assert.deepEqual([gamesInPlay({live:2}),gamesInPlay({live:2,halted:1}),gamesInPlay({live:2,halted:2}),gamesInPlay({live:3,halted:1,unverified:1}),gamesInPlay({live:2,halted:3}),gamesInPlay({live:0}),gamesInPlay({live:2,halted:0}),gamesInPlay(null)],
+    [['2 live'],['1 live','1 halted'],['2 halted'],['1 live','1 halted','1 unverified'],['2 live'],[],['2 live'],[]]);
+  const held=pickem(games({halted:1})),facts=overviewHtml({pickem:held,survivor:survivor()},{now:NOW});
+  assert.match(facts,/Games <b>12\/16<\/b> final · 1 live · 1 halted<\/span>/);assert.doesNotMatch(facts,/final · 2 live/);
+  assert.equal(sectionSummary('pulse',{pickem:held,survivor:survivor()},{now:NOW}),'12/16 final · 1 live · 1 halted');
+  assert.equal(sectionSummary('pulse',{pickem:pickem(),survivor:survivor()},{now:NOW}),'12/16 final · 2 live','an ordinary week is as it was');
+  // The page ships a place for it, hidden until there is something to say.
+  assert(HOME_PANEL.includes('<div class="metric"><span>Live</span><b id="liveCount">0</b><small class="metric-note" id="liveNote" hidden></small></div>'));
+});
 await check('a contest’s chip: the share card’s own status when the snapshot is ready, LOADING or UNAVAILABLE with the app’s reason when not, UNAVAILABLE when no app answered',()=>{
   assert.deepEqual(contestStatus('pickem',null),{label:'UNAVAILABLE',tone:'bad',detail:"Pick'em has not answered. Reload the page to try again.",flags:[],ready:false});
   assert.deepEqual(contestStatus('survivor',undefined).label,'UNAVAILABLE');
@@ -81,7 +157,7 @@ await check('a contest’s chip: the share card’s own status when the snapshot
   assert.deepEqual(contestStatus('survivor',{ready:false,reason:'Survivor is not published yet: No published Survivor weeks found'}).label,'UNAVAILABLE');
   assert.deepEqual(contestStatus('pickem',{ready:false}).detail,"Pick'em has nothing to show yet.");
   const pk=contestStatus('pickem',pickem(),{now:NOW});
-  assert.deepEqual([pk.label,pk.tone,pk.detail,pk.ready],['LIVE','ok','12 of 16 games final · 2 live',true]);
+  assert.deepEqual([pk.label,pk.tone,pk.detail,pk.ready],['IN PROGRESS','ok','12 of 16 games final · 2 live',true]);
   assert.deepEqual(contestStatus('pickem',pickem({games:{total:16,final:16,void:0,live:0,remaining:0},entries:pickem().entries.map(e=>({...e,left:0,w:e.w+4}))}),{now:NOW}).label,'FINAL');
   assert.equal(contestStatus('pickem',pickem({feed:{...pickem().feed,fetchedAt:iso(NOW-45000)}}),{now:NOW}).label,'DELAYED');
   assert.equal(contestStatus('pickem',pickem({hold:true}),{now:NOW}).label,'ON HOLD');
@@ -108,7 +184,8 @@ await check('ages, leaders and the spotlight game read as the page says them',()
 });
 await check('the collapsed summaries come from the same snapshots as the expanded sections: both chips, the leader, the field’s counts with the spotlight entrant, the slate, the race and the game',()=>{
   const both={pickem:pickem(),survivor:survivor()},o={now:NOW};
-  assert.deepEqual(DEFAULT_ORDER.map(id=>sectionSummary(id,both,o)),["Pick'em LIVE · Survivor LIVE",'D.C. 10–2','42 of 120 remaining · 8 pending · DJS OUT','12/16 final · 2 live','D.C. ALIVE · JC ALIVE · DJS ALIVE · Thaddeus OUT','KC 17–14 BUF · 3rd 7:41']);
+  assert.deepEqual(SUMMARISED.map(id=>sectionSummary(id,both,o)),["Pick'em IN PROGRESS · Survivor LIVE",'D.C. 10–2','42 of 120 remaining · 8 pending · DJS OUT','KC 17–14 BUF · 3rd 7:41','D.C. ALIVE · JC ALIVE · DJS ALIVE · Thaddeus OUT','12/16 final · 2 live']);
+  assert.deepEqual(['alerts','insights'].map(id=>sectionSummary(id,both,o)),['',''],'Pool Alerts and the Field Report write their own lines');
   assert.equal(sectionSummary('pulse',{pickem:pickem({games:{total:16,final:11,void:1,live:0,remaining:4}})},o),'11/16 final · 1 void · 4 left');
   assert.equal(sectionSummary('pulse',{pickem:pickem({games:{total:16,final:16,void:0,live:0,remaining:0}})},o),'16/16 final');
   assert.equal(sectionSummary('survivor',{survivor:survivor({counts:{...survivor().counts,pending:0}})},o),'42 of 120 remaining · DJS OUT');
@@ -116,15 +193,15 @@ await check('the collapsed summaries come from the same snapshots as the expande
   assert.equal(sectionSummary('scenarios',{pickem:pickem({race:null})},o),'—');
   assert.equal(sectionSummary('games',{pickem:pickem({spotlight:null})},o),'No games');
   const loading={pickem:{ready:false,reason:'Scores for this week are still loading.'},survivor:{ready:false,reason:'Survivor results for this week could not be loaded, so there is nothing to share yet.'}};
-  assert.deepEqual(DEFAULT_ORDER.map(id=>sectionSummary(id,loading,o)),["Pick'em LOADING · Survivor UNAVAILABLE",'Loading…','Unavailable','Loading…','Loading…','Loading…']);
-  assert.deepEqual(DEFAULT_ORDER.map(id=>sectionSummary(id,{},o)),["Pick'em UNAVAILABLE · Survivor UNAVAILABLE",'Unavailable','Unavailable','Unavailable','Unavailable','Unavailable']);
+  assert.deepEqual(SUMMARISED.map(id=>sectionSummary(id,loading,o)),["Pick'em LOADING · Survivor UNAVAILABLE",'Loading…','Unavailable','Loading…','Loading…','Loading…']);
+  assert.deepEqual(SUMMARISED.map(id=>sectionSummary(id,{},o)),["Pick'em UNAVAILABLE · Survivor UNAVAILABLE",'Unavailable','Unavailable','Unavailable','Unavailable','Unavailable']);
   assert.equal(sectionSummary('nope',both,o),'');
 });
 await check('the Quick Overview markup: each contest its own panel, chip, week and revision, facts and (only when it says more) the chip’s detail; names are escaped',()=>{
   const html=overviewHtml({pickem:pickem(),survivor:survivor()},{now:NOW});
-  assert.match(html,/^<div class="dash-contest dash-contest-pickem" data-dash-contest="pickem"><div class="dash-contest-head"><span class="dash-contest-name">Pick&#39;em<\/span><span class="dash-status tone-ok">LIVE<\/span><\/div><div class="dash-contest-line">Week 5 · revision 2 · data 8s ago<\/div><div class="dash-contest-facts"><span>Leader <b>D.C. 10–2<\/b><\/span><span>Field <b>87<\/b> entries<\/span><span>Games <b>12\/16<\/b> final · 2 live<\/span><\/div><\/div>/);
+  assert.match(html,/^<div class="dash-contest dash-contest-pickem" data-dash-contest="pickem"><div class="dash-contest-head"><span class="dash-contest-name">Pick&#39;em<\/span><span class="dash-status tone-ok">IN PROGRESS<\/span><\/div><div class="dash-contest-line">Week 5 · revision 2 · data 8s ago<\/div><div class="dash-contest-facts"><span>Leader <b>D.C. 10–2<\/b><\/span><span>Field <b>87<\/b> entries<\/span><span>Games <b>12\/16<\/b> final · 2 live<\/span><\/div><\/div>/);
   assert.match(html,/<div class="dash-contest dash-contest-survivor" data-dash-contest="survivor"><div class="dash-contest-head"><span class="dash-contest-name">Survivor<\/span><span class="dash-status tone-ok">LIVE<\/span><\/div><div class="dash-contest-line">Week 5 · revision 7 · results 6s ago<\/div><div class="dash-contest-facts"><span>Remaining <b>42<\/b> of 120<\/span><span>Pending <b>8<\/b><\/span><span>DJS <span class="status-pill survivor-out">OUT<\/span><\/span><\/div><\/div>$/);
-  assert(!html.includes('dash-contest-note'),'a clean LIVE adds no note');
+  assert(!html.includes('dash-contest-note'),'a clean IN PROGRESS adds no note');
   const warned=overviewHtml({pickem:pickem({feed:{...pickem().feed,failed:true}}),survivor:survivor({publishedStale:true})},{now:NOW});
   assert.match(warned,/tone-bad">FEED UNAVAILABLE<\/span>[\s\S]*<div class="dash-contest-note">Score feed unavailable · last verified \d{1,2}:\d{2} [AP]M · 12 of 16 games final · 2 live<\/div>/,'the page shows the time in the device’s own zone');
   assert.match(warned,/tone-warn">PUBLISHED DATA STALE<\/span>[\s\S]*<div class="dash-contest-note">Newest publication not verified · revision 7 shown · 8 entries pending<\/div>/);
@@ -276,13 +353,15 @@ function makeDocument(html){
 let instance=0;
 // A Home page: the real Home panel, the two apps as listeners (answering a share request with their fixture, or null for an
 // app that is not there), storage as configured, and the dashboard module booted on it; share-ui.js too when asked.
-async function page({pickemAnswer=()=>pickemFresh(),survivorAnswer=()=>survivorFresh(),storage='ok',stored=null,withShareUi=false}={}){
+async function page({pickemAnswer=()=>pickemFresh(),survivorAnswer=()=>survivorFresh(),storage='ok',stored=null,legacy=null,survivorArchived=false,withShareUi=false}={}){
   const doc=makeDocument(HOME_PANEL);
+  if(survivorArchived)doc.body.dataset.survivorArchived='true';
   globalThis.document=doc;
   globalThis.location={href:'https://example.test/nfl-pool/?view=home',search:'?view=home'};
   Object.defineProperty(globalThis,'navigator',{value:{},configurable:true,writable:true});
   const store=new Map(),writes=[];
   if(stored!==null)store.set(STORAGE_KEY,typeof stored==='string'?stored:JSON.stringify(stored));
+  if(legacy!==null)store.set(LEGACY_STORAGE_KEY,typeof legacy==='string'?legacy:JSON.stringify(legacy));
   const localStorage=storage==='absent'?undefined:storage==='throws'?{getItem(){throw new Error('denied')},setItem(){throw new Error('denied')}}
     :{getItem:k=>store.has(k)?store.get(k):null,setItem:(k,v)=>{writes.push([k,String(v)]);store.set(k,String(v))},removeItem:k=>store.delete(k)};
   if(localStorage)globalThis.localStorage=localStorage;else delete globalThis.localStorage;
@@ -312,8 +391,8 @@ const change=node=>node.dispatchEvent({type:'change',bubbles:true,target:node,de
 await check('boot: the default layout on the real Home panel markup, nothing written, no timer started, the Customize button shown, the apps’ elements still in place',async()=>{
   const p=await page();
   assert.deepEqual(p.order(),DEFAULT_ORDER);
-  for(const id of ['overview','standings','survivor']){assert.equal(p.body(id).hidden,false,id);assert.equal(p.toggle(id).getAttribute('aria-expanded'),'true',id);assert.equal(p.section(id).classList.contains('is-collapsed'),false,id)}
-  for(const id of ['pulse','scenarios','games']){assert.equal(p.body(id).hidden,true,id);assert.equal(p.toggle(id).getAttribute('aria-expanded'),'false',id);assert.equal(p.section(id).classList.contains('is-collapsed'),true,id)}
+  for(const id of ['overview','standings','alerts','survivor','games']){assert.equal(p.body(id).hidden,false,id);assert.equal(p.toggle(id).getAttribute('aria-expanded'),'true',id);assert.equal(p.section(id).classList.contains('is-collapsed'),false,id)}
+  for(const id of DEFAULT_COLLAPSED){assert.equal(p.body(id).hidden,true,id);assert.equal(p.toggle(id).getAttribute('aria-expanded'),'false',id);assert.equal(p.section(id).classList.contains('is-collapsed'),true,id)}
   assert(DEFAULT_ORDER.every(id=>!p.section(id).hidden),'nothing hidden');
   assert.equal(p.doc.getElementById('dashSections').dataset.dashDensity,'compact');
   assert.equal(p.customize().hidden,false);
@@ -324,16 +403,52 @@ await check('boot: the default layout on the real Home panel markup, nothing wri
   assert.equal(p.doc.getElementById('raceList').closest('[data-dash-section]').dataset.dashSection,'scenarios');
   assert.equal(p.doc.getElementById('homeGamePreview').closest('[data-dash-section]').dataset.dashSection,'games');
   assert.equal(p.doc.getElementById('leaderName').closest('[data-dash-section]').dataset.dashSection,'overview');
+  // Pool Alerts and the Field Report are sections other modules fill: their elements stay where those modules look.
+  // (Elements are compared with ===: a failed assert.equal would try to print the whole document.)
+  const alerts=p.section('alerts');
+  assert.equal(alerts.getAttribute('aria-label'),'Pool Alerts','the Pool Alerts card, as pool-alerts.mjs and push-client.mjs look for it, is the alerts section');
+  for(const id of ['poolAlertsTitle','poolAlertsNote','poolAlertsLink'])assert(p.doc.getElementById(id).closest('[data-dash-section]')===alerts,`#${id} stays in the Pool Alerts card`);
+  assert.equal(alerts.querySelectorAll('.pa-body').length,1,'one body for pool-alerts.mjs and push-client.mjs to fill');
+  assert(alerts.querySelector('.pa-body').closest('.dash-body')===p.body('alerts'),'the alert controls fold; the headline does not');
+  assert(p.doc.getElementById('poolAlertsTitle').closest('.dash-body')===null,'the latest release stays in view when the section is folded');
+  assert(alerts.querySelector('[data-dash-summary]')===null,'the dashboard writes no line of its own for Pool Alerts');
+  assert(p.section('insights').querySelector('[data-insights="brief"]').closest('.dash-body')===p.body('insights'),'the Field Report folds');
+  assert(p.section('insights').querySelector('[data-dash-summary]')===null,'insights.js writes the Field Report line');
+  assert(p.section('insights').querySelector('[data-insights-summary]')!==null);
+});
+await check('a group whose Survivor run has ended boots with Survivor Quick View last and folded, in every layout it has not arranged itself',async()=>{
+  const p=await page({survivorArchived:true});
+  assert.deepEqual(p.order(),ARCHIVED_ORDER);
+  assert.equal(p.body('survivor').hidden,true);assert.equal(p.toggle('survivor').getAttribute('aria-expanded'),'false');
+  for(const id of ['overview','standings','alerts','games'])assert.equal(p.body(id).hidden,false,id);
+  assert.deepEqual(p.writes,[]);
+  p.toggle('survivor').click();assert.equal(p.body('survivor').hidden,false,'it opens like any other section');
+  assert.deepEqual(p.prefs(),{...defaultPreferences(ARCHIVED),collapsed:DEFAULT_COLLAPSED});
+  const kept=await page({survivorArchived:true,stored:{...defaultPreferences(),order:DEFAULT_ORDER,collapsed:[]}});
+  assert.deepEqual(kept.order(),DEFAULT_ORDER,'an arrangement the participant saved is kept as saved');assert.equal(kept.body('survivor').hidden,false);
+});
+await check('the page part annotates the Live figure and the Pick’em chip with a halted game as the apps announce it, and clears them when it is over',async()=>{
+  const p=await page();
+  const note=()=>p.doc.getElementById('liveNote');
+  assert.deepEqual([note().textContent,note().hidden],['',true],'an ordinary week: nothing under the Live figure');
+  p.answers.pickem=()=>pickemFresh({games:{total:16,final:12,void:0,live:2,remaining:4,halted:1}});p.update('pickem');
+  assert.deepEqual([note().textContent,note().hidden],['1 halted',false]);
+  assert.equal(p.text('[data-dash-contest="pickem"] .dash-contest-facts'),'Leader D.C. 10–2Field 87 entriesGames 12/16 final · 1 live · 1 halted');
+  assert.equal(p.summary('pulse'),'12/16 final · 1 live · 1 halted');
+  assert.equal(p.doc.getElementById('liveCount').textContent,'0','the Live figure itself is the page’s: this module leaves its text as the page wrote it');
+  p.answers.pickem=()=>pickemFresh();p.update('pickem');
+  assert.deepEqual([note().textContent,note().hidden],['',true],'the game is over or resumed: the note goes');
+  assert.equal(p.summary('pulse'),'12/16 final · 2 live');
 });
 await check('the Quick Overview and the Survivor Quick View show the snapshots the apps answer with, each contest its own, and follow each app’s poolcenter:update',async()=>{
   const p=await page();
-  assert.equal(p.text('[data-dash-contest="pickem"] .dash-status'),'LIVE');
+  assert.equal(p.text('[data-dash-contest="pickem"] .dash-status'),'IN PROGRESS');
   assert.match(p.text('[data-dash-contest="pickem"] .dash-contest-line'),/^Week 5 · revision 2 · data (just now|\ds ago)$/);
   assert.equal(p.text('[data-dash-contest="pickem"] .dash-contest-facts'),'Leader D.C. 10–2Field 87 entriesGames 12/16 final · 2 live');
   assert.equal(p.text('[data-dash-contest="survivor"] .dash-status'),'LIVE');
   assert.match(p.text('[data-dash-contest="survivor"] .dash-contest-line'),/^Week 5 · revision 7 · results (just now|\ds ago)$/);
   assert.equal(p.text('[data-dash-contest="survivor"] .dash-contest-facts'),'Remaining 42 of 120Pending 8DJS OUT');
-  assert.deepEqual(DEFAULT_ORDER.map(id=>p.summary(id)),["Pick'em LIVE · Survivor LIVE",'D.C. 10–2','42 of 120 remaining · 8 pending · DJS OUT','12/16 final · 2 live','D.C. ALIVE · JC ALIVE · DJS ALIVE · Thaddeus OUT','KC 17–14 BUF · 3rd 7:41']);
+  assert.deepEqual(SUMMARISED.map(id=>p.summary(id)),["Pick'em IN PROGRESS · Survivor LIVE",'D.C. 10–2','42 of 120 remaining · 8 pending · DJS OUT','KC 17–14 BUF · 3rd 7:41','D.C. ALIVE · JC ALIVE · DJS ALIVE · Thaddeus OUT','12/16 final · 2 live']);
   const sv=p.doc.getElementById('dashSurvivor');
   assert.deepEqual(sv.querySelectorAll('.dash-metric b').map(b=>b.textContent),['120','42','8','50']);
   assert.deepEqual(sv.querySelectorAll('.dash-entrant').map(r=>[r.querySelector('.dash-entrant-name').textContent,r.querySelector('.dash-entrant-pick').textContent,r.querySelector('.status-pill').textContent]),[['D.C.','KC','ALIVE'],['DJS','BUF','OUT'],['Thaddeus','SF','PENDING']]);
@@ -345,13 +460,13 @@ await check('the Quick Overview and the Survivor Quick View show the snapshots t
   assert.match(p.text('[data-dash-contest="survivor"] .dash-contest-line'),/^Week 6 · revision 1/);
   assert.match(p.text('[data-dash-contest="pickem"] .dash-contest-line'),/^Week 5 · revision 2/,"Pick'em keeps its own week");
   assert.equal(p.summary('survivor'),'30 of 120 remaining · 8 pending · DJS ALIVE');
-  assert.equal(p.summary('overview'),"Pick'em LIVE · Survivor LIVE");
+  assert.equal(p.summary('overview'),"Pick'em IN PROGRESS · Survivor LIVE");
   assert.deepEqual(sv.querySelectorAll('.dash-entrant .status-pill').map(x=>x.textContent),['OUT','ALIVE','OUT']);
   // Pick'em moves to a later week on its own.
   p.answers.pickem=()=>pickemFresh({week:6,revision:1,games:{total:14,final:0,void:0,live:0,remaining:14},entries:pickem().entries.map((e,i)=>({...e,w:0,l:0,left:14,groupRank:1,leader:true,field:null})),fieldSize:null,spotlight:{away:'DEN',home:'KC',status:'Sun 4:25 PM',live:false,final:false,awayScore:null,homeScore:null}});
   p.update('pickem');
   assert.match(p.text('[data-dash-contest="pickem"] .dash-contest-line'),/^Week 6 · revision 1/);
-  assert.equal(p.text('[data-dash-contest="pickem"] .dash-contest-facts'),'Leader D.C. / JC / DJS / Thaddeus 0–0Field not publishedGames 0/14 final');
+  assert.equal(p.text('[data-dash-contest="pickem"] .dash-contest-facts'),'Tracked D.C. / JC / DJS / Thaddeus 0–0Field not publishedGames 0/14 final','nothing is final, so the entries are tracked: nobody leads yet');
   assert.deepEqual([p.summary('standings'),p.summary('pulse'),p.summary('games')],['D.C. / JC / DJS / Thaddeus 0–0','0/14 final · 14 left','DEN @ KC · Sun 4:25 PM']);
   assert.match(p.text('[data-dash-contest="survivor"] .dash-contest-line'),/^Week 6 · revision 1/,'Survivor keeps its own');
   p.doc.dispatchEvent(new CustomEvent('poolcenter:update',{detail:{contest:'admin'}}));
@@ -362,7 +477,7 @@ await check('Survivor failing, not yet loaded or absent leaves the Pick’em sec
   assert.equal(p.text('[data-dash-contest="survivor"] .dash-status'),'LOADING');assert.equal(p.text('[data-dash-contest="survivor"] .dash-contest-note'),'Survivor results are still loading.');
   assert.equal(p.doc.getElementById('dashSurvivor').querySelectorAll('.dash-metric').length,0,'no counts, so no zeros');
   assert.equal(p.text('#dashSurvivor .dash-status'),'LOADING');assert.equal(p.text('#dashSurvivor p'),'Survivor results are still loading.');
-  assert.deepEqual([p.summary('overview'),p.summary('survivor'),p.summary('standings')],["Pick'em LIVE · Survivor LOADING",'Loading…','D.C. 10–2']);
+  assert.deepEqual([p.summary('overview'),p.summary('survivor'),p.summary('standings')],["Pick'em IN PROGRESS · Survivor LOADING",'Loading…','D.C. 10–2']);
   p.answers.survivor=()=>({ready:false,reason:'Survivor results for this week could not be loaded, so there is nothing to share yet.'});p.update('survivor');
   assert.equal(p.text('[data-dash-contest="survivor"] .dash-status'),'UNAVAILABLE');assert.equal(p.summary('survivor'),'Unavailable');
   p.answers.survivor=()=>null;p.update('survivor');
@@ -372,7 +487,7 @@ await check('Survivor failing, not yet loaded or absent leaves the Pick’em sec
   p.answers.survivor=()=>survivorFresh({feed:{at:Date.now()-2000,failed:true,interval:60000}});p.update('survivor');
   assert.equal(p.text('[data-dash-contest="survivor"] .dash-status'),'RESULT FEED UNAVAILABLE');
   assert.deepEqual(p.doc.getElementById('dashSurvivor').querySelectorAll('.dash-metric b').map(b=>b.textContent),['120','42','8','50'],'the last verified counts stay, labelled');
-  assert.equal(p.text('[data-dash-contest="pickem"] .dash-status'),'LIVE','Pick’em throughout');
+  assert.equal(p.text('[data-dash-contest="pickem"] .dash-status'),'IN PROGRESS','Pick’em throughout');
   const q=await page({pickemAnswer:()=>({ready:false,reason:'Scores for this week are still loading.'})});
   assert.equal(q.text('[data-dash-contest="pickem"] .dash-status'),'LOADING');
   assert.deepEqual([q.summary('standings'),q.summary('pulse'),q.summary('scenarios'),q.summary('games'),q.summary('survivor')],['Loading…','Loading…','Loading…','Loading…','42 of 120 remaining · 8 pending · DJS OUT']);
@@ -404,11 +519,12 @@ await check('a tap on a section header collapses or expands it: presentation onl
   assert.equal(p.body('standings').hidden,true);assert.equal(t.getAttribute('aria-expanded'),'false');assert(p.section('standings').classList.contains('is-collapsed'));
   assert(p.doc.getElementById('homeStandings'),'the standings element stays in the page for weekly-app.js to render into');
   assert.equal(p.summary('standings'),'D.C. 10–2');
-  assert.deepEqual(p.prefs(),{version:1,order:DEFAULT_ORDER,hidden:[],collapsed:['standings','pulse','scenarios','games'],density:'compact'});
+  assert.deepEqual(p.prefs(),{version:2,order:DEFAULT_ORDER,hidden:[],collapsed:['standings','scenarios','pulse','insights'],density:'compact'});
   t.click();
-  assert.equal(p.body('standings').hidden,false);assert.equal(t.getAttribute('aria-expanded'),'true');assert.deepEqual(p.prefs().collapsed,['pulse','scenarios','games']);
-  p.toggle('pulse').click();assert.equal(p.body('pulse').hidden,false);assert.deepEqual(p.prefs().collapsed,['scenarios','games']);
-  p.toggle('overview').click();assert.equal(p.body('overview').hidden,true);assert.equal(p.summary('overview'),"Pick'em LIVE · Survivor LIVE",'the overview collapsed still says both statuses');
+  assert.equal(p.body('standings').hidden,false);assert.equal(t.getAttribute('aria-expanded'),'true');assert.deepEqual(p.prefs().collapsed,DEFAULT_COLLAPSED);
+  p.toggle('pulse').click();assert.equal(p.body('pulse').hidden,false);assert.deepEqual(p.prefs().collapsed,['scenarios','insights']);
+  p.toggle('alerts').click();assert.equal(p.body('alerts').hidden,true);assert(p.doc.getElementById('poolAlertsTitle').closest('[hidden]')===null,'folding Pool Alerts keeps its headline');p.toggle('alerts').click();
+  p.toggle('overview').click();assert.equal(p.body('overview').hidden,true);assert.equal(p.summary('overview'),"Pick'em IN PROGRESS · Survivor LIVE",'the overview collapsed still says both statuses');
   assert(p.writes.length>=4&&p.writes.every(([k])=>k===STORAGE_KEY),'only the dashboard key is written');assert.equal(p.store.size,1);
   p.answers.survivor=()=>survivorFresh({counts:{...survivor().counts,active:41,out:79}});p.update('survivor');
   assert.equal(p.summary('survivor'),'41 of 120 remaining · 8 pending · DJS OUT','a collapsed or expanded section keeps following the apps');
@@ -421,7 +537,11 @@ await check('Customize Dashboard: show or hide, expand or collapse, move up or d
   assert.deepEqual(rows(),DEFAULT_ORDER);
   assert.deepEqual([show('overview').disabled,show('overview').checked,show('standings').disabled,show('standings').checked],[true,true,false,true]);
   assert.equal(panel.querySelector('label[for="dashShow-overview"]').textContent,'Quick Overview (always shown)');
-  assert.deepEqual([move('overview','up').disabled,move('overview','down').disabled,move('games','down').disabled,move('games','up').disabled],[true,false,true,false]);
+  assert.deepEqual([move('overview','up').disabled,move('overview','down').disabled,move('insights','down').disabled,move('insights','up').disabled],[true,false,true,false]);
+  // The layout presets: Standard is pressed on a default layout, and no preset is on a layout of the participant's own.
+  const preset=id=>panel.querySelector(`[data-dash-preset="${id}"]`),pressed=()=>panel.querySelectorAll('[data-dash-preset]').filter(b=>b.getAttribute('aria-pressed')==='true').map(b=>b.dataset.dashPreset),custom=()=>p.doc.getElementById('dashPresetCustom');
+  assert.deepEqual(panel.querySelectorAll('[data-dash-preset]').map(b=>[b.localName,b.getAttribute('type'),b.dataset.dashPreset,b.querySelector('.dash-preset-title').textContent]),PRESETS.map(x=>['button','button',x.id,x.title]));
+  assert.deepEqual(pressed(),['standard']);assert.equal(custom().hidden,true);
   assert.deepEqual(['overview','standings','pulse'].map(id=>[expand(id).textContent,expand(id).getAttribute('aria-pressed')]),[['Collapse','true'],['Collapse','true'],['Expand','false']]);
   assert.equal(p.doc.activeElement,show('overview'),'focus moves into the dialog');
   show('pulse').checked=false;change(show('pulse'));
@@ -429,17 +549,18 @@ await check('Customize Dashboard: show or hide, expand or collapse, move up or d
   show('pulse').checked=true;change(show('pulse'));
   assert.equal(p.section('pulse').hidden,false);assert.deepEqual(p.prefs().hidden,[]);
   move('survivor','up').click();
-  assert.deepEqual(p.order(),['overview','survivor','standings','pulse','scenarios','games']);assert.deepEqual(rows(),p.order());
+  assert.deepEqual(p.order(),['overview','standings','games','survivor','alerts','scenarios','pulse','insights']);assert.deepEqual(rows(),p.order());
   assert.equal(p.doc.activeElement,move('survivor','up'),'focus stays on the control after the list re-renders');
-  move('survivor','up').click();
-  assert.deepEqual(p.order(),['survivor','overview','standings','pulse','scenarios','games']);
+  assert.deepEqual(pressed(),[],'a layout of the participant’s own presses no preset');assert.equal(custom().hidden,false);assert.match(custom().textContent,/^Custom layout/);
+  move('survivor','up').click();move('survivor','up').click();move('survivor','up').click();
+  assert.deepEqual(p.order(),['survivor','overview','standings','games','alerts','scenarios','pulse','insights']);
   assert.equal(move('survivor','up').disabled,true);assert.equal(p.doc.activeElement,move('survivor','down'),'at the top, focus moves to the other direction');
-  assert.deepEqual(p.prefs().order,['survivor','overview','standings','pulse','scenarios','games']);
-  move('games','up').click();assert.deepEqual(p.order(),['survivor','overview','standings','pulse','games','scenarios']);
-  move('survivor','up').click();assert.deepEqual(p.order(),['survivor','overview','standings','pulse','games','scenarios'],'a disabled move changes nothing');
+  assert.deepEqual(p.prefs().order,['survivor','overview','standings','games','alerts','scenarios','pulse','insights']);
+  move('insights','up').click();assert.deepEqual(p.order(),['survivor','overview','standings','games','alerts','scenarios','insights','pulse']);
+  move('survivor','up').click();assert.deepEqual(p.order(),['survivor','overview','standings','games','alerts','scenarios','insights','pulse'],'a disabled move changes nothing');
   expand('standings').click();
   assert.equal(p.body('standings').hidden,true);assert.deepEqual([expand('standings').textContent,expand('standings').getAttribute('aria-pressed')],['Expand','false']);assert.equal(p.doc.activeElement,expand('standings'));
-  expand('scenarios').click();assert.equal(p.body('scenarios').hidden,false);assert.deepEqual(p.prefs().collapsed,['standings','pulse','games']);
+  expand('scenarios').click();assert.equal(p.body('scenarios').hidden,false);assert.deepEqual(p.prefs().collapsed,['standings','pulse','insights']);
   const detailed=panel.querySelector('input[name="dashDensity"][value="detailed"]');detailed.checked=true;change(detailed);
   assert.equal(p.doc.getElementById('dashSections').dataset.dashDensity,'detailed');assert.equal(p.prefs().density,'detailed');
   assert.deepEqual(p.doc.getElementById('dashSurvivor').querySelectorAll('.dash-entrant-reason').map(x=>x.textContent),['Alive through Week 5','BUF lost in Week 3','Week 5 game pending']);
@@ -447,19 +568,34 @@ await check('Customize Dashboard: show or hide, expand or collapse, move up or d
   panel.querySelector('[data-dash-reset]').click();
   assert.deepEqual(p.order(),DEFAULT_ORDER);assert.deepEqual(p.prefs(),defaultPreferences());assert.deepEqual(rows(),DEFAULT_ORDER);
   assert.equal(p.doc.getElementById('dashSections').dataset.dashDensity,'compact');assert.equal(p.doc.getElementById('dashSurvivor').querySelectorAll('.dash-entrant-reason').length,0);
-  for(const id of ['pulse','scenarios','games'])assert.equal(p.body(id).hidden,true,id);
+  for(const id of DEFAULT_COLLAPSED)assert.equal(p.body(id).hidden,true,id);
   assert.equal(panel.querySelector('input[name="dashDensity"][value="compact"]').checked,true);
+  assert.deepEqual(pressed(),['standard'],'Restore default layout is the Standard preset');assert.equal(custom().hidden,true);
+  // A preset replaces the whole layout at once, is saved like any other choice, and keeps focus on its button.
+  preset('gameday').click();
+  assert.deepEqual(p.prefs(),presetPreferences('gameday'));assert.deepEqual(p.order(),['overview','games','scenarios','standings','alerts','survivor','pulse','insights']);assert.deepEqual(rows(),p.order());
+  for(const id of ['games','scenarios','standings'])assert.equal(p.body(id).hidden,false,id);
+  for(const id of ['alerts','pulse','insights'])assert.equal(p.body(id).hidden,true,id);
+  assert.deepEqual(pressed(),['gameday']);assert(p.doc.activeElement===preset('gameday'),'focus stays on the chosen preset');
+  preset('analyst').click();
+  assert.deepEqual(p.prefs(),presetPreferences('analyst'));assert.equal(p.doc.getElementById('dashSections').dataset.dashDensity,'detailed');
+  assert.equal(panel.querySelector('input[name="dashDensity"][value="detailed"]').checked,true,'the density control follows the preset');
+  assert.equal(p.doc.getElementById('dashSurvivor').querySelectorAll('.dash-entrant-reason').length,3,'detailed shows the reasons at once');
+  preset('essentials').click();
+  assert.deepEqual(DEFAULT_ORDER.filter(id=>p.section(id).hidden),['survivor','scenarios','pulse','insights']);assert.equal(p.section('overview').hidden,false);
+  assert.deepEqual([show('survivor').checked,show('games').checked],[false,true],'the list shows what the preset hid');
+  preset('standard').click();assert.deepEqual(p.prefs(),defaultPreferences());assert.deepEqual(DEFAULT_ORDER.filter(id=>p.section(id).hidden),[]);
   panel.querySelector('.dash-panel-actions .share-action.primary').click();
   assert.equal(panel.open,false);assert.equal(p.doc.activeElement,p.customize(),'focus returns to Customize');
 });
 await check('saved preferences apply on boot; malformed, old or foreign values fall back to the defaults without throwing or rewriting; a browser without storage works for the page and says so in the dialog',async()=>{
-  const saved={version:1,order:['survivor','games','overview','standings','pulse','scenarios'],hidden:['pulse'],collapsed:['overview'],density:'detailed'};
+  const saved={version:2,order:['survivor','games','overview','standings','pulse','scenarios','insights','alerts'],hidden:['pulse'],collapsed:['overview'],density:'detailed'};
   const p=await page({stored:saved});
   assert.deepEqual(p.order(),saved.order);assert.equal(p.section('pulse').hidden,true);assert.equal(p.body('overview').hidden,true);assert.equal(p.body('games').hidden,false);
   assert.equal(p.doc.getElementById('dashSections').dataset.dashDensity,'detailed');assert.equal(p.doc.getElementById('dashSurvivor').querySelectorAll('.dash-entrant-reason').length,3);
   assert.deepEqual(p.writes,[]);
   for(const [label,stored,order] of [['malformed JSON','{not json',DEFAULT_ORDER],['an older version',{version:0,order:['games']},DEFAULT_ORDER],['a foreign shape',[1,2,3],DEFAULT_ORDER],['a string',JSON.stringify('games'),DEFAULT_ORDER],
-      ['unknown sections and a hidden required section',{version:1,order:['bogus','games'],hidden:['overview','nope'],collapsed:['overview','nope'],density:'huge'},['games','overview','standings','survivor','pulse','scenarios']]]){
+      ['unknown sections and a hidden required section',{version:2,order:['bogus','games'],hidden:['overview','nope'],collapsed:['overview','nope'],density:'huge'},['games','overview','standings','alerts','survivor','scenarios','pulse','insights']]]){
     const q=await page({stored});
     assert.deepEqual(q.order(),order,label);
     assert.equal(q.section('overview').hidden,false,`${label}: the required section stays`);
@@ -467,6 +603,15 @@ await check('saved preferences apply on boot; malformed, old or foreign values f
     q.toggle('standings').click();assert.equal(q.body('standings').hidden,true,`${label}: the page works`);
     assert.deepEqual(q.prefs().order,order,`${label}: the first choice saves a valid set`);
   }
+  // Preferences an earlier release saved (version 1, six sections) are carried over on boot, never rewritten in place.
+  const v1={version:1,order:['survivor','games','overview','standings','pulse','scenarios'],hidden:['pulse'],collapsed:['overview'],density:'detailed'};
+  const old=await page({legacy:v1});
+  assert.deepEqual(old.order(),['alerts','survivor','games','overview','standings','pulse','scenarios','insights'],'Pool Alerts stays above the sections it sat above; the Field Report goes last');
+  assert.equal(old.section('pulse').hidden,true);assert.equal(old.body('overview').hidden,true);assert.equal(old.body('alerts').hidden,false);assert.equal(old.body('insights').hidden,true);
+  assert.equal(old.doc.getElementById('dashSections').dataset.dashDensity,'detailed');assert.deepEqual(old.writes,[],'carrying them over writes nothing');
+  old.toggle('games').click();
+  assert.deepEqual(old.writes.map(([k])=>k),[STORAGE_KEY],'the first choice saves version 2 preferences');assert.equal(old.store.get(LEGACY_STORAGE_KEY),JSON.stringify(v1),'the version 1 value is left for a page cached from before');
+  assert.deepEqual(old.prefs(),{version:2,order:['alerts','survivor','games','overview','standings','pulse','scenarios','insights'],hidden:['pulse'],collapsed:['overview','games','insights'],density:'detailed'});
   const absent=await page({storage:'absent'});
   absent.toggle('standings').click();assert.equal(absent.body('standings').hidden,true);
   absent.customize().click();assert.equal(absent.doc.getElementById('dashPanelStorage').hidden,false);assert.match(absent.text('#dashPanelStorage'),/^Preferences could not be saved in this browser/);
@@ -493,22 +638,47 @@ await check('mobile accessibility: every control is a native button or input wit
   p.customize().click();assert.equal(panel.open,true);panel.querySelector('.dash-panel-actions [data-dash-close]').click();assert.equal(panel.open,false);
   p.customize().click();panel.dispatchEvent({type:'click',bubbles:true,target:panel,defaultPrevented:false,preventDefault(){},stopPropagation(){}});assert.equal(panel.open,false,'a tap on the backdrop closes');
 });
+await check('Customize from another view brings Home forward first, and never opens a dialog the page cannot draw',async()=>{
+  // The dialog sits in the Home panel; a modal dialog inside a hidden panel is not drawn and leaves the page unanswering.
+  const p=await page(),panel=p.panel(),home=panel.closest('[data-view-panel]');
+  assert.equal(home.dataset.viewPanel,'home');
+  home.hidden=true;p.customize().click();
+  assert.equal(panel.open,false,'with no way to Home the dialog stays closed');
+  // The page's own navigation: a press on a Home target shows the Home panel.
+  const target=p.doc.createElement('button');target.setAttribute('data-view-target','home');p.doc.body.appendChild(target);
+  let presses=0;target.addEventListener('click',()=>{presses++;home.hidden=false});
+  p.customize().click();
+  assert.deepEqual([presses,home.hidden,panel.open],[1,false,true],'Home comes forward, then the dialog opens');
+  panel.querySelector('.dash-panel-head [data-dash-close]').click();
+  p.customize().click();assert.deepEqual([presses,panel.open],[1,true],'already on Home: nothing to switch');
+});
 await check('the Home share menu runs through share-ui.js: each contest’s own card, the combined card and Copy dashboard link work from Home without leaving it; choosing a card closes the menu, as do Escape and a tap elsewhere',async()=>{
   const p=await page({withShareUi:true});
   const menu=p.doc.querySelector('.dash-share-menu'),buttons=p.doc.querySelectorAll('.dash-share-popover [data-share-card]');
-  assert.deepEqual(buttons.map(b=>[b.dataset.shareCard,b.hidden]),[['dashboard',false],['pickem',false],['survivor',false],['swings',false]]);
+  assert.deepEqual(buttons.map(b=>[b.dataset.shareCard,b.hidden]),[['dashboard',false],['pickem',false],['results',false],['survivor',false],['swings',false]]);
   assert.equal(p.doc.querySelector('[data-share-link]').hidden,false);
-  menu.setAttribute('open','');buttons[1].click();await flush();
+  const card=kind=>buttons.find(b=>b.dataset.shareCard===kind);
+  menu.setAttribute('open','');card('pickem').click();await flush();
   const dialog=p.shareDialog();
   assert(dialog&&dialog.open,'the preview dialog opens');assert.equal(dialog.querySelector('#shareTitle').textContent,"Share Pick'em standings");
   assert.equal(dialog.querySelector('.share-image').hidden,false);
   assert.equal(menu.hasAttribute('open'),false,'the menu closes');assert.equal(p.doc.body.dataset.view,'home','still on Home');
   dialog.close();
-  menu.setAttribute('open','');buttons[2].click();await flush();
+  menu.setAttribute('open','');card('survivor').click();await flush();
   assert.equal(dialog.querySelector('#shareTitle').textContent,'Share Survivor results');assert.equal(dialog.querySelector('.share-image').hidden,false);dialog.close();
-  menu.setAttribute('open','');buttons[0].click();await flush();
+  // Weekly results are refused while the week is live, saying what can be shared instead; the menu still closes.
+  menu.setAttribute('open','');card('results').click();await flush();
+  assert.equal(dialog.querySelector('#shareTitle').textContent,'Share weekly results');assert.equal(menu.hasAttribute('open'),false);
+  assert.equal(dialog.querySelector('.share-placeholder').textContent,'Weekly results can be shared once every game is final and verified. This week is IN PROGRESS; the Pick’em standings can be shared meanwhile.');
+  assert.equal(dialog.querySelector('.share-actions').hidden,true);assert.equal(dialog.querySelector('.share-image').hidden,true);dialog.close();
+  p.answers.pickem=()=>pickemFresh({games:{total:16,final:16,void:0,live:0,remaining:0},entries:pickem().entries.map(e=>({...e,w:e.w+2,l:e.l+2,left:0})),tiebreak:{final:true,void:false},spotlight:null});p.update('pickem');
+  card('results').click();await flush();
+  assert.equal(dialog.querySelector('.share-image').hidden,false,'a finished week has results to share');
+  assert.match(dialog.querySelector('.share-image').alt,/^Weekly Results card, 2026 Week 5: D\.C\. wins the group at 12–4\. /);dialog.close();
+  p.answers.pickem=()=>pickemFresh();p.update('pickem');
+  menu.setAttribute('open','');card('dashboard').click();await flush();
   assert.equal(dialog.querySelector('#shareTitle').textContent,'Share combined dashboard card');
-  assert.match(dialog.querySelector('.share-image').alt,/^Weekly Dashboard card, 2026: Pick'em Week 5 LIVE, D\.C\. 10–2 first of the tracked group; Survivor Week 5 LIVE, 42 of 120 entries remaining\.$/);
+  assert.match(dialog.querySelector('.share-image').alt,/^Weekly Dashboard card, 2026: Pick'em Week 5 IN PROGRESS, D\.C\. 10–2 first of the tracked group; Survivor Week 5 IN PROGRESS, 42 of 120 entries remaining\. Snapshot [A-Z][a-z]{2} \d{1,2}, 20\d\d, \d{1,2}:\d{2} [AP]M \S+\.$/,'what leaves the page is a snapshot: in progress, never LIVE');
   dialog.close();
   p.doc.querySelector('[data-share-link]').click();await flush();
   assert.equal(p.text('[data-share-link-status]'),'Couldn’t copy automatically. Press and hold to copy the link:\nhttps://example.test/nfl-pool/?view=home&season=2026&week=5&sw=5','no clipboard here: the link itself is shown');
@@ -518,7 +688,7 @@ await check('the Home share menu runs through share-ui.js: each contest’s own 
   menu.setAttribute('open','');p.doc.querySelector('[data-share-link]').click();await flush();assert.equal(menu.hasAttribute('open'),true,'Copy dashboard link keeps the menu open for its status line');
 });
 await check('a hidden or collapsed section never stops a card: sharing reads the apps, not the dashboard; a contest that is not ready refuses only the cards that need it',async()=>{
-  const p=await page({withShareUi:true,stored:{version:1,order:DEFAULT_ORDER,hidden:['survivor','standings'],collapsed:DEFAULT_ORDER,density:'compact'}});
+  const p=await page({withShareUi:true,stored:{version:2,order:DEFAULT_ORDER,hidden:['survivor','standings'],collapsed:DEFAULT_ORDER,density:'compact'}});
   assert.equal(p.section('survivor').hidden,true);assert.equal(p.body('overview').hidden,true);
   const card=sel=>p.doc.querySelector(`.dash-share-popover [data-share-card="${sel}"]`);
   card('survivor').click();await flush();
@@ -586,5 +756,70 @@ await check('Home group-versus-field strip reuses Pick\'em snapshots, responds t
   assert.match(el.innerHTML,/#3 <small>of 87/);
 });
 
+// The Quick Overview names a leader only once something is graded; before that it says whose entries these are.
+await check('the Quick Overview calls the group leader a leader only once a game is final',()=>{
+  const facts=g=>overviewHtml({pickem:pickem({games:{total:16,void:0,live:0,...g}}),survivor:survivor()},{now:NOW}).match(/<div class="dash-contest-facts"><span>([A-Za-z]+) <b>([^<]*)<\/b><\/span>/).slice(1);
+  assert.deepEqual(facts({final:12,remaining:4}),['Leader','D.C. 10–2'],'a week with finals: the leader');
+  assert.deepEqual(facts({final:0,remaining:16}),['Tracked','D.C. 10–2'],'nothing final: the entries are tracked, nobody leads yet');
+  assert.deepEqual(facts({final:0,remaining:0,void:16}),['Leader','D.C. 10–2'],'a week all of whose games are resolved is graded');
+  assert.equal(overviewHtml({pickem:pickem({games:{total:16,final:0,void:1,live:0,remaining:15}}),survivor:survivor()},{now:NOW}).includes('<span>Tracked <b>'),true,'a void alone grades nothing');
+});
+// ---- The week as Home says it (the report's decision 7): NOT STARTED, IN PROGRESS, FINAL or a qualified state, never LIVE.
+await check('the Pick’em chip says the week as it is: NOT STARTED until a game has been played, IN PROGRESS from then until the last is final, FINAL, and every qualified state as the card builder gave it',()=>{
+  const week=(o,snap={})=>pickem({games:{total:16,final:0,void:0,live:0,remaining:16,...o},...snap});
+  const said=snap=>{const st=contestStatus('pickem',snap,{now:NOW});return[st.label,st.tone,st.detail]};
+  assert.deepEqual(said(week({})),['NOT STARTED','idle','0 of 16 games final'],'nothing played');
+  assert.deepEqual(said(week({live:2})),['IN PROGRESS','ok','0 of 16 games final · 2 live'],'two kicked off');
+  assert.deepEqual(said(week({final:3,remaining:13})),['IN PROGRESS','ok','3 of 16 games final'],'between games: one has been played');
+  assert.deepEqual(said(week({void:1,remaining:15})),['IN PROGRESS','ok','0 of 16 games final · 1 void'],'a game voided is a game decided, and a page that does not say nothing was played is read that way');
+  assert.deepEqual(said(week({void:1,remaining:15,started:false})),['NOT STARTED','idle','0 of 16 games final · 1 void'],'where the page says nothing was played (a game canceled and voided before the rest begin), the week has not started');
+  assert.equal(standingsTitle(week({void:1,remaining:15,started:false}),{now:NOW}),'Standings');assert.equal(standingsTitle(week({void:1,remaining:15}),{now:NOW}),'Live Standings');
+  assert.deepEqual(said(week({final:16,remaining:0})),['FINAL','final','All 16 games final']);
+  const feed=o=>({feed:{fetchedAt:iso(NOW-8000),failed:false,incomplete:false,warnings:0,review:false,...o}});
+  assert.equal(said(week({},feed({incomplete:true,warnings:1})))[0],'INCOMPLETE','a qualified week is not called by its progress');
+  assert.equal(said(week({live:1,halted:1},feed({incomplete:true,warnings:1})))[0],'INCOMPLETE');
+  assert.equal(said(week({},feed({fetchedAt:iso(NOW-90000)})))[0],'DELAYED','a feed behind is DELAYED, whatever the games');
+  assert.equal(said(week({},feed({failed:true})))[0],'FEED UNAVAILABLE');assert.equal(said(week({},{hold:true}))[0],'ON HOLD');
+  assert.equal(said(week({},{publishedStale:true}))[0],'PUBLISHED DATA STALE');assert.equal(said(week({},{rulingsStale:true}))[0],'RULINGS STALE');
+  assert.equal(said(week({},feed({review:true})))[0],'UNDER REVIEW');
+  for(const o of [{},{live:2},{final:3,remaining:13},{final:16,remaining:0}])assert.doesNotMatch(said(week(o))[0],/\bLIVE\b/,`${JSON.stringify(o)}: Pick’em is never LIVE`);
+  assert.equal(contestStatus('survivor',survivor(),{now:NOW}).label,'LIVE','Survivor’s own chip is its own');
+  assert.equal(sectionSummary('overview',{pickem:week({}),survivor:survivor()},{now:NOW}),"Pick'em NOT STARTED · Survivor LIVE");
+});
+await check('the Standings title follows the week; the field box only calls a week delayed when it is; the quiet chip says all it has to say',()=>{
+  const week=(o,snap={})=>pickem({games:{total:16,final:12,void:0,live:2,remaining:4,...o},...snap});
+  assert.equal(standingsTitle(week({final:0,live:0,remaining:16}),{now:NOW}),'Standings','before a game: nothing is live yet');
+  assert.equal(standingsTitle(week({}),{now:NOW}),'Live Standings','while the week is in progress');
+  assert.equal(standingsTitle(week({final:16,live:0,remaining:0}),{now:NOW}),'Final Standings','when the week is over');
+  assert.equal(standingsTitle(week({live:1,halted:1},{feed:{...pickem().feed,incomplete:true,warnings:1}}),{now:NOW}),'Standings','a qualified week is not called live or final');
+  for(const snap of [null,{ready:false,reason:'Pick’em standings have not loaded yet.'},undefined])assert.equal(standingsTitle(snap,{now:NOW}),'Standings','nothing to say yet');
+  assert.equal(SECTIONS.find(x=>x.id==='standings').title,'Standings','the Customize list names the section, not its week');
+  // A week in progress, not started or final is not "last verified": only a feed that is behind, or a qualified week, is.
+  for(const o of [{final:0,live:0,remaining:16},{},{final:16,live:0,remaining:0}]){
+    const pulse=groupFieldPulse(week(o),{now:NOW});
+    assert.equal(pulse.delayed??false,false,`${JSON.stringify(o)}: not delayed`);
+  }
+  const behind=groupFieldPulse(week({},{feed:{...pickem().feed,fetchedAt:iso(NOW-90000)}}),{now:NOW});
+  assert.deepEqual([behind.state,behind.delayed,behind.status],['ready',true,'DELAYED']);
+  assert.match(groupFieldPulseHtml(week({},{feed:{...pickem().feed,fetchedAt:iso(NOW-90000)}}),{now:NOW}),/Last verified standings \(DELAYED\)\./);
+  assert.doesNotMatch(groupFieldPulseHtml(week({}),{now:NOW}),/Last verified standings/,'an ordinary week in progress carries no such caption');
+  // The chip of a week that has not started is quiet: it adds no note under facts that already say it.
+  const html=overviewHtml({pickem:pickem({games:{total:16,final:0,void:0,live:0,remaining:16}}),survivor:survivor()},{now:NOW});
+  assert(html.includes('<span class="dash-status tone-idle">NOT STARTED</span>')&&!html.slice(0,html.indexOf('data-dash-contest="survivor"')).includes('dash-contest-note'),'no second line repeating the facts');
+});
+await check('the page part writes the Standings title as the week changes, and only when it changes',async()=>{
+  const p=await page();
+  const title=()=>p.doc.getElementById('dash-standings-title');
+  assert.equal(title().textContent,'Live Standings','a week in progress');
+  const writes=[];let value=title().textContent;Object.defineProperty(title(),'textContent',{get:()=>value,set:v=>{writes.push(v);value=v},configurable:true});
+  p.update('pickem');p.update('pickem');assert.deepEqual(writes,[],'refreshes that change nothing write nothing, so the heading is not announced again');
+  p.answers.pickem=()=>pickemFresh({games:{total:16,final:0,void:0,live:0,remaining:16}});p.update('pickem');
+  assert.equal(title().textContent,'Standings');assert.equal(p.text('[data-dash-contest="pickem"] .dash-status'),'NOT STARTED');
+  p.answers.pickem=()=>pickemFresh({games:{total:16,final:16,void:0,live:0,remaining:0}});p.update('pickem');
+  assert.equal(title().textContent,'Final Standings');assert.equal(p.text('[data-dash-contest="pickem"] .dash-status'),'FINAL');
+  assert.deepEqual(writes,['Standings','Final Standings'],'one write for each change');
+  assert.equal(p.doc.querySelector('[data-dash-section="standings"]').getAttribute('aria-labelledby'),'dash-standings-title','the section is still named by its heading');
+});
+
 assert.equal(failures.length,0,`Home dashboard regressions failed (${failures.length}):\n  ${failures.join('\n  ')}`);
-console.log('Home dashboard regressions passed: default layout, validated and restored preferences (corrupt, old and absent storage included), expand and collapse, show and hide, reordering, density, independent contest statuses and summaries from the apps’ snapshots, Survivor freshness on Home, feed failure and recovery, no timers, accessibility, and the Home share menu through share-ui.js');
+console.log('Home dashboard regressions passed: default layout, layout presets, validated, migrated (v1) and restored preferences (corrupt, old and absent storage included), expand and collapse, show and hide, reordering, density, independent contest statuses and summaries from the apps’ snapshots, Survivor freshness on Home, feed failure and recovery, no timers, accessibility, and the Home share menu through share-ui.js');

@@ -16,7 +16,7 @@ import {STORAGE_KEY,PREFERENCES_VERSION,TIME_ZONE,STATUS_FILTERS,STATUS_LABELS,K
   LABELS_KEY,LABEL_MODES,LABEL_MAX,NARROW_SCREEN,shortLabels,labelMap,defaultLabels,readLabels,writeLabels,disagreement,filterDisagreements,emptyDisagreements,
   slateHasLive,defaultSlateOpen,slateOpen,nextSlateStates,setSlateOpen,slateSummary,slateSummaryHtml,slateHtml,slatesBarHtml,
   SLATES_KEY,SLATES_VERSION,SLATE_NAME,slateKeyOf,slateKeyLabel,slatesShown,filterSlates,toggleSlates,normalizeSlates,readSlates,writeSlates,
-  slatesLabel,shownSlateNames,slatesFallbackNote,slatePanelHtml} from './picks-mobile.js';
+  slatesLabel,shownSlateNames,slatesFallbackNote,slatePanelHtml,effectiveKind} from './picks-mobile.js';
 
 const failures=[];
 const check=async(name,fn)=>{try{await fn()}catch(error){failures.push(`${name}: [${error?.code||error?.name}] ${error?.message||error}`)}};
@@ -1756,6 +1756,105 @@ await check('small-screen layout and desktop fallback, as the stylesheet and the
   assert(css.includes('.pm-dialog{width:min(420px,calc(100vw - 24px));max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);')&&/\.pm-dialog\{[^}]*overflow:auto/.test(css),'a panel fits the screen and scrolls inside');
   assert(css.includes('.pm-entry{display:grid;grid-template-columns:auto minmax(0,1fr);')&&css.includes('.pm-entry-copy{display:flex;flex-direction:column;min-width:0}'),'a panel row never overflows');
   assert(!/\.pm-select|<select/.test(css),'no selector styles left behind');
+});
+// ---- Halted and unverified games (the report's decision 3). The page says what more it knows of a game with two facts,
+// haltedAs (the word the feed gave a game it halted) and stopped (it reports a problem with the game or holds it); a snapshot
+// without them is read exactly as every test above reads it. A halted game is said by its own word, is not listed as live,
+// upcoming or final, shows no kickoff, is never hidden by a filter and is counted apart.
+const halted=(i,away,home,word,o={})=>game(i,away,home,{kickoff:'2026-09-27T17:00:00Z',date:'2026-09-27',kind:'upcoming',status:word,detail:word,
+  issue:`${away}-${home}: game halted (STATUS_${word.toUpperCase()}), not graded; awaiting a pool ruling or official resolution`,haltedAs:word,stopped:true,...o});
+const lost=(i,away,home,o={})=>game(i,away,home,{kickoff:'2026-09-27T17:00:00Z',date:'2026-09-27',kind:'live',status:'3rd 7:41',detail:'3rd 7:41',awayScore:14,homeScore:10,
+  issue:`${away}-${home}: duplicate events ignored`,stopped:true,...o});
+await check('what a game is, as its card says it: halted, not verified, or the NFL fact; a snapshot that does not say is read as it always was',()=>{
+  assert.deepEqual(KINDS,['void','hold','final','tie','live','upcoming'],'the snapshot’s kinds are what they were');
+  const was=GAMES()[10];
+  assert.deepEqual([was.kind,was.issue!==null,'haltedAs' in was,'stopped' in was],['live',true,false,false],'the fixture is an older page’s snapshot: a live game with a flag');
+  assert.equal(effectiveKind(was),'live','read as it always was: live, with the page’s flag');
+  assert.equal(effectiveKind(halted(0,'SEA','SF','Postponed')),'halted','postponed (the grid calls it upcoming)');
+  assert.equal(effectiveKind(halted(0,'SEA','SF','Suspended',{kind:'live',awayScore:7,homeScore:13})),'halted','suspended (the grid calls it live)');
+  assert.equal(effectiveKind(halted(0,'SEA','SF','Canceled')),'halted');assert.equal(effectiveKind(halted(0,'SEA','SF','Forfeit')),'halted');
+  assert.equal(effectiveKind(lost(0,'SEA','SF')),'unverified','last seen in progress, and the page cannot verify it now');
+  assert.equal(effectiveKind(game(0,'SEA','SF',{stopped:true,issue:'SEA-SF: expected game missing from feed'})),'upcoming','a scheduled game that is not verified is still scheduled');
+  assert.equal(effectiveKind(game(0,'SEA','SF',{kind:'live',stopped:false})),'live','a game being played');
+  for(const kind of ['void','hold'])assert.equal(effectiveKind(halted(0,'SEA','SF','Postponed',{kind})),kind,`a ruling (${kind}) outranks the halt`);
+  for(const bad of ['',null,undefined,5,{},[]])assert.equal(effectiveKind(halted(0,'SEA','SF','Postponed',{haltedAs:bad})),'upcoming',`a haltedAs that is not a word is not one: ${JSON.stringify(bad)}`);
+  assert.equal(effectiveKind(null),undefined);assert.equal(effectiveKind({}),undefined);
+});
+await check('a halted game: its own word on the card, aloud and drawn; no kickoff; not graded; neither live nor upcoming',()=>{
+  const WORDS=[['Postponed','upcoming'],['Suspended','live'],['Canceled','upcoming'],['Forfeit','upcoming']];
+  for(const [word,kind] of WORDS){
+    const g=halted(3,'SEA','SF',word,{kind,...(kind==='live'?{awayScore:7,homeScore:13}:{})}),summary=summaryHtml(g,NAMES,{time:'4:05 PM EDT'}),card=cardHtml(g,NAMES,{time:'4:05 PM EDT'});
+    assert(card.startsWith(`<article class="pm-card pm-kind-halted" data-game="3" aria-label="SEA at SF, ${word.toUpperCase()}">`),`${word}: said aloud as ${word.toUpperCase()}`);
+    assert(summary.startsWith(`<span class="pm-top"><span class="pm-status pm-status-halted">${word.toUpperCase()}</span><span class="pm-flag pm-flag-issue">NOT GRADED</span><span class="pm-chevron"`),`${word}: the first thing drawn is its word and that it is not graded; no time, no clock`);
+    assert.doesNotMatch(card,/4:05|pm-moment|\bLIVE\b|UPCOMING|pm-status-live|pm-status-upcoming|pm-kind-live|pm-kind-upcoming|NOT VERIFIED/,`${word}: no old kickoff, and neither live, upcoming nor flagged as unverified besides`);
+    assert.equal(summary.includes(kind==='live'?'<span class="pm-score">13</span>':'pm-score'),kind==='live',`${word}: a suspended game keeps its score as it stood; a game never played has none`);
+  }
+  // The page's own warning is the reason, and the card says the filters never hide it.
+  const open=detailsHtml(halted(3,'SEA','SF','Postponed'),NAMES);
+  assert(open.includes('<div class="pm-whys"><span class="pm-why pm-why-issue"><b>Postponed</b>SEA-SF: game halted (STATUS_POSTPONED), not graded; awaiting a pool ruling or official resolution · not graded · listed in every status filter</span></div>'),open);
+  assert(detailsHtml(halted(3,'SEA','SF','Postponed',{issue:null}),NAMES).includes('<b>Postponed</b>The feed reports this game halted · not graded'),'without the warning’s text it still says why');
+  // Escaped: the word comes from a snapshot. It is capitalised in the status and the spoken name and not in the details, so the
+  // check does not depend on letter case, and it counts every place the word is drawn: each must be text, none may be a tag.
+  const hostile=halted(3,'SEA','SF','<img src=x onerror=alert(1)>'),html=cardHtml(hostile,NAMES,{});
+  for(const [where,markup] of [['the card',html],['its summary',summaryHtml(hostile,NAMES,{})],['its details',detailsHtml(hostile,NAMES)]]){
+    const drawn=(markup.match(/img src=x/gi)||[]).length;
+    assert(drawn>0,`${where} says the word`);
+    assert.doesNotMatch(markup,/<img src=x/i,`${where}: the word never becomes a tag, in any letter case`);
+    assert.equal((markup.match(/&lt;img src=x/gi)||[]).length,drawn,`${where}: every place the word is drawn is escaped`);
+  }
+  assert(html.includes('&lt;IMG SRC=X ONERROR=ALERT(1)&gt;'),'drawn as text, in capitals');
+  // A game with no haltedAs keeps every word and flag it had.
+  assert(summaryHtml(game(3,'WAS','PHI',{issue:'WAS-PHI: expected game missing from feed',stopped:true}),NAMES,{time:'4:25 PM EDT'}).includes('<span class="pm-moment">4:25 PM EDT</span><span class="pm-status pm-status-upcoming">UPCOMING</span><span class="pm-flag pm-flag-issue">NOT VERIFIED</span>'),'upcoming with the page’s flag, as it always was');
+});
+await check('a game last seen in progress that the page cannot verify: NOT VERIFIED, never LIVE, with the clock last verified',()=>{
+  const g=lost(10,'DET','CHI'),summary=summaryHtml(g,NAMES,{time:'1:00 PM EDT'}),card=cardHtml(g,NAMES,{time:'1:00 PM EDT'});
+  assert(card.includes('class="pm-card pm-kind-unverified"')&&card.includes('aria-label="DET at CHI, NOT VERIFIED"'),'said aloud as NOT VERIFIED');
+  assert(summary.startsWith('<span class="pm-top"><span class="pm-moment">3rd 7:41</span><span class="pm-status pm-status-unverified">NOT VERIFIED</span><span class="pm-chevron"'),'the clock last verified, then the word; the word is not said twice');
+  assert.doesNotMatch(card,/\bLIVE\b|pm-status-live|pm-kind-live|pm-flag-issue/,'not LIVE, and no second flag');
+  assert(detailsHtml(g,NAMES).includes('<b>Not verified</b>DET-CHI: duplicate events ignored · shown as last verified, not as being played · listed in every status filter'));
+  assert(summaryHtml(lost(10,'DET','CHI',{detail:null}),NAMES,{}).startsWith('<span class="pm-top"><span class="pm-status pm-status-unverified">'),'with no clock verified it shows none, and never the word LIVE');
+});
+await check('filters and counts: halted and unverified games are never hidden, never counted as final, live or upcoming, and the note says which are shown',()=>{
+  const games=[game(0,'DEN','KC',{kind:'final',winner:'DEN'}),game(1,'NYJ','NE',{kind:'live'}),game(2,'WAS','PHI'),halted(3,'SEA','SF','Postponed'),halted(4,'GB','MIN','Suspended',{kind:'live'}),lost(5,'DET','CHI')];
+  assert.deepEqual(statusCounts(games),{all:6,final:1,live:1,upcoming:1,exceptions:3,halted:2,unverified:1},'counted apart; the extra keys only when there is one');
+  assert.deepEqual(statusCounts(GAMES()),{all:12,final:2,live:2,upcoming:6,exceptions:2},'an ordinary week’s counts are exactly as they were');
+  assert.deepEqual(statusCounts([halted(3,'SEA','SF','Postponed')]),{all:1,final:0,live:0,upcoming:0,exceptions:1,halted:1});
+  for(const status of ['all','final','live','upcoming'])assert.deepEqual(filterGames(games,status).filter(g=>g.stopped).map(g=>g.index),[3,4,5],`${status}: the stopped games are listed`);
+  assert.deepEqual(filterGames(games,'live').map(g=>g.index),[1,3,4,5],'Live: the game being played, and the three that are not, which ride along');
+  assert.deepEqual(filterGames(games,'upcoming').map(g=>g.index),[2,3,4,5]);assert.deepEqual(filterGames(games,'final').map(g=>g.index),[0,3,4,5]);
+  for(const kind of ['halted','unverified'])for(const status of ['all','final','live','upcoming','bogus'])assert.equal(matchesStatus(kind,status),true,`${kind} in ${status}`);
+  assert.deepEqual(filterDisagreements(games,['D.C.','DJS'],true).map(g=>g.index),[3,4,5],'Disagreements only keeps them too, as it keeps VOID and HOLD (D.C. and DJS agree on every game of the fixture)');
+  // The note names what is shown whatever the filter, and no state that is not there.
+  const note=(counts,status='live')=>filterNote(NAMES,NAMES,status,counts,3);
+  assert.equal(note({all:6,final:1,live:1,upcoming:1,exceptions:2}),'All 4 entries · 3 of 6 games · Live · 2 VOID/HOLD shown in every status filter','VOID and HOLD alone: word for word what it was');
+  assert.equal(note({all:6,final:1,live:1,upcoming:1,exceptions:1,halted:1}),'All 4 entries · 3 of 6 games · Live · 1 HALTED shown in every status filter');
+  assert.equal(note({all:6,final:1,live:1,upcoming:1,exceptions:1,unverified:1}),'All 4 entries · 3 of 6 games · Live · 1 NOT VERIFIED shown in every status filter');
+  assert.equal(note({all:6,final:1,live:1,upcoming:1,exceptions:5,halted:2,unverified:1}),'All 4 entries · 3 of 6 games · Live · 5 VOID/HOLD/HALTED/NOT VERIFIED shown in every status filter');
+  assert.equal(filterNote(NAMES,NAMES,'live',{all:6,final:1,live:1,upcoming:1,exceptions:1,halted:1},3,'','',true),'All 4 entries · 3 of 6 games · Live · Disagreements only · 1 HALTED shown in every filter');
+  // A slate counts a halted game once, as halted (its word says what is wrong), and a game in progress that is not verified as NOT VERIFIED.
+  const slate={games:games.map(game=>({game}))},sum=slateSummary(slate);
+  assert.deepEqual(sum,{all:6,live:1,final:1,tie:0,upcoming:1,void:0,hold:0,halted:2,review:0,issue:1,tiebreak:false});
+  assert.deepEqual(slateSummary({games:GAMES().map(game=>({game}))}).halted,undefined,'no halted key in an ordinary slate');
+  assert(slateSummaryHtml(slate).includes('<span class="pm-slate-pill pm-slate-pill-halted">2 HALTED</span><span class="pm-slate-pill pm-slate-pill-issue">1 NOT VERIFIED</span>'),'the collapsed slate still shows what needs a look');
+  assert.equal(slateHasLive({games:[{game:halted(3,'SEA','SF','Suspended',{kind:'live'})},{game:lost(5,'DET','CHI')}]}),false,'neither opens its slate as a live game would');
+  assert.equal(slateHasLive({games:[{game:game(1,'NYJ','NE',{kind:'live'})}]}),true);
+});
+await check('the booted board: the Live filter and its count are the games being played, a halted game rides along in every filter with its word, the note names it',async()=>{
+  const p=await page();
+  p.answers.picks=()=>snapshot({games:[game(0,'DEN','KC',{kickoff:'2026-09-27T17:00:00Z',kind:'final',status:'FINAL',detail:'Final',awayScore:24,homeScore:17,winner:'DEN'}),
+    game(1,'NYJ','NE',{kickoff:'2026-09-27T17:00:00Z',kind:'live',status:'3rd 7:41',detail:'3rd 7:41',awayScore:10,homeScore:7}),
+    halted(2,'SEA','SF','Suspended',{kind:'live',awayScore:7,homeScore:13}),halted(3,'GB','MIN','Postponed'),game(4,'WAS','PHI',{kickoff:'2026-09-27T20:25:00Z'})]});
+  p.update('pickem');
+  assert.deepEqual(p.counts(),{all:'5',final:'1',live:'1',upcoming:'1'},'one game is being played; the suspended and the postponed are in neither count');
+  assert.equal(p.note(),'All 4 entries · 5 of 5 games · 2 HALTED shown in every status filter');
+  p.segment('live').click();
+  assert.deepEqual(p.shown(),[1,2,3],'Live: the game being played, then the two that are not');
+  const spokenCards=p.cards().map(c=>c.getAttribute('aria-label'));
+  assert.deepEqual(spokenCards,['NYJ at NE, LIVE','SEA at SF, SUSPENDED','GB at MIN, POSTPONED'],'said aloud as drawn');
+  assert.equal(p.note(),'All 4 entries · 3 of 5 games · Live · 2 HALTED shown in every status filter');
+  p.segment('upcoming').click();assert.deepEqual(p.shown(),[2,3,4]);
+  p.segment('final').click();assert.deepEqual(p.shown(),[0,2,3]);
+  assert.equal(p.doc.querySelectorAll('.pm-kind-live').length,0,'in Final: no card is drawn as live');
 });
 await check('a page without the mobile markup is left alone',async()=>{
   const doc=makeDocument('<div class="other"><div id="gamegrid"></div></div>');

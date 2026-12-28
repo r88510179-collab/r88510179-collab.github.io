@@ -1132,7 +1132,14 @@ async function bootAdmin({rows=[]}={}){
   return{$,db,net,
     choose:name=>{$('file').files=[new File([name],name,{type:'application/pdf'})];return $('file').dispatch('change')},
     count:value=>{$('totalEntries').value=value;return Promise.all([$('totalEntries').dispatch('input'),$('totalEntries').dispatch('change')])},
-    parse:()=>$('parseBtn').dispatch('click'),
+    parse:async(approve=true)=>{
+      await $('parseBtn').dispatch('click');
+      if(approve&&$('tiebreakGame').onchange&&!$('review').hidden){
+        const tb=$('tiebreakGame');
+        tb.value=String((tb.innerHTML.match(/<option value="[0-9]+"/g)||[]).length-1);tb.onchange();
+        $('allowDisclosure').checked=true;$('allowDisclosure').onchange();
+      }
+    },
     publish:()=>$('publishBtn').dispatch('click'),
     writes:()=>db.log.filter(op=>op!=='select').length};
 }
@@ -1498,6 +1505,11 @@ async function bootAdmin({rows=[]}={}){
   assert.equal(t.$('weekChoice').hidden,false);
   assert.match(t.$('validation').innerHTML,new RegExp(countMismatch(5,6)),'week 3 has five entries');
   t.$('detectedWeek').value='2';await t.$('detectedWeek').onchange();
+  assert.equal(t.$('tiebreakGame').value,'');assert.equal(t.$('allowDisclosure').checked,false);
+  await t.publish();assert.equal(t.writes(),0,'no silent default even when the handler is invoked directly');
+  t.$('tiebreakGame').value='0';t.$('tiebreakGame').onchange();
+  await t.publish();assert.equal(t.writes(),0,'designation alone does not authorize disclosure');
+  t.$('allowDisclosure').checked=true;t.$('allowDisclosure').onchange();
   assert.match(t.$('validation').innerHTML,/Full-field regular Pick'em data validated · 6 entries/);
   await t.publish();
   const row=t.db.rows.find(r=>r.week===2);
@@ -1809,9 +1821,9 @@ async function atInstant(iso,run){
   // configuration. B does not report success: the outcome is not confirmed, nothing is retried, A's row is left exactly
   // as stored, and B must read and validate again.
   const instant='2026-09-25T18:00:00.000Z';
-  const anotherTiebreak=async b=>{await b.count('6');await b.choose('six.pdf');await b.parse();b.$('tiebreakGame').value='3';b.$('tiebreakGame').onchange()};
+  const anotherTiebreak=async b=>{await b.count('6');await b.choose('six.pdf');await b.parse();b.$('tiebreakGame').value='3';b.$('tiebreakGame').onchange();b.$('allowDisclosure').checked=true;b.$('allowDisclosure').onchange()};
   // A second legitimate configuration with a different tiebreak still exercises same-revision identity conflicts.
-  const anotherValidTiebreak=async b=>{await b.count('6');await b.choose('six.pdf');await b.parse();b.$('tiebreakGame').value='4';b.$('tiebreakGame').onchange()};
+  const anotherValidTiebreak=async b=>{await b.count('6');await b.choose('six.pdf');await b.parse();b.$('tiebreakGame').value='4';b.$('tiebreakGame').onchange();b.$('allowDisclosure').checked=true;b.$('allowDisclosure').onchange()};
   const variants=[
     ['replacement, another tiebreak game',lockedWeek2(3),anotherTiebreak,(theirs,mine)=>{assert.equal(theirs.tiebreakGameIndex,14);assert.equal(mine.tiebreakGameIndex,3)}],
     ['replacement, different validated tiebreak',lockedWeek2(3),anotherValidTiebreak,(theirs,mine)=>{assert.equal(theirs.tiebreakGameIndex,14);assert.equal(mine.tiebreakGameIndex,4)}],
@@ -2019,7 +2031,7 @@ async function atInstant(iso,run){
     assert(field,'an #absenceConfirm textarea');
     assert.match(adminHtml,/<label for="absenceConfirm">Absent games/);
     assert.match(adminHtml,/WEEK N AWAY @ HOME ABSENT/,'the help text names the exact confirmation format');
-    assert.match(adminHtml,/<script type="module" src="admin\.js\?v=19"><\/script>/);
+    assert.match(adminHtml,/<script type="module" src="admin\.js\?v=20"><\/script>/);
   });
   await regression('without a typed exception, an absent sheet game still blocks: the old error plus the exact phrase to type',async()=>{
     const t=await readWith();

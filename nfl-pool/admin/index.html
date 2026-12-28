@@ -39,13 +39,20 @@
 <section id="review" class="admin-card" hidden>
   <div class="section-head"><div><h2>3. Review before publishing</h2><p id="reviewTitle"></p></div></div><div id="validation" class="validation"></div>
   <div class="review-grid"><div><h3>Tracked entries</h3><div class="table-scroll"><table class="admin-table"><thead><tr><th>Entry</th><th>Picks</th><th>TB</th></tr></thead><tbody id="entryReview"></tbody></table></div></div><div><h3>Matchup number key</h3><div class="table-scroll games-scroll"><table class="admin-table"><thead><tr><th>#</th><th>Away</th><th></th><th>Home</th><th>Date</th></tr></thead><tbody id="gameReview"></tbody></table></div></div></div>
-  <div class="publish-box"><div class="field"><label for="tiebreakGame">Designated tiebreak game</label><select id="tiebreakGame"></select><small>Defaults to the last matchup in the sheet. Change it here if the pool sheet uses another game.</small></div><label class="replace"><input id="replaceLocked" type="checkbox"> Replace this week if it is already locked <span>(corrections only)</span></label><button id="publishBtn" class="publish" disabled>Publish & lock week</button><div id="publishResult" hidden><a id="trackerLink" class="tracker-link" href="../">Open published week →</a></div></div>
+  <div class="publish-box"><div class="field"><label for="tiebreakGame">Designated tiebreak game</label><select id="tiebreakGame"></select><small>Choose the game printed on the organizer’s sheet. If it is unclear, stop.</small></div><label class="replace"><input id="allowDisclosure" type="checkbox"> I verified the roster, game and deadline. The rules allow public display of these tracked names, anonymous picks and predictions now.</label><small>Give each participant their field number privately. Confirm it again after any new publication.</small><label class="replace"><input id="replaceLocked" type="checkbox"> Replace this week if it is already locked <span>(corrections only)</span></label><button id="publishBtn" class="publish" disabled>Publish & lock week</button><div id="publishResult" hidden><a id="trackerLink" class="tracker-link" href="../">Open published week →</a>
+    <details id="aliasLookup"><summary>Private field number lookup</summary>
+      <label for="aliasName">Name exactly as printed on this sheet</label>
+      <input id="aliasName" autocomplete="off" autocorrect="off" spellcheck="false">
+      <button type="button" id="findAlias">Find field number</button>
+      <output id="aliasResult" aria-live="polite"></output>
+      <small>Only for the revision shown. Share the number privately, then close this lookup.</small>
+    </details></div></div>
 </section>
 <div id="message" class="notice" hidden></div>
 <footer class="admin-foot">The uploaded file is parsed locally. Only the validated weekly configuration and file fingerprint are stored; the source file itself is not uploaded.</footer>
 </main>
 <script src="../score-feed-proxy.js?v=2"></script>
-<script type="module" src="admin.js?v=19"></script>
+<script type="module" src="admin.js?v=20"></script>
 <script type="module" src="pool-alerts-admin.js?v=1"></script>
 <script src="../pwa.js?v=1" defer></script>
 </body>

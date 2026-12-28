@@ -1,0 +1,20 @@
+html:root {--pc-accent:#374452;--pc-accent-ink:#314357;--pc-info:#435568;--ff-gold:#775000;--ff-focus:#1656a0}
+@media(prefers-color-scheme:dark){html:root:not([data-theme="light"]){--pc-accent:#445362;--pc-accent-ink:#c4d6e8;--pc-info:#b6c3cd;--ff-gold:#ffd371;--ff-focus:#96caff}}
+html:root[data-theme="dark"]{--pc-accent:#445362;--pc-accent-ink:#c4d6e8;--pc-info:#b6c3cd;--ff-gold:#ffd371;--ff-focus:#96caff}
+#overallLead,#overallField{box-sizing:border-box;background:var(--pc-surface,Canvas);color:var(--pc-ink,CanvasText);font:500 15px/1.4 var(--pc-text,system-ui);font-variant-numeric:tabular-nums;overflow-wrap:anywhere;padding:10px 14px;min-width:0}
+#overallLead{position:sticky;top:0;z-index:12;border-bottom:1px solid currentColor;font-size:13px;max-height:36dvh;overflow:auto}
+#overallLead[hidden],#overallField[hidden],#overallLead button[hidden],body[data-view="survivor"] #overallLead{display:none}
+#overallLead button,#overallField button{width:100%;text-transform:none;letter-spacing:normal;background:none;color:inherit;font:inherit;text-align:left;padding:9px 3px;border:0;border-radius:0;min-height:44px;cursor:pointer;white-space:normal}
+#overallLead button,#overallField button.first{color:var(--ff-gold);font-weight:800}
+#overallLead button{font-size:15px;padding:3px 0}
+#overallLead div{font-weight:700}
+#overallField,#stand-title{scroll-margin-top:36dvh}
+#overallField h2{font-size:24px;margin:0 0 8px}
+#overallField .ff-tools{display:grid;grid-template-columns:1.3fr 1fr;gap:8px}
+#overallField :is(input,select){width:100%;min-width:0;min-height:44px;padding:6px;font-size:16px;background-color:inherit;color:inherit;border:1px solid;border-radius:3px}
+#overallField input::placeholder{color:var(--pc-ink-3,GrayText);opacity:1}
+#overallField p{font-size:13px}
+#overallField .ff-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 8px;border-top:1px solid var(--pc-hair,GrayText);scroll-margin-top:36dvh}
+#overallField small{grid-column:1/-1;color:var(--pc-ink-2,CanvasText);font-size:13px}
+#overallField .ff-row[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--ff-focus);padding-inline:8px}
+#overallField :focus-visible,#overallLead :focus-visible{outline:3px solid var(--ff-focus);outline-offset:1px}
