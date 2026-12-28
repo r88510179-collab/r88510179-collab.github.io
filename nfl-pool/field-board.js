@@ -24,8 +24,9 @@ export function fieldBoard(pane,strip,group='My entries',home=null) {
   summary.setAttribute('aria-live','polite')
   let model=null,selected=null,own=null,chosen=null,live=null,print='',all=false,drawn=''
   const stars=new Set(), nodes=new Map(), ifs=new Map()
-  // Motion is paused for both pictures at once, for this visit, and when first place passes in either the strip is told: its
-  // one line gets one quiet mark (field-board.css) and stays one line.
+  // Motion is paused for both pictures at once, for this visit: the track, a score being told and the tour each of them makes
+  // of itself, by the one control. When first place passes in either the strip is told: its one line gets one quiet mark
+  // (field-board.css) and stays one line. The strip itself never moves.
   const motion=raceMotion(doc.defaultView||{},()=>{track.flow();mini?.flow()})
   // The strip, like the race under it, keeps the last holder of first place in sight until the gold passes: kept is for the eye
   // alone, and the line that is read says the new holder from the first moment. handed: how the strip read before this draw,
@@ -107,7 +108,9 @@ export function fieldBoard(pane,strip,group='My entries',home=null) {
     strip.setAttribute('data-state',model.state)
     update(summary,pick?.picks?'Following '+pick.name+(pick.rank==null?'':': '+placeWords(pick,ties)+(pick.lead?'':', '+behindWords(pick))):'')
     const kick=drawGames()
-    track.draw(model,{chosen,stars,print,kick,games:live?.games});mini?.draw(model,{print,kick,games:live?.games})
+    // Both pictures are handed the games, for the tour each makes of itself. The full race is handed "what if" as well, which
+    // its tour asks of the games being played, to say on each plate what a win would do; Home has no room to show that.
+    track.draw(model,{chosen,stars,print,kick,games:live?.games,whatIf:live?.whatIf?whatIf:null});mini?.draw(model,{print,kick,games:live?.games})
     const q=input.value.trim().toLowerCase(), f=filter.selectedIndex
     const matches=rows.filter(r=>r.name.toLowerCase().includes(q)&&
       (!f||f===1&&stars.has(r.id)||f===2&&r.mine||f===3&&r.lead))

@@ -44,6 +44,7 @@ body[data-pool-state="loading"]:not([data-view="survivor"]) #overallLead[hidden]
 .rt-pause{flex:none;display:flex;align-items:center;justify-content:flex-end;gap:6px;min-width:44px;min-height:44px;margin:0;padding:0 0 0 8px;border:0;border-radius:0;background:none;color:var(--pc-ink-2,CanvasText);font:700 11px/1 var(--pc-text,system-ui);letter-spacing:.08em;text-transform:uppercase;cursor:pointer}
 .rt-pause::before{content:"";box-sizing:border-box;width:9px;height:11px;border-inline:3px solid currentColor}
 .rt[data-flow="held"] .rt-pause::before{width:0;height:0;border:solid transparent;border-width:6px 0 6px 10px;border-left-color:currentColor}
+.rt[data-tour="held"] .rt-pause::before{width:0;height:0;border:solid transparent;border-width:6px 0 6px 10px;border-left-color:currentColor}
 .rt-meter{position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--pc-accent,currentColor);transform:scaleX(0);transform-origin:0 50%;pointer-events:none}
 .rt-plot{position:relative;margin-top:2px}
 /* First place: who holds it, and the one gold plate that marks the finish. */
@@ -123,6 +124,53 @@ body[data-pool-state="loading"]:not([data-view="survivor"]) #overallLead[hidden]
 @keyframes rt-set{from{transform:scale(1.2)}}
 @keyframes rt-stroke{from{transform:scaleY(0)}}
 @keyframes rt-under{from{transform:scaleX(0)}55%{transform:none;opacity:1}to{opacity:0}}
+/* ---- The tour (field-track.js sets each mark: data-tour for the part of a stop, and the camera's place as --rt-x, --rt-y and
+   --rt-s). Left to itself the race shows itself round. 'pick': the whole race, and a frame set on what comes next. 'go': the
+   scene, which is everything drawn, is moved and enlarged as one until that thing fills the room over the words, and the words
+   come up: a name, one large fact, a short line. 'hold': it stands. 'back': the whole race again. The scene is cut to the
+   picture's own box, the words stand inside that box, and only a transform and an opacity ever change: no height moves, here
+   or under it. At a stop the scene is simply drawn at its size, with no animation left on it, so its letters are sharp. While
+   the camera is away the scene takes no press; a touch brings the whole race back first (field-track.js).
+   Where motion is not welcome none of this is ever seen: every rule that shows or moves it is inside the wish for motion. */
+.rt[data-tour] .rt-plot{overflow:clip}
+.rt-view{position:relative;transform-origin:0 0}
+.rt:is([data-tour="go"],[data-tour="hold"],[data-tour="back"],[data-tour="home"]) .rt-view{pointer-events:none}
+@media(prefers-reduced-motion:no-preference){.rt[data-tour] .rt-view{transition:transform var(--rt-t,.4s) cubic-bezier(.45,0,.2,1)}}
+@media(prefers-reduced-motion:no-preference){.rt:is([data-tour="go"],[data-tour="hold"]) .rt-view{transform:translate(var(--rt-x,0px),var(--rt-y,0px)) scale(var(--rt-s,1))}}
+.rt-clock{position:absolute;width:0;height:0;opacity:0;pointer-events:none}
+/* The frame on what the camera picks next: set down once on the whole race, and gone as the camera leaves. */
+.rt-pick{position:absolute;box-sizing:border-box;border:2px solid var(--pc-ink,CanvasText);opacity:0;pointer-events:none}
+@media(prefers-reduced-motion:no-preference){.rt[data-tour="pick"] .rt-pick{animation:rt-lock .5s cubic-bezier(.2,.7,.2,1) .15s both}}
+@media(prefers-reduced-motion:no-preference){.rt[data-tour="go"] .rt-pick{animation:rt-out .4s ease-in both}}
+/* The words of a stop, over the foot of the picture, as tall as field-track.js says (--rt-cap): 160px at least where the
+   camera goes close, more where a plate needs less room than that leaves, and the box of the dots (119px) where the camera
+   stays on the whole race, so that every lane is in sight over them; there they are set smaller. Along its top a line is the
+   whole track, first place at its gold end, and the dark part of it is what is in sight; along its foot a line fills while the
+   stop is held. Gold is for first place alone: the fact of a stop that is first place. */
+.rt-stop{position:absolute;left:0;right:0;bottom:0;display:flex;flex-direction:column;justify-content:center;box-sizing:border-box;height:var(--rt-cap,160px);padding:14px 0 4px;border-top:2px solid var(--pc-ink,CanvasText);background:var(--pc-surface,Canvas);opacity:0;pointer-events:none}
+.rt-stop>b{display:block;color:var(--pc-ink-2,CanvasText);font:400 26px/28px var(--pc-display,inherit);letter-spacing:.03em;text-transform:uppercase;white-space:nowrap}
+.rt-stop>strong{display:block;font:400 56px/56px var(--pc-display,inherit);letter-spacing:.02em;text-transform:uppercase;white-space:nowrap}
+.rt-stop>span{display:block;margin-top:4px;font-size:17px;font-weight:600;line-height:23px}
+.rt-stop.is-first>strong{color:var(--ff-gold)}
+.rt-stop[data-kind="wide"]{padding:11px 0 4px}
+.rt-stop[data-kind="wide"]>b{font:700 13px/16px var(--pc-text,system-ui);letter-spacing:.06em}
+.rt-stop[data-kind="wide"]>strong{font-size:42px;line-height:42px}
+.rt-stop[data-kind="wide"]>span{margin-top:2px;font-size:15px;line-height:20px}
+@media(max-width:400px){.rt-stop>strong{font-size:46px;line-height:46px}.rt-stop>span{font-size:15px;line-height:20px}}
+.rt-where{position:absolute;left:0;right:0;top:5px;height:4px;background:var(--pc-hair,GrayText)}
+.rt-where::after{content:"";position:absolute;right:0;top:-2px;width:3px;height:8px;background:var(--ff-gold)}
+.rt-where>span{position:absolute;top:0;bottom:0;background:var(--pc-ink-2,CanvasText)}
+.rt-stop::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--pc-ink-2,CanvasText);transform:scaleX(0);transform-origin:0 50%}
+@media(prefers-reduced-motion:no-preference){.rt:is([data-tour="go"],[data-tour="hold"]) .rt-stop{opacity:1;pointer-events:auto;animation:rt-in .45s cubic-bezier(.2,.7,.2,1) .4s both}}
+@media(prefers-reduced-motion:no-preference){.rt[data-tour="hold"] .rt-stop::after{animation:rt-fill-a var(--rt-t,2.4s) linear both}}
+@media(prefers-reduced-motion:no-preference){.rt[data-tour="back"] .rt-stop{animation:rt-out .3s ease-in both}}
+/* A game is no place on the track. It is shown on the plates it matters to: beside each, in place of its place, the team
+   that entry has and, while the game is being played, under it where a win of that team would leave it. */
+@media(prefers-reduced-motion:no-preference){.rt[data-tags="on"] .rt-tag>span>*{opacity:0}}
+@media(prefers-reduced-motion:no-preference){.rt[data-tags="on"] .rt-tag>span::after{content:attr(data-need);position:absolute;top:50%;left:0;transform:translateY(-50%);color:var(--pc-ink,CanvasText);font-weight:700;line-height:15px;white-space:pre}}
+@media(prefers-reduced-motion:no-preference){.rt[data-tags="on"] .is-flip .rt-tag>span::after{left:auto;right:0;text-align:right}}
+@keyframes rt-lock{from{opacity:0;transform:scale(1.25)}to{opacity:1}}
+@keyframes rt-out{from{opacity:1}to{opacity:0}}
 /* On Home the same picture is smaller and all of a piece: no pile to press, one way through to the full one. */
 .rt-mini .rt-head{min-height:44px}
 .rt-mini .rt-head :is(h2,h3){font-size:24px}
@@ -138,6 +186,17 @@ body[data-pool-state="loading"]:not([data-view="survivor"]) #overallLead[hidden]
 .rt-mini .rt-crowd canvas{height:40px}
 .rt-mini .rt-say{min-height:59px;margin-top:8px;font-size:14px}
 .rt-mini{cursor:pointer}
+/* Home tours too, in the room it has: the same camera over a smaller picture, with smaller words. It moves by itself for
+   longer than five seconds, so the control that stops all motion is on Home as well, under the picture beside the sentence. */
+.rt-mini .rt-stop{padding:11px 0 2px;background:var(--pc-bg,Canvas)}
+.rt-mini .rt-stop>b{font:700 11px/14px var(--pc-text,system-ui);letter-spacing:.06em}
+.rt-mini .rt-stop>strong{font-size:34px;line-height:34px}
+.rt-mini .rt-stop>span{margin-top:2px;font-size:13px;line-height:17px}
+.rt-mini .rt-stop[data-kind="wide"]>strong{font-size:44px;line-height:46px}
+.rt-mini .rt-stop[data-kind="wide"]>span{font-size:15px;line-height:20px}
+.rt-mini.rt-tours{position:relative}
+.rt-mini.rt-tours .rt-say{padding-right:76px}
+.rt-mini .rt-pause{position:absolute;right:0;bottom:0}
 .rt-open,.rt-more{min-height:44px;padding:0 14px;border:1px solid var(--pc-ink,CanvasText);border-radius:2px;background:none;color:inherit;font:700 12px/1 var(--pc-text,system-ui);letter-spacing:.08em;text-transform:uppercase;cursor:pointer}
 .rt-open{margin-left:auto}
 .rt-more{width:100%;margin-top:12px}

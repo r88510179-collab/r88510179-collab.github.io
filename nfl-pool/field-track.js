@@ -7,6 +7,8 @@
 // It moves, and only as the model does. When a score check changes a game the change is told once, in order: the game, who moves,
 // first place if it passed to someone else, the sentence. While a game is being played the lanes run under the plates and a
 // line fills until the next check; plates and dots keep their places, so nothing moving ever says more than the scores do.
+// And left to itself it shows itself round: a camera goes from one thing to the next, close enough to read from across a table,
+// says the basics of each in a few large words and comes back to the whole race between them (the tour, below).
 //
 // Drawn with: plain elements for everything that is read or pressed (the lanes, the columns, the words), so a screen reader, a
 // keyboard and a text size setting all work, and one canvas for the dots, because six hundred of them moving at once is one
@@ -165,6 +167,9 @@ const whenWords=(iso,timeZone)=>{
   const ms=typeof iso==='string'?Date.parse(iso):NaN
   return Number.isFinite(ms)?new Intl.DateTimeFormat('en-US',{weekday:'short',hour:'numeric',minute:'2-digit',...(timeZone?{timeZone}:{})}).format(ms):''
 }
+// Where an entry would stand after one result, in the words of the lanes. The tiebreak game's own result is asked without its
+// total, which nobody knows yet, so there a shared first place is all that can be said.
+const stands=(after,id)=>{const r=after.rows.find(x=>x.id===id);return!r||r.rank==null?'unranked':r.rank===1?(after.leaders.length>1?'tied for 1st':'1st'):r.back?r.back+' behind':'level on wins'}
 export function raceGames(model,games,{whatIf=null,all=false,limit=4,timeZone}={}){
   const none={title:'',note:'',cards:[],more:0,kick:''}
   if(!Array.isArray(games))return none
@@ -184,12 +189,9 @@ export function raceGames(model,games,{whatIf=null,all=false,limit=4,timeZone}={
     const A=project?whatIf(i,'away'):null,H=project&&A?whatIf(i,'home'):null
     if(A&&H){
       projected=true
-      // Where an entry would stand, in the words of the lanes. The tiebreak game's own result is asked without its total, which
-      // nobody knows yet, so there a shared first place is all that can be said.
-      const said=(after,id)=>{const r=after.rows.find(x=>x.id===id);return!r||r.rank==null?'unranked':r.rank===1?(after.leaders.length>1?'tied for 1st':'1st'):r.back?r.back+' behind':'level on wins'}
       const groups=new Map()
       for(const r of mine){
-        const pick=r.picks[i]||'',key=[pick,said(A,r.id),said(H,r.id)].join('|')
+        const pick=r.picks[i]||'',key=[pick,stands(A,r.id),stands(H,r.id)].join('|')
         groups.set(key,[...(groups.get(key)||[]),r.name])
       }
       // One row for each group of entries the game treats alike: what each result leaves them, said once as a sentence and
@@ -272,6 +274,119 @@ export function storyLines(story){
   return[{cls:'rt-line',parts:[['span',g.length+' games changed']]},{cls:'rt-cap',parts:[['span',g.map(short).join(' · ')]]}]
 }
 
+// ---- The tour. Left to itself the race shows itself round, for somebody who only glances at it: the camera picks one thing,
+// goes close to it, a few large words say the basics about it, and it comes back to the whole race before it picks the next.
+// A stop is one name, one large fact and one short line. Every word and number is read from the model on the page and the
+// games handed over beside it, in the words of that state of the week and of no other: nothing is estimated or kept from an
+// older picture, and a game's clock is the last one the feed reported. kind is what the camera looks at: 'first' (the finish),
+// 'entry' (a plate), 'reach' (the front of the crowd), 'field' (the crowd at the start), 'lanes' (every plate: a game has no
+// place on the track, so it is shown on the entries it matters to, each marked with the team it has) and 'card' (no place at
+// all: words over the whole race). TOUR: how long each part of a stop lasts, in milliseconds. One stop is five seconds, so four
+// of them pass between two score checks; home and rest are for when somebody takes over (below).
+export const TOUR={pick:900,go:1000,hold:2400,back:700,home:400,rest:15000}
+export function tourStops(model,games,{whatIf=null,timeZone}={}){
+  if(!model)return[]
+  const stops=[],ties=tiesOf(model),mine=model.rows.filter(r=>r.mine).sort(byId),your=mine.length===4?'your four':'your entries',list=Array.isArray(games)?games:[]
+  const state=model.state,over=state==='final'||state==='recorded',old=state==='delayed',wait=state==='provisional',clear=state==='live'&&!model.hold
+  const add=(key,kind,name,fact,line,more)=>stops.push({key,kind,name,fact,line,gold:false,...more})
+  const are=names=>listed(names)+(names.length===1?' is':' are')
+  // Only a game being played is asked "and if it ended that way?": the tour says nothing of the rest.
+  const ask=model.started&&whatIf?(i,side)=>list[i]?.live&&!list[i].hold?whatIf(i,side):null:null
+  const said=raceGames(model,games,{all:true,timeZone,whatIf:ask})
+  // A game, on the plates: the team each tracked entry has and, while it is being played, where a win of that team would leave it.
+  const game=(c,has)=>{
+    const sides=[[c.sides.away,c.away],[c.sides.home,c.home]].filter(([names])=>names.length)
+    const tags=mine.map(r=>{
+      const side=r.picks?.[c.index],team=side==='away'?c.away:side==='home'?c.home:'',after=team&&c.status==='live'&&ask?ask(c.index,side):null
+      return[r.id,!team?'no pick':after?team+' win:\n'+stands(after,r.id):has[0]+' '+team]
+    })
+    return{tags,line:sides.map(([names,team])=>listed(names)+' '+has[+(names.length>1)]+' '+team+'.').join(' ')||'None of '+your+' has a pick in it.'}
+  }
+  // What kind of picture this is, where it is not simply the scores as they stand: said first, and again in each line after it.
+  if(old)add('state','card','Scores delayed','Last known','This is not the current picture.')
+  else if(wait)add('state','card','Every game is over','Provisional',['The result is not final yet.',HOLDS[model.hold]].filter(Boolean).join(' '))
+  else if(model.hold&&state!=='pre')add('state','card','Paths to first','On hold',HOLDS[model.hold]||'On hold: '+model.hold+'.')
+  const tail=over?' Official.':wait?' Not final yet.':old?' As last known.':''
+  if(!model.started){
+    // Before anything has counted nobody has a place: when the first game starts and who has whom in the games the tracked
+    // entries disagree on, or that games are under way and level.
+    const size=model.size?'All '+many(model.size,'entry','entries')+' stand level.':'No entry has picks.'
+    if(state==='pre'){
+      const t=g=>Date.parse(g.kickoff),soon=list.filter(g=>!g.final&&!g.void&&Number.isFinite(t(g))).sort((a,b)=>t(a)-t(b)),first=soon.filter(g=>t(g)===t(soon[0]))
+      add('start','field',first.length===1?first[0].teams.join(' at '):first.length?many(first.length,'game'):'The field',said.kick||'Not started',(said.kick?'First kickoff. ':'')+size)
+      for(const c of said.cards.slice(0,4)){
+        // How they divide is said in words. A number beside each team would be read as a score, and there is none yet.
+        const g=game(c,['has','have']),[most,least]=[c.sides.away.length,c.sides.home.length].sort((a,b)=>b-a)
+        add('game:'+c.index,'lanes',c.away+' at '+c.home,least?'Split '+most+' and '+least:many(c.unpicked.length,'pick')+' missing',(c.when==='Not started'?'':c.when+'. ')+g.line,{game:c.index,tags:g.tags})
+      }
+      return stops
+    }
+    add('start','field',old?'No leader':'Under way','All level',(old?'':'Nobody leads yet. ')+size+tail)
+  }else{
+    // First place: who, the record, how many share it.
+    const top=model.leaders[0],n=model.leaders.length,ours=mine.filter(r=>r.lead).map(r=>r.name)
+    if(!top)add('first','first','First place','Open','No entry with picks leads.'+tail,{gold:true})
+    else if(n===1)add('first','first',top.name,'1st · '+record(top),(over?'Finished first.':'Alone in first place.')+tail,{gold:true})
+    else add('first','first','First place',n+' tied · '+record(top),(ours.length?are(ours)+' among them.':'None of '+your+'.')+tail,{gold:true})
+    // Each tracked entry: its place, its record, how far behind, and whether first is still possible, which is said only of
+    // current scores with nothing on hold.
+    for(const r of mine){
+      if(!r.picks||r.none)add('entry:'+r.id,'entry',r.name,'No picks',r.picks?'Nothing was sent in this week.':'Not ranked this week.',{id:r.id})
+      else if(r.rank!=null){
+        const gap=r.rank===1?'':r.back?', '+many(r.back,'win')+' behind first':', level on wins with first',can=clear?OUTLOOK[r.outlook]?.[1]:''
+        add('entry:'+r.id,'entry',r.name,placeWords(r,ties),(over?'Finished ':'')+record(r)+gap+'.'+(can?' '+can:tail),{id:r.id,gold:r.lead})
+      }
+    }
+    // How many are still in it, on the same condition.
+    const alive=clear?model.rows.filter(r=>r.outlook==='Can finish first'):[],us=mine.filter(r=>r.outlook==='Can finish first').map(r=>r.name)
+    if(alive.length)add('reach','reach','Still in it',alive.length+' of '+model.size,'can still finish first. '+(us.length?are(us)+' among them.':'None of '+your+'.'),{back:Math.max(...alive.map(r=>r.back||0))})
+  }
+  // Each game being played: its score, its clock as last reported, who needs which team. A game on hold is said to be on hold
+  // and is given no score. Old scores, and a week that is over, have no game to show. In the order of the slate.
+  if(state==='live')for(const c of [...said.cards].sort((a,b)=>a.index-b.index)){
+    if(c.status==='live'){const g=game(c,['needs','need']);add('game:'+c.index,'lanes',c.when,c.away+' '+c.score[0]+' · '+c.home+' '+c.score[1],g.line,{game:c.index,tags:g.tags})}
+    else if(c.status==='hold')add('game:'+c.index,'lanes','On hold',c.away+' at '+c.home,'It counts for nobody while it is on hold.',{game:c.index,tags:[]})
+  }
+  return stops
+}
+// Where the camera stands for a stop. FRAME: the heights the sheet gives the parts of the picture (field-board.css; the full
+// race, then the small one on Home): the line over the finish, a lane, a plate in it, the dots, their box, the line under it, and
+// the room the words of a stop take at the foot of the picture (cap, at least). low: the room they take at a stop where the
+// camera stays on the whole race. In the full race that is the box of the dots, so every lane is in sight over them; the small
+// one has no such room, and there the words stand over all of it (0).
+export const FRAME=[{first:26,lane:44,plate:27,dots:78,crowd:101,axis:18,cap:160,low:119},{first:0,lane:26,plate:23,dots:40,crowd:42,axis:18,cap:100,low:0}]
+const clamp=(n,lo,hi)=>Math.min(hi,Math.max(lo,n)),tenth=n=>Math.round(n*10)/10
+// A picture with too few lanes has no room over the words for a plate to be seen in, and is not toured.
+export const tourFits=(layout,compact=false)=>{const f=FRAME[+compact];return f.first+layout.lanes.length*f.lane+f.crowd+f.axis-f.cap>=1.25*f.lane}
+// The answer: how far the picture is moved (x, y, in its own pixels) and how much larger it is drawn (s), so that what is looked
+// at fills the room over the words. The picture's own edge is never passed, so the finish stays on the right and the start on
+// the left, and a plate is never drawn more than 2.3 times its size. A plate is shown with its lane, and with the empty edge of
+// the lane on either side of it where there is one, and no more: the words take the rest (cap), so no part of the next plate,
+// of the line over the finish or of the dots is ever in sight beside it. box: what is looked at, for the mark that picks
+// it. from and span: the part of the track in sight, as shares of its width. crowd: the dots are in sight. near: the camera
+// goes somewhere; where it stays on the whole race (a game, a word about the week) the words are set smaller, to leave the lanes.
+export function tourShot(stop,layout,compact=false){
+  const f=FRAME[+compact],W=layout.width,L=layout.lanes.length,pit=f.first+L*f.lane,H=pit+f.crowd+f.axis
+  const wide={x:0,y:0,s:1,cap:f.low||H,box:null,from:0,span:1,crowd:false,near:false}
+  if(stop.kind==='card')return wide
+  if(stop.kind==='lanes')return{...wide,box:{x:0,y:f.first,w:W,h:L*f.lane}}
+  let cx,cy,w,h=f.crowd,max=2,crowd=true,room=H-f.cap,band=0
+  if(stop.kind==='entry'){
+    const i=layout.lanes.findIndex(l=>l.id===stop.id),lane=layout.lanes[i]
+    if(!lane)return wide
+    // A plate and the place beside it, about as wide as their letters make them.
+    const plate=14+9*Math.min(8,lane.name.length),label=8*(lane.none?'no picks':lane.place).length,at=clamp(lane.x*W,EDGE[+compact],W-EDGE[+compact])
+    const edge=(f.lane-f.plate)/2,over=i?edge:0,under=i<L-1?edge:0
+    w=plate+(label&&7+label);cx=at+(lane.flip?-1:1)*(w-plate)/2;h=band=f.lane+over+under;cy=f.first+i*f.lane+(f.lane+under-over)/2;max=2.3;crowd=false
+  }else if(stop.kind==='first'&&layout.ranked){h=Math.min(f.crowd,66);w=layout.cw*1.5;cx=W-layout.cw/2;cy=pit+f.crowd-h/2;max=2.3}
+  else if(stop.kind==='reach'&&layout.ranked){w=(Math.min(stop.back??0,layout.n-1)+1)*layout.cw;cx=W-w/2;cy=pit+f.crowd/2}
+  else{w=layout.ranked?layout.cw:Math.max(layout.cw-8,Math.floor(W*.42))+8;cx=w/2;cy=pit+f.crowd/2}
+  const s=Math.round(clamp(Math.min(W/(w+24),room/h),1,max)*100)/100
+  if(band)room=Math.min(room,Math.round(s*band))
+  const x=tenth(clamp(W/2-s*cx,W-s*W,0)),y=tenth(clamp(room/2-s*cy,room-s*H,0))
+  return{x,y,s,cap:H-room,box:{x:tenth(clamp(cx-w/2,0,W-Math.min(w,W))),y:tenth(cy-h/2),w:tenth(Math.min(w,W)),h},from:-x/s/W,span:1/s,crowd,near:true}
+}
+
 // The dots' inks, in the order they are painted: the field, then the tracked entries, a followed one, and first place on top.
 // Each is a token of the page, how much larger than a field dot it is drawn, and how solid. The field is drawn lighter than
 // the rest and still stands out from every surface by 3:1 (app-shell.test.mjs holds it to that in both themes).
@@ -310,20 +425,31 @@ export function raceTrack(doc,{compact=false,focus=()=>{},action=null,motion:sha
   // the next check; and the control that pauses whatever moves. It is always as tall, whatever it holds. Home has none.
   const news=el('div',null,'rt-news'),told=el('p',null,'rt-told'),play=el('span',null,'rt-play'),check=el('span',null,'rt-check')
   const pause=el('button','Pause','rt-pause'),meter=el('i',null,'rt-meter'),holder=el('span'),ghost=el('span',null,'rt-was')
-  for(const n of [canvas,finish,axis,meter,ghost])n.setAttribute('aria-hidden','true')
+  // The tour's own parts: the scene (everything drawn, which the camera moves as one), the words of a stop over its foot with
+  // the line that says which part of the track is in sight, the mark on what the camera picks next, and a clock nobody sees.
+  // They are for the eye alone. There is a tour only where the browser can cut the scene to the picture's box and keep its time.
+  const scene=el('div',null,'rt-view'),card=el('div',null,'rt-stop'),rail=el('i',null,'rt-where'),sight=el('span'),aim=el('i',null,'rt-pick'),clock=el('i',null,'rt-clock'),lines=[el('b'),el('strong'),el('span')]
+  const tours=view.CSS?.supports?.('overflow','clip')===true&&typeof clock.animate==='function'
+  if(tours){root.className+=' rt-tours';root.setAttribute('data-tour','off')}
+  for(const n of [canvas,finish,axis,meter,ghost,card,aim,clock])n.setAttribute('aria-hidden','true')
   // Said once when a tracked entry's distance from first changes, and never for a refresh that changed nothing.
   moved.setAttribute('aria-live','polite')
   // The games of the score line are a drawing of what its label says in a sentence.
   play.setAttribute('role','img');play.hidden=true;pause.type='button';pause.hidden=true
   root.setAttribute('aria-label','The race for first place');head.append(title,mark,action||size);crowd.append(canvas,columns);first.append(holder,el('b','1st'))
   told.append(play,check);news.append(told,pause,meter)
-  plot.append(first,finish,lanes,crowd,axis);root.append(head,...(compact?[]:[news]),plot,say,note,alt,moved)
-  if(action)root.onclick=event=>{if(event?.target!==action)action.click?.()}
+  rail.append(sight);card.append(rail,...lines);scene.append(first,finish,lanes,crowd,axis,...(tours?[aim]:[]));plot.append(scene,...(tours?[card,clock]:[]))
+  // Home has no score line. Where it tours it has the control that stops it, under the picture.
+  root.append(head,...(compact?[]:[news]),plot,say,...(compact&&tours?[pause]:[]),note,alt,moved)
+  if(action)root.onclick=event=>{if(event?.target!==action&&event?.target!==pause)action.click?.()}
   const motion=shared||raceMotion(view,()=>flow())
   const ctx=canvas.getContext?.('2d')||null,runners=new Map(),buttons=[],marks=new Map()
   let model=null,games=null,layout=null,at=null,was=null,frame=0,sig='',shown=null,chosen=null,stars=null,places=null,kick=''
   // tale: the story on the score line until the next check. same: that check changed nothing. run: the sequence being told.
   let tale=null,same=false,lined=null,run=null,seen=true,flowing='',beats=0,pulse=null
+  // stops: what the tour says of the picture as it stands. zoom: how much larger than their own size the dots are painted,
+  // which is as much as the camera has gone close to them since the race last changed.
+  let stops=[],zoom=1
   // A lane's name for a screen reader, written only when it changes.
   const name=(run,label)=>{if(run.named!==label){run.named=label;run.row.setAttribute('aria-label',label)}}
   const still=()=>!!view.matchMedia?.('(prefers-reduced-motion: reduce)').matches||doc.hidden===true
@@ -339,7 +465,10 @@ export function raceTrack(doc,{compact=false,focus=()=>{},action=null,motion:sha
     if(!ctx||!layout)return
     if(away()){stale=true;return}
     stale=false
-    const ratio=Math.min(3,view.devicePixelRatio||1),w=Math.round(layout.width*ratio),h=Math.round(layout.height*ratio)
+    // The dots are painted as finely as the screen shows them. Where the camera goes close to them (the tour, below) that is
+    // finer by as much as it goes close, within what a small phone has room for, so they stay round and are not a blur.
+    const fine=Math.min(3,view.devicePixelRatio||1),ratio=zoom>1?Math.max(fine,Math.min(fine*zoom,8,Math.sqrt(2e6/(layout.width*layout.height)))):fine
+    const w=Math.round(layout.width*ratio),h=Math.round(layout.height*ratio)
     if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
     ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,layout.width,layout.height)
     const e=ease(t),r=layout.radius
@@ -393,7 +522,7 @@ export function raceTrack(doc,{compact=false,focus=()=>{},action=null,motion:sha
       const row=el(compact?'div':'button',null,'rt-lane'),spot=el('span',null,'rt-spot'),tag=el('span',null,'rt-tag')
       if(!compact){row.type='button';row.onclick=()=>focus({id:lane.id})}
       const where=el('span');where.append(el('span'),el('em'));tag.append(el('b'),where);spot.append(tag);row.append(spot);lanes.append(row)
-      runners.set(lane.id,{row,spot,name:tag.children[0],place:where.children[0],move:where.children[1]})
+      runners.set(lane.id,{row,spot,where,name:tag.children[0],place:where.children[0],move:where.children[1]})
     }
     for(const [id,gone] of runners)if(!here.has(id)){gone.row.remove();runners.delete(id)}
   }
@@ -474,13 +603,15 @@ export function raceTrack(doc,{compact=false,focus=()=>{},action=null,motion:sha
       set(runners.get(lane.id).place,k===old.rank?old.place:k===lane.rank?lane.place:ordinal(k))
     }
   }
-  function settle(){
+  // Once it is over the tour goes on (below), unless a picture is about to be drawn, which sees to the tour itself.
+  function settle(drawing=false){
     if(!run)return
     view.cancelAnimationFrame?.(frame);frame=0;run=null
     root.setAttribute('data-step','');root.setAttribute('data-glide','off')
     hand(null)
     if(layout){dress();paint(1)}
     onstep('',false)
+    if(!drawing)tour()
   }
   const tick=now=>{
     frame=0
@@ -531,30 +662,112 @@ export function raceTrack(doc,{compact=false,focus=()=>{},action=null,motion:sha
     if(run&&(quiet()||away()))settle()
     const played=!!model&&model.state==='live'&&!model.hold&&Array.isArray(games)&&games.some(g=>g.live&&!g.final&&!g.hold&&!g.void)
     const can=played&&!still(),next=!can?'off':motion.paused?'held':motion.saving||!seen||away()?'off':'on'
-    if(!compact){pause.hidden=!can;set(pause,motion.paused?'Play':'Pause');pause.setAttribute('aria-label',motion.paused?'Play the motion of the race':'Pause the motion of the race')}
+    // The tour moves in every state of the week that has something to say, so wherever it can there is the control that stops it.
+    const toured=tours&&!!model&&stops.length>0&&tourFits(layout,compact)&&!still()
+    if(!compact||tours){pause.hidden=!(can&&!compact||toured);set(pause,motion.paused?'Play':'Pause');pause.setAttribute('aria-label',motion.paused?'Play the motion of the race':'Pause the motion of the race')}
+    tour()
     if(next===flowing)return
     root.setAttribute('data-flow',flowing=next)
     if(next==='on')beat()
   }
-  function draw(next,{chosen:pick=null,stars:starred=null,print=null,kick:when='',games:handed=null}={}){
+  // ---- The tour (tourStops, tourShot). Each part of a stop is one mark on the picture (data-tour) and the sheet draws it: 'pick'
+  // (the whole race, and a mark on what comes next), 'go' (the camera travels there and the words come up), 'hold' (it stands,
+  // sharp, and nothing runs but a line that fills), 'back' (the whole race again). The time is the browser's: for each part one
+  // animation of nothing, which ends by itself and is cancelled when the tour stops. So there is no timer here, no frame is
+  // asked for, and the script does nothing at all while a stop is held. 'off': there is nothing to tour, or nobody to see it.
+  // 'held': paused by the control. 'wait': a score is being told. 'home' and 'rest': somebody took over (hands, below).
+  const trip={phase:'off',key:'',next:'',shot:null,tags:false,clock:null,since:0,ms:0,keyed:false}
+  const touring=()=>trip.phase==='pick'||trip.phase==='go'||trip.phase==='hold'||trip.phase==='back'
+  // A screen that cannot keep up with motion (the sheet asks the same of the track) is shown none of it.
+  const slow=()=>!!view.matchMedia?.('(update: slow)').matches
+  function begin(phase,ms=0){
+    trip.clock?.cancel();trip.clock=null
+    Object.assign(trip,{phase,ms,since:view.performance?.now()??Date.now()})
+    // The camera takes as long over its way as the part lasts, and comes home in a moment when the tour is cut short.
+    root.style.setProperty?.('--rt-t',(ms||TOUR.home)+'ms');root.setAttribute('data-tour',phase)
+    if(!ms)return
+    const ticking=trip.clock=clock.animate([{opacity:0},{opacity:0}],{duration:ms})
+    ticking.onfinish=()=>{if(trip.clock===ticking){trip.clock=null;turn()}}
+  }
+  const caption=s=>{set(lines[0],s.name);set(lines[1],s.fact);set(lines[2],s.line)}
+  // The next stop, from the whole race: the one after the last, or first of all the one that was asked for (what a score
+  // changed, what was pressed). Everything the sheet needs for it is written here, once, before anything moves.
+  function aimAt(){
+    const asked=stops.findIndex(s=>s.key===trip.next),s=stops[asked>=0?asked:(stops.findIndex(s=>s.key===trip.key)+1)%stops.length]
+    if(!s)return begin('off')
+    const shot=tourShot(s,layout,compact),{box}=shot
+    Object.assign(trip,{next:'',key:s.key,shot,tags:!compact&&!!s.tags?.length});caption(s)
+    card.className='rt-stop'+(s.gold?' is-first':'');card.setAttribute('data-kind',shot.near?'near':'wide')
+    for(const [name,value] of [['--rt-x',shot.x+'px'],['--rt-y',shot.y+'px'],['--rt-s',String(shot.s)],['--rt-cap',shot.cap+'px']])root.style.setProperty?.(name,value)
+    Object.assign(sight.style,{left:share(shot.from),width:share(shot.span)})
+    aim.hidden=!box;if(box)Object.assign(aim.style,{left:box.x+'px',top:box.y+'px',width:box.w+'px',height:box.h+'px'})
+    // A game is shown on the plates: beside each, in place of its place, the team that entry has. Home has no room for them.
+    if(trip.tags)for(const [id,text] of s.tags)runners.get(id)?.where.setAttribute('data-need',text)
+    root.setAttribute('data-tags','off');begin('pick',TOUR.pick)
+  }
+  // A part is over, and the next begins.
+  function turn(){
+    const {phase}=trip
+    if(phase==='pick'){
+      // The dots are a bitmap. Before the camera goes closer to them than it has been, they are painted once at the size they
+      // will be seen, and that painting serves every later stop until the race changes.
+      if(trip.shot.crowd&&trip.shot.s>zoom){zoom=trip.shot.s;paint(1)}
+      root.setAttribute('data-tags',trip.tags?'on':'off');begin('go',TOUR.go)
+    }else if(phase==='go')begin('hold',TOUR.hold)
+    else if(phase==='hold')begin('back',TOUR.back)
+    else if(phase==='home')begin('rest',TOUR.rest)
+    // Whoever came by keyboard and is still in the picture is left alone for as long as they stay.
+    else if(phase==='rest'&&trip.keyed&&plot.contains?.(doc.activeElement))begin('rest',TOUR.rest)
+    // After a rest the tour goes first to the entry that was pressed, if one was.
+    else{if(phase==='rest'&&chosen?.id!=null&&!trip.next)trip.next='entry:'+chosen.id;aimAt()}
+  }
+  // Whether there is a tour now. It runs where a sequence may be told and the device does not ask for less; it starts, and
+  // starts again, from the whole race.
+  function tour(){
+    if(!tours)return
+    const want=!model||!stops.length||!tourFits(layout,compact)||still()||slow()||motion.saving||!seen||away()?'off':motion.paused?'held':run?'wait':'on'
+    if(want==='on'){if(!touring()&&trip.phase!=='home'&&trip.phase!=='rest')aimAt()}
+    else if(trip.phase!==want)begin(want)
+  }
+  // Somebody takes over, by a touch, a key or the focus. If the camera is away it comes home at once, and for that moment the
+  // scene takes no press, so nothing is pressed that was not where it was seen. Then the picture is theirs: whole, still, and
+  // everything in it pressed as ever. After fifteen seconds of rest the tour goes on by itself.
+  function hands(keyed){
+    trip.keyed=keyed
+    if(trip.phase==='go'||trip.phase==='hold'||trip.phase==='back')begin('home',TOUR.home)
+    else if(trip.phase==='pick'||trip.phase==='rest')begin('rest',TOUR.rest)
+  }
+  // What a change of the race is about, for the tour to show first: what kind of picture it now is, if that changed (and of a
+  // week that has just become final, who is first); first place if it passed; the tracked entry that moved most; or the game,
+  // if it is still being played. Nothing, if it is about none of these.
+  function about(story,moved,before){
+    const most=moved?layout.lanes.reduce((a,l)=>Math.abs(marks.get(l.id)||0)>Math.abs(marks.get(a?.id)||0)?l:a,null):null
+    const g=story?.games[0],i=g&&Array.isArray(games)?games.findIndex(x=>x.teams?.[0]===g.away&&x.teams?.[1]===g.home):-1
+    const key=before&&(before.state!==model.state||before.hold!==model.hold)?(stops[0]?.key==='state'?'state':'first'):story?.passed?'first':most?'entry:'+most.id:'game:'+i
+    return stops.some(s=>s.key===key)?key:''
+  }
+  function draw(next,{chosen:pick=null,stars:starred=null,print=null,kick:when='',games:handed=null,whatIf:asked=null}={}){
     const fresh=!model||!next||model.key!==next.key
-    if(fresh){settle();places=null;layout=null;was=null;shown=null;marks.clear();tale=null;same=false}
+    if(fresh){settle(true);places=null;layout=null;was=null;shown=null;marks.clear();tale=null;same=false;trip.key=trip.next=''}
     if(!next){model=null;games=null;view.cancelAnimationFrame?.(frame);frame=0;sig='';flow();return}
     const now=print??racePrint(next),lit=JSON.stringify([pick,starred?[...starred]:null,when]),changed=now!==sig,again=lit!==shown
     const story=fresh?null:raceStory({model,games,print:sig},{model:next,games:handed,print:now}),tells=story?.kind==='play'
     // recheck: the same check handed over once more. What that check changed stays in sight until the next one.
     const recheck=!fresh&&next.stamp!=null&&next.stamp===model.stamp
-    if(run&&(changed||again||tells))settle()
+    if(run&&(changed||again||tells))settle(true)
     if(story&&story.kind!=='same'){tale=story.games.length?story:null;same=false}
     else if(story&&!recheck){tale=null;same=Number.isFinite(Date.parse(next.stamp))&&Number.isFinite(Date.parse(model.stamp));marks.clear()}
     const before=model,prev=layout,held={text:holder.textContent,cls:first.className}
     model=next;games=handed;chosen=pick;stars=starred;kick=when
+    if(tours)stops=tourStops(model,games,{whatIf:asked})
     // A play is told in order where there is somebody to see it and motion is welcome. Everywhere else the new picture is
     // simply there, with the same words.
     const go=tells&&!quiet()&&!away()&&!!view.requestAnimationFrame
     // The plates glide (field-board.css) only for a change of the race itself: never when the picture first arrives, when
     // something is pressed, or when it is laid out again for another width. In a sequence they wait for their turn.
     root.setAttribute('data-glide',changed&&!fresh&&!go&&!quiet()&&!away()?'on':'off')
+    // The camera is on its way home (below), and plates and dots may be about to move: they are painted at their own size.
+    if(changed||tells)zoom=1
     if(changed||again||!layout){
       lay()
       if(changed){
@@ -578,11 +791,20 @@ export function raceTrack(doc,{compact=false,focus=()=>{},action=null,motion:sha
       if(go)start(story,null,before,held)
     }
     if(changed)places=new Map(layout.lanes.map(l=>[l.id,{rank:l.rank,back:l.back,lead:l.lead}]))
+    // A new score always wins. The tour comes back to the whole race, the score is told (the tour waits for it), and it goes on,
+    // first to what the score changed. A check that changed nothing leaves it on its way, with the words of its stop kept current.
+    if(tours){
+      // What an earlier change was about is still shown first if this one is about nothing in particular.
+      if(changed||tells)trip.next=about(story,changed,before)||trip.next
+      // A clock that has not ended a whole check after its time was up (a page that slept through it) is not waited for.
+      const lost=!!trip.clock&&(view.performance?.now()??Date.now())-trip.since>trip.ms+CHECK,going=touring()&&!lost&&stops.find(s=>s.key===trip.key)
+      if(going&&!changed)caption(going);else if((touring()||lost)&&!run)aimAt()
+    }
     sig=now;shown=lit;flow()
     if(flowing==='on'&&pulse!==(model.stamp??null))beat()
   }
   // The box changed size, or came into sight on another tab of the app: the same picture, laid out for it, with no motion.
-  const resize=()=>{if(!model)return;const box=measure();if(box&&(stale||!at||box.width!==at.width||box.height!==at.height)){settle();root.setAttribute('data-glide','off');lay();dress();words();view.cancelAnimationFrame?.(frame);frame=0;paint(1)}flow()}
+  const resize=()=>{if(!model)return;const box=measure();if(box&&(stale||!at||box.width!==at.width||box.height!==at.height)){settle(true);root.setAttribute('data-glide','off');lay();dress();words();view.cancelAnimationFrame?.(frame);frame=0;paint(1);if(touring())aimAt()}flow()}
   if(view.ResizeObserver)new view.ResizeObserver(resize).observe(canvas)
   else doc.addEventListener?.('poolcenter:viewchange',()=>view.requestAnimationFrame?.(resize))
   // Scrolled out of sight, nothing runs; back in sight, the track does again.
@@ -594,7 +816,9 @@ export function raceTrack(doc,{compact=false,focus=()=>{},action=null,motion:sha
   view.matchMedia?.('(prefers-reduced-motion: reduce)').addEventListener?.('change',()=>flow())
   doc.addEventListener?.('visibilitychange',()=>{if(doc.hidden&&frame&&!run){view.cancelAnimationFrame?.(frame);frame=0;paint(1)}flow()})
   // A tap or a key on the picture ends a sequence where it stands; what was pressed still does what it does.
-  root.onpointerdown=()=>settle();root.onkeydown=event=>{if(!event||event.key==='Escape'||event.key==='Enter'||event.key===' ')settle()}
+  // The tour then leaves the picture to them (hands, above): a touch, any key, or the focus coming into it.
+  root.onpointerdown=()=>{settle();hands(false)};root.onkeydown=event=>{if(!event||event.key==='Escape'||event.key==='Enter'||event.key===' ')settle();hands(true)}
+  if(tours)root.addEventListener?.('focusin',event=>hands(event?.target?.matches?.(':focus-visible')!==false))
   pause.onclick=()=>motion.toggle()
   return{root,draw,flow,settle,get layout(){return layout},get step(){return run?run.step:''}}
 }

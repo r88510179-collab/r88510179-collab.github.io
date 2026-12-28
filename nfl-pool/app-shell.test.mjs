@@ -10,7 +10,7 @@ import {readFileSync} from 'node:fs';
 import {STORAGE_KEY,CHOICES,THEME_COLORS,normalizeChoice,readChoice,writeChoice,resolvedTheme,applyChoice,boot as bootTheme} from './theme.js';
 import {NO_WEEKS,pageStatus,boot as bootStatus,markScrollRegions} from './app-status.js';
 import {LOOKS} from './share-render.js';
-import {CROWD} from './field-track.js';
+import {CROWD,FRAME,TOUR,STEPS,CHECK} from './field-track.js';
 
 const failures=[];
 const check=async(name,fn)=>{try{await fn()}catch(error){failures.push(`${name}: [${error?.code||error?.name}] ${error?.message||error}`)}};
@@ -437,15 +437,17 @@ await check('the page keeps still while the week loads and when the first leader
   assert.equal([...`${css}\n${board}`.matchAll(/^[^\n{]*\[hidden\][^\n{]*\{display:block/gm)].length,4,'only the strip, the pane, its games and the small race are ever shown while hidden');
   assert.match(page,/<aside id="overallLead" aria-label="Overall standings" hidden><\/aside>/);assert.match(page,/<div class="race-home" id="homeRace" hidden><\/div>/);
   // Motion: a plate glides only where motion is welcome, the dots under the same condition in the script, and neither on a hidden page.
-  assert.equal([...board.matchAll(/transition:/g)].length,1);has('@media(prefers-reduced-motion:no-preference){.rt[data-glide="on"] .rt-spot{transition:left .6s cubic-bezier(.2,.7,.2,1)}}');
+  // The tour's camera (below) is the one other thing that is let glide, under the same condition.
+  const glides=board.split('\n').filter(line=>/transition:/.test(line));assert.equal(glides.length,2);for(const line of glides)assert.match(line,/^@media\(prefers-reduced-motion:no-preference\)\{[^{}]+\{[^{}]+\}\}$/,line)
+  has('@media(prefers-reduced-motion:no-preference){.rt[data-glide="on"] .rt-spot{transition:left .6s cubic-bezier(.2,.7,.2,1)}}');has('@media(prefers-reduced-motion:no-preference){.rt[data-tour] .rt-view{transition:transform var(--rt-t,.4s) cubic-bezier(.45,0,.2,1)}}');
   const track=readFileSync(new URL('./field-track.js',import.meta.url),'utf8');assert.match(track,/const still=\(\)=>!!view\.matchMedia\?\.\('\(prefers-reduced-motion: reduce\)'\)\.matches\|\|doc\.hidden===true\n/);
   // The race moves (field-track.js says when, by a mark on the picture; the sheet says how). Nothing in the sheet moves on its
   // own account: every animation is inside the wish for motion, and the one for slow screens only takes motion away.
-  const moving=board.split('\n').filter(line=>/animation(?:-name)?:/.test(line));assert.equal(moving.length,13);
+  const moving=board.split('\n').filter(line=>/animation(?:-name)?:/.test(line));assert.equal(moving.length,18,'thirteen for the track and a score being told, five for the tour');
   for(const line of moving)assert.match(line,/^@media\(prefers-reduced-motion:no-preference\)\{[^{}]+\{[^{}]+\}\}$|^@media\(update:slow\)\{[^{}]+\{animation:none\}\}$/,line);
   assert.match(track,/\n  const quiet=\(\)=>still\(\)\|\|motion\.paused\|\|!seen\n/,'and the script starts nothing while motion is paused or the picture is out of sight');
   // Each of them moves by transform and opacity alone, which a phone draws without laying the page out or painting it again.
-  const frames=[...board.matchAll(/^@keyframes (rt-[a-z-]+)\{(.+)\}$/gm)];assert.deepEqual(frames.map(m=>m[1]),['rt-flow','rt-roll-a','rt-roll-b','rt-fill-a','rt-fill-b','rt-in','rt-set','rt-stroke','rt-under']);
+  const frames=[...board.matchAll(/^@keyframes (rt-[a-z-]+)\{(.+)\}$/gm)];assert.deepEqual(frames.map(m=>m[1]),['rt-flow','rt-roll-a','rt-roll-b','rt-fill-a','rt-fill-b','rt-in','rt-set','rt-stroke','rt-under','rt-lock','rt-out']);
   for(const [,name,body] of frames)assert.deepEqual([...new Set([...body.matchAll(/([a-z-]+):/g)].map(m=>m[1]))].filter(property=>property!=='transform'&&property!=='opacity'),[],name);
   for(const used of [...board.matchAll(/animation(?:-name)?:(rt-[a-z-]+)/g)].map(m=>m[1]))assert(frames.some(m=>m[1]===used),`${used} is defined`);
   // Between checks: the lanes are marked only while the track runs or is paused, a lane with no picks never, and the marks run
@@ -468,7 +470,9 @@ await check('the page keeps still while the week loads and when the first leader
   assert.match(track,/\nexport const STEPS=\{game:1000,move:1300,pass:800,say:600\}\nconst GLIDE=600,MOVE=1200,/,'the plates and the dots travel for the same 1.2s, inside the part that is theirs');
   // The strip stays one line: when first place passes it is underlined in gold once, by a line that takes no room.
   has('@media(prefers-reduced-motion:no-preference){#overallLead[data-pass="on"]::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--ff-gold);transform-origin:0 50%;pointer-events:none;animation:rt-under 1.4s ease-out both}}');
-  assert.equal([...board.matchAll(/--ff-gold/g)].length,11,'gold is first place and nothing else: no rule of the motion takes it but that underline');
+  // Gold is first place and nothing else. No rule of the motion takes it but that underline, and the tour takes it twice, for
+  // first place both times: the large fact of a stop that is first place, and the end of the line that is the finish.
+  assert.equal([...board.matchAll(/--ff-gold/g)].length,13);has('.rt-stop.is-first>strong{color:var(--ff-gold)}');has('.rt-where::after{content:"";position:absolute;right:0;top:-2px;width:3px;height:8px;background:var(--ff-gold)}');
   // Nothing of it moves the page. The score line is one height whatever it holds and in every state of the week; what a
   // sequence adds is out of the flow (the held name of first place, the mark under a place, the stroke, the underline).
   assert.match(rule('.rt-news'),/^position:relative;display:flex;align-items:center;gap:8px;height:44px;/);assert.match(rule('.rt-told'),/^flex:1 1 0;min-width:0;margin:0;/);assert.match(rule('.rt-line'),/;font:400 22px\/22px /);assert.equal(2*22,px('.rt-news','height'),'two games are two lines, and fill it');
@@ -484,6 +488,64 @@ await check('the page keeps still while the week loads and when the first leader
   for(const selector of ['.rt-open,.rt-more','#overallLead button','#overallField .ff-row'])assert.match(rule(selector),/min-height:44px/,selector);assert.equal(px('.rt-lane','height'),44);
   // The track cuts what leaves a lane (a long place never widens the page), so the focus ring of a lane and of a pile is drawn inside it.
   has('.rt-lanes{overflow:hidden}');has('#overallField :is(.rt-lane,.rt-col):focus-visible{outline-offset:-2px!important}');assert.equal([...board.matchAll(/overflow:hidden/g)].length,4,'the lanes, a long name on a plate, the axis line and a line of the score line: nothing else is cut');
+});
+await check('the tour moves the scene by a transform inside the picture’s own box and sets its words over the foot of that box: no height changes, a stop is sharp, nothing of it is seen where motion is not welcome, and the sheet keeps the sizes the script counts on',()=>{
+  const board=readFileSync(new URL('./field-board.css',import.meta.url),'utf8'),track=readFileSync(new URL('./field-track.js',import.meta.url),'utf8'),has=text=>assert.ok(board.includes(`\n${text}\n`),text);
+  const rule=selector=>{const at=board.indexOf(`\n${selector}{`);assert(at>=0,selector);return board.slice(at+selector.length+2,board.indexOf('}',at))},px=(selector,property)=>{const m=new RegExp(`(?:^|;)${property}:(\\d+)px`).exec(rule(selector));assert(m,`${selector} sets ${property} in px`);return Number(m[1])};
+  // The scene is everything drawn. It is cut to the picture's box by a box that is no scroll container, so the focus going to
+  // a lane can never scroll it out of place; where a browser cannot do that the script makes no tour at all.
+  has('.rt[data-tour] .rt-plot{overflow:clip}');assert.equal(rule('.rt-view'),'position:relative;transform-origin:0 0');assert.equal(rule('.rt-plot'),'position:relative;margin-top:2px');
+  assert.match(track,/\n  const tours=view\.CSS\?\.supports\?\.\('overflow','clip'\)===true&&typeof clock\.animate==='function'\n/);assert.match(track,/\n  if\(tours\)\{root\.className\+=' rt-tours';root\.setAttribute\('data-tour','off'\)\}\n/);
+  // The camera: the scene's own transform, at the place and size the script wrote, reached by the one transition above in
+  // the time of that part of the stop. Nothing else of it moves, and nothing is laid out for it.
+  has('@media(prefers-reduced-motion:no-preference){.rt:is([data-tour="go"],[data-tour="hold"]) .rt-view{transform:translate(var(--rt-x,0px),var(--rt-y,0px)) scale(var(--rt-s,1))}}');
+  // Sharp at a stop: once it has arrived the scene is simply drawn at its size. No animation is left on it and nothing tells
+  // the browser to keep it as a bitmap, so its letters are drawn again as letters; the dots, which are a bitmap, the script
+  // paints at that size before the camera leaves.
+  assert.equal([...board.matchAll(/will-change/g)].length,1,'the running lane marks alone');assert.doesNotMatch(board,/\.rt-view\{[^}]*(?:animation|will-change|translate3d|translateZ|perspective)/);
+  assert.match(track,/\n      if\(trip\.shot\.crowd&&trip\.shot\.s>zoom\)\{zoom=trip\.shot\.s;paint\(1\)\}\n/);assert.match(track,/ratio=zoom>1\?Math\.max\(fine,Math\.min\(fine\*zoom,8,Math\.sqrt\(2e6\/\(layout\.width\*layout\.height\)\)\)\):fine\n/);
+  // While the camera is away the scene takes no press, so nothing is pressed that is not where it was seen.
+  has('.rt:is([data-tour="go"],[data-tour="hold"],[data-tour="back"],[data-tour="home"]) .rt-view{pointer-events:none}');
+  // Everything of the tour that is seen is inside the wish for motion: each rule that names a part of a stop, or the marks
+  // on the plates at a game, but the one that only takes the presses away.
+  const parts=board.split('\n').filter(line=>/data-tour="(?:pick|go|hold|back)"|data-tags/.test(line)&&!line.startsWith('/*')&&!line.startsWith(' '));assert.equal(parts.length,10);
+  for(const line of parts)assert(line.startsWith('@media(prefers-reduced-motion:no-preference){')||line.endsWith(' .rt-view{pointer-events:none}'),line);
+  // The words of a stop are out of the flow, over the foot of the picture, as tall as the script says. Until a stop they are
+  // not seen and take no press. They take no room of their own, at any moment, in any state of the week.
+  assert.equal(rule('.rt-stop'),'position:absolute;left:0;right:0;bottom:0;display:flex;flex-direction:column;justify-content:center;box-sizing:border-box;height:var(--rt-cap,160px);padding:14px 0 4px;border-top:2px solid var(--pc-ink,CanvasText);background:var(--pc-surface,Canvas);opacity:0;pointer-events:none');
+  for(const selector of ['.rt-pick','.rt-clock','.rt-where','.rt-where>span','.rt-stop::after'])assert.match(rule(selector),/^(?:content:"";)?position:absolute;/,selector);
+  has('@media(prefers-reduced-motion:no-preference){.rt:is([data-tour="go"],[data-tour="hold"]) .rt-stop{opacity:1;pointer-events:auto;animation:rt-in .45s cubic-bezier(.2,.7,.2,1) .4s both}}');has('@media(prefers-reduced-motion:no-preference){.rt[data-tour="back"] .rt-stop{animation:rt-out .3s ease-in both}}');
+  has('@media(prefers-reduced-motion:no-preference){.rt[data-tour="pick"] .rt-pick{animation:rt-lock .5s cubic-bezier(.2,.7,.2,1) .15s both}}');has('@media(prefers-reduced-motion:no-preference){.rt[data-tour="go"] .rt-pick{animation:rt-out .4s ease-in both}}');
+  // The line at their foot fills for as long as the stop is held: the script's own time for that part.
+  has('@media(prefers-reduced-motion:no-preference){.rt[data-tour="hold"] .rt-stop::after{animation:rt-fill-a var(--rt-t,2.4s) linear both}}');assert.equal(TOUR.hold,2400);
+  assert.match(track,/\n    root\.style\.setProperty\?\.\('--rt-t',\(ms\|\|TOUR\.home\)\+'ms'\);root\.setAttribute\('data-tour',phase\)\n/);
+  // A stop is five seconds, so four pass between two score checks; and the camera is home well before a plate sets out.
+  assert.deepEqual(TOUR,{pick:900,go:1000,hold:2400,back:700,home:400,rest:15000});assert.equal(4*(TOUR.pick+TOUR.go+TOUR.hold+TOUR.back),CHECK);assert(TOUR.home<=STEPS.game/2);
+  // The sizes the camera counts on are the sheet's own: the line over the finish, a lane and the plate in it, the box of the
+  // dots, the line under it; and where the camera stays on the whole race the words take the box of the dots and that line.
+  const plate=selector=>{const m=/padding:(\d+)px \d+px (\d+)px;(?:[^}]*font:400 (\d+)px\/1 |font-size:(\d+)px)/.exec(rule(selector));assert(m,selector);return Number(m[1])+Number(m[2])+Number(m[3]??m[4])};
+  assert.deepEqual(FRAME[0],{first:px('.rt-first','height'),lane:px('.rt-lane','height'),plate:plate('.rt-tag>b'),dots:px('.rt-crowd canvas','height'),crowd:px('.rt-crowd','height'),axis:px('.rt-axis','height'),cap:160,low:px('.rt-crowd','height')+px('.rt-axis','height')});
+  assert.deepEqual(FRAME[1],{first:0,lane:px('.rt-mini .rt-lane','height'),plate:plate('.rt-mini .rt-tag>b'),dots:px('.rt-mini .rt-crowd canvas','height'),crowd:px('.rt-mini .rt-crowd','height'),axis:px('.rt-axis','height'),cap:100,low:0});
+  // The words fit the room they are given: a name, the large fact and two lines of the short line, between the padding and
+  // over the rule; three lines on a narrow phone, where the fact is set smaller.
+  const line=selector=>{const m=/font:\d+ \d+px\/(\d+)px |line-height:(\d+)px/.exec(rule(selector));assert(m,selector);return Number(m[1]??m[2])},gap=selector=>Number(/margin-top:(\d+)px/.exec(rule(selector))[1]);
+  const pads=selector=>{const m=/padding:(\d+)px 0 (\d+)px/.exec(rule(selector));assert(m,selector);return Number(m[1])+Number(m[2])+2},tall=(box,name,fact,text,lines)=>pads(box)+line(name)+line(fact)+gap(text)+lines*line(text);
+  const wide='.rt-stop[data-kind="wide"]';assert.equal(tall('.rt-stop','.rt-stop>b','.rt-stop>strong','.rt-stop>span',2),154);assert(154<=FRAME[0].cap);assert.equal(tall(wide,wide+'>b',wide+'>strong',wide+'>span',2),117);assert(117<=FRAME[0].low);
+  has('@media(max-width:400px){.rt-stop>strong{font-size:46px;line-height:46px}.rt-stop>span{font-size:15px;line-height:20px}}');assert(20+28+46+4+3*20<=FRAME[0].cap);
+  assert.equal(tall('.rt-mini .rt-stop','.rt-mini .rt-stop>b','.rt-mini .rt-stop>strong','.rt-mini .rt-stop>span',2),99);assert(99<=FRAME[1].cap);assert.match(rule('.rt-mini .rt-stop'),/;background:var\(--pc-bg,Canvas\)$/,'Home\'s words stand on the page, as its picture does');
+  // Large enough to read from across a table: the fact is set in the display face at 56px (46 on a narrow phone, 42 where the
+  // camera stays on the whole race, 34 on Home), and nothing is under the sheet's floor of 11px.
+  assert.match(rule('.rt-stop>strong'),/^display:block;font:400 56px\/56px var\(--pc-display,inherit\);/);assert.match(rule(wide+'>strong'),/^font-size:42px;/);assert.match(rule('.rt-mini .rt-stop>strong'),/^font-size:34px;/);
+  // The marks on the plates at a game are drawn by the sheet from what the script wrote: no element is added to a lane, and
+  // what is read of a lane is its own name, as ever.
+  has('@media(prefers-reduced-motion:no-preference){.rt[data-tags="on"] .rt-tag>span>*{opacity:0}}');assert.match(board,/\n@media\(prefers-reduced-motion:no-preference\)\{\.rt\[data-tags="on"\] \.rt-tag>span::after\{content:attr\(data-need\);position:absolute;[^}]*white-space:pre\}\}\n/);
+  // One control stops all of it. Paused, its sign is the one for play in every state of the week; on Home it stands under
+  // the picture, beside the sentence, which keeps room for it whether it is shown or not.
+  has('.rt[data-tour="held"] .rt-pause::before{width:0;height:0;border:solid transparent;border-width:6px 0 6px 10px;border-left-color:currentColor}');
+  has('.rt-mini.rt-tours{position:relative}');has('.rt-mini.rt-tours .rt-say{padding-right:76px}');has('.rt-mini .rt-pause{position:absolute;right:0;bottom:0}');assert.match(rule('.rt-pause'),/min-width:44px;min-height:44px;/);assert(px('.rt-mini .rt-say','min-height')>=44);
+  // Nothing in these files is set with a long dash, and the tour's rules bring no colour of their own.
+  for(const file of ['field-track.js','field-board.js','field-board.css','field-race.test.mjs','README.md'])assert.doesNotMatch(readFileSync(new URL('./'+file,import.meta.url),'utf8').split('\n').filter(line=>/tour|rt-stop|rt-view|rt-pick|camera/i.test(line)).join('\n'),/\u2014/,file);
+  assert.equal([...board.matchAll(/#[0-9a-fA-F]{3,8}\b/g)].length,6,'the board\'s two tokens in both themes, and no other colour');
 });
 await check('focus is always visible, motion follows the device, the typefaces are served from this site, and controls keep a 44px target',()=>{
   assert.match(css,/:is\(a,button,summary,select,input,textarea,\[tabindex\]\):focus-visible\{outline:2px solid var\(--pc-focus\)!important;outline-offset:2px!important\}/);
