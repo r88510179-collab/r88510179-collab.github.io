@@ -176,6 +176,9 @@ const cell=(tag,text,cls)=>el(tag,cls,text)
 function boot(){
   const $=id=>document.getElementById(id),row=name=>document.querySelector('[data-row="'+name+'"]')
   const archived=()=>document.body.dataset.survivorArchived==='true'
+  // Links already sent out for phone alerts (an invitation, a device check) open Home, where the alerts used to be. They go on
+  // to Alerts, where push-client.mjs has read the same address and opened what the link is for.
+  if(currentView()==='home'&&/[#&]alerts-(?:invite|check)(?:[=&]|$)/.test(globalThis.location?.hash||''))document.querySelector('[data-view-target="alerts"]')?.click()
 
   // -- Survivor. It has its own clock (survivor-app.js announces poolcenter:update), not the scene's.
   const drawSurvivor=()=>{

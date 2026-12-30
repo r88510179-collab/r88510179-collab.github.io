@@ -277,6 +277,14 @@ test('a first visit gets the tour once, never over a screen opened by its addres
   assert.deepEqual(defects,[])
 })
 
+test('links already sent out for phone alerts open Home: they go on to Alerts, and no tour stands over them',async()=>{
+  for(const [hash,to] of [['#alerts-check','alerts'],['#alerts-invite=family-pool-2026','alerts'],['#something-else','home']]){
+    const page=await open({moment:'live',search:'?view=home'+hash,tour:to==='alerts'}),defects=[]
+    try{assert.equal(page.view,to,hash);assert.equal(!!page.$('tour')?.open,false);reads(page,defects,hash);fresh(page,defects,hash)}finally{page.close()}
+    assert.deepEqual(defects,[])
+  }
+})
+
 test('the sample week playing by itself, as on the owner’s test page: ten minutes of checks every 10 seconds',async()=>{
   const page=await open({moment:'auto',view:'standings'}),defects=[]
   try{

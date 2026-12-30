@@ -41,16 +41,11 @@ export function clockWords(detail){
   const s=String(detail??'').trim(),m=/^(\d{1,2}:\d{2})\s*-\s*(\S.*)$/.exec(s)
   return m?m[2]+' '+m[1]:s
 }
-// The week's dates for the head: the verified kickoffs when every game has one, otherwise the published dates. No year: the
-// week menu beside it names the season.
+// The week's dates for the head: the verified kickoffs, once every game has one. Until then nothing is said: a published date
+// can be the day in another time zone, a day off. No year: the week menu beside it names the season.
 export function weekDates(games){
   const verified=verifiedWeekRange(games)
-  if(verified)return verified.replace(/, \d{4}/g,'').replace(/^(\w+) (\d+)–\1 (\d+)$/,'$1 $2–$3')
-  const days=(games||[]).map(g=>typeof g?.date==='string'&&/^\d{4}-\d{2}-\d{2}/.test(g.date)?Date.parse(g.date.slice(0,10)+'T12:00:00Z'):NaN).filter(Number.isFinite).sort((a,b)=>a-b)
-  if(!days.length)return''
-  const f=ms=>new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',timeZone:'UTC'}).format(ms),lo=days[0],hi=days.at(-1)
-  if(lo===hi)return f(lo)
-  return new Date(lo).getUTCMonth()===new Date(hi).getUTCMonth()?f(lo)+'–'+new Date(hi).getUTCDate():f(lo)+'–'+f(hi)
+  return verified?verified.replace(/, \d{4}/g,'').replace(/^(\w+) (\d+)–\1 (\d+)$/,'$1 $2–$3'):''
 }
 
 // ---- One game. state is what the game is doing as far as this page can verify, in one closed set:

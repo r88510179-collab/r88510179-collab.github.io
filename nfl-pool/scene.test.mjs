@@ -26,8 +26,8 @@ test('small words: how long ago, a kickoff, a clock, the dates of a week, a shor
   const k=(...days)=>days.map(kickoff=>({kickoff}))
   assert.equal(weekDates(k('2026-12-04T01:15:00Z','2026-12-08T01:15:00Z')),'Dec 3–7');assert.equal(weekDates(k('2026-12-06T18:00:00Z')),'Dec 6')
   assert.equal(weekDates(k('2026-11-27T01:15:00Z','2026-12-01T01:15:00Z')),'Nov 26–30');assert.equal(weekDates(k('2026-12-31T18:00:00Z','2027-01-04T01:15:00Z')),'Dec 31–Jan 3')
-  // Without a verified kickoff for every game: the published dates, as they are, never a guessed kickoff.
-  assert.equal(weekDates([{kickoff:null,date:'2026-12-03'},{kickoff:'2026-12-08T01:15:00Z',date:'2026-12-07'}]),'Dec 3–7');assert.equal(weekDates([{date:'2026-11-30'},{date:'2026-12-01'}]),'Nov 30–Dec 1');assert.deepEqual([weekDates([{}]),weekDates([])],['',''])
+  // Without a verified kickoff for every game nothing is said: a published date can be a day off.
+  assert.deepEqual([weekDates([{kickoff:null,date:'2026-12-03'},{kickoff:'2026-12-08T01:15:00Z',date:'2026-12-07'}]),weekDates([{date:'2026-11-30'}]),weekDates([{}]),weekDates([])],['','','',''])
   assert.deepEqual(['Thaddeus','D.C.','JC','DJS','Maria','Marias'].map(shortName),['Thad.','D.C.','JC','DJS','Maria','Mari.'])
   assert.deepEqual([listed(['A']),listed(['A','B']),listed(['A','B','C'])],['A','A and B','A, B and C'])
 })
