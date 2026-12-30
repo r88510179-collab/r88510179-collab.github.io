@@ -3542,8 +3542,9 @@ function memoryIndexedDb(){
   assert.equal(was.length,52,'the v47 shell, as c568e29 shipped it');
   assert.equal(new Set(now).size,now.length,'no asset is precached twice');
   assert.equal(new Set(now.map(entry=>part(entry).path)).size,now.length,'no asset is precached at two versions');
-  // The one asset that is gone: the old Home's stylesheet. Nothing loads it, and the file is not shipped.
-  const DROPPED=['home-dashboard.css'];
+  // The assets that are gone: the old Home's stylesheet, and the Swing Games board (Games now draws its games from the
+  // scene; the Swing Games card is still shared from Share a picture). Nothing loads them, and the files are not shipped.
+  const DROPPED=['home-dashboard.css','swing-board.js'];
   for(const path of DROPPED){assert.equal(existsSync(new URL(`./${path}`,import.meta.url)),false,`${path} is not shipped`);assert.equal(page.includes(path)||now.some(entry=>part(entry).path===path),false,`nothing names ${path}`)}
   const changed=[];
   for(const old of was.map(part)){
@@ -3601,5 +3602,5 @@ function memoryIndexedDb(){
   assert.deepEqual([...store.keys()].sort(),now.map(entry=>new URL(entry,workerUrl).href).sort(),'install precaches exactly the v48 shell');
   listeners.activate({waitUntil:p=>{pending=p}});await pending;
   assert.deepEqual(deleted,['pool-center-shell-v44','pool-center-shell-v47'],'activation removes every earlier shell');
-  console.log(`Shell v48: version discipline against v47 (${changed.length} changed files, each at a new version; one stylesheet dropped; thirteen new assets), scoring, rulings and the projection byte for byte, the page and every import at the precached versions, a worker that differs only in its cache name and list, and install and activation in a VM.`);
+  console.log(`Shell v48: version discipline against v47 (${changed.length} changed files, each at a new version; ${DROPPED.length} assets dropped; thirteen new assets), scoring, rulings and the projection byte for byte, the page and every import at the precached versions, a worker that differs only in its cache name and list, and install and activation in a VM.`);
 }

@@ -184,6 +184,63 @@
 
 /* ==== Games (screen-games.js) ==== */
 /* Builder A: this screen's rules go here, under this line and above the next section. Keep the lines around it as they are. */
+/* The head: what is on, the LIVE tag beside it while a game is, and the engine's own Refresh as a quiet word at the right. */
+.gm-top{margin-bottom:22px}
+.gm-title{display:flex;align-items:center;gap:10px;min-width:0}
+.gm-refresh{flex:none;min-width:44px;min-height:44px;margin:-8px 0;padding:0 0 0 12px;border:0;border-radius:0;background:none;color:var(--pc-ink);font:700 11px/1 var(--pc-text);letter-spacing:.06em;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px;text-transform:uppercase;cursor:pointer}
+.gm-refresh:disabled{color:var(--pc-ink-3);cursor:default}
+/* A game at the top is the block Home draws (parts.js), larger from 360px, with the pool's split under the score: a
+   track, the away side's share filled from the left and a mark where the two meet. The numbers stand under it as words. */
+.gm-top .sc-game{margin:0;padding-bottom:2px;cursor:pointer}
+@media(min-width:360px){
+  .sc-game.is-big .sc-team{font-size:34px}
+  .sc-game.is-big .sc-score{font-size:52px}
+}
+.gm-share{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:9px 12px;margin-top:12px;color:var(--pc-ink-2);font-size:12px;line-height:1.3}
+.gm-bar{position:relative;grid-column:1/-1;display:block;height:6px;background:var(--pc-track)}
+.gm-bar b{position:relative;display:block;max-width:100%;height:100%;background:var(--pc-ink-2)}
+.gm-bar b::after{content:"";position:absolute;right:-1px;top:-3px;width:2px;height:12px;background:var(--pc-ink)}
+.gm-share span:last-child{text-align:right}
+/* Details open in place under a game: a quiet switch, then label and fact, a hairline under each. */
+.gm-toggle{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:0;border:0;border-radius:0;background:none;color:var(--pc-ink-2);font:600 12px/1 var(--pc-text);text-align:left;cursor:pointer}
+.gm-toggle::after{content:"";width:6px;height:6px;margin-top:-4px;border-right:1.6px solid currentColor;border-bottom:1.6px solid currentColor;transform:rotate(45deg)}
+.gm-toggle[aria-expanded="true"]::after{margin-top:3px;transform:rotate(225deg)}
+.gm-detail{padding:0 0 12px}
+.gm-facts{margin:0;border-top:1px solid var(--pc-hair)}
+.gm-facts>div{display:grid;grid-template-columns:72px minmax(0,1fr);gap:10px;padding:7px 0;border-bottom:1px solid var(--pc-hair)}
+.gm-facts dt{color:var(--pc-ink-3);font-size:12px;line-height:1.45}
+.gm-facts dd{margin:0;font-size:13px;line-height:1.45}
+.gm-row+.gm-row-note+.gm-detail,.gm-row+.gm-detail{padding-left:8px}
+/* The two lists. A window of kickoffs has one sunken line; over the finals it carries the four names their marks stand under. */
+.gm-band{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:26px;margin:0;padding:0 0 0 8px;background:var(--pc-sunken);color:var(--pc-ink-2);font:700 11px/1.2 var(--pc-text);letter-spacing:.08em;text-transform:uppercase}
+.gm-band-when{padding-right:8px;font-size:12px;font-weight:500;letter-spacing:0;text-transform:none;white-space:nowrap}
+.gm-band-names,.gm-marks{display:flex;flex:none}
+.gm-band-names span{width:36px;font-family:var(--pc-display);font-size:14px;font-weight:400;letter-spacing:.01em;text-align:center}
+.gm-row{display:flex;align-items:center;width:100%;min-height:44px;padding:0;border:0;border-bottom:1px solid var(--pc-hair);border-radius:0;background:none;color:var(--pc-ink);font:inherit;letter-spacing:normal;text-align:left;text-transform:none;cursor:pointer}
+/* A final: the two sides with their scores, the loser quiet and the winner in full ink; then right or wrong for each of
+   the four as a drawn tick or cross (the row's own label says each by name). */
+.gm-line{flex:1 1 auto;display:flex;align-items:baseline;min-width:0;padding-left:8px;color:var(--pc-ink-3);font:400 21px/1 var(--pc-display);letter-spacing:.01em}
+.gm-line b{flex:none;width:40px;font-weight:400}
+.gm-line span{flex:0 1 56px;min-width:26px}
+.gm-row[data-won="away"] .gm-line>:nth-child(-n+2),.gm-row[data-won="home"] .gm-line>:nth-child(n+3){color:var(--pc-ink)}
+.gm-mark{position:relative;flex:none;width:36px;height:20px;color:var(--pc-ink-3)}
+.gm-mark[data-mark="right"]{color:var(--pc-win)}
+.gm-mark[data-mark="wrong"]{color:var(--pc-loss)}
+.gm-mark[data-mark="right"]::before{content:"";position:absolute;left:15px;top:2px;width:5px;height:11px;border:solid currentColor;border-width:0 1.9px 1.9px 0;transform:rotate(45deg)}
+.gm-mark[data-mark="wrong"]::before,.gm-mark[data-mark="wrong"]::after{content:"";position:absolute;left:17px;top:4px;width:1.9px;height:13px;background:currentColor;transform:rotate(45deg)}
+.gm-mark[data-mark="wrong"]::after{transform:rotate(-45deg)}
+.gm-mark[data-mark="off"]::before{content:"";position:absolute;left:13px;top:9px;width:10px;height:1.9px;background:currentColor}
+/* A game to come: the two sides, when and how the pool leans at the right, and under them who of the four needs which. */
+.gm-row-soon{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px 10px;padding:9px 0 10px 8px}
+.gm-teams{display:flex;align-items:baseline;gap:7px;min-width:0;font:400 21px/1 var(--pc-display);letter-spacing:.01em}
+.gm-teams b{font-weight:400}
+.gm-teams i{color:var(--pc-ink-3);font:500 12px/1 var(--pc-text)}
+.gm-row-fact{color:var(--pc-ink-2);font-size:12px;font-weight:600;line-height:1.3;text-align:right}
+.gm-need{grid-column:1/-1;display:flex;flex-wrap:wrap;justify-content:space-between;gap:5px 12px}
+.gm-need>span{display:flex;flex-wrap:wrap;align-items:center;gap:5px;min-width:0}
+.gm-need>span>span:first-child{color:var(--pc-ink-3);font:700 11px/1 var(--pc-text);letter-spacing:.06em}
+.gm-row-note{margin:0;padding:6px 0 8px 8px;border-bottom:1px solid var(--pc-hair);color:var(--pc-ink-3);font-size:12px;line-height:1.4}
+[data-view-panel="games"]>.sc-rows{margin-top:-14px}
 
 /* ==== Picks (screen-picks.js) ==== */
 /* Builder A: this screen's rules go here, under this line and above the next section. Keep the lines around it as they are. */

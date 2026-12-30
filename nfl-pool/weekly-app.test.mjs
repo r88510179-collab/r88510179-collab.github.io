@@ -2732,8 +2732,8 @@ console.log('weekly V1.3 mobile UX regressions passed: the Picks snapshot is the
 }
 
 
-// Held and postponed games through the parts that read the page's snapshots (swing-board.js, insights.js, the Swing Games
-// card and the words that leave with it), from the page's own answers and no stand-in data. A postponed game shows the
+// Held and postponed games through the parts that read the page's snapshots (the Games screen by way of the scene,
+// insights.js, the Swing Games card and the words that leave with it), from the page's own answers and no stand-in data. A postponed game shows the
 // status the page gives it and never its original kickoff time; nothing is projected from it; a contest on hold is not a
 // week with games still to kick off; and the week is never called resolved while a game is held.
 {
@@ -2747,11 +2747,17 @@ console.log('weekly V1.3 mobile UX regressions passed: the Picks snapshot is the
   const final=game({away:'DEN',home:'KC',awayScore:'24',homeScore:'17'});
   // The modules boot themselves on a page that has their containers; only their models and markup are used here.
   const page=globalThis.document;delete globalThis.document;
-  const {swingBoardModel,swingBoardHtml}=await import('./swing-board.js'),{insightsModel,insightsHtml}=await import('./insights.js'),{asShared}=await import('./share-render.js'),{buildSwingCard}=await import('./swing-card.js');
+  const {buildScene}=await import('./scene.js'),{gamesPlan,gameFacts,stateWords,soonLabel,finalLabel}=await import('./screen-games.js'),{insightsModel,insightsHtml}=await import('./insights.js'),{asShared}=await import('./share-render.js'),{buildSwingCard}=await import('./swing-card.js');
   globalThis.document=page;
+  // The Games screen reads the scene, which is made of the page's own Picks and share snapshots (scene.js). What it would
+  // show for them: the games at the top with whether anything is live, the two lists, and (words) every sentence it has
+  // for the week and for each game, its details included.
+  const gamesOf=snap=>{const scene=buildScene({picks:snap.picks,share:snap.pickem,now:Date.now()}),plan=gamesPlan(scene),soon=plan.soon?plan.soon.groups.flatMap(g=>g.games):[];
+    const done=plan.final?plan.final.groups.flatMap(g=>g.games):[];
+    return{scene,plan,soon,words:JSON.stringify([plan.title,plan.says,plan.note,soon.map(soonLabel),done.map(finalLabel),scene.games.map(g=>[stateWords(g),gameFacts(g,{extra:snap.picks.games[g.index]})])])}};
   const OPT={now:Date.now(),href:'https://example.test/nfl-pool/?view=games',timeZone:'America/New_York'};
   const reader=v=>{const ask=(type,contest)=>{const detail={contest,snapshot:null};v.doc.dispatchEvent({type,detail});return detail.snapshot};
-    return()=>({swings:ask('poolcenter:share','swings'),picks:ask('poolcenter:picks','pickem'),insights:ask('poolcenter:insights','pickem')})};
+    return()=>({swings:ask('poolcenter:share','swings'),pickem:ask('poolcenter:share','pickem'),picks:ask('poolcenter:picks','pickem'),insights:ask('poolcenter:insights','pickem')})};
 
   // ---- One game postponed, one simply scheduled.
   const v=await view({weekConfig:cfg,initialScorePayload:{events:[final,pre('BUF','MIA','2026-09-28T20:25Z'),postponed('SEA','SF','2026-09-28T20:05Z')]}});
@@ -2760,15 +2766,13 @@ console.log('weekly V1.3 mobile UX regressions passed: the Picks snapshot is the
   const snap=read();
   assert.deepEqual(snap.picks.games.map(g=>[g.kind,g.status,g.kickoff,g.issue!==null]),[['final','FINAL',null,false],['upcoming','9/28 - 4:25 PM EDT','2026-09-28T20:25Z',false],['upcoming','Postponed','2026-09-28T20:05Z',true]],
     'the page still carries the postponed game’s original kickoff; what marks it is its status and the feed issue');
-  const board=swingBoardModel(snap,OPT),game1=board.games.find(g=>g.index===1),game2=board.games.find(g=>g.index===2);
-  assert.equal(board.state,'ready');assert.notEqual(board.claim,'LIVE','a week with a halted game is not cleanly live');
-  assert.deepEqual([game1.status,game1.kickoff],['9/28 - 4:25 PM EDT','Mon, 4:25 PM EDT'],'a game that is simply scheduled shows its kickoff');
-  assert.deepEqual([game2.status,game2.kickoff],['Postponed',null],'a postponed game keeps the status the page gives it');
-  const html=swingBoardHtml(board);
-  assert(html.includes('<span class="sb-at">at</span><span class="sb-status">Postponed</span>'),'on its own game');
-  assert(html.includes('<b>SEA–SF</b><small>Postponed</small>'),'and on its row of the rooting guide');
-  assert.equal(html.includes('4:05 PM'),false,'the original kickoff time of the postponed game is printed nowhere');
-  assert(html.includes('The board shows the last verified picture.'),'and the board says the week is not cleanly live');
+  const shown=gamesOf(snap),game1=shown.scene.games[1],game2=shown.scene.games[2],time=iso=>new Intl.DateTimeFormat('en-US',{hour:'numeric',minute:'2-digit'}).format(Date.parse(iso));
+  assert.deepEqual([shown.plan.live,shown.scene.status.mark,shown.plan.title],[false,false,'Waiting'],'a week with a halted game and nothing being played says nothing is live');
+  assert.deepEqual([game1.state,shown.soon.map(g=>g.index)],['soon',[1]],'a game that is simply scheduled is to come');assert(game1.when.includes(time('2026-09-28T20:25Z')),'and shows its kickoff');
+  assert.deepEqual([game2.state,game2.word,shown.plan.now.map(g=>g.index)],['stopped','Postponed',[2]],'a postponed game keeps the word the page gives it, apart from the games to come');
+  assert.equal(stateWords(game2),'Postponed. It can’t be checked right now, so it is not counted as live.');
+  assert.equal(shown.words.includes(time('2026-09-28T20:05Z')),false,'the original kickoff time of the postponed game is printed nowhere');
+  assert(shown.plan.says.includes('1 game is waiting and counts for nobody yet.'),'and Games says the week is waiting on it');
   // The Field Report: nothing is projected, and the week is not called resolved.
   const report=insightsModel(snap.insights),reportHtml=insightsHtml(report,{mode:'full'});
   assert.equal(report.state,'ready');assert.deepEqual([report.verified,report.open],[false,2]);assert(snap.insights.games.every(g=>g.swing===null),'no projection while a game is halted');
@@ -2779,11 +2783,11 @@ console.log('weekly V1.3 mobile UX regressions passed: the Picks snapshot is the
   assert.match(words.summary,/SEA vs SF · Postponed/);assert.doesNotMatch(words.shareText.split('\n')[0],/\bLIVE\b/);assert.match(words.shareText,/ · snapshot [A-Z][a-z]{2} \d{1,2}, 20\d\d, \d{1,2}:\d{2} [AP]M E[SD]T\n/);
   // Rescheduled: once the feed calls it an ordinary scheduled game again, it shows a kickoff again.
   v.setPayload({events:[final,pre('BUF','MIA','2026-09-28T20:25Z'),pre('SEA','SF','2026-09-29T00:15Z')]});await v.refresh();
-  const again=swingBoardModel(read(),OPT).games.find(g=>g.index===2);
-  assert.equal(v.warning(),'');assert.deepEqual([again.status,again.kickoff],['9/28 - 4:25 PM EDT','Mon, 8:15 PM EDT']);
+  const again=gamesOf(read());
+  assert.equal(v.warning(),'');assert.deepEqual([again.scene.games[2].state,again.soon.map(g=>g.index),again.plan.now.length],['soon',[1,2],0]);assert(again.scene.games[2].when.includes(time('2026-09-29T00:15Z')));
 
   // ---- A game suspended while it was being played. The page's own grid and counts are as HDC-11 leaves them (the game
-  // as the feed last described it); the Swing board and the card do not draw it in the colour of a game being played.
+  // as the feed last described it); the Games screen and the card do not show it as a game being played.
   const suspended=(away,home,date)=>{const e=at(away,home,{name:'STATUS_SUSPENDED',state:'in',completed:false,shortDetail:'Suspended',detail:'Suspended'},date);
     for(const c of e.competitions[0].competitors)c.score=c.homeAway==='home'?'13':'7';return e};
   const live=(away,home,date)=>{const e=at(away,home,{name:'STATUS_IN_PROGRESS',state:'in',completed:false,shortDetail:'3rd 7:41',detail:'3rd Quarter'},date);
@@ -2794,12 +2798,11 @@ console.log('weekly V1.3 mobile UX regressions passed: the Picks snapshot is the
   assert.deepEqual(stopSnap.swings.swingGames.map(g=>[g.index,g.status,g.live,g.halted,g.awayScore,g.homeScore]),[[1,'3rd 7:41',true,false,14,10],[2,'Suspended',true,true,7,13]],
     'the page says which game the feed halted, and nothing else about it changes');
   assert.equal(stop.$('liveCount').textContent,'1','the Live figure counts the one game being played; the suspended game is said apart, not counted as live (decision 3)');
-  const stopBoard=swingBoardModel(stopSnap,OPT),stopHtml=swingBoardHtml(stopBoard);
-  assert.deepEqual(stopBoard.games.map(g=>[g.index,g.live,g.stopped,g.status,g.score]),[[1,true,false,'3rd 7:41',{away:14,home:10}],[2,false,true,'Suspended',{away:7,home:13}]]);
-  assert.equal(stopBoard.live,1,'one game is being played');
-  assert(stopHtml.includes('<span class="sb-score">7–13</span><span class="sb-status">Suspended</span>'),'the suspended game: its score as it stood, in plain ink');
-  assert(stopHtml.includes('<span class="sb-score">14–10</span><span class="sb-status is-live">3rd 7:41</span>'),'the game being played: in the live colour');
-  assert.equal((stopHtml.match(/class="sb-game is-live"/g)||[]).length,1);
+  const stopShown=gamesOf(stopSnap);
+  assert.deepEqual(stopShown.plan.now.map(g=>[g.index,g.state,g.word,g.clock,g.awayScore,g.homeScore]),[[1,'live','','3rd 7:41',14,10],[2,'stopped','Suspended','',7,13]],'the game being played first, then the suspended game with its score as it stood and no clock');
+  assert.deepEqual([stopShown.scene.counts.live,stopShown.scene.status.live,stopShown.plan.live,stopShown.plan.title],[1,1,true,'On now'],'one game is being played');
+  assert.equal(stateWords(stopShown.scene.games[2]),'Suspended. It can’t be checked right now, so it is not counted as live.');assert.equal(stateWords(stopShown.scene.games[1]),'Being played, 3rd 7:41.');
+  assert.equal(stopShown.scene.games.filter(g=>g.state==='live').length,1,'only the game being played is live');
   const stopCard=buildSwingCard(stopSnap.swings,OPT);
   assert.equal(stopCard.ok,true,stopCard.reason);assert.deepEqual(stopCard.games.map(g=>[g.index,g.live,g.halted]),[[1,true,false],[2,true,true]],'the card carries the flag to its renderer');
   assert.match(asShared(stopCard).summary,/SEA vs SF · Suspended 7–13/);assert.doesNotMatch(asShared(stopCard).shareText,/\bLIVE\b/);
@@ -2817,7 +2820,7 @@ console.log('weekly V1.3 mobile UX regressions passed: the Picks snapshot is the
   assert.deepEqual(Object.keys(snap.swings.games).filter(key=>key==='halted'||key==='unverified'),[],'a week with no game in progress has neither count');
   assert.deepEqual(stopSnap.swings.swingGames.map(g=>[g.index,g.halted,g.stopped]),[[1,false,false],[2,true,true]],'a halted game is a stopped one');
   // ---- A game in progress that the feed then describes twice. The page keeps what it last verified and reports the
-  // problem; that is not a halt, and the game is still not drawn as being played, on the board or on the card.
+  // problem; that is not a halt, and the game is still not shown as being played, on Games or on the card.
   const twice=await view({weekConfig:cfg,initialScorePayload:{events:[final,live('BUF','MIA','2026-09-28T20:25Z'),live('SEA','SF','2026-09-28T20:05Z')]}});
   twice.setPayload({events:[final,live('BUF','MIA','2026-09-28T20:25Z'),live('SEA','SF','2026-09-28T20:05Z'),live('SEA','SF','2026-09-28T20:05Z')]});await twice.refresh();
   const twiceSnap=reader(twice)();
@@ -2826,10 +2829,10 @@ console.log('weekly V1.3 mobile UX regressions passed: the Picks snapshot is the
     'not halted, and still stopped: the one fact the card has is the two the Picks snapshot gives the board');
   assert.deepEqual(twiceSnap.picks.games.map(g=>[g.index,g.kind,g.issue,g.hold]),[[0,'final',null,null],[1,'live',null,null],[2,'live','SEA-SF: duplicate events ignored',null]]);
   assert.equal(twice.$('liveCount').textContent,'1','a game the page cannot verify is not counted as being played either: one of the two in progress is');
-  const twiceBoard=swingBoardModel(twiceSnap,OPT),twiceCard=buildSwingCard(twiceSnap.swings,OPT);
-  assert.deepEqual(twiceBoard.games.map(g=>[g.index,g.live,g.stopped]),[[1,true,false],[2,false,true]]);
+  const twiceShown=gamesOf(twiceSnap),twiceCard=buildSwingCard(twiceSnap.swings,OPT);
+  assert.deepEqual(twiceShown.plan.now.map(g=>[g.index,g.state,g.word]),[[1,'live',''],[2,'stopped','Not checked']]);assert.equal(stateWords(twiceShown.scene.games[2]),'This game can’t be checked right now, so it is not counted as live.');
   assert.equal(twiceCard.ok,true,twiceCard.reason);
-  assert.deepEqual(twiceCard.games.map(g=>[g.index,g.live,g.halted,g.stopped]),[[1,true,false,false],[2,true,false,true]],'the card and the board agree on which game is being played');
+  assert.deepEqual(twiceCard.games.map(g=>[g.index,g.live,g.halted,g.stopped]),[[1,true,false,false],[2,true,false,true]],'the card carries which game is being played, as Games shows it');
   assert.deepEqual([twiceSnap.swings.games.live,twiceSnap.swings.games.halted,twiceSnap.swings.games.unverified],[2,undefined,1]);
   assert.match(asShared(twiceCard,twiceSnap.swings).status.detail,/1 of 3 games final · 1 live · 1 unverified$/);
 
@@ -2837,13 +2840,13 @@ console.log('weekly V1.3 mobile UX regressions passed: the Picks snapshot is the
   const done=[final,game({away:'BUF',home:'MIA',awayScore:'20',homeScore:'10'}),game({away:'SEA',home:'SF',awayScore:'13',homeScore:'30'})];
   const held=await view({weekConfig:cfg,initialScorePayload:{events:done},store:pickemStore({nfl_incident_rulings:503})});
   assert.equal(held.$('leaderKicker').textContent,'ON HOLD');
-  const heldSnap=reader(held)(),heldBoard=swingBoardModel(heldSnap,OPT);
+  const heldSnap=reader(held)(),heldShown=gamesOf(heldSnap);
   assert(heldSnap.picks.games.every(g=>g.kind==='hold'&&/^HOLD · /.test(g.status)),'the page holds every game');
-  // The board is drawn, from the last verified picture, and says so. (One outcome, stated: a board that was refused
-  // here instead would fail this test rather than pass it another way.)
-  assert.deepEqual([heldBoard.state,heldBoard.games.length],['ready',3]);
-  assert(heldBoard.games.every(g=>g.kickoff===null&&g.status==='HOLD'),'a held game shows HOLD, never a kickoff time');
-  const heldHtml=swingBoardHtml(heldBoard);assert.doesNotMatch(heldHtml,/\d{1,2}:\d{2} [AP]M/);assert(heldHtml.includes('The board shows the last verified picture.'));
+  // Games lists every game as on hold, at the top, and says so. (One outcome, stated: a screen that listed them as to
+  // come or as final here instead would fail this test rather than pass it another way.)
+  assert.deepEqual([heldShown.plan.now.map(g=>[g.state,g.word]),heldShown.plan.soon,heldShown.plan.final,heldShown.plan.live,heldShown.plan.title],[[['held','On hold'],['held','On hold'],['held','On hold']],null,null,false,'Waiting']);
+  assert.equal(heldShown.scene.status.kind,'held');assert(heldShown.scene.games.every(g=>stateWords(g)==='On hold. It counts for nobody yet.'),'a held game is on hold, never a kickoff time');
+  assert.doesNotMatch(heldShown.words,/\d{1,2}:\d{2} [AP]M/);assert(heldShown.plan.says.includes('3 games are waiting and count for nobody yet.'));
   const heldReport=insightsModel(heldSnap.insights);
   assert.equal(heldReport.state,'unavailable');assert.match(heldReport.reason,/on hold/);
   assert.doesNotMatch(insightsHtml(heldReport,{mode:'full'}),/Every game is resolved/);
