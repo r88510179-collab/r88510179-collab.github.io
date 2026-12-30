@@ -4,7 +4,7 @@
 // ranks; what could not be checked is said as such and never drawn as a result. Pure functions first; the page part writes
 // in place, only while its screen is on, and only what changed. Alerts and Share a picture are drawn by their own modules
 // (pool-alerts.mjs, push-client.mjs, share-ui.js) into the markup of index.html.
-import {el,set,show,attr,cls,keyed,plate,rowFact,screen,currentView} from './parts.js?v=1'
+import {el,set,show,attr,cls,keyed,plate,rowFact,screen,currentView,bootFailed} from './parts.js?v=1'
 import {listed,shortName} from './scene.js?v=1'
 import {ordinal} from './field-track.js?v=2'
 import {insightsModel} from './insights.js?v=2'
@@ -126,31 +126,35 @@ export function rulesPlan(answer){
 export const placeOf=label=>{const m=/^(T-|#)(\d+)$/.exec(String(label??''));return m?(m[1]==='T-'?'tied ':'')+ordinal(Number(m[2])):''}
 const moveOf=move=>move>0?'up '+move:move<0?'down '+(-move):'no change'
 const RESULT={correct:'won',incorrect:'lost',tie:'tied, a loss',pending:'not decided',void:'called off',hold:'on hold'}
-export function reportPlan(model){
+export function reportPlan(model,{live=0}={}){
   if(!model||model.state!=='ready'){
     const why=model?.state==='loading'?'Getting the pool\u2019s picks\u2026':model?.state==='nofield'?'The organizer published only your four this week, so there is nothing to say about the whole pool.'
       :/on hold/i.test(model?.reason||'')?'Standings are on hold while the pool\u2019s rulings can\u2019t be read, so there is no report.':'The report can\u2019t be shown right now. It comes back by itself.'
     return{ready:false,why}
   }
   const m=model,l=m.leaders,f=m.favorites,a=m.agreement
-  const facts=[['Most wins',l.wins+', by '+l.count+' of '+m.fieldSize+(l.count===1?' entry':' entries')],
+  // Before a game is finished nobody has a place (Standings says Level), so none is said here either.
+  const started=m.finals>0
+  const facts=[['Most wins',started?l.wins+', by '+l.count+' of '+m.fieldSize+(l.count===1?' entry':' entries'):'Nobody has a win yet'],
     ['The pool\u2019s favorites',f.won+f.lost?f.won+'\u2013'+f.lost+' in finished games':m.finals?'No finished game has had a favorite yet':'No game is finished yet'],
     ['Games your four disagree on',a.split+' of '+a.total+(a.splitOpen?', '+a.splitOpen+' still to be decided':'')]]
   const rungs=m.ladder.map(r=>({wins:r.wins,count:r.count,bar:r.bar,names:r.tracked}))
   const entries=m.entries.map(e=>{
     if(e.noPicks)return{name:e.name,none:true,line:''}
     const g=e.against,picks=g.picks.map(p=>p.team+' over '+p.opponent+' ('+p.pct+'%, '+(RESULT[p.result]||'not decided')+')')
-    return{name:e.name,none:false,sub:e.record+' \u00b7 '+((e.tied>1?'tied ':'')+ordinal(e.rank)),withPool:e.chalk===null?'':e.chalk+'%',against:String(g.total),went:g.total?g.hit+'\u2013'+g.miss+(g.open?', '+g.open+' not decided':''):'',
+    return{name:e.name,none:false,sub:started?(live?'Finals ':'')+e.record+' \u00b7 '+((e.tied>1?'tied ':'')+ordinal(e.rank)):e.record+' \u00b7 no place yet',withPool:e.chalk===null?'':e.chalk+'%',against:String(g.total),went:g.total?g.hit+'\u2013'+g.miss+(g.open?', '+g.open+' not decided':''):'',
       line:g.total?e.name+' went against the pool '+times(g.total)+': '+listed(picks)+'.':''}
   })
-  const open=m.open>0&&m.verified
+  const open=m.open>0&&m.verified&&started
   const openSays=!m.open?(m.verified?'Every game is decided: the places above are this week\u2019s.':'No game is left to play, but the places above are not official yet: the scores, the rulings or the sheet are still being checked.')
+    :!started?'Nobody has a place before the first game is finished, so there is nothing to move yet. This part starts with the first final.'
     :!m.verified?'This part waits until the scores, the rulings and the sheet have all been checked. It comes back by itself.'
     :'Where each of your four would stand in the whole pool if one game went either way and every other game stayed as it is now. A what-if, not a result.'
   const games=open?m.swings.map(g=>({key:g.index,title:g.away+' at '+g.home,away:g.away,home:g.home,says:(g.live?'Being played':'Still to come')+(g.tiebreak?' \u00b7 tiebreak game':''),
     pool:g.ownership?'The pool: '+g.away+' '+g.ownership.away+'%, '+g.home+' '+g.ownership.home+'%.':'',
     rows:g.outcomes.away.map((x,i)=>{const pick=g.picks[i]?.team,cell=o=>o.noPicks||!placeOf(o.label)?'':placeOf(o.label)+', '+moveOf(o.move);return{name:x.name,pick:pick?'picked '+pick:'no pick',away:cell(x),home:cell(g.outcomes.home[i])}})})):[]
   return{ready:true,fact:m.fieldSize+' entries'+(m.verified?'':', not official yet'),facts,rungs,through:'Entries at each number of wins, through '+many(m.finals,'finished game')+'.'+(m.entries.some(e=>e.noPicks)?' An entry without picks is not marked.':''),
+    basis:live&&started?'While games are on, this report counts finished games only. Standings also counts the games on now as they stand, so a place there can differ.':'',
     grain:'With the pool is the average share of the pool on an entry\u2019s side. A pick goes against the pool when '+m.contrarianPct+'% of it or less made the same one.',entries,openSays,games}
 }
 
@@ -217,10 +221,11 @@ function boot(){
   // -- Field Report.
   screen('report',scene=>{
     if(!$('reportWait'))return
-    const p=reportPlan(scene?insightsModel(ask('poolcenter:insights','pickem')):{state:'loading'})
+    const p=reportPlan(scene?insightsModel(ask('poolcenter:insights','pickem')):{state:bootFailed()?'unavailable':'loading'},{live:scene?.status.live?scene.counts.live:0})
     set($('reportWait'),p.ready?'':p.why);show($('reportWait'),!p.ready);show($('reportBody'),p.ready);set($('reportFact'),p.ready?p.fact:'')
     if(!p.ready)return
     keyed($('reportFacts'),p.facts,f=>f[0],f=>{const d=el('div');d.append(el('dt',null,f[0]),el('dd'));return d},(d,f)=>set(d.lastChild,f[1]))
+    set($('reportBasis'),p.basis);show($('reportBasis'),!!p.basis)
     set($('reportThrough'),p.through)
     keyed($('reportRungs'),p.rungs,r=>r.wins,()=>{const li=el('li','sc-rung');li.append(el('b'),el('span','sc-rung-bar'),el('span','sc-rung-n'),el('span','sc-plates'));li.children[1].append(el('i'));li.children[1].setAttribute('aria-hidden','true');return li},(li,r)=>{
       const [wins,bar,n,names]=li.children,w=r.bar+'%'

@@ -48,7 +48,7 @@ export function standingWords(scene){
   if(!scene.current)return'last known'
   const s=scene.model?.state
   if(!scene.model)return scene.counts.done?'final games only':''
-  return s==='pre'?'':s==='final'||s==='recorded'?'final':s==='provisional'?'not official yet':s==='delayed'?'last known':'as it stands'
+  return s==='pre'?'':s==='final'||s==='recorded'?'final':s==='provisional'?'not official yet':s==='delayed'?(scene.model.unchecked?'sheet not checked':'last known'):'as it stands'
 }
 
 // ---- The table. more: a row of the projection (an entry of the pool) to set in a fifth column, or null for the pool's
@@ -73,13 +73,13 @@ export function gridPlan(scene,{mode='all',more=null}={}){
   const right=names.map((name,i)=>counted.filter(g=>g.picks[i]?.result==='correct').length)
   const guesses=names.map(name=>by.get(name)?.guess??null)
   const foot=[]
-  if(counted.length)foot.push({key:'right',label:'Right so far',cells:right.map(String),last:more?(more.picks&&!more.none?String(more.fixed):'–'):pool?'of '+counted.length:null})
+  if(counted.length)foot.push({key:'right',label:scene.games.every(g=>g.state==='final'||g.state==='tie'||g.state==='void')?'Right':'Right so far',cells:right.map(String),last:more?(more.picks&&!more.none?String(more.fixed):'–'):pool?'of '+counted.length:null})
   if(guesses.some(v=>v!=null)||more&&more.guess!=null)foot.push({key:'guess',label:'Tiebreak guess',cells:guesses.map(v=>v==null?'–':String(v)),
     last:more?(more.guess==null?'–':String(more.guess)):pool?(tb?.total==null?'':tb.state==='final'?tb.total+' final':tb.total+' so far'):null})
   return{old,standing:standingWords(scene),
     cols:names.map(name=>({name,short:shortName(name),record:by.get(name)?.none?'':by.get(name)?.record||'',none:!!by.get(name)?.none})),
     last:more?{kind:'more',name:more.name,number:/^field-(\d+)$/.exec(more.name)?.[1]||more.name,lead,record:more.picks?more.w+'–'+more.l:''}:pool?{kind:'pool'}:null,
-    groups,foot,counts:{all:scene.games.length,differ:scene.games.filter(split).length},
+    groups,foot,key:{graded:shown.some(g=>g.state==='final'||g.state==='tie'),live:groups.some(g=>g.live)},counts:{all:scene.games.length,differ:scene.games.filter(split).length},
     empty:shown.length?'':mode==='differ'?(more?'Your four and '+more.name+' have the same pick in every game.':scene.four.every(e=>e.none)?'None of your four has picks this week.':'Your four have the same pick in every game.'):'No game is on this week’s sheet.'}
 }
 // The fact at the right of Picks' head, and what the row to Compare promises.
@@ -182,6 +182,8 @@ function boot(){
     const draw=(scene,plan,extra)=>{
       show(box,!!plan);if(!plan)return
       const span=1+plan.cols.length+(plan.last?1:0)
+      // The key to the marks: right and wrong once a game in the table is final, ahead and behind only beside a game being played.
+      ;[...key.children].forEach((item,i)=>show(item,i<2?plan.key.graded:plan.key.live));show(key,plan.key.graded||plan.key.live)
       for(const b of seg.children){const m=b.dataset.mode;set(b,m==='all'?'All '+plan.counts.all:'Where they differ '+plan.counts.differ);attr(b,'aria-pressed',String(mode===m))}
       set(caption,plan.last?.kind==='more'?'The picks of your four and of '+plan.last.name+', game by game':'The picks of your four, game by game'+(plan.last?', with the side most of the pool took':''))
       // The head: what the records are made of, then each of the four on a plate with its record, then the pool or the entry.

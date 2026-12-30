@@ -116,7 +116,7 @@ const OUTLOOKS={
   'No picks':['no picks this week','quiet']}
 export function outlookWords(r,model){
   if(!r?.picks)return{text:'no picks this week',tone:'quiet'}
-  if(r.outlook==='First undecided')return{text:model?.state==='delayed'?'not said while scores are old':model?.hold?'not said while this is on hold':'too close to say yet',tone:'quiet'}
+  if(r.outlook==='First undecided')return{text:model?.state==='delayed'?(model.unchecked?'not said until the sheet is checked':'not said while scores are old'):model?.hold?'not said while this is on hold':'too close to say yet',tone:'quiet'}
   if(r.outlook){const [text,tone]=OUTLOOKS[r.outlook]||[String(r.outlook).toLowerCase(),'quiet'];return{text,tone}}
   return{text:r.none?'no picks this week':r.guess!=null?'tiebreak guess '+r.guess:'',tone:'quiet'}
 }
@@ -146,12 +146,16 @@ export function bestCase(race,model){
   if(!race||!model?.started||race.delayed||race.hold)return null
   const open=race.games.map((g,i)=>i).filter(i=>{const g=race.games[i];return!g.final&&!g.void&&!g.hold})
   if(!open.length||open.length>BEST_MAX||!model.rows.some(r=>r.mine&&r.picks&&!r.none))return null
+  // An entry that is out of first now is out in every ending: the tiebreak total can only grow, and the projection has
+  // already seen that it cannot be the closest. A what-if leaves the tiebreak open, so such an entry can stand level on
+  // wins at the top of one; it is not named as first here, where the rows beside the sentence say it is out.
+  const out=new Set(model.rows.filter(r=>r.outlook==='Out of first').map(r=>r.id))
   const ends=[]
   for(let mask=0;mask<1<<open.length;mask++){
     const chosen=Object.fromEntries(open.map((i,k)=>[i,mask>>k&1?'home':'away'])),after=whatIfRace(race,chosen)
     if(!after)return null
-    const first=after.leaders.filter(r=>r.mine).map(r=>r.name)
-    ends.push({chosen,after,first,key:first.join('|'),record:after.leaders[0]?rec(after.leaders[0]):'',shared:after.leaders.length-first.length})
+    const leaders=after.leaders.filter(r=>!out.has(r.id)),first=leaders.filter(r=>r.mine).map(r=>r.name)
+    ends.push({chosen,after,first,key:first.join('|'),record:after.leaders[0]?rec(after.leaders[0]):'',shared:leaders.length-first.length})
   }
   const hits=ends.filter(e=>e.first.length)
   if(!hits.length||hits.length===ends.length)return null
@@ -184,7 +188,7 @@ function tiebreakOf(games,index,model,ties){
     const level=model?model.rows.filter(r=>r.mine&&r.rank!=null&&r.diff!=null&&!r.none):[]
     let pair=null
     for(const a of level){const b=level.find(x=>x!==a&&x.w===a.w&&x.l===a.l&&x.rank>a.rank&&x.diff>a.diff);if(b){pair=[a,b];break}}
-    says.push(pair?pair[0].name+' is '+many(pair[0].diff,'point')+' off and '+pair[1].name+' is '+pair[1].diff+', so '+pair[0].name+' is '+ordinal(pair[0].rank)+' and '+pair[1].name+' '+ordinal(pair[1].rank)+' on the same record.'
+    says.push(pair?pair[0].name+' is '+many(pair[0].diff,'point')+' off and '+pair[1].name+' is '+pair[1].diff+', so '+pair[0].name+' is '+placeWords(pair[0],ties)+' and '+pair[1].name+' '+placeWords(pair[1],ties)+' on the same record.'
       :state==='final'?'The total was '+total+'.':'It is '+total+' so far.')
   }
   return{state,match,total:state==='pre'||state==='held'?null:total,mine,lead:top,says}

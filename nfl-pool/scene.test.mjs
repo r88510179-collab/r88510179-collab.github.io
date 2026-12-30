@@ -202,7 +202,10 @@ test('the sentence about the last games is said only when it is true and worth s
   // Only the tiebreak game open: a JAX win leaves D.C., JC and DJS at 3–1 with the numbered entry that has HOU and TEN, and
   // with that game's total unknown they share first; a TEN win leaves that entry alone at 4–0.
   const shared=sceneOf(week({field:0,others:[{name:'field-0001',picks:['DET','NYG','HOU','TEN'],guess:40}],games:[GAMES[0],GAMES[1],{...GAMES[2],state:'final'},GAMES[3]]})).best()
-  assert.equal(shared.text,'If JAX comes back, D.C., JC and DJS are tied for 1st with 1 other at 3–1.')
+  // DJS is level on wins in that ending too, but out of first already (JAX can only win with 49 points or more on the board, and
+  // 45 is then never the closest guess): the rows say so, and the sentence does not name DJS as first against them.
+  assert.equal(shared.text,'If JAX comes back, D.C. and JC are tied for 1st with 1 other at 3–1.')
+  assert.equal(sceneOf(week({field:0,others:[{name:'field-0001',picks:['DET','NYG','HOU','TEN'],guess:40}],games:[GAMES[0],GAMES[1],{...GAMES[2],state:'final'},GAMES[3]]})).four.find(e=>e.name==='DJS').outlook.text,'out of first')
   // Not said: when no ending puts one of the four first, when every ending does, with more than three games open, before the
   // first score, with old scores or a hold, without the pool's picks, or when none of the four has picks.
   assert.equal(sceneOf(week({field:0,others:[{name:'field-0001',picks:['DET','NYG','HOU','TEN'],guess:40}],four:{A:['CHI','DAL','HOU','TEN',40]}})).best(),null,'no ending: the numbered entry has the same two sides and two wins more')

@@ -353,7 +353,7 @@ test('every entry is a row in plain words: place, who, record, whether first is 
  // The filters and the search.
  assert.deepEqual(b.filter.children.map(o=>o.textContent),['All entries','Following','Group','In first place'])
  b.show(2);assert.deepEqual(names(),['1st Two','2nd One','5th Three']);assert.deepEqual([b.count.hidden,b.count.textContent],[false,'3 of 6 entries'])
- b.show(3);assert.deepEqual(names(),['1st Two'],'first place alone');assert.equal(b.count.textContent,'1 of 6 entry')
+ b.show(3);assert.deepEqual(names(),['1st Two'],'first place alone');assert.equal(b.count.textContent,'1 of 6 entries')
  b.show(1);assert.deepEqual([names(),b.count.textContent],[[],'You follow nobody yet. Tap an entry to follow it.'])
  b.show(0);b.find('FIELD-00');assert.deepEqual(names(),['3rd field-001','4th field-002','field-003']);b.find('zzz');assert.equal(b.count.textContent,'No entry matches.');b.find('')
  // A press follows any entry, its own or not: its row says so and says it in full, the race explains it, and the screens that

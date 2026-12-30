@@ -140,7 +140,14 @@ export function screen(views,draw){
   }
   doc().addEventListener('poolcenter:scene',event=>{scene=event.detail??null;run()})
   doc().addEventListener('poolcenter:viewchange',run)
+  // While there is no week on screen the engine may still have news (it gave up loading): the waiting words are drawn again.
+  doc().addEventListener('poolcenter:update',()=>{if(scene===null&&drawn===null){drawn=undefined;run()}})
   run()
   // again(): draw once more with the same scene (a screen's own choice changed).
   return{get scene(){return scene},again(){drawn=undefined;run()}}
+}
+// The week could not be loaded at all (the engine's own answer): no scene will come, so a screen that waits says so.
+export function bootFailed(){
+  const asked={op:'state'};doc().dispatchEvent(new CustomEvent('poolcenter:season',{detail:asked}))
+  return asked.result?.failed===true
 }

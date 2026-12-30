@@ -3,7 +3,7 @@
 // while the scene says a game is really being played and its scores are current. app-status.js keeps the page-level
 // messages (loading, could not load, offline) on the line below.
 import {statusText} from './scene.js?v=1'
-import {set,show,attr,askScene} from './parts.js?v=1'
+import {set,show,attr,askScene,bootFailed} from './parts.js?v=1'
 
 // The line in its two parts: what it says (read out when it changes) and how old that is (not read out every minute).
 export function statusParts(scene,now=Date.now()){
@@ -19,6 +19,7 @@ function boot(){
   let scene=askScene()
   const draw=()=>{
     const s=statusParts(scene)
+    if(!scene&&bootFailed())s.says='The week could not be loaded'
     set(line,s.says);set($('statusAge'),s.age);show($('liveMark'),s.mark);attr(line.parentNode.parentNode,'data-tone',s.tone||null)
     set($('weekDates'),scene?.dates||'')
     if(select)set($('weekNow'),weekLabel(select.selectedOptions?.[0]?.textContent))

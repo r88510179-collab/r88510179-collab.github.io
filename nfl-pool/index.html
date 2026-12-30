@@ -117,7 +117,6 @@
         <div class="sc-games" id="gamesNow"></div>
         <p class="sc-best" id="gamesBest" hidden><span id="gamesBestText"></span><a class="sc-go" id="gamesBestLink" href="./?view=whatif" data-view-target="whatif">What if</a></p>
         <p class="sc-note" id="gamesNote" hidden></p>
-        <div id="error" aria-live="polite"></div>
       </section>
       <section class="sc-sec" id="gamesSoon" aria-labelledby="gamesSoonTitle" hidden>
         <div class="sc-sec-head"><h2 id="gamesSoonTitle">Coming up</h2><span class="sc-fact" id="gamesSoonFact"></span></div>
@@ -248,7 +247,7 @@
       <section class="sc-sec" aria-labelledby="seasonTitle">
         <div class="sc-sec-head"><h1 id="seasonTitle">Season</h1><span class="sc-fact" id="seasonFact"></span></div>
         <p class="sc-headline" id="seasonHead" aria-live="polite">Loading the season…</p>
-        <p class="sc-lede" id="seasonSays">Your four over every week of the season show here.</p>
+        <p class="sc-lede" id="seasonSays"><span data-key="0">Your four over every week of the season show here. </span></p>
         <div class="sc-fours se-fours" id="seasonFour"></div>
       </section>
       <section class="sc-sec" id="seasonGap" aria-labelledby="seasonGapTitle" hidden>
@@ -271,6 +270,7 @@
         <p class="sc-lede">How the whole pool stands, who went with it or against it, and what the games still open would do.</p>
         <p class="sc-lede" id="reportWait">Getting the pool’s picks…</p>
         <div id="reportBody" hidden>
+          <p class="sc-note" id="reportBasis" hidden></p>
           <dl class="sc-facts" id="reportFacts"></dl>
           <section class="sc-part" aria-labelledby="reportStandsTitle">
             <div class="sc-sec-head"><h2 id="reportStandsTitle">Where the pool stands</h2></div>

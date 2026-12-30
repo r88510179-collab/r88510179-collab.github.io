@@ -61,7 +61,7 @@ export function fieldBoard({race:pane,list:box,home=null,group='Your four'}) {
       (!f||f===1&&stars.has(r.id)||f===2&&r.mine||f===3&&r.lead))
     // The whole pool is a long list: its first rows, then the rest when asked for. A search or a filter shows all it finds.
     const narrowed=!!q||f>0,shown=narrowed||all?matches:matches.slice(0,FIRST_ROWS)
-    update(count,narrowed?(matches.length?matches.length+' of '+rows.length+(matches.length===1?' entry':' entries'):f===1&&!q?'You follow nobody yet. Tap an entry to follow it.':'No entry matches.'):'')
+    update(count,narrowed?(matches.length?matches.length+' of '+rows.length+(rows.length===1?' entry':' entries'):f===1&&!q?'You follow nobody yet. Tap an entry to follow it.':'No entry matches.'):'')
     count.hidden=!narrowed
     more.hidden=narrowed||all||matches.length<=FIRST_ROWS;update(more,'Show all '+rows.length)
     // When the lead changes nearly every row moves. The page stays where it is: no row is a scroll anchor (field-board.css),

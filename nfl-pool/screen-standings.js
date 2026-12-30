@@ -1,7 +1,7 @@
 // Standings: the race and every entry are field-board.js's (drawn into #standRace and #everyEntry). This screen draws what
 // stands between them: the way into What if, your four, and the tiebreak as a line of guesses. Pure functions first; the part
 // at the end writes them into the page, in place, and only while Standings is on screen.
-import {el,set,show,attr,cls,keyed,fourList,rowFact,screen,plateWidth} from './parts.js?v=1'
+import {el,set,show,attr,cls,keyed,fourList,rowFact,screen,plateWidth,bootFailed} from './parts.js?v=1'
 import {tiebreakLine} from './scene.js?v=1'
 import {fourFact} from './screen-home.js?v=1'
 
@@ -41,7 +41,8 @@ function boot(){
     set($('standFourFact'),fourFact(scene))
     if(scene)fourList($('standFour'),scene)
     // Without the pool's picks there is no race and no list: one sentence says why, and the four stay.
-    set($('standWait'),scene&&!scene.model?scene.withheld:'');show($('standWait'),!!scene&&!scene.model)
+    const failed=!scene&&bootFailed()
+    set($('standWait'),failed?'The standings appear here once the week can be loaded.':scene&&!scene.model?scene.withheld:'');show($('standWait'),failed||!!scene&&!scene.model)
     show($('standEntries'),!!scene?.model);set($('standEntriesFact'),entriesFact(scene))
     // The tiebreak.
     const tb=scene?.tiebreak??null

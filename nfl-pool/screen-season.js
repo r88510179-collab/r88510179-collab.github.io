@@ -19,6 +19,9 @@ export function weeksWords(weeks){
 }
 // A week is being played while it has a game that is neither final, called off nor on hold.
 const playing=c=>{const g=c.graded?.games;return!!g&&g.total-g.final-g.void-g.hold>0}
+// Such a week before its first game has ended: it may not have started at all, so nothing says it is being played.
+const unfinished=c=>{const g=c.graded?.games;return!!g&&g.final+g.void===0}
+const noneYet=weeks=>weeksWords(weeks)+(weeks.length===1?' has':' have')+' no finished game yet.'
 const counts=c=>c.status==='verified'||c.status==='delayed'
 const yours=n=>n===4?'your four':'your group'
 // A sentence that may end in a name with its own full stop (D.C.) gets no second one.
@@ -30,7 +33,7 @@ export function seasonPlan(summary){
   const blank=(state,headline,says)=>({state,fact:'',headline,says,rows:[],weeks:[],counted:[],leader:''})
   if(!summary)return blank('wait','Loading the season…',['Your four over every week of the season show here.'])
   if(summary.status==='unavailable'||!summary.people?.length)return blank('none','No season to show',['The season could not be loaded, so there is nothing to add up. It is tried again with the next score check.'])
-  const weeks=summary.weeks.map((c,i)=>({week:c.week,index:i,counts:counts(c),loading:c.status==='loading',out:!counts(c)&&c.status!=='loading',late:c.status==='delayed',missing:c.status==='missing',playing:counts(c)&&playing(c)}))
+  const weeks=summary.weeks.map((c,i)=>({week:c.week,index:i,counts:counts(c),loading:c.status==='loading',out:!counts(c)&&c.status!=='loading',late:c.status==='delayed',missing:c.status==='missing',playing:counts(c)&&playing(c),fresh:counts(c)&&playing(c)&&unfinished(c)}))
   const counted=weeks.filter(w=>w.counts),loading=weeks.filter(w=>w.loading),out=weeks.filter(w=>w.out),n=summary.people.length
   // The four, best first: by wins over the weeks that count. An entry that cannot be matched in one of them has no total
   // and stands after the others. While weeks are still being read the order is the sheet's and nobody has a place.
@@ -63,8 +66,9 @@ export function seasonPlan(summary){
     const parts=groups.map((g,i)=>(i?g.gap+' clear of ':many(g.gap,'win')+' clear of ')+listed(g.names)+(g.names.length>1?', who are level':''))
     says.push(names+(lead.length>1?' are level, ':' is ')+stop(parts.length>2?parts.slice(0,-1).join(', ')+', and '+parts.at(-1):parts.join(parts[0].includes(', who')?', and ':' and ')))
   }
-  const now=counted.filter(w=>w.playing).map(w=>w.week)
+  const now=counted.filter(w=>w.playing&&!w.fresh).map(w=>w.week),fresh=counted.filter(w=>w.fresh).map(w=>w.week)
   if(now.length)says.push(weeksWords(now)+(now.length===1?' counts its':' count their')+' finished games only.')
+  if(fresh.length)says.push(noneYet(fresh))
   const never=out.filter(w=>w.missing).map(w=>w.week),bad=out.filter(w=>!w.missing).map(w=>w.week),it=list=>list.length===1?'it is':'they are'
   if(bad.length)says.push(weeksWords(bad)+' could not be graded, so '+it(bad)+' left out for everybody.')
   if(never.length)says.push(weeksWords(never)+(never.length===1?' was':' were')+' not published, so '+it(never)+' left out for everybody.')
@@ -138,12 +142,13 @@ export function gridPlan(plan){
   })}))
   const split=weeks.length>ONE_BLOCK?Math.ceil(weeks.length/2):weeks.length,blocks=[]
   for(let from=0;from<weeks.length;from+=split)blocks.push({key:from,caption:'Wins each week, '+weeksWords(weeks.slice(from,from+split).map(w=>w.week)),
-    heads:weeks.slice(from,from+split).map(w=>({week:w.week,now:w.playing,out:w.out,says:'Week '+w.week+(w.playing?', still being played':w.out?', left out':w.loading?', still being read':'')})),
+    heads:weeks.slice(from,from+split).map(w=>({week:w.week,now:w.playing,out:w.out,says:'Week '+w.week+(w.fresh?', no finished game yet':w.playing?', still being played':w.out?', left out':w.loading?', still being read':'')})),
     rows:rows.map(r=>({...r,cells:r.cells.slice(from,from+split)}))})
-  const order=[...plan.rows].filter(r=>took.get(r.id)).sort((a,b)=>took.get(b.id)-took.get(a.id)),now=weeks.filter(w=>w.playing).map(w=>w.week),out=weeks.filter(w=>w.out).map(w=>w.week)
+  const order=[...plan.rows].filter(r=>took.get(r.id)).sort((a,b)=>took.get(b.id)-took.get(a.id)),now=weeks.filter(w=>w.playing&&!w.fresh).map(w=>w.week),fresh=weeks.filter(w=>w.fresh).map(w=>w.week),out=weeks.filter(w=>w.out).map(w=>w.week)
   const legend=['Filled box: best of '+yours(plan.rows.length)+' that week (ties share it).']
   if(order.length&&plan.state==='ready')legend.push(order.map((r,i)=>r.name+' '+(i?'':'took or shared ')+(i?took.get(r.id):many(took.get(r.id),'week'))).join(', ')+'.')
   if(now.length)legend.push(weeksWords(now)+(now.length===1?' is':' are')+' still being played.')
+  if(fresh.length)legend.push(noneYet(fresh))
   if(out.length)legend.push('A dot: '+weeksWords(out)+(out.length===1?' is':' are')+' left out.')
   if(weeks.some(w=>w.loading))legend.push('Empty: still being read.')
   return{blocks,legend:legend.join(' '),took:Object.fromEntries(plan.rows.map(r=>[r.name,took.get(r.id)]))}

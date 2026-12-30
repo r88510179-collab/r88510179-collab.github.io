@@ -52,6 +52,9 @@ function draw(){
   const channel=facts&&(!shared.stale||!fed&&!(Date.parse(facts.fetchedAt)<=Date.parse(pool.stamp)))
   const race=channel?{...pool,...overlay(facts,fed),delayed:!pool.settled||shared.stale}:{...pool,delayed:!pool.settled||!fed}
   const model=fieldRace(race)
+  // Paths to first are withheld for two reasons the race must not confuse: scores that are old, and scores that are current
+  // on a sheet or rulings that could not be checked. The second is said as what it is, never as "scores are delayed".
+  if(model&&!pool.settled&&(channel?!shared.stale:fed))model.unchecked=true
   // Before the first game the sentence under the race says when it starts (field-track.js works that out of the games).
   render(model,{games:race.games,whatIf:what(race),kick:model?.state==='pre'?raceGames(model,race.games).kick:''})
   publish(race,model)

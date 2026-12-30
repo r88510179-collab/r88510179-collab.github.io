@@ -75,7 +75,7 @@ test('Games with games on, as approved: On now with the LIVE tag and Refresh, ea
   for(const gone of ['gamegrid','swingBoard','swingList','swingJump','swingMeta','games-title','swing-title'])assert.equal(p.$(gone),null,gone)
   assert.doesNotMatch(panel.seen,/Game Center|Swing Games|Rooting guide|10 sec refresh/)
   // The engine's own Refresh and its own warnings are still on this screen, by the ids it writes to.
-  assert.equal(p.$('refresh').closest('[data-view-panel]'),panel);assert.equal(p.$('error').closest('[data-view-panel]'),panel);assert.equal(p.$('error').getAttribute('aria-live'),'polite')
+  assert.equal(p.$('refresh').closest('[data-view-panel]'),panel);assert.equal(p.$('error'),null,'the engine’s old warning box is not on the page')
   assert.match(read('weekly-app.js'),/\$\('refresh'\)\.addEventListener\('click',\(\)=>void refresh\(\)\);/)
 })
 
@@ -349,7 +349,7 @@ test('Picks through a week and when something cannot be verified: loading, befor
   assert.deepEqual(footOf(p),[['Tiebreak guess','66','51','45','41','']]);assert.equal(tableOf(p).querySelectorAll('.is-live').length,0)
   // Every game over.
   p.tell(week({...chase,games:FINAL}))
-  assert.deepEqual([headOf(p)[0],bodyOf(p).map(r=>r[0]),footOf(p)],['Game final',['Final','DET at CHI, 27 to 20, final','DAL at NYG, 17 to 24, final','HOU at IND, 14 to 10, final','JAX at TEN, 20 to 24, final, the tiebreak game'],[['Right so far','2','2','2','2','of 4'],['Tiebreak guess','66','51','45','41','44 final']]])
+  assert.deepEqual([headOf(p)[0],bodyOf(p).map(r=>r[0]),footOf(p)],['Game final',['Final','DET at CHI, 27 to 20, final','DAL at NYG, 17 to 24, final','HOU at IND, 14 to 10, final','JAX at TEN, 20 to 24, final, the tiebreak game'],[['Right','2','2','2','2','of 4'],['Tiebreak guess','66','51','45','41','44 final']]])
   // Old scores: no game is under the accent, no pick is "ahead" or "behind", and the line says the scores are the last known.
   p.tell(week({...chase,stamp:iso(NOW-5*60000),fed:false}))
   assert.deepEqual([headOf(p)[0],bodyOf(p).slice(0,3)],['Game last known',[['Last known scores'],['HOU at IND, 14 to 10, last known score','','IND:open','HOU:open','IND:open','IND:open','IND 60%'],['JAX at TEN, 20 to 24, last known score, the tiebreak game','tiebreak game','JAX:open','JAX:open','JAX:open','TEN:open','JAX 60%']]])
@@ -503,7 +503,7 @@ test('Compare through a week and when it has nothing to show: loading, before ki
   assert.deepEqual(bodyOf(p,'compareGrid')[1],['DET at CHI, Thu 1:00 PM','','DET:open','DET:open','DET:open','CHI:open','DET:open'])
   // Every game over, with first place somebody else's.
   p.tell(week({...POOL,revision:3,games:FINAL}))
-  assert.deepEqual([p.seen('compareNowName'),p.seen('compareNowFact'),says(p),bodyOf(p,'compareGrid').map(r=>r.at(-1)),footOf(p,'compareGrid')],['field-0147','4–0',['Every game is over, so nothing between them can change now.'],['Final','DET:right (right)','NYG:right (right)','HOU:right (right)','TEN:right (right)'],[['Right so far','2','2','2','2','4'],['Tiebreak guess','66','51','45','41','47']]])
+  assert.deepEqual([p.seen('compareNowName'),p.seen('compareNowFact'),says(p),bodyOf(p,'compareGrid').map(r=>r.at(-1)),footOf(p,'compareGrid')],['field-0147','4–0',['Every game is over, so nothing between them can change now.'],['Final','DET:right (right)','NYG:right (right)','HOU:right (right)','TEN:right (right)'],[['Right','2','2','2','2','4'],['Tiebreak guess','66','51','45','41','47']]])
   // Old scores: the last known picture, nothing "now", and the sentences stay with what is known.
   p.tell(week({...POOL,revision:3,stamp:iso(NOW-5*60000),fed:false}))
   assert.deepEqual([bodyOf(p,'compareGrid')[0],bodyOf(p,'compareGrid')[1].at(-1),says(p)[0]],[['Last known scores'],'HOU:open','First place has HOU and TEN in the two games still open.'])

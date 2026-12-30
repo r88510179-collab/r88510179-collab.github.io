@@ -37,11 +37,12 @@ const STATES={
   pre:['Not started','No game has started.'],
   live:['Live','Live projection: a game in progress counts as it stands now. Not official until every game is final.'],
   delayed:['Delayed','Scores are delayed. This is the last known picture, not the current one.'],
+  unchecked:['Not checked','This week’s sheet or its rulings could not be checked just now, so what can still happen is not said. The scores are current.'],
   provisional:['Provisional','Every game is over, but the result is not final yet.'],
   recorded:['Final','Official: these are the recorded results.'],
   final:['Final','Official: every game is final.']}
 export function stateWords(model){
-  const [mark,says]=STATES[model.state]||STATES.live,hold=model.hold?HOLDS[model.hold]||'Paths to first are on hold: '+model.hold+'.':''
+  const [mark,says]=STATES[model.unchecked&&model.state==='delayed'?'unchecked':model.state]||STATES.live,hold=model.hold?HOLDS[model.hold]||'Paths to first are on hold: '+model.hold+'.':''
   return{mark:model.hold&&model.state==='live'?'Live · '+model.hold:mark,says:[says,hold].filter(Boolean).join(' ')}
 }
 // The line that stays in sight on every Pick'em page: who is first, or that nobody is yet.
@@ -72,7 +73,7 @@ export function outlookShort(r){
 }
 function outlookSentence(r,model){
   if(r.outlook!=='First undecided')return OUTLOOK[r.outlook]?.[1]??(r.outlook?r.outlook+'.':'')
-  return model.state==='delayed'?'Whether first is still possible is not said while scores are delayed.':model.hold?'Whether first is still possible is not said while this is on hold.':OUTLOOK[r.outlook][1]
+  return model.state==='delayed'?(model.unchecked?'Whether first is still possible is not said until this week’s sheet is checked.':'Whether first is still possible is not said while scores are delayed.'):model.hold?'Whether first is still possible is not said while this is on hold.':OUTLOOK[r.outlook][1]
 }
 export function entrySentence(r,model,ties=tiesOf(model)){
   if(!r.picks)return r.name+' has no picks this week and is not ranked.'
@@ -206,7 +207,7 @@ export function raceGames(model,games,{whatIf=null,all=false,limit=4,timeZone}={
   const first=pre?open.map(({g})=>g.kickoff).filter(k=>Number.isFinite(Date.parse(k))).sort((a,b)=>Date.parse(a)-Date.parse(b))[0]:null,agreed=open.length-order.length
   const note=pre?(mine.length<2?'':!order.length?'The picks agree on every game.':agreed?'The picks agree on the other '+many(agreed,'game')+'.':'')
     :projected?'Each line takes one game going one way, with every other game as it stands now.'
-    :model.started?(model.state==='delayed'?'What each result would do is not said while scores are delayed.':model.hold?'What each result would do is not said while this is on hold.':''):''
+    :model.started?(model.state==='delayed'?(model.unchecked?'What each result would do is not said until this week’s sheet is checked.':'What each result would do is not said while scores are delayed.'):model.hold?'What each result would do is not said while this is on hold.':''):''
   return{title:pre?(mine.length>1?'Where '+your+' disagree':'Games to come'):'What can still change it',note,cards,more:order.length-shown.length,kick:first?whenWords(first,timeZone):''}
 }
 
@@ -554,7 +555,7 @@ export function raceTrack(doc,{compact=false,focus=()=>{},action=null,motion:sha
     const on=!!tale?.games.length,ms=Date.parse(model.stamp)
     const time=Number.isFinite(ms)?new Date(ms).toLocaleTimeString([],{hour:'numeric',minute:'2-digit',second:'2-digit'}):''
     play.hidden=!on;check.hidden=on
-    set(check,time?(model.state==='delayed'?'Last checked ':'Checked ')+time+'.'+(same?' No change.':''):'')
+    set(check,time?(model.state==='delayed'&&!model.unchecked?'Last checked ':'Checked ')+time+'.'+(same?' No change.':''):'')
     if(lined===(on?tale:null))return
     lined=on?tale:null;play.replaceChildren();play.setAttribute('aria-label',on?tale.said:'')
     for(const {cls,parts} of storyLines(lined)){const row=el('span',null,cls);for(const [tag,text,part] of parts)row.append(el(tag,text,part));play.append(row)}

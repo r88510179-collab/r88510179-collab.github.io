@@ -105,7 +105,7 @@ export function bootPoolAlerts(doc=globalThis.document,storage,win=globalThis){
     const status=doc.createElement('p');status.className='pa-status';status.setAttribute('role','status');status.setAttribute('aria-live','polite');
     section.append(share);
     const history=doc.createElement('details');history.className='pa-section pa-details';history.dataset.paHistory='';history.hidden=true;
-    const summary=doc.createElement('summary');summary.textContent='Earlier weeks';
+    const summary=doc.createElement('summary');summary.textContent='Recent weeks';
     const list=doc.createElement('ul');list.className='pa-list';
     history.append(summary,list);
     body.prepend(section,status,history);
@@ -169,8 +169,11 @@ export function bootPoolAlerts(doc=globalThis.document,storage,win=globalThis){
     if(extras){
       extras.share.hidden=false;
       extras.history.hidden=false;
-      extras.summary.textContent='Earlier weeks'+(unread?' · '+unread+' not seen yet':'');
-      extras.list.replaceChildren(...list.slice(0,HISTORY_LIMIT).map(x=>{
+      extras.summary.textContent='Recent weeks'+(unread?' · '+unread+' not seen yet':'');
+      // The list is made again only when what it says changed: this runs with every score check, mostly behind another screen.
+      const stateOf=x=>x===latest?(seen===key?'read':readState(x,weeks)==='updated'?'updated':'new'):readState(x,weeks);
+      const says=JSON.stringify(list.slice(0,HISTORY_LIMIT).map(x=>[x.season,x.week,x.revision,stateOf(x),publicationTime(x),latest.season]));
+      if(says!==extras.says){extras.says=says;extras.list.replaceChildren(...list.slice(0,HISTORY_LIMIT).map(x=>{
         const li=doc.createElement('li'),a=doc.createElement('a'),when=doc.createElement('small');
         a.href='./?view=picks&season='+x.season+'&week='+x.week;a.textContent='Week '+x.week+(x.season!==latest.season?' ('+x.season+')':'')+(x.revision>1?' · corrected':'');
         const state=x===latest?(seen===key?'read':readState(x,weeks)==='updated'?'updated':'new'):readState(x,weeks);
@@ -178,7 +181,7 @@ export function bootPoolAlerts(doc=globalThis.document,storage,win=globalThis){
         when.textContent=publicationTime(x);
         li.append(a,when);
         return li;
-      }));
+      }))}
     }
   };
   doc.addEventListener('poolcenter:update',event=>{if(event.detail?.contest==='pickem')render()});

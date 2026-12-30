@@ -16,12 +16,12 @@ export function fourFact(scene){
   if(!scene.current)return scene.status.kind==='waiting'?'':'last known'
   if(!scene.model)return scene.counts.done?'final games only':''
   const s=scene.model.state
-  return s==='pre'?'not started':s==='final'||s==='recorded'?'final':s==='provisional'?'not official yet':s==='delayed'?'last known':'as it stands now'
+  return s==='pre'?'not started':s==='final'||s==='recorded'?'final':s==='provisional'?'not official yet':s==='delayed'?(scene.model.unchecked?'sheet not checked':'last known'):'as it stands now'
 }
 // The note under the race: what the picture counts.
 export function raceNote(scene){
   const s=scene?.model?.state
-  return s==='live'?'Games still being played count as they stand right now.':s==='delayed'?'Scores are old. This is the last known picture, not the current one.':s==='provisional'?'Every game is over, but the result is not official yet.':''
+  return s==='live'?'Games still being played count as they stand right now.':s==='delayed'?(scene.model.unchecked?'This week’s sheet could not be checked just now. The scores are current.':'Scores are old. This is the last known picture, not the current one.'):s==='provisional'?'Every game is over, but the result is not official yet.':''
 }
 
 // Who to root for. Games being played come first, large enough to read across a room. Between games it is the next ones your

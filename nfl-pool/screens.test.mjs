@@ -68,8 +68,10 @@ test('every element a screen writes to is on the page, and every element the eng
     for(const m of src.matchAll(/row\('([a-z-]+)'\)|\[data-row="([a-z-]+)"\]/g))assert(doc.querySelector(`[data-row="${m[1]||m[2]}"]`),`${file} fills the row ${m[1]||m[2]}`)
   }
   const wanted=[...new Set([...engine.matchAll(/\$\('([A-Za-z]+)'\)/g)].map(m=>m[1]))],there=wanted.filter(id=>doc.getElementById(id))
-  assert.deepEqual(there.sort(),['error','refresh','weekSelect'],'what the page still shows of the engine’s own drawing: its warnings, Refresh and the week menu')
-  for(const must of ['weekSelect','refresh','error'])assert(there.includes(must),`${must} is a real control or message and must be on the page`)
+  // The engine's warning box (#error) is not on the page: it spoke the old words (feed, revision, a raw network error). The
+  // status line and the screens say the same from the scene, and whole-page.test.mjs holds them to it with the real engine.
+  assert.deepEqual(there.sort(),['refresh','weekSelect'],'what the page still shows of the engine’s own drawing: Refresh and the week menu')
+  for(const must of ['weekSelect','refresh'])assert(there.includes(must),`${must} is a real control and must be on the page`)
   // Survivor has the same spare for the boxes its archive screen no longer shows; its week menu is a real control.
   const survivor=read('survivor-app.js');assert(survivor.includes('const $=id=>document.getElementById(id)??spare(id);')&&survivor.includes("spareDoc=document.implementation?.createHTMLDocument?.('')??null"))
   assert.deepEqual([...new Set([...survivor.matchAll(/\$\('([A-Za-z]+)'\)/g)].map(m=>m[1]))].filter(id=>doc.getElementById(id)),['survivorWeekSelect'],'what the page still shows of Survivor’s own drawing')

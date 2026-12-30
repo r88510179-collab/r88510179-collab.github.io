@@ -5,7 +5,7 @@
 // to the screen only: nothing is stored, and a new week starts empty.
 // Pure functions first (what to offer, what to say, where the lanes stand); the part at the end writes them into the page in
 // place, and only while What if is on screen.
-import {el,set,show,attr,cls,keyed,plate,screen,gothicWidth} from './parts.js?v=1'
+import {el,set,show,attr,cls,keyed,plate,screen,gothicWidth,bootFailed} from './parts.js?v=1'
 import {rowWords,listed} from './scene.js?v=1'
 import {tiesOf,placeWords,racePrint} from './field-track.js?v=2'
 
@@ -229,7 +229,7 @@ function boot(){
     return node
   }
   function draw(scene){
-    const why=whyNot(scene),offered=!why
+    const why=!scene&&bootFailed()?'The week could not be loaded, so there is nothing to work out here.':whyNot(scene),offered=!why
     // Another week, or its sheet published again: those were other games, so the picks go without a word.
     if(scene&&scene.key!==week){if(week){chosen={};left=''}week=scene.key}
     if(offered){const k=kept(chosen,scene);if(k.gone.length){chosen=k.chosen;left=leftWords(k.gone)}}
