@@ -323,7 +323,9 @@
 .sc-tour-tabs{display:flex;align-items:center;justify-content:space-between;gap:4px;padding-top:7px;border-top:3px solid var(--pc-rule)}
 .sc-tour-tabs b{padding:3px 4px;color:var(--pc-ink-2);font:400 16px/1 var(--pc-display);letter-spacing:.03em;text-transform:uppercase}
 .sc-tour .sc-sec-head{min-height:0;padding:6px 0 2px}
-.sc-tour-text{min-height:63px;margin:0 0 2px;font-size:14px;line-height:1.5}
+.sc-tour-text{min-height:84px;margin:0 0 2px;font-size:14px;line-height:1.5}
+.sc-tour .sc-actions{flex-wrap:nowrap;margin-top:8px}
+.sc-tour .sc-actions>*{flex:1 1 0;min-width:0}
 
 /* ==== Share a picture (screen-info.js) ==== */
 /* Builder C: this screen's rules go here, under this line and above the next section. Keep the lines around it as they are. */

@@ -228,7 +228,7 @@ test('the tour and How it works keep to the design rules: nothing moves, so less
   const css=src('screens.css'),mine=css.slice(css.indexOf('==== How it works, and the tour'),css.indexOf('==== Share a picture'))
   assert.equal(/animation|transition|@keyframes/.test(mine),false,'nothing in the tour moves')
   assert.equal(/box-shadow|gradient|blur|border-radius:(?!0)/.test(mine),false);for(const m of mine.matchAll(/font(?:-size)?:[^;}]*?(\d+(?:\.\d+)?)px/g))assert(Number(m[1])>=11,`nothing under 11px: ${m[0]}`)
-  assert.match(mine,/\.sc-tour-stage\{[^}]*height:132px/);assert.match(mine,/\.sc-tour-text\{min-height:63px/)
+  assert.match(mine,/\.sc-tour-stage\{[^}]*height:132px/);assert.match(mine,/\.sc-tour-text\{min-height:84px/)
   assert.equal(/--pc-[a-z0-9-]+\s*:/.test(css),false,'no token is declared outside pool-center.css')
 })
 
