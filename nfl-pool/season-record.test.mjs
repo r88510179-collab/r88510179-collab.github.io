@@ -1,5 +1,6 @@
 // Pool Center season record: season-record.js with the poolcenter:season answers of weekly-app.js. The pure helpers are checked
-// directly; everything else runs on the page as index.html loads it: the unmodified weekly-app.js and season-record.js in one
+// directly; everything else runs on the page as index.html loads it and is read from what the module tells the screens (the
+// summary of poolcenter:seasonrecord; the Season screen that draws it is held to its words in screens-whatif.test.mjs): the unmodified weekly-app.js and season-record.js in one
 // document (every import pointed at its file), on a virtual clock that keeps every real duration, with the Neon Data API
 // (anonymous role, public columns, eq./lte. filters) and the score feed stood in for. Every request is logged and told apart:
 // the page's own (the index, the selected week's row and feed, the week-scoped rules and rulings) and the season history's
@@ -7,7 +8,7 @@
 // fails at its end if any did.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {winPct,recordText,weekList,weekRulings,seasonStatusText,READ_TIMEOUT_MS,FEED_EVERY_MS,RULINGS_EVERY_MS,RETRY_MS,MAX_READS} from './season-record.js';
+import {winPct,weekRulings,READ_TIMEOUT_MS,FEED_EVERY_MS,RULINGS_EVERY_MS,RETRY_MS,MAX_READS} from './season-record.js';
 
 const failures=[];
 const check=async(name,fn)=>{try{await fn()}catch(error){failures.push(`${name}: [${error?.code||error?.name}] ${error?.message||error}`)}};
@@ -23,23 +24,12 @@ await check('winPct: wins ÷ (wins + losses) × 100 to one decimal, rounded half
     [41,39,'51.3%'],[23,57,'28.8%'],[51,29,'63.8%'],[82,78,'51.3%'],[153,87,'63.8%']])
     assert.equal(winPct(w,l),want,`${w}-${l}`);
   for(const [w,l] of [[-1,3],[1.5,2],['3',1],[null,1],[undefined,undefined],[Number.NaN,1],[1,Infinity]])assert.equal(winPct(w,l),'—',`${w}-${l} is not a record`);
-  assert.equal(recordText(50,36),'50–36');
-});
-await check('weekList names the weeks a record covers as ranges',()=>{
-  assert.equal(weekList([4]),'Week 4');assert.equal(weekList([1,2,3,4,5,6]),'Weeks 1–6');assert.equal(weekList([6,3]),'Weeks 3 and 6');
-  assert.equal(weekList([1,2,3,5]),'Weeks 1–3 and 5');assert.equal(weekList([1,3,5,7]),'Weeks 1, 3, 5 and 7');assert.equal(weekList([2,2]),'Week 2');assert.equal(weekList([]),'');
 });
 await check('weekRulings gives each week exactly its own rows, as the page’s week-scoped read; a row no week can claim reaches every week, so each holds',()=>{
   const rows=[{week:1,id:'a'},{week:2,id:'b'},{week:2,id:'c'}],data={contests:['contest'],policies:['policy'],rulings:rows};
   assert.deepEqual(weekRulings(data,2),{contests:['contest'],policies:['policy'],rulings:[rows[1],rows[2]]});
   assert.deepEqual(weekRulings(data,3).rulings,[]);
   for(const stray of [{week:'2'},{week:0},{week:23},{week:2.5},null,[2],{}])assert.equal(weekRulings({...data,rulings:[...rows,stray]},1).rulings.length,4,JSON.stringify(stray));
-});
-await check('seasonStatusText says why a season record is not shown, and nothing once it is complete',()=>{
-  assert.equal(seasonStatusText({status:'complete',reasons:[]}),null);
-  assert.equal(seasonStatusText({status:'loading',reasons:[]}),'Loading the season record…');
-  assert.equal(seasonStatusText({status:'delayed',reasons:['Week 3 scores could not be refreshed']}),'Season record as last verified · Week 3 scores could not be refreshed.');
-  assert.equal(seasonStatusText({status:'incomplete',reasons:['Week 2 is not published','Week 4 is loading']}),'Season record incomplete: Week 2 is not published (and 1 more week). It returns once every published week is verified.');
 });
 
 // ---- The page.
@@ -180,6 +170,8 @@ async function page({view='home',week=null,season=2026,published,feeds,store=con
     if(typeof payload==='number')return httpError(payload);
     return payload?ok(payload):httpError(404);
   };
+  // What season-record.js tells the screens: the last summary, and how often it was told.
+  let summary,told=0;doc.addEventListener('poolcenter:seasonrecord',e=>{summary=e.detail;told++});
   prepare?.({$,doc,net});
   await import(`data:text/javascript;base64,${Buffer.from(weeklySource+`\n//page ${++instance}`).toString('base64')}`);
   await import(`data:text/javascript;base64,${Buffer.from(seasonSource+`\n//season ${instance}`).toString('base64')}`);
@@ -195,11 +187,16 @@ async function page({view='home',week=null,season=2026,published,feeds,store=con
     ask(op,extra={}){const detail={op,...extra,result:null};doc.dispatchEvent(new CustomEvent('poolcenter:season',{detail}));return detail.result},
     // The page's own weekly standings rows: [entry, W, L].
     standing:()=>$('standings').innerHTML.split('</tr>').filter(Boolean).map(r=>[...r.matchAll(/<td[^>]*>(.*?)<\/td>/g)].map(m=>text(m[1]))).map(c=>[c[1],c[3],c[4]]),
-    chips:()=>[...$('homeSeason').innerHTML.matchAll(/<div class="season-chip">(.*?)<\/div>/g)].map(m=>[...m[1].matchAll(/<span[^>]*>(.*?)<\/span>/g)].map(x=>text(x[1]))),
-    cardRows:()=>($('seasonRecord').innerHTML.split('<tbody>')[1]||'').split('</tbody>')[0].split('</tr>').filter(Boolean).map(r=>[...r.matchAll(/<td[^>]*>(.*?)<\/td>/g)].map(m=>text(m[1]))),
-    notes:()=>[...($('seasonRecord').innerHTML.split('<div class="season-notes">')[1]||'').matchAll(/<p[^>]*>(.*?)<\/p>/g)].map(m=>text(m[1])),
-    homeNotes:()=>[...$('homeSeason').innerHTML.matchAll(/<p class="season-strip-status">(.*?)<\/p>/g)].map(m=>text(m[1])),
-    meta:()=>$('seasonMeta').textContent,
+    get summary(){return summary},get told(){return told},
+    // The summary read as a visitor is told it. A season total stands only while every published week is verified
+    // (complete, or delayed: as last verified); otherwise a dash. chips: [entry, season W–L, season win %], in published order.
+    chips:()=>(summary?.people??[]).map(p=>{const r=totalOf(summary,p);return[p.name,r?recordText(r.w,r.l):'—',r?winPct(r.w,r.l):'—']}),
+    // cardRows: [entry, the selected week's W–L and win %, the season's W–L and win %].
+    cardRows:()=>(summary?.people??[]).map(p=>{const r=totalOf(summary,p);return[p.name+(p.week.noSubmission?' No picks':''),recordText(p.week.w,p.week.l),winPct(p.week.w,p.week.l),r?recordText(r.w,r.l):'—',r?winPct(r.w,r.l):'—']}),
+    // notes: what the totals leave out. homeNotes: why a total is not shown, or shown as last verified.
+    notes:()=>summary?.people?.length?notesOf(summary):[],
+    homeNotes:()=>summary?.people?.length?[statusText(summary),...summary.people.filter(p=>p.reason).map(p=>`${p.reason}.`)].filter(Boolean):[],
+    meta:()=>summary?.people?.length?metaText(summary):'Season record unavailable',
     // Requests since `from`, split into the page's own and the season history's (pageWeek: the week the page has selected).
     split(from=0,pageWeek=3){
       const page={token:0,index:0,row:[],feed:[],rulings:0},lane={row:[],feed:[],rulings:0},rest=[];
@@ -213,6 +210,31 @@ async function page({view='home',week=null,season=2026,published,feeds,store=con
     }
   };
   return v;
+}
+// ---- The summary in words, for these regressions: which weeks it covers, whether it can be totalled and why not.
+const recordText=(w,l)=>`${w}–${l}`,plural=(n,word,many=`${word}s`)=>`${n} ${n===1?word:many}`;
+function weekList(weeks){
+  const sorted=[...new Set(weeks)].sort((a,b)=>a-b),runs=[];
+  for(const w of sorted){const run=runs.at(-1);if(run&&w===run[1]+1)run[1]=w;else runs.push([w,w])}
+  const parts=runs.map(([a,b])=>a===b?String(a):`${a}–${b}`);
+  return`${sorted.length===1?'Week':'Weeks'} ${parts.length===1?parts[0]:`${parts.slice(0,-1).join(', ')} and ${parts.at(-1)}`}`;
+}
+const totalled=s=>s.status==='complete'||s.status==='delayed',totalOf=(s,p)=>totalled(s)&&p.season?p.season:null;
+function statusText(s){
+  if(s.status==='complete')return null;
+  if(s.status==='loading')return'Loading the season record…';
+  if(s.status==='delayed')return`Season record as last verified · ${s.reasons.join(' · ')}.`;
+  return`Season record incomplete: ${s.reasons[0]}${s.reasons.length>1?` (and ${plural(s.reasons.length-1,'more week')})`:''}. It returns once every published week is verified.`;
+}
+function metaText(s){
+  const covers=`${s.season} season · ${weekList(Array.from({length:s.latest},(_,i)=>i+1))}`;
+  return totalled(s)?`${covers} · ${plural(s.games.graded,'graded game')}`:s.status==='loading'?`${covers} · loading`:`${covers} · incomplete`;
+}
+function notesOf(s){
+  const notes=[statusText(s),...s.people.filter(p=>p.reason).map(p=>`${p.reason}.`)].filter(Boolean),g=s.games;
+  for(const p of s.people)if(totalOf(s,p)&&p.noPicks.length)notes.push(`${p.name}: no picks submitted in ${weekList(p.noPicks)}. Every graded game ${p.noPicks.length===1?'that week':'in those weeks'} counts as a loss, as in the weekly standings.`);
+  if(g){const left=[g.pending&&`${plural(g.pending,'live or upcoming game')} not graded yet`,g.void&&`${plural(g.void,'game')} void by commissioner ruling, not counted`,g.hold&&`${plural(g.hold,'game')} on hold, not graded`].filter(Boolean);if(left.length)notes.push(`${left.join(' · ')}.`)}
+  return notes;
 }
 const lane=(v,from,pageWeek=3)=>v.split(from,pageWeek).lane;
 const pageReads=(v,from,pageWeek=3)=>{const p=v.split(from,pageWeek).page;delete p.token;return p};
@@ -231,10 +253,15 @@ await check('boot: the season record adds up every published week as the page gr
   assert.deepEqual(v.chips(),SEASON,'Home: each tracked entry’s season W–L and winning percentage, in published order');
   assert.deepEqual(v.cardRows(),[['D.C.','1–0','100.0%','4–1','80.0%'],['JC','0–1','0.0%','1–4','20.0%'],['DJS','1–0','100.0%','2–3','40.0%'],['Thaddeus','1–0','100.0%','1–4','20.0%']],'Standings: Week 3 and the season');
   assert.equal(v.meta(),'2026 season · Weeks 1–3 · 5 graded games');
-  assert.deepEqual(v.notes(),['Thaddeus: no picks submitted in Week 2. Every graded game that week counts as a loss, as in the weekly standings.','2 live or upcoming games not graded yet.',
-    'Win % = wins ÷ (wins + losses), to one decimal; — until a game is graded. An NFL tie is a loss for both picks. Win % is a win–loss rate, not the field percentile (Top %) in Your Group.']);
+  assert.deepEqual(v.notes(),['Thaddeus: no picks submitted in Week 2. Every graded game that week counts as a loss, as in the weekly standings.','2 live or upcoming games not graded yet.']);
   assert.deepEqual(v.homeNotes(),[],'a complete season record needs no note on Home');
-  assert(v.$('seasonRecord').innerHTML.includes('<th scope="colgroup" colspan="2" class="c season-group">Week 3</th><th scope="colgroup" colspan="2" class="c season-group">Season</th>'),'the weekly and season columns are labelled');
+  // Week by week, for the Season screen: each entry's record in every week that counts, and their sum, which is the season
+  // total while every week counts. The no-submission week is marked, and nothing but the season's own page was drawn into.
+  assert.deepEqual(v.summary.people.map(p=>[p.name,p.weeks.map(x=>recordText(x.w,x.l)+(x.none?' none':'')).join(' '),recordText(p.graded.w,p.graded.l),p.graded.pct]),
+    [['D.C.','2–0 1–1 1–0','4–1','80.0%'],['JC','1–1 0–2 0–1','1–4','20.0%'],['DJS','1–1 0–2 1–0','2–3','40.0%'],['Thaddeus','0–2 0–2 none 1–0','1–4','20.0%']]);
+  assert.deepEqual(v.summary.people.map(p=>[p.graded.w,p.graded.l]),v.summary.people.map(p=>[p.season.w,p.season.l]),'with every week verified the sum of the weeks is the season total');
+  assert.deepEqual([v.summary.season,v.summary.latest,v.summary.newest,v.summary.weeks.map(c=>[c.week,c.status])],[2026,3,true,[[1,'verified'],[2,'verified'],[3,'verified']]]);
+  for(const id of ['homeSeason','seasonRecord','seasonMeta'])assert.equal(v.$(id).innerHTML+v.$(id).textContent,'',`season-record.js draws nothing itself (#${id})`);
   // Home and Standings consistency: the same season numbers in both places, and the selected week's W–L is the page's own.
   assert.deepEqual(v.cardRows().map(r=>[r[0],r[3],r[4]]),v.chips());
   const weekly=new Map(v.standing().map(([name,w,l])=>[name,`${w}–${l}`]));
@@ -446,6 +473,10 @@ await check('feed failures: a week whose scores never loaded is never totalled; 
   const v=await page({...BASE(),bootHooks:{feed:(u,init,call)=>call.week===1?httpError(503):undefined}});
   assert.deepEqual(v.homeNotes(),['Season record incomplete: Week 1 scores could not be loaded. It returns once every published week is verified.']);
   assert.deepEqual(v.cardRows().map(r=>r.slice(3)),[['—','—'],['—','—'],['—','—'],['—','—']],'Standings: no season total either');
+  // For the Season screen the week that could not be graded is left out for everybody, never guessed: no entry has a record
+  // in it, and each one's sum is of the other weeks alone.
+  assert.deepEqual(v.summary.weeks.map(c=>c.status),['unavailable','verified','verified']);
+  for(const p of v.summary.people){assert.equal(p.weeks[0],null,`${p.name}: no record in Week 1`);assert.deepEqual([p.graded.w,p.graded.l],[p.weeks[1].w+p.weeks[2].w,p.weeks[1].l+p.weeks[2].l]);assert.equal(p.season,null)}
   assert.deepEqual(v.cardRows().map(r=>r.slice(1,3)),[['1–0','100.0%'],['0–1','0.0%'],['1–0','100.0%'],['1–0','100.0%']],'the selected week stays shown');
   delete v.net.hooks.feed;await v.refresh();
   assert.deepEqual(v.chips(),SEASON,'retried with the next refresh');
@@ -503,11 +534,15 @@ await check('identity: entries are matched by published id across weeks; a renam
     const v=await page({...BASE(),published:[row(week1),row(W2()),row(W3())]});
     const name=reason.split(' is ')[0];
     for(const [n,record,pct] of v.chips())if(n===name)assert.deepEqual([record,pct],['—','—'],`${label}: ${name} has no season total`);else assert.deepEqual([n,record,pct],SEASON.find(s=>s[0]===n),`${label}: ${n} still counts`);
+    // Week by week it is the same: the entry that Week 1 does not list exactly once has no record there and no sum.
+    const lost=v.summary.people.find(p=>p.name===name);assert.deepEqual([lost.weeks[0],lost.graded],[false,null],`${label}: ${name} week by week`);
+    for(const p of v.summary.people)if(p!==lost)assert.deepEqual([p.graded.w,p.graded.l],[p.season.w,p.season.l]);
     assert(v.homeNotes().includes(`${reason}.`),`${label}: ${v.homeNotes().join(' | ')}`);
   }
   const unnamed=await page({...BASE(),published:[row(W1()),row(W2()),row(weekCfg(3,G3,four({dc:'aaa',jc:'hah',djs:'aha',thaddeus:'aah'}).map(e=>e.id==='jc'?{...e,id:undefined}:e)))]});
   assert(unnamed.homeNotes().includes('JC has no published entry id, so the weeks cannot be matched.'));
   assert.deepEqual(unnamed.chips().find(c=>c[0]==='JC'),['JC','—','—']);
+  assert.deepEqual([unnamed.summary.people.find(p=>p.name==='JC').weeks,unnamed.summary.people.find(p=>p.name==='JC').graded],[[false,false,false],null],'an entry without an id is matched in no week');
 });
 
 await check('a season before contest-scoped rulings (2025) reads no rules and rulings at all, page or history, and is totalled from the NFL results',async()=>{
@@ -520,14 +555,14 @@ await check('a season before contest-scoped rulings (2025) reads no rules and ru
   assert.equal(v.meta(),'2025 season · Weeks 1–2 · 4 graded games');
 });
 
-await check('boot: until Pick’em has a week on screen the page’s own “Loading season record…” stays; a Pick’em that cannot boot leaves the season record unavailable, never zero',async()=>{
+await check('boot: until Pick’em has a week on screen nothing is told, so the screens keep their own loading words; a Pick’em that cannot boot is told as unavailable with nobody in it, never zero',async()=>{
   const waiting=await page({...BASE(),bootHooks:{index:(u,init)=>hang(init)},prepare:({$})=>{$('seasonRecord').innerHTML='STATIC';$('seasonMeta').textContent='STATIC META'}});
-  assert.deepEqual([waiting.$('seasonRecord').innerHTML,waiting.meta(),waiting.$('homeSeason').innerHTML],['STATIC','STATIC META',''],'nothing replaced while Pick’em boots');
+  assert.deepEqual([waiting.told,waiting.summary,waiting.$('seasonRecord').innerHTML,waiting.$('seasonMeta').textContent,waiting.$('homeSeason').innerHTML],[0,undefined,'STATIC','STATIC META',''],'nothing told and nothing touched while Pick’em boots');
+  const asked={summary:'unset'};waiting.doc.dispatchEvent(new CustomEvent('poolcenter:seasonrecord-ask',{detail:asked}));assert.equal(asked.summary,null,'a screen that asks is told there is none yet');
   // The season module starts after Pick'em has already given up here, so this also proves the late start reads the failure.
   const failed=await page({...BASE(),bootHooks:{index:()=>httpError(503)},prepare:({$})=>{$('seasonRecord').innerHTML='STATIC'}});
-  assert.equal(failed.$('seasonRecord').innerHTML,'<div class="empty">Season record unavailable: the weekly pool data could not be loaded (week data 503).</div>');
-  assert.equal(failed.meta(),'Season record unavailable');
-  assert.equal(failed.$('homeSeason').innerHTML,'');
+  assert.deepEqual(failed.summary,{season:null,week:null,latest:0,newest:true,status:'unavailable',weeks:[],people:[],games:null,reasons:['the weekly pool data could not be loaded (week data 503)']});
+  assert.deepEqual([failed.told,failed.chips(),failed.meta(),failed.$('seasonRecord').innerHTML,failed.$('homeSeason').innerHTML],[1,[],'Season record unavailable','STATIC','']);
 });
 
 await check('poolcenter:season: the page grades another week exactly as it grades that week on screen, accepts its row by exactly the page’s own checks, and answers nothing while a week loads',async()=>{
@@ -564,4 +599,4 @@ await check('the season record never enters the page’s own weekly elements: Yo
 }finally{clock.restore();console.warn=warn;console.error=error}
 
 assert.equal(failures.length,0,`season record regressions failed (${failures.length}):\n  ${failures.join('\n  ')}`);
-console.log('season record: winning percentage, week ranges, week-scoped rulings, season totals from every published week as the page grades it, Home and Standings consistency, week switches, duplicate refreshes, revisions, rulings (void, hold, withdrawal, stale), feed failures, incomplete history, time limits, identity, pre-2026 seasons, boot and read pacing regressions passed');
+console.log('season record: winning percentage, week-scoped rulings, season totals from every published week as the page grades it, the week by week rows the Season screen draws, week switches, duplicate refreshes, revisions, rulings (void, hold, withdrawal, stale), feed failures, incomplete history, time limits, identity, pre-2026 seasons, boot and read pacing regressions passed');

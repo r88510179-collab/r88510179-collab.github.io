@@ -1,9 +1,10 @@
-// Pool Center season record: each tracked entry's season-to-date Pick'em record and winning percentage, beside the selected
-// week's, on Home (under the Live Standings rows) and on Standings (the Season Record card). Every week is graded by
+// Pool Center season record: each tracked entry's season-to-date Pick'em record and winning percentage, week by week and
+// added up, for the Season screen (screen-season.js) and the one line Home and More say of it. Every week is graded by
 // weekly-app.js exactly as the page grades the week on screen (poolcenter:season): the week on screen is the page's own,
 // verified data; every other published week of its season is graded from that week's own published row (accepted by the
 // page's own checks), its own week's score feed (through the page's protected path) and its own week's rules and rulings.
-// This module reads, keeps, adds up and shows; it grades and ranks nothing itself.
+// This module reads, keeps and adds up; it grades and ranks nothing itself, and it draws nothing: what it knows is told
+// with one event, poolcenter:seasonrecord (the summary below), when it changed, and answered to poolcenter:seasonrecord-ask.
 //
 // Reads: only what the page cannot hand over, read-only and time-limited like the page's own reads (READ_TIMEOUT_MS each):
 // another week's published row once per revision; that week's score feed until every game is resolved (never again after,
@@ -15,9 +16,11 @@
 // Kept: for this page only (no storage), each week's grade at the revision it was graded at. A newer revision replaces the
 // week whole, never adds to it, so a week counts once however often it is refreshed, reloaded or revised.
 //
-// Shown: a season record only while every published week from Week 1 through the latest one is verified at the revision
-// the publication index lists. A week loading, missing, unavailable, on hold or with games the feed could not verify is said
-// explicitly instead of a total.
+// Told: a season record (people[].season) only while every published week from Week 1 through the latest one is verified at
+// the revision the publication index lists. A week loading, missing, unavailable, on hold or with games the feed could not
+// verify is named instead (weeks[].status and reason). Beside it, for the Season screen, each entry's wins and losses in
+// every week that could be graded (people[].weeks) and their sum over those weeks alone (people[].graded): a week that
+// cannot be graded is left out for everybody, never guessed.
 import {PUBLIC_COLUMNS,FIRST_RULING_SEASON,contestIdFor} from './contest-rulings.js?v=2';
 
 const NEON_AUTH_URL='https://ep-muddy-forest-au7eygkw.neonauth.c-10.us-east-1.aws.neon.tech/nfl_pool/auth';
@@ -28,7 +31,6 @@ const PUB_ROW_COLUMNS='season,week,status,revision,published_at,config';
 // week's feed is read at most once per FEED_EVERY_MS (once per page refresh), the rules and rulings once per
 // RULINGS_EVERY_MS, and a failed read is tried again RETRY_MS later, with a later page refresh. At most MAX_READS run at once.
 export const READ_TIMEOUT_MS=15000,FEED_EVERY_MS=15000,RULINGS_EVERY_MS=60000,RETRY_MS=15000,MAX_READS=4;
-const esc=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 const plural=(n,word,many=`${word}s`)=>`${n} ${n===1?word:many}`;
 
 // ---- Records, from the grades alone.
@@ -38,15 +40,6 @@ export function winPct(w,l){
   if(!Number.isSafeInteger(w)||!Number.isSafeInteger(l)||w<0||l<0||w+l===0)return'—';
   const n=w+l,tenths=Math.floor((2000*w+n)/(2*n));
   return`${Math.floor(tenths/10)}.${tenths%10}%`;
-}
-export const recordText=(w,l)=>`${w}–${l}`;
-// "Week 4", "Weeks 1–6", "Weeks 3 and 6", "Weeks 1–3 and 5".
-export function weekList(weeks){
-  const sorted=[...new Set(weeks)].sort((a,b)=>a-b),runs=[];
-  for(const w of sorted){const run=runs.at(-1);if(run&&w===run[1]+1)run[1]=w;else runs.push([w,w])}
-  const parts=runs.map(([a,b])=>a===b?String(a):`${a}–${b}`);
-  if(!parts.length)return'';
-  return`${sorted.length===1?'Week':'Weeks'} ${parts.length===1?parts[0]:`${parts.slice(0,-1).join(', ')} and ${parts.at(-1)}`}`;
 }
 // Why one week cannot count yet, or what it counts with. g is the page's grade of the week (weekly-app.js weekGrade).
 function judged(base,{feedFailed=false,publishedStale=false,rulingsError=null}={}){
@@ -90,6 +83,15 @@ export function seasonSummary(state,history=new Map(),{rulingsError=null}={}){
   const status=blocking.length?'incomplete':loading.length?'loading':late.length?'delayed':'complete',total=status==='complete'||status==='delayed';
   const people=state.current.week.tracked.map((p,i)=>{
     const wk=state.current.graded.records[i],out={id:p.id,name:p.name,week:{w:wk.w,l:wk.l,left:wk.left,noSubmission:wk.noSubmission},season:null,reason:null,noPicks:[]};
+    // Week by week, for the Season screen: this entry's record in each week that counts (null for a week that does not,
+    // false for a week that does not list it exactly once), and their sum where every such week lists it.
+    out.weeks=weeks.map(c=>{
+      if(!counts(c))return null;
+      const hits=p.identified?c.graded.records.filter(r=>r.identified&&r.id===p.id):[];
+      return hits.length===1?{w:hits[0].w,l:hits[0].l,none:hits[0].noSubmission===true}:false;
+    });
+    const rows=out.weeks.filter(x=>x!==null),sum=rows.length&&rows.every(Boolean)?rows.reduce((t,x)=>({w:t.w+x.w,l:t.l+x.l}),{w:0,l:0}):null;
+    out.graded=sum?{...sum,pct:winPct(sum.w,sum.l)}:null;
     if(!total)return out;
     if(!p.identified){out.reason=`${p.name} has no published entry id, so the weeks cannot be matched`;return out}
     let w=0,l=0;const noPicks=[];
@@ -101,45 +103,9 @@ export function seasonSummary(state,history=new Map(),{rulingsError=null}={}){
     return{...out,season:{w,l},noPicks};
   });
   const games=total?weeks.reduce((t,c)=>{const g=c.graded.games;t.graded+=g.final;t.void+=g.void;t.hold+=g.hold;t.pending+=g.total-g.final-g.void-g.hold;return t},{graded:0,void:0,hold:0,pending:0}):null;
-  return{season,week:state.week,latest,status,weeks,people,games,
+  return{season,week:state.week,latest,newest:state.index.every(x=>x.season<=season),status,weeks,people,games,
     reasons:(blocking.length?blocking:loading.length?[]:late).map(c=>c.reason).filter(Boolean)};
 }
-// One line on what the season record shows, or why it is not shown; null when it is complete.
-export function seasonStatusText(s){
-  if(!s||s.status==='complete')return null;
-  if(s.status==='loading')return'Loading the season record…';
-  if(s.status==='delayed')return`Season record as last verified · ${s.reasons.join(' · ')}.`;
-  const more=s.reasons.length>1?` (and ${plural(s.reasons.length-1,'more week')})`:'';
-  return`Season record incomplete: ${s.reasons[0]}${more}. It returns once every published week is verified.`;
-}
-const shownSeason=(s,p)=>(s.status==='complete'||s.status==='delayed')&&p.season?p.season:null;
-// The card's head: the season and the weeks it covers, with the graded game count once it can be totalled.
-export function seasonMetaText(s){
-  if(!s)return'Season record unavailable';
-  const covers=`${s.season} season · ${weekList(Array.from({length:s.latest},(_,i)=>i+1))}`;
-  return s.status==='complete'||s.status==='delayed'?`${covers} · ${plural(s.games.graded,'graded game')}`:s.status==='loading'?`${covers} · loading`:`${covers} · incomplete`;
-}
-// Home: under the Live Standings rows, each tracked entry's season W–L and winning percentage, in published order.
-export function homeSeasonHtml(s){
-  if(!s)return'';
-  const chips=s.people.map(p=>{const r=shownSeason(s,p);return`<div class="season-chip"><span class="season-chip-name">${esc(p.name)}</span><span class="season-chip-record">${r?recordText(r.w,r.l):'—'}</span><span class="season-chip-pct">${r?winPct(r.w,r.l):'—'}</span></div>`}).join('');
-  const notes=[seasonStatusText(s),...s.people.filter(p=>p.reason).map(p=>`${p.reason}.`)].filter(Boolean);
-  return`<div class="season-strip-head"><span class="section-kicker">Season record</span><span class="season-strip-meta">${esc(`${s.season} · ${weekList(Array.from({length:s.latest},(_,i)=>i+1))}`)}</span></div><div class="season-strip-grid">${chips}</div>${notes.map(n=>`<p class="season-strip-status">${esc(n)}</p>`).join('')}`;
-}
-// Standings: the selected week's and the season's W–L and winning percentage side by side, then what they leave out.
-export function standingsSeasonHtml(s){
-  if(!s)return'<div class="empty">Season record unavailable.</div>';
-  const head=`<thead><tr><th scope="col" rowspan="2">Entry</th><th scope="colgroup" colspan="2" class="c season-group">Week ${s.week}</th><th scope="colgroup" colspan="2" class="c season-group">Season</th></tr><tr><th scope="col" class="c">W–L</th><th scope="col" class="c">Win %</th><th scope="col" class="c">W–L</th><th scope="col" class="c">Win %</th></tr></thead>`;
-  const rows=s.people.map(p=>{const r=shownSeason(s,p);return`<tr><td class="entry"><span class="season-name">${esc(p.name)}</span>${p.week.noSubmission?'<span class="season-flag">No picks</span>':''}</td><td class="c">${recordText(p.week.w,p.week.l)}</td><td class="c">${winPct(p.week.w,p.week.l)}</td><td class="c season-total">${r?recordText(r.w,r.l):'—'}</td><td class="c season-total">${r?winPct(r.w,r.l):'—'}</td></tr>`}).join('');
-  const g=s.games,notes=[];
-  const status=seasonStatusText(s);if(status)notes.push(`<p class="season-status">${esc(status)}</p>`);
-  for(const p of s.people)if(p.reason)notes.push(`<p class="season-status">${esc(p.reason)}.</p>`);
-  for(const p of s.people)if(shownSeason(s,p)&&p.noPicks.length)notes.push(`<p>${esc(`${p.name}: no picks submitted in ${weekList(p.noPicks)}. Every graded game ${p.noPicks.length===1?'that week':'in those weeks'} counts as a loss, as in the weekly standings.`)}</p>`);
-  if(g){const left=[g.pending&&`${plural(g.pending,'live or upcoming game')} not graded yet`,g.void&&`${plural(g.void,'game')} void by commissioner ruling, not counted`,g.hold&&`${plural(g.hold,'game')} on hold, not graded`].filter(Boolean);if(left.length)notes.push(`<p>${esc(`${left.join(' · ')}.`)}</p>`)}
-  notes.push('<p>Win % = wins ÷ (wins + losses), to one decimal; — until a game is graded. An NFL tie is a loss for both picks. Win % is a win–loss rate, not the field percentile (Top %) in Your Group.</p>');
-  return`<table class="season-table">${head}<tbody>${rows}</tbody></table><div class="season-notes">${notes.join('')}</div>`;
-}
-
 // ---- The page part.
 function jwtExpiry(token){try{const part=token.split('.')[1],json=atob(part.replace(/-/g,'+').replace(/_/g,'/').padEnd(Math.ceil(part.length/4)*4,'=')),exp=Number(JSON.parse(json)?.exp);return Number.isFinite(exp)?exp*1000:0}catch{return 0}}
 // The rows of the season's rules and rulings that belong to one week, as the page's own week-scoped read returns them. A row
@@ -150,7 +116,7 @@ export function weekRulings(data,week){
 }
 export function boot(){
   const history=new Map(),reads=new Set();
-  let rulings={season:null,data:null,at:0,tried:0,error:null},state=null,last=null,running=false,again=false,shown={};
+  let rulings={season:null,data:null,at:0,tried:0,error:null},state=null,last=null,running=false,again=false;
   let token=null,tokenExpiresAt=0,tokenRequest=null;
   const ask=(op,extra={})=>{const detail={op,...extra,result:null};document.dispatchEvent(new CustomEvent('poolcenter:season',{detail}));return detail.result};
   const key=(season,week)=>`${season}-${week}`;
@@ -247,15 +213,14 @@ export function boot(){
     Object.assign(entry(last.season,last.week),{prepared:c.week,revision:last.revision,rowError:null,nfl:c.nfl,events:c.events,issues:c.issues,rulings:c.rulings,graded:c.graded,
       feedAt:Date.parse(c.feed.fetchedAt)||Date.now(),feedTried:0,feedError:c.feed.failed?'the latest score refresh failed':null});
   }
+  // The screens that say the season (Season, and one line on Home and More) are told the summary when it changed, and may
+  // ask. Until Pick'em has a week on screen nothing is told; a Pick'em that could not load is told as unavailable, with
+  // nobody in it, so no screen can make a record of it.
   let told='',latest=null;
   function render(){
     if(state&&!state.ready&&state.switching)return;
-    const summary=state?.ready?seasonSummary(state,seasonHistory(state.season),{rulingsError:rulings.season===state.season&&!rulings.data?rulings.error:null}):null;
-    const put=(id,html,text=false)=>{const node=document.getElementById(id);if(!node||shown[id]===html)return;shown[id]=html;if(text)node.textContent=html;else node.innerHTML=html};
-    put('homeSeason',summary?homeSeasonHtml(summary):'');
-    put('seasonRecord',summary?standingsSeasonHtml(summary):`<div class="empty">${esc(state?.reason?`Season record unavailable: ${state.reason}.`:'Loading season record…')}</div>`);
-    put('seasonMeta',summary?seasonMetaText(summary):'Season record unavailable',true);
-    // The screens that say one line of the season (Home, More, Season) are told the summary when it changed, and may ask.
+    const summary=state?.ready?seasonSummary(state,seasonHistory(state.season),{rulingsError:rulings.season===state.season&&!rulings.data?rulings.error:null})
+      :state?{season:null,week:null,latest:0,newest:true,status:'unavailable',weeks:[],people:[],games:null,reasons:[state.reason||'no week is on screen']}:null;
     const now=summary?JSON.stringify(summary):'';
     if(now!==told){told=now;latest=summary;if(typeof document.dispatchEvent==='function'&&typeof CustomEvent==='function')document.dispatchEvent(new CustomEvent('poolcenter:seasonrecord',{detail:summary}))}
   }

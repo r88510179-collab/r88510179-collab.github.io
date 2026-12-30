@@ -253,6 +253,34 @@
 
 /* ==== Season (screen-season.js) ==== */
 /* Builder B: this screen's rules go here, under this line and above the next section. Keep the lines around it as they are. */
+/* The four over the season: the leader's plate is the slate accent, never gold (gold is first place in the pool). */
+.se-fours{border-top:1px solid var(--pc-hair)}
+/* How the gap grew. The lines are one drawing that stretches with the page (x in weeks, y in wins); the numbers, the week
+   labels and the plates at the ends are words placed beside it, so nothing shrinks on a small phone. 132px of plot. */
+.se-chart{position:relative;height:176px;margin:4px 0 0}
+.se-chart.is-empty{display:flex;align-items:center;justify-content:center;border-top:1px solid var(--pc-hair);border-bottom:1px solid var(--pc-hair)}
+.se-wait{margin:0;color:var(--pc-ink-3);font-size:13px;line-height:1.4;text-align:center}
+.se-plot{position:absolute;top:12px;left:24px;height:132px}
+.se-rules i{position:absolute;left:0;right:0;border-top:1px solid var(--pc-hair)}
+.se-plot svg{position:absolute;top:0;left:0;width:100%;height:100%;overflow:visible}
+.se-plot polyline{fill:none;stroke:var(--pc-ink);stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.se-plot polyline.is-lead{stroke:var(--pc-accent);stroke-width:3}
+.se-y{position:absolute;top:12px;left:0;width:18px;height:132px}
+.se-y span{position:absolute;right:0;margin-top:-7px;color:var(--pc-ink-3);font-size:11px;font-weight:500;line-height:14px}
+.se-x{position:absolute;top:100%;left:0;right:0;height:26px}
+.se-x span{position:absolute;top:8px;width:36px;margin-left:-18px;color:var(--pc-ink-3);font-size:11px;font-weight:500;line-height:14px;text-align:center}
+.se-ends{position:absolute;top:12px;right:0;height:132px}
+.se-ends .sc-plate{position:absolute;right:0;height:20px;padding:0 5px;font-size:13px}
+/* Week by week: a table, one column a week. The best of a week is an ink box; the week being played has the accent under it. */
+.se-grid{width:100%;margin:0 0 6px;table-layout:fixed;border-collapse:collapse}
+.se-grid :is(th,td){height:36px;padding:0 1px;border:0;border-bottom:1px solid var(--pc-hair);background:none;color:var(--pc-ink);font:400 18px/1 var(--pc-display);letter-spacing:0;text-align:center;text-transform:none;white-space:nowrap;vertical-align:middle}
+.se-grid thead :is(th,td){height:20px;color:var(--pc-ink-3);font:700 11px/1 var(--pc-text)}
+.se-grid thead th.is-now{color:var(--pc-accent-ink)}
+.se-grid :is(thead td,tbody th){width:46px;padding:0;text-align:left}
+.se-grid tbody th .sc-plate{height:20px;padding:0 5px;font-size:14px;vertical-align:middle}
+.se-grid td span{display:block;height:22px;line-height:23px}
+.se-grid td.is-best span{background:var(--pc-ink);color:var(--pc-bg)}
+.se-grid tbody tr:last-child td.is-now{border-bottom:3px solid var(--pc-accent)}
 
 /* ==== More ==== */
 [data-view-panel="more"] .sc-sec-head{padding-bottom:6px}

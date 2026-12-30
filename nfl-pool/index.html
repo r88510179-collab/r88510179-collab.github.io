@@ -242,10 +242,22 @@ body[data-survivor-archived="true"] #svFeed{display:none!important}
 
     <section class="view-panel" data-view-panel="season" hidden>
       <a class="sc-back" href="./?view=more" data-view-target="more">More</a>
-      <div id="seasonBody"></div>
-      <section class="card season-card" aria-labelledby="season-title">
-        <div class="head"><div><span class="section-kicker">Weekly &amp; season</span><h1 id="season-title">Season record</h1></div><div class="meta" id="seasonMeta">Loading season record…</div></div>
-        <div class="season-body" id="seasonRecord"><div class="empty">Loading season record…</div></div>
+      <section class="sc-sec" aria-labelledby="seasonTitle">
+        <div class="sc-sec-head"><h1 id="seasonTitle">Season</h1><span class="sc-fact" id="seasonFact"></span></div>
+        <p class="sc-headline" id="seasonHead" aria-live="polite">Loading the season…</p>
+        <p class="sc-lede" id="seasonSays">Your four over every week of the season show here.</p>
+        <div class="sc-fours se-fours" id="seasonFour"></div>
+      </section>
+      <section class="sc-sec" id="seasonGap" aria-labelledby="seasonGapTitle" hidden>
+        <div class="sc-sec-head"><h2 id="seasonGapTitle">How the gap grew</h2><span class="sc-fact">wins behind the leader, week by week</span></div>
+        <div class="se-chart" id="seasonChart" aria-hidden="true"></div>
+        <p class="pc-sr" id="seasonChartAlt"></p>
+        <p class="sc-note" id="seasonChartNote" hidden></p>
+      </section>
+      <section class="sc-sec" id="seasonWeeks" aria-labelledby="seasonWeeksTitle" hidden>
+        <div class="sc-sec-head"><h2 id="seasonWeeksTitle">Week by week</h2><span class="sc-fact">wins each week</span></div>
+        <div id="seasonGrid"></div>
+        <p class="sc-note" id="seasonLegend"></p>
       </section>
     </section>
 
