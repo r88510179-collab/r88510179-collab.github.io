@@ -1,0 +1,271 @@
+// The screens, on the page as it ships. index.html is parsed into a small stand-in for a page (test-support/mini-dom.mjs), the
+// shell and the screen modules are loaded on it as the page loads them, and each is told scenes made from weeks in every state
+// (test-support/scene-fixture.mjs). What is read back is what a visitor could read. The first tests hold the page itself to the
+// engine's list of views, so no view can be opened that shows nothing.
+process.env.TZ='America/New_York'
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {pageFrom} from './test-support/mini-dom.mjs'
+import {week,sceneOf,NOW,iso,GAMES,FOUR} from './test-support/scene-fixture.mjs'
+import {statusParts,weekLabel} from './shell.js'
+import {rootPlan,nextPlan,fourFact,raceNote} from './screen-home.js'
+import {whatIfSub,entriesFact,tiebreakAlt} from './screen-standings.js'
+import {aboutLine,sheetSub,sheetFacts,gameWord} from './screen-more.js'
+
+const read=path=>readFileSync(new URL('./'+path,import.meta.url),'utf8')
+const html=read('index.html'),engine=read('weekly-app.js')
+const TABS=['home','standings','games','picks','more']
+const VIEWS=[...engine.match(/const VALID_VIEWS=new Set\(\[([^\]]+)\]\)/)[1].matchAll(/'(\w+)'/g)].map(m=>m[1])
+const PARENT=Object.fromEntries([...engine.match(/const VIEW_PARENT=\{([^}]+)\}/)[1].matchAll(/(\w+):'(\w+)'/g)].map(m=>[m[1],m[2]]))
+const soon=g=>({away:g.away,home:g.home,state:'soon',kickoff:g.kickoff,tiebreak:g.tiebreak})
+const PRE=GAMES.map(soon),FINAL=GAMES.map(g=>g.state==='live'?{...g,state:'final',clock:undefined}:g),game=(i,change)=>GAMES.map((g,j)=>j===i?{...g,...change}:g)
+const chase={field:0,others:[{name:'field-0147',picks:['DET','NYG','HOU','TEN'],guess:47}]}
+
+// ---- A page with the shell and the screens on it. tell(scene) is weekly-field.js's event; go(view) is the engine's setView
+// as far as a screen can tell (the panels, <body>'s mark and the announcement).
+let run=0
+async function page(view='home',{summary=null}={}){
+  const doc=pageFrom(html);globalThis.document=doc
+  let scene=null
+  doc.addEventListener('poolcenter:scene-ask',e=>{e.detail.scene=scene})
+  doc.addEventListener('poolcenter:seasonrecord-ask',e=>{e.detail.summary=summary})
+  const show=v=>{for(const p of doc.querySelectorAll('[data-view-panel]'))p.hidden=p.dataset.viewPanel!==v;doc.body.dataset.view=v}
+  show(view);run++
+  globalThis.setInterval=()=>0
+  for(const module of ['shell','screen-home','screen-standings','screen-games','screen-picks','screen-whatif','screen-season','screen-more','screen-info','screen-how'])await import(`./${module}.js?run=${run}`)
+  const $=id=>doc.getElementById(id),panel=v=>doc.querySelector(`[data-view-panel="${v}"]`)
+  return{doc,$,panel,seen:id=>$(id).seen,tell(next){scene=next;doc.dispatchEvent(new CustomEvent('poolcenter:scene',{detail:next}))},
+    go(v){const previous=doc.body.dataset.view;show(v);doc.dispatchEvent(new CustomEvent('poolcenter:viewchange',{detail:{view:v,previous}}))},
+    section:name=>doc.querySelector(`[data-dash-section="${name}"]`).seen,row:name=>doc.querySelector(`[data-row="${name}"]`).seen}
+}
+
+test('every view the engine can open has one panel, with a heading; a screen under a tab starts with the way back to it; the tab bar is the five tabs',()=>{
+  const doc=pageFrom(html)
+  assert.deepEqual(VIEWS,[...TABS,'whatif','compare','season','report','rules','alerts','sheet','how','share','survivor']);assert.deepEqual(Object.keys(PARENT).sort(),VIEWS.filter(v=>!TABS.includes(v)).sort())
+  assert.deepEqual(doc.querySelectorAll('[data-view-panel]').map(p=>p.dataset.viewPanel).sort(),[...VIEWS].sort(),'one panel for each view, and no panel without a view')
+  assert.deepEqual(doc.querySelectorAll('[data-view-panel]').filter(p=>!p.hidden).map(p=>p.dataset.viewPanel),['home'],'before the engine chooses, only Home is in the page')
+  for(const view of VIEWS){
+    const panel=doc.querySelector(`[data-view-panel="${view}"]`)
+    assert.equal(panel.querySelectorAll('h1').length,1,`${view} has one first heading`);assert(panel.querySelector('h1').textContent.trim().length>2)
+    const back=panel.querySelector('a.sc-back')
+    if(TABS.includes(view)){assert.equal(back,null,`${view} is a tab and has no way back`);continue}
+    assert.equal(panel.children[0],back,`${view} starts with its way back`)
+    assert.deepEqual([back.dataset.viewTarget,back.getAttribute('href'),back.textContent.toLowerCase()],[PARENT[view],'./?view='+PARENT[view],PARENT[view]],`${view} goes back to ${PARENT[view]}, by a link that also works as an address`)
+    assert(TABS.includes(PARENT[view]),'and its parent is a tab, which the tab bar keeps marked')
+  }
+  assert.deepEqual(doc.querySelectorAll('.bottom-nav button').map(b=>[b.dataset.viewTarget,b.textContent]),[['home','Home'],['standings','Standings'],['games','Games'],['picks','Picks'],['more','More']])
+  // Every way into a view names a view the engine knows, and every view can be reached from the page.
+  const targets=doc.querySelectorAll('[data-view-target]').map(n=>n.dataset.viewTarget);for(const t of targets)assert(VIEWS.includes(t),t)
+  for(const view of VIEWS)assert(targets.includes(view),`${view} can be reached`)
+  for(const a of doc.querySelectorAll('a[data-view-target]'))assert.equal(a.getAttribute('href'),'./?view='+a.dataset.viewTarget,'a link to a view is its address too')
+  // The engine marks the parent tab and names the screen in the title.
+  assert.match(engine,/const tab=VIEW_PARENT\[next\]\|\|next;\n  document\.querySelectorAll\('\[data-view-target\]'\)\.forEach\(btn=>\{if\(btn\.closest\('\.bottom-nav'\)\)btn\.setAttribute\('aria-current',btn\.dataset\.viewTarget===tab\?'page':'false'\)\}\);/)
+  const titles=Object.fromEntries([...engine.match(/const VIEW_TITLE=\{([^}]+)\}/)[1].matchAll(/(\w+):(?:'([^']+)'|"([^"]+)")/g)].map(m=>[m[1],m[2]??m[3]]));assert.deepEqual(Object.keys(titles).sort(),VIEWS.filter(v=>v!=='home').sort(),'every view but Home has a title of its own')
+  assert.match(engine,/function currentView\(\)\{const q=new URLSearchParams\(location\.search\)\.get\('view'\);return VALID_VIEWS\.has\(q\)\?q:'standings'\}/,'an address without a view, or with one that does not exist, opens Standings as before')
+})
+test('ids are unique, headings come in order, and what is gone from the page is gone: the strip, the ••• menu, the old Home and the nine-column table',()=>{
+  const doc=pageFrom(html),ids=doc.querySelectorAll('[id]').map(n=>n.id);assert.equal(new Set(ids).size,ids.length)
+  for(const gone of ['overallLead','overallField','leaderName','homeStandings','homeGamePreview','standings','fieldSummary','sync','dot','weekLine','footerRule','raceList','dashContests'])assert.equal(doc.getElementById(gone),null,gone)
+  for(const gone of ['app-menu','menu-popover','dash-toolbar','week-strip','•••','hero-stadium'])assert.equal(html.includes(gone),false,gone)
+  // The screens the foundation fills: no heading level is skipped on the way down.
+  for(const view of ['home','standings','more','sheet','whatif','compare','how','share','alerts','report']){
+    let level=0;for(const h of doc.querySelector(`[data-view-panel="${view}"]`).querySelectorAll('h1,h2,h3,h4')){const n=Number(h.tag[1]);assert(n<=level+1,`${view}: h${n} after h${level}`);level=n}
+  }
+  assert.match(read('field-track.js'),/const title=el\('h2','The race'\)/,'the race is a section of its page on Home as on Standings')
+  // The week menu is the browser's own select, under its label.
+  const week=doc.querySelector('label.sc-week');assert.deepEqual(week.children.map(n=>[n.tag,n.id]),[['span','weekNow'],['select','weekSelect']]);assert.equal(week.children[0].getAttribute('aria-hidden'),'true');assert.equal(week.children[1].getAttribute('aria-label'),'Choose pool week')
+})
+test('every element a screen writes to is on the page, and every element the engine writes to is either on the page or a spare that is never on it',()=>{
+  const doc=pageFrom(html)
+  for(const file of ['shell.js','screen-home.js','screen-standings.js','screen-more.js']){
+    const src=read(file);for(const m of src.matchAll(/\$\('([A-Za-z]+)'\)/g))assert(doc.getElementById(m[1]),`${file} writes to #${m[1]}`)
+    for(const m of src.matchAll(/row\('([a-z-]+)'\)|\[data-row="([a-z-]+)"\]/g))assert(doc.querySelector(`[data-row="${m[1]||m[2]}"]`),`${file} fills the row ${m[1]||m[2]}`)
+  }
+  const wanted=[...new Set([...engine.matchAll(/\$\('([A-Za-z]+)'\)/g)].map(m=>m[1]))],there=wanted.filter(id=>doc.getElementById(id))
+  assert.deepEqual(there.sort(),['error','gamegrid','pickBody','pickHead','pickemRules','refresh','swingList','swingMeta','weekSelect'],'what the page still shows of the engine’s own drawing (the screens not yet rebuilt)')
+  for(const must of ['weekSelect','refresh','error'])assert(there.includes(must),`${must} is a real control or message and must be on the page`)
+  // Survivor writes by id with no spare, so each of its ids must be there.
+  for(const m of read('survivor-app.js').matchAll(/\$\('([A-Za-z]+)'\)/g))assert(doc.getElementById(m[1]),`survivor-app.js writes to #${m[1]}`)
+  // The spare: taken out of the engine as shipped and run against a stand-in. One per id, made once, in a document of its own.
+  const code=engine.slice(engine.indexOf('const SPARES=new Map();'),engine.indexOf('const esc=s=>'));assert(code.length>200&&code.includes('const $=id=>document.getElementById(id)??spare(id);'))
+  const made=[],inert={createElement:tag=>{const node={tag,inert:true};made.push(node);return node}},real={id:'refresh'}
+  let asked=0;const doc2={getElementById:id=>id==='refresh'?real:null,createElement(){throw new Error('a spare must never be made in the page')},implementation:{createHTMLDocument(title){asked++;assert.equal(title,'');return inert}}}
+  const $=new Function('document',code+'return $')(doc2)
+  assert.equal($('refresh'),real,'an element of the page is itself');assert.equal(made.length,0)
+  const a=$('leaderName'),b=$('leaderName'),c=$('raceList');assert.equal(a,b,'one spare for an id, kept');assert.notEqual(a,c);assert.deepEqual([made.length,asked,a.tag,a.inert],[2,1,'div',true],'made in one inert document, which loads no picture and runs nothing')
+  assert.equal(new Function('document',code+'return $')({getElementById:()=>null})('x'),null,'a page that cannot make one answers as before')
+})
+
+test('the status line in two parts: what it says is read out when it changes; its age is not; the LIVE mark is the scene’s',async()=>{
+  assert.deepEqual(statusParts(null),{says:'Loading the week…',age:'',mark:false,tone:''})
+  const live=sceneOf(week(chase));assert.deepEqual(statusParts(live,NOW),{says:'2 games on',age:' · updated just now',mark:true,tone:''})
+  assert.deepEqual(statusParts(sceneOf(week({...chase,stamp:iso(NOW-200000),fed:false})),NOW),{says:'Scores are delayed',age:' · last update 3 minutes ago',mark:false,tone:'warn'})
+  assert.deepEqual([weekLabel('2026 · Week 13'),weekLabel('2026 · Week 3'),weekLabel('Loading…'),weekLabel(undefined)],['Week 13','Week 3','Week','Week'])
+  const p=await page('home')
+  assert.deepEqual([p.seen('statusLine'),p.$('liveMark').hidden,p.seen('weekDates')],['Loading the week…',true,''])
+  // The page reads the real clock for the line's age, so what it is told here was checked two seconds ago.
+  const fresh=o=>sceneOf(week({...chase,stamp:iso(Date.now()-2000),...o}),{now:Date.now()})
+  p.$('weekSelect').selectedOptions=[{textContent:'2026 · Week 13'}];p.tell(fresh())
+  assert.deepEqual([p.$('statusLine').textContent,p.$('statusAge').textContent,p.$('liveMark').hidden,p.$('weekDates').textContent,p.$('weekNow').textContent],['2 games on',' · updated just now',false,'Dec 3–6','Week 13'])
+  assert.equal(p.$('statusLine').getAttribute('aria-live'),'polite');assert.equal(p.$('statusAge').getAttribute('aria-live'),null)
+  p.tell(fresh({games:FINAL}));assert.deepEqual([p.$('statusLine').textContent,p.$('statusAge').textContent,p.$('liveMark').hidden],['All 4 games are over',' · updated just now',true])
+  p.tell(sceneOf(week(chase),{paused:true}));assert.deepEqual([p.$('statusLine').textContent,p.$('statusAge').textContent,p.$('liveMark').hidden],['Scores pause while Survivor is open','',true])
+  p.tell(sceneOf(week({...chase,share:{hold:true}})));assert.equal(p.$('statusLine').parentNode.parentNode.getAttribute('data-tone'),'bad')
+  p.tell(null);assert.deepEqual([p.seen('statusLine'),p.$('liveMark').hidden],['Loading the week…',true])
+})
+
+test('no view shows nothing: before the week arrives every panel already says something, and Home says what will be where',async()=>{
+  const p=await page('home')
+  for(const view of VIEWS){p.go(view);assert(p.panel(view).seen.length>20,`${view}: ${p.panel(view).seen}`)}
+  p.go('home');assert.match(p.section('four'),/^Your four Your four appear here once the week is on screen\.$/);assert.equal(p.$('homeRace').hidden,true)
+  assert.equal(p.section('rows'),'Season Alerts Survivor Over for your group');assert.match(p.panel('home').seen,/Only final NFL results are official\. A tied NFL game is a loss for both sides\. Scores from ESPN\.$/)
+})
+
+test('Home with games on, as approved: first place in gold, your four with what final games make, the games on with who needs whom, the one sentence, what is next',async()=>{
+  const p=await page('home',{summary:{status:'complete',people:[['D.C.',113,67],['JC',126,54],['DJS',120,60],['Thaddeus',120,60]].map(([name,w,l])=>({name,season:{w,l}}))}})
+  p.tell(sceneOf(week(chase)))
+  assert.equal(p.seen('homeFourFact'),'as it stands now');assert.equal(p.$('homeFourWait').hidden,true)
+  const rows=p.$('homeFour').children.map(r=>[r.className,...r.children.map(c=>c.seen)])
+  assert.deepEqual(rows[0],['sc-four is-lead is-gold','1st','field-0147','4–0'],'first place in the pool has the gold line')
+  assert.deepEqual(rows.slice(1),[['sc-four','DJS','2nd','2–2','Finals 2–0 · can still finish first','2 behind'],['sc-four','Thaddeus','3rd','2–2','Finals 1–1 · out of first','2 behind'],['sc-four','JC','4th','2–2','Finals 1–1 · can still finish first','2 behind'],['sc-four','D.C.','5th','2–2','Finals 2–0 · can still finish first','2 behind']])
+  assert.deepEqual(p.$('homeFour').querySelectorAll('.is-win').map(n=>n.textContent),['can still finish first','can still finish first','can still finish first'],'green only for "can still finish first"')
+  assert.equal(p.seen('homeRaceNote'),'Games still being played count as they stand right now.')
+  // Who to root for.
+  assert.equal(p.seen('homeRootFact'),'2 games on')
+  const games=p.$('homeRoot').children;assert.deepEqual(games.map(g=>[g.className,g.getAttribute('aria-label')]),[['sc-game is-live','HOU at IND, 14 to 10, being played, 3rd 9:12'],['sc-game is-live','JAX at TEN, 20 to 24, being played, 3rd 9:12']])
+  assert.deepEqual(games.map(g=>g.querySelector('.sc-game-top').children.map(c=>c.seen)),[['HOU','14','3rd 9:12','10','IND'],['JAX','20','3rd 9:12 tiebreak game','24','TEN']])
+  assert.deepEqual(games.map(g=>g.querySelectorAll('.sc-score').map(s=>s.className)),[['sc-score','sc-score is-behind'],['sc-score is-behind','sc-score']],'the side that is behind is set quieter')
+  assert.deepEqual(games.map(g=>g.querySelector('.sc-need').children.map(side=>[side.children[0].seen,side.children[1].children.map(pl=>pl.seen)])),[[['Need HOU',['JC']],['Need IND',['D.C.','DJS','Thaddeus']]],[['Need JAX',['D.C.','JC','DJS']],['Need TEN',['Thaddeus']]]])
+  assert.deepEqual([p.seen('homeBestText'),p.$('homeBest').hidden,p.$('homeBestLink').hidden,p.$('homeBestLink').getAttribute('href')],['If IND and JAX both come back, D.C. and DJS are tied for 1st at 4–0.',false,false,'./?view=whatif'])
+  // What's next.
+  assert.deepEqual(p.$('homeNextBar').children.map(i=>i.getAttribute('data-state')),['done','done','live','live']);assert.equal(p.seen('homeNextCount'),'2 of 4 done');assert.equal(p.$('homeNextBar').getAttribute('aria-label'),'2 of 4 done')
+  assert.equal(p.seen('homeNextSays'),'The last two games finish the week. A tie on wins goes to the closest guess at the JAX–TEN total: 44 points so far.')
+  assert.deepEqual([p.row('home-season'),p.row('home-alerts'),p.row('home-survivor')],['Season JC leads your four, 126–54','Alerts Week 13 picks came out Dec 3','Survivor Over for your group'])
+  for(const text of [p.panel('home').seen])assert.doesNotMatch(text,/T-\d|\bTB\b|PENDING|ALIVE|tracked entries|swing|revision|\bfeed\b|slate|0 back|—/)
+})
+test('a score check that changed nothing does no work on the page, a hidden screen does none at all, and a screen that comes into sight draws what it missed',async()=>{
+  const p=await page('home'),first=sceneOf(week(chase));p.tell(first)
+  const nodes=[...p.$('homeFour').children,...p.$('homeRoot').children],was=p.doc.work
+  // The same scene (weekly-field.js tells only a changed one, and buildScene hands back the same object when nothing changed).
+  const again=sceneOf(week({...chase,stamp:iso(NOW+5000)}),{now:NOW+9000,previous:first});assert.equal(again,first);p.tell(again);assert.equal(p.doc.work,was,'told the same scene: not one write')
+  // A clock that moved: the rows and blocks are the ones already there, and only the clocks are written.
+  p.tell(sceneOf(week({...chase,games:game(2,{clock:'8:40 - 3rd'})}),{previous:first}))
+  assert.deepEqual([...p.$('homeFour').children,...p.$('homeRoot').children],nodes,'nothing is made again');assert(p.doc.work-was>0&&p.doc.work-was<=6,`only what changed is written (${p.doc.work-was} writes)`)
+  assert.equal(p.$('homeRoot').children[0].getAttribute('aria-label'),'HOU at IND, 14 to 10, being played, 3rd 8:40')
+  // Standings was never in sight: nothing of it was drawn. More neither.
+  assert.deepEqual([p.$('standFour').children.length,p.seen('moreAbout')],[0,'Pool Center follows a few entries in a pool. Nobody signs in or picks here. Scores from ESPN.'])
+  // On Standings a new score reaches Standings and not Home.
+  p.go('standings');assert.equal(p.$('standFour').children.length,5,'what it missed, when it comes into sight')
+  const home=p.$('homeRoot').children[0].getAttribute('aria-label');p.tell(sceneOf(week({...chase,games:game(2,{as:21})})));assert.equal(p.$('homeRoot').children[0].getAttribute('aria-label'),home,'Home, out of sight, is left as it was')
+  p.go('home');assert.equal(p.$('homeRoot').children[0].getAttribute('aria-label'),'HOU at IND, 21 to 10, being played, 3rd 9:12')
+})
+test('Home through a week: before kickoff, between games, over with a numbered entry first, over with one of the four first',async()=>{
+  const p=await page('home')
+  // Before kickoff: nobody has a place; the next games your four disagree on, short; when it starts.
+  p.tell(sceneOf(week({...chase,games:PRE})))
+  assert.equal(p.seen('homeFourFact'),'not started');assert.deepEqual(p.$('homeFour').children.map(r=>r.children.map(c=>c.seen)),[['D.C.','Level','0–0','Tiebreak guess 66',''],['JC','Level','0–0','Tiebreak guess 51',''],['DJS','Level','0–0','Tiebreak guess 45',''],['Thaddeus','Level','0–0','Tiebreak guess 41','']])
+  assert.deepEqual([p.seen('homeRootFact'),p.$('homeRoot').children.map(g=>g.getAttribute('aria-label')),p.seen('homeRootSays')],['next: Thu 1:00 PM',['DET at CHI, Thu 1:00 PM'],''],'the first kickoff has one game and your four differ on it')
+  assert.deepEqual(p.$('homeRoot').children[0].className,'sc-game','a game to come is not drawn as live');assert.equal(p.$('homeBest').hidden,true)
+  assert.deepEqual(p.$('homeNextBar').children.map(i=>i.getAttribute('data-state')),['soon','soon','soon','soon']);assert.equal(p.seen('homeNextSays'),'All 4 games are still to come. First game: Thu 1:00 PM. A tie on wins goes to the closest guess at the JAX–TEN total.')
+  assert.equal(p.seen('homeRaceNote'),'')
+  // Between games: the next ones, and when your four agree it says so instead of drawing them.
+  p.tell(sceneOf(week({...chase,games:[GAMES[0],GAMES[1],soon(GAMES[2]),soon(GAMES[3])]})))
+  assert.deepEqual([p.seen('homeRootFact'),p.$('homeRoot').children.map(g=>g.getAttribute('aria-label'))],['next: Sun 8:20 PM',['HOU at IND, Sun 8:20 PM','JAX at TEN, Sun 8:20 PM']])
+  assert.equal(p.seen('homeNextSays'),'2 games are still to come, next Sun 8:20 PM. A tie on wins goes to the closest guess at the JAX–TEN total.')
+  p.tell(sceneOf(week({...chase,four:{A:['DET','NYG','IND','JAX',40],B:['DET','NYG','IND','JAX',44]},games:[GAMES[0],GAMES[1],soon(GAMES[2]),soon(GAMES[3])]})));assert.deepEqual([p.$('homeRoot').children.length,p.seen('homeRootSays')],[0,'Your four are on the same side in the next two games.'])
+  // Every game over, a numbered entry first.
+  p.tell(sceneOf(week({...chase,games:FINAL})))
+  assert.deepEqual([p.seen('homeFourFact'),p.seen('homeRootFact'),p.$('homeRoot').children.length,p.$('homeRootHead').hidden],['final','all 4 over',0,true])
+  assert.equal(p.seen('homeRootSays'),'field-0147 finished first at 4–0. Your best: DJS, 2nd at 2–2.');assert.equal(p.$('homeBest').hidden,true,'nothing is left to ask')
+  assert.deepEqual(p.$('homeNextBar').children.map(i=>i.getAttribute('data-state')),['done','done','done','done']);assert.equal(p.seen('homeNextSays'),'Every game is over. A tie on wins goes to the closest guess at the JAX–TEN total, which was 44.')
+  // Over, and one of the four is first: the headline is gold, its row is gold, and there is no separate gold line.
+  p.tell(sceneOf(week({field:0,others:[{name:'field-0001',picks:['CHI','DAL','IND','JAX'],guess:40}],games:FINAL})))
+  assert.deepEqual([p.seen('homeRootHead'),p.$('homeRootHead').className,p.seen('homeRootSays')],['DJS finished first','sc-headline is-gold','DJS finished first at 2–2.'])
+  assert.deepEqual(p.$('homeFour').children.map(r=>[r.className,r.children[0].className,r.children[1].seen]),[['sc-four is-gold','sc-plate is-gold','1st'],['sc-four','sc-plate','2nd'],['sc-four','sc-plate','3rd'],['sc-four','sc-plate','4th']])
+  assert.equal(p.$('homeFour').children[0].children[3].seen,'Finished first')
+})
+test('Home when something cannot be verified: old scores, a game on hold, a game called off, no pool published, an entry without picks',async()=>{
+  const p=await page('home')
+  // Old scores: nothing is drawn as live, the tag says the score is the last known, and no path to first is said.
+  p.tell(sceneOf(week({...chase,stamp:iso(NOW-90000),fed:false})))
+  assert.deepEqual([p.seen('homeFourFact'),p.seen('homeRootFact'),p.$('liveMark').hidden],['last known','last known',true])
+  assert.deepEqual(p.$('homeRoot').children.map(g=>[g.className,g.getAttribute('aria-label')]),[['sc-game','HOU at IND, 14 to 10, Last known'],['sc-game','JAX at TEN, 20 to 24, Last known']])
+  assert.equal(p.seen('homeRootSays'),'Scores are not current, so these are the last known and nothing is shown as live.')
+  assert.deepEqual([p.seen('homeBestText'),p.$('homeBestLink').hidden,p.$('homeBest').className],['What can still happen is not said while scores are old.',true,'sc-best is-quiet'])
+  assert.deepEqual([...new Set(p.$('homeFour').children.slice(1).map(r=>r.children[3].seen.split(' · ')[1]))],['not said while scores are old']);assert.deepEqual(p.$('homeNextBar').children.map(i=>i.getAttribute('data-state')),['done','done','waiting','waiting'],'and not as live in the row of squares either')
+  assert.equal(p.seen('homeRaceNote'),'Scores are old. This is the last known picture, not the current one.')
+  // A game on hold: shown as on hold, counted for nobody, and the reason no path is said is given.
+  p.tell(sceneOf(week({...chase,games:game(2,{state:'hold'})})))
+  assert.deepEqual(p.$('homeRoot').children.map(g=>[g.className,g.getAttribute('data-state'),g.querySelector('.sc-game-mid').seen,g.querySelector('.sc-game-note').seen]),[['sc-game is-live','live','3rd 9:12 tiebreak game',''],['sc-game','held','On hold','On hold: it counts for nobody yet.']])
+  assert.equal(p.seen('homeBestText'),'What can still happen is not said while a game is on hold.')
+  assert.equal(p.seen('homeNextSays'),'1 game is waiting and counts for nobody yet. A tie on wins goes to the closest guess at the JAX–TEN total: 44 points so far.')
+  // The tiebreak game called off: no tiebreak this week, said once.
+  p.tell(sceneOf(week({...chase,games:game(3,{state:'void'})})));assert.equal(p.seen('homeNextSays'),'The last game finishes the week. JAX–TEN was called off, so there is no tiebreak this week. Entries level on wins share their place.')
+  assert.deepEqual(p.$('homeNextBar').children.map(i=>i.getAttribute('data-state')),['done','done','live','done'])
+  // The whole pool's picks are not published: the reason stands where the race would, and the four stand among themselves.
+  p.tell(sceneOf(week({published:false})))
+  assert.deepEqual([p.$('homeWait').hidden,p.seen('homeWait')],[false,'The whole pool’s picks are not published for this week, so there are no places in the pool to show.'])
+  assert.deepEqual(p.$('homeFour').children.map(r=>r.children.map(c=>c.seen)),[['D.C.','tied 1st of 4','2–0','','2 games left'],['DJS','tied 1st of 4','2–0','','2 games left'],['JC','tied 3rd of 4','1–1','','2 games left'],['Thaddeus','tied 3rd of 4','1–1','','2 games left']]);assert.equal(p.seen('homeFourFact'),'final games only')
+  assert.equal(p.$('homeRoot').children.length,2,'who needs whom does not depend on the pool');assert.equal(p.$('homeBest').hidden,true)
+  // An entry without a pick in one game, and one that sent nothing.
+  p.tell(sceneOf(week({...chase,four:{...FOUR,JC:['DET','DAL',null,'JAX',51],DJS:[null,null,null,null,null]}})))
+  assert.equal(p.$('homeRoot').children[0].querySelector('.sc-game-note').seen,'No pick: JC.');assert.equal(p.$('homeRoot').children[1].querySelector('.sc-game-note').hidden,true)
+  const djs=p.$('homeFour').children.find(r=>r.children[0].seen==='DJS');assert.deepEqual([djs.children[1].seen,djs.children[3].seen],[djs.children[1].seen,'No picks this week'])
+  // Scores not loaded yet: the games are listed as to come, and nothing claims more.
+  p.tell(sceneOf(week({...chase,games:PRE,stamp:null,fed:false,share:{ready:false,reason:'Scores for this week are still loading.'}})));assert.deepEqual([p.seen('statusLine'),p.seen('homeFourFact')],['Getting scores…',''])
+})
+test('the pure plans of Home say every case in whole sentences',()=>{
+  assert.deepEqual(rootPlan(null),{fact:'',headline:'',says:[],games:[],old:false});assert.deepEqual(nextPlan(null),{squares:[],count:'',says:[]});assert.deepEqual([fourFact(null),raceNote(null)],['',''])
+  const one=sceneOf(week({...chase,games:[GAMES[0],GAMES[1],{...GAMES[2],state:'final'},GAMES[3]]}));assert.equal(nextPlan(one).says[0],'The last game finishes the week.');assert.equal(rootPlan(one).fact,'1 game on')
+  const waiting=sceneOf(week({...chase,games:[GAMES[0],GAMES[1],{...GAMES[2],state:'halted'},{...GAMES[3],state:'unverified'}]}));assert.deepEqual([rootPlan(waiting).fact,rootPlan(waiting).games.map(g=>g.state),nextPlan(waiting).says[0]],['2 games waiting',['stopped','stopped'],'2 games are waiting and count for nobody yet.'])
+  const none=sceneOf(week({...chase,games:PRE,four:{A:[null,null,null,null,null]}}));assert.deepEqual(rootPlan(none).says,['None of your four has picks this week.'])
+  const provisional=sceneOf(week({...chase,games:FINAL,settled:false}));assert.equal(fourFact(provisional),'last known')
+  const many=Array.from({length:6},(_,i)=>({away:'A'+i,home:'H'+i,state:'soon',kickoff:'2026-12-06T18:00:00Z',tiebreak:i===5})),split=sceneOf(week({games:many,field:0,four:{A:[...many.map(g=>g.away),40],B:[...many.map(g=>g.home),44]}}))
+  assert.deepEqual([rootPlan(split).games.length,rootPlan(split).says],[3,['And 3 more games at that time where your four differ. Games has them all.']],'never a wall of games on Home')
+  for(const s of [one,waiting,none,provisional,split])for(const text of [...rootPlan(s).says,...nextPlan(s).says])assert.match(text,/^\S.*[.!]$/,text)
+})
+
+test('Standings: the way into What if, your four, the tiebreak as a line with its sentence for a screen reader, and how many entries there are',async()=>{
+  const p=await page('standings');p.tell(sceneOf(week(chase)))
+  assert.equal(p.row('stand-whatif'),'What if? Pick the last two winners and see where your four land');assert.equal(p.seen('standFourFact'),'as it stands now');assert.equal(p.$('standFour').children.length,5)
+  assert.deepEqual([p.$('standTiebreak').hidden,p.seen('tbSays')],[false,'Level on wins? The closest guess at the JAX–TEN total goes ahead. DJS is 1 point off and Thaddeus is 3, so DJS is 2nd and Thaddeus 3rd on the same record.'])
+  const marks=Object.fromEntries(p.$('tbMarks').children.map(n=>[n.dataset.key,n]))
+  assert.deepEqual(Object.keys(marks).filter(k=>k[0]!=='t'||k==='total').sort(),['lead','p41','p45','p51','p66','total']);assert.deepEqual([marks.p41.textContent,marks.p66.textContent,marks.lead.textContent,marks.total.textContent],['Thad. 41','D.C. 66','1st guessed 47','44 so far'])
+  assert.deepEqual([marks.p41.className,marks.lead.className,marks.total.className],['sc-tb-plate sc-plate','sc-tb-lead sc-tag is-gold','sc-tb-total sc-tag']);assert(Object.values(marks).every(n=>/^\d+(\.\d+)?px$/.test(n.style.left)))
+  assert.deepEqual([p.$('tbLine').hidden,p.$('tbLine').getAttribute('aria-hidden'),/^\d+px$/.test(p.$('tbLine').style.height)],[false,'true',true],'the drawing is for the eye and has its height before anything stands on it')
+  assert.equal(p.$('tbAlt').textContent,'Tiebreak guesses: DJS 45, Thaddeus 41, JC 51, D.C. 66. First place guessed 47. The total so far is 44.')
+  assert.deepEqual([p.$('standEntries').hidden,p.seen('standEntriesFact'),p.$('standWait').hidden],[false,'5 entries',true])
+  // Its states.
+  p.tell(sceneOf(week({...chase,games:PRE})));assert.deepEqual([p.row('stand-whatif'),p.$('tbMarks').children.some(n=>n.dataset.key==='total'),p.$('tbAlt').textContent],['What if? Pick winners for the 4 games still open and see where your four land',false,'Tiebreak guesses: D.C. 66, JC 51, DJS 45, Thaddeus 41.'])
+  p.tell(sceneOf(week({...chase,games:FINAL})));assert.deepEqual([p.row('stand-whatif'),p.$('tbMarks').children.find(n=>n.dataset.key==='total').textContent,p.$('tbMarks').children.find(n=>n.dataset.key==='total').className],['What if? Every game is over','Final 44','sc-tb-total sc-tag is-final'])
+  p.tell(sceneOf(week({...chase,games:game(3,{state:'void'})})));assert.deepEqual([p.$('tbLine').hidden,p.seen('tbSays'),p.$('tbAlt').textContent],[true,'JAX–TEN was called off, so there is no tiebreak this week. Entries level on wins share their place.',''])
+  p.tell(sceneOf(week({...chase,stamp:iso(NOW-90000),fed:false})));assert.equal(p.row('stand-whatif'),'What if? Not offered right now')
+  p.tell(sceneOf(week({published:false})));assert.deepEqual([p.$('standWait').hidden,p.seen('standWait'),p.$('standEntries').hidden,p.$('tbLine').hidden,p.$('standFour').children.length],[false,'The whole pool’s picks are not published for this week, so there are no places in the pool to show.',true,true,4])
+  assert.deepEqual([whatIfSub(null),entriesFact(null),tiebreakAlt(null)],['','',''])
+  assert.equal(entriesFact({field:{size:264,withPicks:262}}),'264 entries · 262 with picks');assert.equal(whatIfSub(sceneOf(week({...chase,games:[GAMES[0],GAMES[1],{...GAMES[2],state:'final'},GAMES[3]]}))),'Pick the last winner and see where your four land')
+})
+test('More: every row is there and says its fact; This week’s sheet says what was published and when',async()=>{
+  const p=await page('more');p.tell(sceneOf(week(chase)))
+  const rows=p.panel('more').querySelectorAll('.sc-row').filter(r=>!r.hidden).map(r=>[r.tag,r.dataset.viewTarget||r.getAttribute('href')||'customize',r.seen])
+  assert.deepEqual(rows,[['a','season','Season record Your four over the whole season'],['a','whatif','What if? Pick the last two winners'],['a','compare','Compare entries Set any entry beside your four'],['a','report','Field Report How the whole pool picked and is spread'],['a','survivor','Survivor archive Over for your group'],
+    ['a','alerts','Pool alerts Week 13 picks came out Dec 3, 9:00 AM'],['a','alerts','Phone alerts How to get them on your phone'],['button','customize','Customize Home Choose what Home shows, and in what order'],['a','share','Share a picture Standings, results or the week as a card'],['a','how','How it works Places, the tiebreak and what counts'],
+    ['a','rules','Rules and rulings None this week'],['a','sheet','This week’s sheet Revision 1, published Dec 3, 2026'],['a','admin/','Admin']])
+  // Install is a row only once the browser offers it; the appearance is chosen in place.
+  const install=p.panel('more').querySelector('[data-install-app]');assert.deepEqual([install.tag,install.hidden],['button',true])
+  assert.deepEqual(p.panel('more').querySelectorAll('[data-theme-choice]').map(b=>[b.dataset.themeChoice,b.getAttribute('aria-pressed'),b.textContent]),[['system','true','System'],['light','false','Light'],['dark','false','Dark']])
+  assert.equal(p.seen('moreAbout'),'Pool Center follows four entries in a pool of 5. Nobody signs in or picks here. Scores from ESPN.')
+  assert.deepEqual([aboutLine(null),sheetSub(null),sheetFacts(null)],['Pool Center follows a few entries in a pool. Nobody signs in or picks here. Scores from ESPN.','',[]])
+  // The sheet.
+  p.go('sheet');assert.equal(p.$('sheetWait').hidden,true)
+  assert.deepEqual(p.$('sheetFacts').children.map(d=>d.children.map(c=>c.seen)),[['Week','2026, Week 13'],['Revision','1'],['Published','Dec 3, 2026, 9:00 AM'],['Entries','5'],['Games','4'],['Tiebreak game','JAX at TEN']])
+  assert.deepEqual(p.$('sheetGames').children.map(tr=>tr.children.map(c=>[c.tag,c.seen])),[[['td','1'],['th','DET at CHI'],['td','Final']],[['td','2'],['th','DAL at NYG'],['td','Final']],[['td','3'],['th','HOU at IND'],['td','On now']],[['td','4'],['th','JAX at TEN · tiebreak game'],['td','On now']]])
+  assert.deepEqual(sheetFacts(sceneOf(week({published:false}))).find(f=>f[0]==='Entries'),['Entries','Only your four were published']);assert.deepEqual(['soon','held','void','stopped','tie'].map(state=>gameWord({state,when:'Sun 1:00 PM',word:'On hold'})),['Sun 1:00 PM','On hold','On hold','On hold','Final, tied'])
+  // "Revision" is said on the sheet's row and screen, and nowhere else the foundation writes.
+  for(const view of ['home','standings']){p.go(view);assert.doesNotMatch(p.panel(view).seen,/revision/i)}
+})
+test('nothing a screen writes is markup: every word goes in as text, and a name with markup in it stays a name',async()=>{
+  for(const file of ['parts.js','shell.js','screen-home.js','screen-standings.js','screen-more.js','field-board.js','scene.js'])assert.doesNotMatch(read(file),/innerHTML|insertAdjacentHTML|outerHTML|document\.write/,file)
+  const p=await page('home');p.tell(sceneOf(week({field:0,others:[{name:'field-0001',picks:['DET','NYG','HOU','TEN'],guess:47}],four:{'<img src=x onerror=1>':['DET','NYG','IND','JAX',45],B:['CHI','DAL','HOU','TEN',40]}})))
+  assert.equal(p.$('homeFour').children[1].children[0].textContent,'<img src=x onerror=1>');assert.equal(p.doc.querySelectorAll('img').length,0)
+})

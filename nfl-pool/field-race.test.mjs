@@ -322,53 +322,62 @@ class Node{
 }
 function board(setup={}){
  const doc={createElement:tag=>new Node(doc,tag),querySelector:()=>null,defaultView:{scrollBy(){},requestAnimationFrame:f=>f()},...setup}
- doc.root=new Node(doc,'main');const pane=new Node(doc,'section'),strip=new Node(doc,'aside'),home=new Node(doc,'div');doc.root.append(strip,pane,home)
- const draw=fieldBoard(pane,strip,'Group',home),[race,games,heading,tools,count,list]=pane.children,[input,filter]=tools.children,[lead,summary]=strip.children
+ doc.root=new Node(doc,'main');const pane=new Node(doc,'div'),box=new Node(doc,'div'),home=new Node(doc,'div');doc.root.append(pane,box,home)
+ const draw=fieldBoard({race:pane,list:box,home,group:'Group'}),[race]=pane.children,[tools,count,list,more,note]=box.children,[input,filter]=tools.children
  const one=(root,cls)=>root.all(cls)[0]
- return {draw,pane,strip,home,race,games,heading,input,filter,count,list,lead,summary,doc,mini:home.children[0],one,rows:()=>list.children.map(n=>n.children.map(c=>c.textContent)),show(i){filter.selectedIndex=i;filter.onchange()},find(text){input.value=text;input.oninput()},
+ return {draw,pane,box,home,race,input,filter,count,list,more,note,doc,mini:home.children[0],one,rows:()=>list.children.map(n=>n.children.map(c=>c.textContent)),show(i){filter.selectedIndex=i;filter.onchange()},find(text){input.value=text;input.oninput()},
    lanes:(root=race)=>root.all('rt-lane'),cols:()=>race.all('rt-col'),say:(root=race)=>one(root,'rt-say').textContent,cards:()=>games.all('rt-game')}
 }
-test('the board draws first place in one line, every row in plain words, the filters and what a press follows',()=>{
- const b=board(),names=()=>b.rows().map(r=>r[0]);b.draw(model(24))
- // The strip: who is first and what kind of picture it is, and nothing else. Everyone tied for first is counted.
- assert.deepEqual(b.strip.children.map(n=>n.tag),['button','div']);assert.deepEqual(b.lead.children.map(n=>n.textContent),['2 tied for 1st at 2–0','Live']);assert.equal(b.strip.attrs['data-state'],'live')
- assert.equal(b.summary.textContent,'');assert.equal(b.count.textContent,'6 of 6 entries · 5 with picks · Tap one to follow it')
- // A row: place, name, record and distance, and under them one plain line. No shorthand is left.
- assert.deepEqual(b.rows().slice(0,4),[['1st  One · Group','2–0 · first','Can still finish first'],['1st  Two · Group','2–0 · first','Can still finish first'],
-   ['3rd  field-001','2–0 · level on wins','Can still finish first'],['4th  field-002','1–1 · 1 behind','Cannot finish first']])
- assert.deepEqual(b.rows().slice(4),[['5th  Three · Group','0–2 · 2 behind','No picks'],['field-003','No picks','']],'an entry outside the ranking is its name alone')
- for(const text of [b.strip.textContent,...b.rows().flat()])assert.doesNotMatch(text,/\bTB\b|\bback\b|\boff\b|Finals|Pick \d|#\d/,text)
- const gold=()=>b.list.children.filter(n=>/\bfirst\b/.test(n.className)).map(n=>n.children[0].textContent.split('  ')[1].split(' ')[0])
- assert.deepEqual(gold(),['One','Two'],'gold is for first place alone');assert.equal(b.lead.className,'first')
+test('every entry is a row in plain words: place, who, record, whether first is possible and how far it is; the first rows then all; the filters; and what a press follows',()=>{
+ const told=[],b=board({dispatchEvent:e=>told.push([e.type,e.detail.names])}),rows=()=>b.rows(),names=()=>b.rows().map(r=>[r[0],r[1].trim()].filter(Boolean).join(' '));b.draw(model(24))
+ // A row: place at the left, who it is, the record; under them the outlook and the distance from first. No shorthand is left.
+ assert.deepEqual(rows().slice(0,4),[['tied 1st','One ','2–0','Can still finish first tied for first',''],['tied 1st','Two ','2–0','Can still finish first tied for first',''],
+   ['3rd','field-001 ','2–0','Can still finish first level, behind on the tiebreak',''],['4th','field-002 ','1–1','Out of first 1 behind','']])
+ assert.deepEqual(rows().slice(4),[['5th','Three ','0–2','No picks this week 2 behind',''],['','field-003 ','','No picks this week ','']],'an entry outside the ranking has no place drawn: no mark stands in for one')
+ for(const text of rows().flat())assert.doesNotMatch(text,/\bTB\b|\bback\b|\bT-\d|PENDING|ALIVE|Pick \d|#\d|★/,text)
+ // One of the tracked entries is a plate; everybody else is the number the pool gave it, as text.
+ assert.deepEqual(b.list.children.map(n=>[n.children[1].children[0].tag,n.children[1].children[0].className]),[['b','sc-plate'],['b','sc-plate'],['span','ff-name'],['span','ff-name'],['b','sc-plate'],['span','ff-name']])
+ const gold=()=>b.list.children.filter(n=>/\bfirst\b/.test(n.className)).map(n=>n.children[1].children[0].textContent)
+ assert.deepEqual(gold(),['One','Two'],'gold is for first place alone')
+ assert.deepEqual(b.list.children.map(n=>n.children[3].children[0].className),['ff-out is-win','ff-out is-win','ff-out is-win','ff-out','ff-out','ff-out'],'green only for "can still finish first"')
+ assert.deepEqual([b.count.hidden,b.more.hidden],[true,true],'six entries are all shown: nothing to count and nothing more to show')
  // 44 to 47: the same rows move, none is drawn again, and one entry leads.
  const nodes=new Set(b.list.children);b.draw(model(27))
- assert.deepEqual(b.lead.children.map(n=>n.textContent),['1st: Two, 2–0','Live']);assert.deepEqual(names().slice(0,3),['1st  Two · Group','2nd  One · Group','3rd  field-001'])
+ assert.deepEqual(names().slice(0,3),['1st Two','2nd One','3rd field-001']);assert.deepEqual(rows()[0][3],'Can still finish first in front')
  assert(b.list.children.every(n=>nodes.has(n)));assert.deepEqual(gold(),['Two'])
+ // The same picture again does no work at all: no row is written, moved or made.
+ let work=0;const insert=Node.prototype.insertBefore,text=Object.getOwnPropertyDescriptor(Node.prototype,'textContent')
+ Node.prototype.insertBefore=function(...a){if(b.box.contains(this))work++;return insert.apply(this,a)};Object.defineProperty(Node.prototype,'textContent',{...text,set(v){if(b.box.contains(this))work++;text.set.call(this,v)}})
+ try{b.draw(model(27));assert.equal(work,0,'a refresh that changes nothing touches nothing in the list')}
+ finally{Node.prototype.insertBefore=insert;Object.defineProperty(Node.prototype,'textContent',text)}
  // The filters and the search.
- assert.deepEqual(b.filter.children.map(o=>o.textContent),['All entries','Following','Group','Leaders'],'everyone first, then by name');
- b.show(2);assert.deepEqual(names(),['1st  Two · Group','2nd  One · Group','5th  Three · Group']);b.show(3);assert.deepEqual(names(),['1st  Two · Group'],'Leaders is first place alone')
- b.show(1);assert.deepEqual(names(),[]);b.show(0);b.find('FIELD-00');assert.deepEqual(names(),['3rd  field-001','4th  field-002','field-003']);b.find('')
- // A press follows any entry, its own or not: the strip names it, its row says it in full, and the race explains it; pressing again lets it go.
- const pressed=()=>b.list.children.filter(n=>n.attrs['aria-pressed']==='true').map(n=>n.children[0].textContent)
- b.list.children[2].onclick();assert.deepEqual(pressed(),['3rd  field-001 ★']);assert.equal(b.summary.textContent,'Following field-001: 3rd, level on wins')
+ assert.deepEqual(b.filter.children.map(o=>o.textContent),['All entries','Following','Group','In first place'])
+ b.show(2);assert.deepEqual(names(),['1st Two','2nd One','5th Three']);assert.deepEqual([b.count.hidden,b.count.textContent],[false,'3 of 6 entries'])
+ b.show(3);assert.deepEqual(names(),['1st Two'],'first place alone');assert.equal(b.count.textContent,'1 of 6 entry')
+ b.show(1);assert.deepEqual([names(),b.count.textContent],[[],'You follow nobody yet. Tap an entry to follow it.'])
+ b.show(0);b.find('FIELD-00');assert.deepEqual(names(),['3rd field-001','4th field-002','field-003']);b.find('zzz');assert.equal(b.count.textContent,'No entry matches.');b.find('')
+ // A press follows any entry, its own or not: its row says so and says it in full, the race explains it, and the screens that
+ // set an entry beside the four are told its name. Pressing again lets it go. Nothing of it is ever stored.
+ const pressed=()=>b.list.children.filter(n=>n.attrs['aria-pressed']==='true').map(n=>n.children[1].textContent)
+ b.list.children[2].onclick();assert.deepEqual(pressed(),['field-001 Following']);assert.deepEqual(told.at(-1),['poolcenter:following',['field-001']])
  const full='field-001 is 3rd of 5 at 2–0, level on wins with first. Tiebreak guess 60, 13 points off, 13 more than first place. In final games only: 1–0. Can still finish first.'
- assert.equal(b.rows()[2][2],full);assert.equal(b.say(),full)
- b.show(1);assert.deepEqual(names(),['3rd  field-001 ★']);b.draw(model(24));assert.deepEqual(pressed(),['3rd  field-001 ★'],'kept when scores change')
- b.list.children[0].onclick();assert.deepEqual([names(),b.summary.textContent,b.say()],[[],'','2 entries are tied for 1st at 2–0, One and Two among them.']);b.show(0)
- // First place is a button from any view: every leader, with the search cleared, and the list brought into sight.
- b.find('field');b.lead.onclick();assert.deepEqual([names(),b.input.value,b.filter.selectedIndex,b.heading.shown],[['1st  One · Group','1st  Two · Group'],'',3,true])
- // Old scores and a hold are said in the word beside the line; with nobody ahead the line says so and stays where it is.
- b.draw(model(24,{delayed:true}));assert.deepEqual([b.lead.children[1].textContent,b.strip.attrs['data-state']],['Delayed','delayed'])
- b.draw(model(24,{hold:'game on hold'}));assert.equal(b.lead.children[1].textContent,'Live · game on hold')
- b.draw(fieldRace({key:'k',entries:small,designated:1,games:[{},{home:20,away:20,live:true}]}));assert.deepEqual([b.lead.hidden,b.lead.children.map(n=>n.textContent),b.lead.className],[false,['Under way and level: nobody leads yet','Live'],''])
- b.draw(fieldRace({key:'k',entries:small,designated:1,games:[{},{}]}));assert.deepEqual([b.lead.hidden,b.lead.children.map(n=>n.textContent)],[false,['No scores yet','Not started']],'one line before the first score too')
- // Another week starts clean, and no week hides the board, the strip and the race on Home.
- b.draw(model(24));b.show(0);b.list.children[1].onclick();assert.equal(pressed().length,1);b.draw(model(24,{key:'other'}));assert.deepEqual([pressed(),b.filter.selectedIndex,b.summary.textContent],[[],0,''])
- assert.deepEqual([b.pane.hidden,b.strip.hidden,b.home.hidden],[false,false,false]);b.draw(null);assert.deepEqual([b.pane.hidden,b.strip.hidden,b.home.hidden,names()],[true,true,true,[]])
+ assert.equal(rows()[2][4],full);assert.equal(b.say(),full)
+ b.show(1);assert.deepEqual(names(),['3rd field-001 Following']);b.draw(model(24));assert.deepEqual(pressed(),['field-001 Following'],'kept when scores change')
+ b.list.children[0].onclick();assert.deepEqual([names(),b.say(),told.at(-1)],[[],'2 entries are tied for 1st at 2–0, One and Two among them.',['poolcenter:following',[]]]);b.show(0)
+ // Another week starts clean, and no week hides the race, the list and the race on Home.
+ b.list.children[1].onclick();assert.equal(pressed().length,1);b.draw(model(24,{key:'other'}));assert.deepEqual([pressed(),b.filter.selectedIndex,told.at(-1)],[[],0,['poolcenter:following',[]]])
+ assert.deepEqual([b.pane.hidden,b.box.hidden,b.home.hidden],[false,false,false]);b.draw(null);assert.deepEqual([b.pane.hidden,b.box.hidden,b.home.hidden,names()],[true,true,true,[]])
+ // A pool is a long list: its first eight rows, then all of them on one press. A search or a filter shows everything it finds.
+ const crowd=Array.from({length:30},(_,id)=>({id,name:id?'field-'+String(id).padStart(4,'0'):'One',mine:!id,guess:40+id,picks:[id%3?'home':'away','home']}))
+ b.draw(fieldRace({key:'big',entries:crowd,designated:1,losses:true,games:[{teams:['AAA','BBB'],home:3,away:0,final:true},{teams:['CCC','DDD'],home:24,away:20,live:true}]}))
+ assert.deepEqual([b.list.children.length,b.more.hidden,b.more.textContent,b.count.hidden],[8,false,'Show all 30',true])
+ b.find('field-002');assert.deepEqual([b.list.children.length,b.more.hidden,b.count.textContent],[10,true,'10 of 30 entries']);b.find('')
+ assert.equal(b.list.children.length,8);b.more.onclick();assert.deepEqual([b.list.children.length,b.more.hidden],[30,true])
+ assert.equal(b.note.textContent,'Tap an entry to follow it or to set it beside your four.')
 })
 test('the race is drawn first: lanes by name, piles to press, a sentence for what was pressed, and the same race small on Home',()=>{
  const b=board();b.draw(model(24))
- assert.deepEqual(b.pane.children.map(n=>n.className||n.tag),['rt','rt-games','h2','ff-tools','ff-count','ff-list'],'the race, the games, then every entry');assert.equal(b.heading.textContent,'Every entry')
+ assert.deepEqual([b.pane.children.map(n=>n.className||n.tag),b.box.children.map(n=>n.className||n.tag)],[['rt'],['ff-tools','ff-count','ff-list','ff-more','sc-note']],'the race in its place and the list in its own: the page puts its sections between them')
  assert.deepEqual([b.one(b.race,'rt-state').textContent,b.one(b.race,'rt-size').textContent,b.race.attrs['data-state']],['Live','5 entries','live'])
  assert.deepEqual([b.one(b.race,'rt-first').textContent,b.one(b.race,'rt-first').className],['2 tied · 2–0 1st','rt-first is-led'])
  // A lane is a real button with the entry's name, its place in words and where it stands; the lanes keep their order.
@@ -389,45 +398,27 @@ test('the race is drawn first: lanes by name, piles to press, a sentence for wha
  b.lanes()[1].onclick();assert.equal(b.say(),'Two is tied for 1st with 1 other at 2–0. Tiebreak guess 47, 3 points off. In final games only: 1–0. Can still finish first.');assert.deepEqual(b.lanes().map(n=>n.attrs['aria-pressed']),['false','true','false'])
  b.cols()[0].onclick();assert.equal(b.say(),'1 entry is 2 wins behind first. Three is among them.');assert.deepEqual([b.lanes().map(n=>n.attrs['aria-pressed']),b.cols().map(n=>n.attrs['aria-pressed'])],[['false','false','false'],['true','false','false']])
  b.cols()[0].onclick();assert.equal(b.say(),'2 entries are tied for 1st at 2–0, One and Two among them.');assert.deepEqual(b.cols().map(n=>n.attrs['aria-pressed']),['false','false','false'])
- // Home: the same race, small. Nothing in it is pressed on its own; one control opens the full one, and so does the picture.
+ // Home: the same race, small. Nothing in it is pressed: it explains nothing itself, and its head says how many entries there are.
  assert.equal(b.mini.className,'rt rt-mini');assert.deepEqual(b.lanes(b.mini).map(n=>[n.tag,n.all('rt-tag')[0].textContent,n.all('rt-spot')[0].style.left]),[['div','One tied 1st ','clamp(32px,83.33%,calc(100% - 32px))'],['div','Two tied 1st ','clamp(32px,83.33%,calc(100% - 32px))'],['div','Three no picks ','clamp(32px,16.67%,calc(100% - 32px))']])
  assert.equal(b.say(b.mini),b.say());assert.equal(b.mini.all('rt-col').length,0)
- const open=b.one(b.mini,'rt-open');assert.deepEqual([open.tag,open.textContent,open.attrs['data-view-target'],open.parentNode.className],['button','Open the race','standings','rt-head'])
- let opened=0;open.click=()=>opened++;b.mini.onclick({target:b.lanes(b.mini)[0]});b.mini.onclick({target:open});assert.equal(opened,1,'a press on the picture is one press on the control, and the control is not pressed twice')
+ assert.deepEqual([b.one(b.mini,'rt-open'),b.one(b.mini,'rt-size').textContent,b.mini.onclick,b.mini.tags('h2').map(n=>n.textContent)],[undefined,'5 entries',undefined,['The race']],'no control of its own, and a heading of the same level as the sections beside it')
  // Before the first score the lanes stand at the start and no pile is offered; nothing claims a place.
  b.draw(fieldRace({key:'k',entries:small,designated:1,games:[{},{}]}))
  assert.deepEqual([b.cols().length,b.one(b.race,'rt-first').textContent,b.one(b.race,'rt-first').className,b.one(b.race,'rt-axis').textContent],[0,'First place: open 1st','rt-first','Nobody has moved yet. Each dot is one entry.'])
  assert.deepEqual(b.lanes().map(n=>[n.attrs['aria-label'],n.all('rt-spot')[0].style.left]),[['One, at the start','clamp(38px,7.14%,calc(100% - 38px))'],['Two, at the start','clamp(38px,7.14%,calc(100% - 38px))'],['Three, no picks','clamp(38px,7.14%,calc(100% - 38px))']])
  assert.equal(b.say(),'No game has started, so everyone is level.');assert.equal(b.one(b.race,'rt-note').textContent,'No game has started.')
 })
-test('under the race the open games are cards, redrawn only when they change, with what each result leaves the tracked entries',()=>{
- const b=board(),input=week(24),extra={games:input.games,whatIf:ifOf(input)};let asked=0
- const counted={...extra,whatIf:(i,side)=>{asked++;return extra.whatIf(i,side)}}
- b.draw(fieldRace(input),undefined,counted)
- assert.deepEqual([b.games.hidden,b.games.children[0].textContent,b.games.children[1].textContent],[false,'What can still change it','Each line takes one game going one way, with every other game as it stands now.'])
- const [card]=b.cards();assert.equal(b.cards().length,1,'the final is not a card');assert.equal(card.attrs['aria-label'],'CCC at DDD, live, 20 to 24, 3rd 9:12');assert.equal(card.className,'rt-game is-live')
- assert.deepEqual(card.all('rt-game-head')[0].children.map(n=>n.textContent),['CCC','20','3rd 9:12 Live','24','DDD'])
- assert.deepEqual(card.all('rt-need')[0].children.map(n=>n.children.map(c=>c.textContent)),[['Need CCC','Nobody'],['Need DDD','One · Two']])
- // What each result leaves them: set out under the two teams, and said once as a sentence where the layout cannot be seen.
- const rows=card.all('rt-if')[0].children.map(p=>p.children.map(c=>[c.textContent,c.attrs['aria-hidden']??c.className]))
- // By hand: both need DDD, and so does the field entry level with them, so all three stay level whichever team wins.
- assert.deepEqual(rows,[[['If CCC wins','true'],['','true'],['If DDD wins','true']],[['tied for 1st','true'],['One and Two','true'],['tied for 1st','true'],['One and Two: tied for 1st either way.','pc-sr']]])
- assert.equal(card.all('rt-if')[0].children[1].className,'rt-on-home','the result they need is marked, and said in the line above')
- assert.deepEqual(card.all('rt-game-note').map(n=>n.textContent),['This is the tiebreak game: its total score settles ties.']);assert.equal(b.one(b.games,'rt-more').hidden,true)
- // The same scores again: nothing is asked again and no card is made again. A clock that moved redraws the card and asks nothing.
- const was=asked;b.draw(fieldRace(input),undefined,counted);assert.equal(asked,was,'nothing is projected twice for the same race');assert(b.cards()[0]===card,'and the card on the page is the one already there')
- const later={...counted,games:input.games.map(g=>g.live?{...g,clock:'3rd 8:50'}:g)};b.draw(fieldRace(input),undefined,later);assert.equal(asked,was);assert.equal(b.cards()[0].attrs['aria-label'],'CCC at DDD, live, 20 to 24, 3rd 8:50')
- // A score that changes the race is asked afresh.
- const next=week(27);b.draw(fieldRace(next),undefined,{games:next.games,whatIf:(i,side)=>{asked++;return ifOf(next)(i,side)}});assert(asked>was)
- // No projection handed over (old scores, a hold): the card stays, without the lines, and the note says why.
- b.draw(model(24,{delayed:true}),undefined,{games:input.games,whatIf:null});assert.deepEqual([b.cards().length,b.cards()[0].all('rt-if').length,b.games.children[1].textContent],[1,0,'What each result would do is not said while scores are delayed.'])
- // Nothing handed over at all, as on a page that only has the model: no games block.
- b.draw(model(24));assert.equal(b.games.hidden,true)
- // Before the first game the block is the games the tracked entries disagree on, and both pictures say when the first one starts.
- const soon=[{teams:['AAA','BBB'],kickoff:'2026-12-08T01:15:00Z'},{teams:['CCC','DDD'],kickoff:'2026-12-04T17:00:00Z',tiebreak:true}],apart=small.map(e=>e.id===3?{...e,picks:['away','home']}:e)
- b.draw(fieldRace({key:'k',entries:apart,designated:1,games:soon}),undefined,{games:soon,whatIf:ifOf({entries:apart,designated:1,games:soon})})
- assert.deepEqual([b.games.children[0].textContent,b.games.children[1].textContent,b.cards().map(c=>c.all('rt-game-head')[0].children[0].textContent)],['Where your entries disagree','The picks agree on the other 1 game.',['AAA']])
- assert.match(b.say(),/^Everyone is level\. First game: \w{3} \d{1,2}:00 [AP]M\.$/,'the earlier kickoff, whichever game is listed first, in this device\'s own time');assert.equal(b.say(b.mini),b.say());assert.equal(b.cards()[0].all('rt-if').length,0,'and nothing is projected')
+test('the race is handed the games, "what if" and the first kickoff; nothing is asked twice for the same race; and before the first game both pictures say when it starts',()=>{
+ // The cards that stood under the race are gone from the page (What if takes their place); their words are still made and
+ // tested above (raceGames). What the board still does with the same facts: hand them to the race for its tour.
+ const b=board(),input=week(24),extra={games:input.games,whatIf:ifOf(input)}
+ b.draw(fieldRace(input),extra);assert.equal(b.box.all('rt-game').length+b.pane.all('rt-game').length+b.pane.all('rt-games').length,0,'no game cards under the race')
+ assert.equal(b.say(),'2 entries are tied for 1st at 2–0, One and Two among them.')
+ // Before the first game the sentence under each picture is when it starts, as weekly-field.js works it out of the games.
+ const soon=[{teams:['AAA','BBB'],kickoff:'2026-12-08T01:15:00Z'},{teams:['CCC','DDD'],kickoff:'2026-12-04T17:00:00Z',tiebreak:true}],pre=fieldRace({key:'k',entries:small,designated:1,games:soon})
+ const kick=raceGames(pre,soon).kick;assert.match(kick,/^\w{3} \d{1,2}:00 [AP]M$/,'the earlier kickoff, whichever game is listed first, in this device\'s own time')
+ b.draw(pre,{games:soon,whatIf:null,kick});assert.equal(b.say(),'Everyone is level. First game: '+kick+'.');assert.equal(b.say(b.mini),b.say())
+ b.draw(pre,{games:soon,whatIf:null});assert.equal(b.say(),'No game has started, so everyone is level.','and without one it does not make one up')
 })
 test('dots and plates move only when the race changed, somebody can see it and motion is welcome; a refresh that changes nothing paints nothing',()=>{
  // A canvas that keeps what was painted (the race's box is 78px high, the small one's on Home 40px), a clock for the frames,
@@ -484,17 +475,18 @@ test('dots and plates move only when the race changed, somebody can see it and m
  const plain=board();plain.draw(model(24));plain.draw(model(27));assert.deepEqual(plain.lanes().map(tag),['One 2nd down 1','Two 1st ','Three no picks '])
 })
 test('a lead change leaves the page where it is, and holds only a focused row that is in sight',()=>{
- // A 600px screen: the strip covers its top 80px and the tabs its bottom 60px. The rows are 60px apart from 200px down the page.
+ // A 600px screen: something of the page covers its top 80px and the tabs its bottom 60px. The rows are 60px apart from 200px down the page.
  const field=Array.from({length:12},(_,id)=>({id,name:'entry-'+id,guess:40+2*id,mine:false,picks:['home']}))
- const b=board(),calls=[],tabs=new Node(b.doc,'nav'),none={top:0,left:0,width:0,height:0};let at=0,home=24,shown=true
+ const b=board(),calls=[],tabs=new Node(b.doc,'nav'),head=new Node(b.doc,'header'),none={top:0,left:0,width:0,height:0};let at=0,home=24,shown=true
  const top=n=>200+60*b.list.children.indexOf(n)-at
  b.doc.rect=n=>shown&&n.parentNode===b.list?{top:top(n),left:0,width:320,height:60}:none
- b.doc.elementFromPoint=(x,y)=>!shown?b.doc.root:y<0||y>=600?null:y<80?b.lead:y>=540?tabs:b.list.children.find(n=>top(n)<=y&&y<top(n)+60)?.children[0]??b.pane
+ b.doc.elementFromPoint=(x,y)=>!shown?b.doc.root:y<0||y>=600?null:y<80?head:y>=540?tabs:b.list.children.find(n=>top(n)<=y&&y<top(n)+60)?.children[0]??b.pane
  b.doc.defaultView.scrollBy=(...how)=>{calls.push(how);at+=how[0].top}
  // 44 to 62 and back: whoever was first is tenth, the last is first, and the sixth is seventh.
  const change=()=>{calls.length=0;b.draw(fieldRace({key:'k',entries:field,designated:0,games:[{home:home=66-home,away:20,live:true}]}))}
  const still=(node,text)=>{const y=at;change();assert.deepEqual([calls,at,b.doc.activeElement===node],[[],y,true],text)}
- home=42;change();const [first,,,,,sixth]=b.list.children,last=b.list.children[11],place=n=>b.list.children.indexOf(n)
+ // The whole list is opened first (it shows its first eight rows until asked for all).
+ home=42;change();b.more.onclick();const [first,,,,,sixth]=b.list.children,last=b.list.children[11],place=n=>b.list.children.indexOf(n)
  change();assert.deepEqual([first,sixth,last].map(place),[9,6,0]);change();assert.deepEqual([first,sixth,last].map(place),[0,5,11])
  // Nothing focused, though an entry is followed and the page is far down the list.
  at=300;first.onclick();b.filter.focus();still(b.filter,'a followed row is not a held one');still(b.filter)
@@ -505,7 +497,7 @@ test('a lead change leaves the page where it is, and holds only a focused row th
  // Tapped, then scrolled on: above the screen, then below it. The page stays and the row keeps the focus.
  last.focus();assert.equal(top(last),-440);still(last,'above the screen');at=0;assert.equal(top(last),860);still(last,'below the screen')
  // On the screen but covered: by the strip, then by the tabs. And on a view that is not shown nothing has a place at all.
- at=540;sixth.focus();assert.equal(top(sixth),20);still(sixth,'under the strip');at=340;last.focus();assert.equal(top(last),520);still(last,'under the tabs')
+ at=540;sixth.focus();assert.equal(top(sixth),20);still(sixth,'under what covers the top');at=340;last.focus();assert.equal(top(last),520);still(last,'under the tabs')
  shown=false;still(last,'on a hidden view');assert.equal(place(last),11)
 })
 // ---- The race in motion (field-track.js): what one score check changed, told once and in order, and what runs between checks.
@@ -581,7 +573,7 @@ function arena({calm=false,battery=null,saveData=false,tour=false}={}){
  for(const root of [b.race,b.mini])root.style.setProperty=(k,v)=>{root.style[k]=v}
  const dots=p=>p.map(([x,y])=>[x,y]).sort(),gold=p=>p.filter(a=>a[2]==='--ff-gold').map(([x,y])=>[x,y])
  const card=root=>b.one(root,'rt-stop')
- return {b,race,mini,wish,dots,gold,show(d,ms){if(ms!=null)time=ms;b.draw(d.model,undefined,{games:d.games,whatIf:d.whatIf??null})},run(ms){time=ms;const due=frames;frames=[];for(const [,f] of due)f(ms)},
+ return {b,race,mini,wish,dots,gold,show(d,ms){if(ms!=null)time=ms;b.draw(d.model,{games:d.games,whatIf:d.whatIf??null})},run(ms){time=ms;const due=frames;frames=[];for(const [,f] of due)f(ms)},
    // The clock runs on to ms: every animation whose time is up by then ends, the earliest first, and is told so.
    pass(ms){for(;;){clocks=clocks.filter(a=>!a.over);const due=clocks.filter(a=>a.from+a.duration<=ms).sort((x,y)=>x.from+x.duration-y.from-y.duration)[0];if(!due)break;time=due.from+due.duration;due.over=true;due.onfinish?.()}time=ms},
    get now(){return time},get made(){return made},get clocks(){return clocks.filter(a=>!a.over).map(a=>[b.race.contains(a.node)?'race':'home',a.node.className,a.duration,a.frames.map(f=>Object.keys(f).join())])},
@@ -609,9 +601,6 @@ test('a score is told once and in order: the game, who moves, first place passin
  // What is read is the new picture already: each lane's own name, the sentence, the dots counted, and what is announced.
  assert.deepEqual(s.b.lanes().map(n=>n.attrs['aria-label']),['Ann, 4th, 1 behind, moved down 3 places','Bo, 1st, moved up 2 places']);assert.equal(s.b.say(),'Bo is 1st at 2–0.')
  assert.deepEqual(s.b.race.all('pc-sr').map(n=>n.textContent),['Of 5 entries, by wins behind: 2 are level on wins with first place, 2 are 1 behind, 1 is 2 behind.','CCC scored: CCC 27, DDD 24. Ann is now 4th, 1 behind. Bo is now 1st.'])
- // The strip does as the race does: what it reads is the new holder at once, what is seen is the last one, and it is not marked yet.
- const strip=()=>[s.b.lead.className,...s.b.lead.children.map(n=>[n.className,n.attrs['aria-hidden']??'',n.textContent].join('|'))]
- assert.deepEqual([strip(),s.b.strip.attrs['data-pass'],s.b.lead.attrs['aria-live']],[['first is-held','||1st: Bo, 2–0','ff-was|true|1st: Ann, 2–0','ff-state||Live'],undefined,'polite'])
  // Home is read as it stands too: its words are the new ones from the start, and only its plates and its gold wait their turn.
  assert.deepEqual([s.left(s.b.mini),s.tags(s.b.mini),s.cls(s.b.mini),s.b.say(s.b.mini),s.b.one(s.b.mini,'rt-axis').textContent],[['83.33%','50%'],['Ann 4th down 3','Bo 1st up 2'],['rt-lane is-first is-flip','rt-lane'],'Bo is 1st at 2–0.','CCC scored: CCC 27, DDD 24.'])
  assert.deepEqual([s.b.mini.all('rt-news').length,s.b.mini.all('rt-pause').length],[0,0])
@@ -625,12 +614,12 @@ test('a score is told once and in order: the game, who moves, first place passin
  assert.deepEqual(s.b.lanes().map(n=>n.attrs['aria-label']),['Ann, 4th, 1 behind, moved down 3 places','Bo, 1st, moved up 2 places'],'what is read never counts');assert.deepEqual(s.tags(s.b.mini),['Ann 4th down 3','Bo 1st up 2'])
  s.run(22200);assert.deepEqual([s.steps,s.tags(),s.cls(),s.dots(s.race.at(-1))],[['move','move'],['Ann 4th down 3','Bo 1st up 2'],['rt-lane is-first','rt-lane is-flip'],spotsOf(z.model)],'arrived: the place, how many places up or down, and the gold not yet passed')
  assert.notDeepEqual(s.gold(s.race.at(-1)),leadSpot(z.model));const landed=s.paints;s.run(22250);assert.deepEqual(s.paints,landed,'once the dots are there nothing is painted until the gold passes')
- // First place passes: the plates and the dot change ink, the line over the finish names the new holder, the strip is marked once.
+ // First place passes: the plates and the dot change ink, the line over the finish names the new holder.
  s.run(22300);assert.deepEqual([s.steps,s.cls(),s.cls(s.b.mini),s.gold(s.race.at(-1)),s.gold(s.mini.at(-1))],[['pass','pass'],['rt-lane','rt-lane is-first is-flip'],['rt-lane','rt-lane is-first is-flip'],leadSpot(z.model),leadSpot(z.model,40)])
- assert.deepEqual([s.first(),strip(),s.b.strip.attrs['data-pass']],[['rt-first is-led','||Bo · 2–0','||1st'],['first','||1st: Bo, 2–0','ff-state||Live'],'on'])
+ assert.deepEqual(s.first(),['rt-first is-led','||Bo · 2–0','||1st'])
  // The sentence, and then it is over: no frame is left, nothing is set to glide, and the picture is the one that was read all along.
- s.run(23100);assert.deepEqual([s.steps,s.frames,s.b.strip.attrs['data-pass']],[['say','say'],2,'on']);s.run(23699);assert.equal(s.frames,2)
- const done=s.paints;s.run(23700);assert.deepEqual([s.steps,s.frames,[s.b.race.attrs['data-glide'],s.b.mini.attrs['data-glide']],s.b.strip.attrs['data-pass']],[['',''],0,['off','off'],'off'])
+ s.run(23100);assert.deepEqual([s.steps,s.frames],[['say','say'],2]);s.run(23699);assert.equal(s.frames,2)
+ const done=s.paints;s.run(23700);assert.deepEqual([s.steps,s.frames,[s.b.race.attrs['data-glide'],s.b.mini.attrs['data-glide']]],[['',''],0,['off','off']])
  assert.deepEqual([s.left(),s.tags(),s.cls(),s.dots(s.race.at(-1)),s.dots(s.mini.at(-1)),s.paints],[['50%','83.33%'],['Ann 4th down 3','Bo 1st up 2'],['rt-lane','rt-lane is-first is-flip'],spotsOf(z.model),spotsOf(z.model,40),[done[0]+1,done[1]+1]])
  assert.deepEqual(s.told(),['CCC scored: CCC 27, DDD 24.','CCC 20 27 · DDD 24','CCC scored · 3rd 9:12'],'the game stays on the score line until the next check')
  // The same check handed over again changes nothing. The next check, with no change, takes the game and the marks away and says so.
@@ -640,18 +629,18 @@ test('a score is told once and in order: the game, who moves, first place passin
  assert.equal(s.b.race.all('pc-sr')[1].textContent,'CCC scored: CCC 27, DDD 24. Ann is now 4th, 1 behind. Bo is now 1st.','and nothing is announced for it')
  // A score that changes the race (the tiebreak total) and moves nobody: its game, then the sentence. Nobody is shown moving, no
  // mark is made, the gold stays, and the dots are painted once, when it is over.
- const quietly=s.paints;s.show(duel(34,24,60),60000);assert.deepEqual([s.steps,s.frames,s.told()[0],s.tags(),s.left(),s.first(),strip(),s.paints],[['game','game'],2,'CCC scored: CCC 34, DDD 24.',['Ann 4th ','Bo 1st '],['50%','83.33%'],['rt-first is-led','||Bo · 2–0','||1st'],['first','||1st: Bo, 2–0','ff-state||Live'],quietly])
- s.run(60999);assert.deepEqual(s.steps,['game','game']);s.run(61000);assert.deepEqual([s.steps,s.b.strip.attrs['data-pass'],[s.b.race.attrs['data-glide'],s.b.mini.attrs['data-glide']]],[['say','say'],'off',['off','off']]);s.run(61599);assert.equal(s.frames,2)
+ const quietly=s.paints;s.show(duel(34,24,60),60000);assert.deepEqual([s.steps,s.frames,s.told()[0],s.tags(),s.left(),s.first(),s.paints],[['game','game'],2,'CCC scored: CCC 34, DDD 24.',['Ann 4th ','Bo 1st '],['50%','83.33%'],['rt-first is-led','||Bo · 2–0','||1st'],quietly])
+ s.run(60999);assert.deepEqual(s.steps,['game','game']);s.run(61000);assert.deepEqual([s.steps,[s.b.race.attrs['data-glide'],s.b.mini.attrs['data-glide']]],[['say','say'],['off','off']]);s.run(61599);assert.equal(s.frames,2)
  s.run(61600);assert.deepEqual([s.steps,s.frames,s.paints,s.dots(s.race.at(-1))],[['',''],0,[quietly[0]+1,quietly[1]+1],spotsOf(duel(34,24,60).model)])
 })
 test('a tap ends the sequence at once in the picture as it stands, and so does the next change, which is then told from what is true',()=>{
- const final=s=>[s.steps[0],s.left(),s.tags(),s.cls(),s.first(),s.b.lead.className,s.b.lead.children.map(n=>n.textContent)]
- const ended=['',['50%','83.33%'],['Ann 4th down 3','Bo 1st up 2'],['rt-lane','rt-lane is-first is-flip'],['rt-first is-led','||Bo · 2–0','||1st'],'first',['1st: Bo, 2–0','Live']]
+ const final=s=>[s.steps[0],s.left(),s.tags(),s.cls(),s.first()]
+ const ended=['',['50%','83.33%'],['Ann 4th down 3','Bo 1st up 2'],['rt-lane','rt-lane is-first is-flip'],['rt-first is-led','||Bo · 2–0','||1st']]
  // At every part of it: a press anywhere on the picture, or a key.
  for(const [ms,how] of [[0,'tap'],[500,'tap'],[1000,'tap'],[1600,'key'],[2250,'tap'],[2300,'key'],[3200,'tap']]){
    const s=arena(),z=duel(27,24,20);s.show(duel(20,24,0),0);s.show(z,20000);for(const t of [0,500,1000,1600,2250,2300,3200])if(t<=ms)s.run(20000+t)
    assert.equal(s.frames,2);if(how==='tap')s.b.race.onpointerdown();else s.b.race.onkeydown({key:'Enter'})
-   assert.deepEqual([final(s),s.frames,s.dots(s.race.at(-1)),s.gold(s.race.at(-1)),s.b.race.attrs['data-glide'],s.b.strip.attrs['data-pass']??'off'],[ended,1,spotsOf(z.model),leadSpot(z.model),'off','off'],ms+' '+how)
+   assert.deepEqual([final(s),s.frames,s.dots(s.race.at(-1)),s.gold(s.race.at(-1)),s.b.race.attrs['data-glide']],[ended,1,spotsOf(z.model),leadSpot(z.model),'off'],ms+' '+how)
    assert.deepEqual(s.steps,['',ms<3700?s.steps[1]:''],'Home goes on by itself: only what was pressed ends')
  }
  // A key that presses nothing leaves it alone; a pressed lane ends it and is pressed all the same.
@@ -661,15 +650,14 @@ test('a tap ends the sequence at once in the picture as it stands, and so does t
  s=arena();const a=duel(20,24,0),m=duel(27,24,20),z=duel(27,31,40);s.show(a,0);s.show(m,20000);s.run(21600);s.show(z,22000)
  assert.deepEqual([s.steps,s.frames,s.told()[0]],[['game','game'],2,'DDD scored: CCC 27, DDD 31.']);assert.deepEqual([s.left(),s.tags(),s.cls()],[['50%','83.33%'],['Ann 4th ','Bo 1st '],['rt-lane','rt-lane is-first is-flip']],'held where the last check left them')
  assert.deepEqual([s.dots(s.race.at(-1)),s.gold(s.race.at(-1))],[spotsOf(m.model),leadSpot(m.model)]);assert.deepEqual(s.first(),['rt-first is-led is-held','rt-was|true|Bo · 2–0','||field-001 · 2–0','||1st'])
- assert.deepEqual([s.b.lead.className,s.b.lead.children.map(n=>n.textContent)],['first is-held',['1st: field-001, 2–0','1st: Bo, 2–0','Live']],'and so is the strip')
  // By hand, at CCC 27, DDD 31 (58 in all): field-001 is 1st, Ann 2nd and level on wins, Bo 4th and one win behind.
  s.run(23000);s.run(24200);assert.deepEqual([s.steps,s.tags(),s.cls()],[['move','move'],['Ann 2nd up 2','Bo 4th down 3'],['rt-lane is-flip','rt-lane is-first']]);s.run(24300);assert.deepEqual(s.cls(),['rt-lane is-flip','rt-lane'],'the gold leaves the lanes for an entry that has none')
  s.run(25100);s.run(25700);assert.deepEqual([s.steps,s.frames,s.dots(s.race.at(-1)),s.first()],[['',''],0,spotsOf(z.model),['rt-first is-led','||field-001 · 2–0','||1st']])
  // Another week in the middle of it is another picture: nothing of the old one is left running.
- s=arena();s.show(a,0);s.show(m,20000);s.run(21600);s.show(duel(27,24,21,{key:'next'}),21700);assert.deepEqual([s.steps,s.frames,s.tags(),s.first(),s.b.strip.attrs['data-pass'],s.b.lead.className,s.b.lead.children.map(n=>n.textContent)],[['',''],0,['Ann 4th ','Bo 1st '],['rt-first is-led','||Bo · 2–0','||1st'],'off','first',['1st: Bo, 2–0','Live']])
+ s=arena();s.show(a,0);s.show(m,20000);s.run(21600);s.show(duel(27,24,21,{key:'next'}),21700);assert.deepEqual([s.steps,s.frames,s.tags(),s.first()],[['',''],0,['Ann 4th ','Bo 1st '],['rt-first is-led','||Bo · 2–0','||1st']])
  // A page whose frames come at once and with no time (the plain stand-in above) is given the new picture and no sequence.
- const plain=board();plain.draw(a.model,undefined,{games:a.games});plain.draw(m.model,undefined,{games:m.games})
- assert.deepEqual([plain.race.attrs['data-step'],plain.lanes().map(n=>n.all('rt-tag')[0].textContent),plain.one(plain.race,'rt-play').attrs['aria-label'],plain.lead.children.map(n=>n.textContent)],['',['Ann 4th down 3','Bo 1st up 2'],'CCC scored: CCC 27, DDD 24.',['1st: Bo, 2–0','Live']])
+ const plain=board();plain.draw(a.model,{games:a.games});plain.draw(m.model,{games:m.games})
+ assert.deepEqual([plain.race.attrs['data-step'],plain.lanes().map(n=>n.all('rt-tag')[0].textContent),plain.one(plain.race,'rt-play').attrs['aria-label']],['',['Ann 4th down 3','Bo 1st up 2'],'CCC scored: CCC 27, DDD 24.'])
  // A frame that comes very late does every part that was due, in order, and stops.
  s=arena();s.show(a,0);s.show(m,20000);s.run(23000);assert.deepEqual([s.steps,s.tags(),s.cls()],[['pass','pass'],['Ann 4th down 3','Bo 1st up 2'],['rt-lane','rt-lane is-first is-flip']]);s.run(99000);assert.deepEqual([s.steps,s.frames],[['',''],0])
 })
@@ -677,7 +665,7 @@ test('what is not a play is not told as one: a correction, old scores, a long ga
  const s=arena(),a=duel(27,24,0);s.show(a,0)
  // A score that went down: said as a correction on the score line, the plates glide as for any change, and no part is staged.
  s.show(duel(20,24,20),20000);assert.deepEqual([s.steps,s.frames,[s.b.race.attrs['data-glide'],s.b.mini.attrs['data-glide']],s.left()],[['',''],2,['on','on'],['83.33%','50%']])
- assert.deepEqual(s.told(),['Score corrected: CCC 20, DDD 24.','CCC 20 · DDD 24','Score corrected, was 27–24']);assert.deepEqual([s.tags(),s.first(),s.b.strip.attrs['data-pass']],[['Ann 1st up 3','Bo 3rd down 2'],['rt-first is-led','||Ann · 2–0','||1st'],undefined])
+ assert.deepEqual(s.told(),['Score corrected: CCC 20, DDD 24.','CCC 20 · DDD 24','Score corrected, was 27–24']);assert.deepEqual([s.tags(),s.first()],[['Ann 1st up 3','Bo 3rd down 2'],['rt-first is-led','||Ann · 2–0','||1st']])
  assert.equal(s.b.race.all('pc-sr')[1].textContent,'Ann is now 1st. Bo is now 3rd, 1 behind.','announced as a change of places, with no game and no "scored"');assert.equal(s.b.one(s.b.mini,'rt-axis').textContent,'Score corrected: CCC 20, DDD 24.')
  s.run(20000);s.run(20600);assert.deepEqual([s.frames,s.dots(s.race.at(-1))],[0,spotsOf(duel(20,24,20).model)])
  // A minute without a check, and then other scores: where things stand now, and nobody "scored".
@@ -693,7 +681,7 @@ test('where nothing may move, nothing does: stillness asked for, motion paused, 
  const a=duel(20,24,0),z=duel(27,24,20)
  const there=(s,text,marked)=>{
    assert.deepEqual([s.steps,s.frames,s.left(),s.tags(),s.cls(),s.first()],[['',''],0,['50%','83.33%'],['Ann 4th down 3','Bo 1st up 2'],['rt-lane','rt-lane is-first is-flip'],['rt-first is-led','||Bo · 2–0','||1st']],text)
-   assert.deepEqual([s.told(),s.b.say(),s.b.one(s.b.mini,'rt-axis').textContent,s.b.strip.attrs['data-pass']],[['CCC scored: CCC 27, DDD 24.','CCC 20 27 · DDD 24','CCC scored · 3rd 9:12'],'Bo is 1st at 2–0.','CCC scored: CCC 27, DDD 24.',marked],text)
+   assert.deepEqual([s.told(),s.b.say(),s.b.one(s.b.mini,'rt-axis').textContent],[['CCC scored: CCC 27, DDD 24.','CCC 20 27 · DDD 24','CCC scored · 3rd 9:12'],'Bo is 1st at 2–0.','CCC scored: CCC 27, DDD 24.'],text)
  }
  // Stillness asked for by the device: one paint of the new picture on each canvas, and the plain text of what changed.
  let s=arena({calm:true});s.show(a,0);s.show(z,20000);there(s,'reduced motion');assert.deepEqual([s.paints,s.dots(s.race.at(-1)),[s.b.race.attrs['data-glide'],s.b.mini.attrs['data-glide']],s.flow],[[2,2],spotsOf(z.model),['off','off'],['off','off']])
@@ -715,7 +703,7 @@ test('where nothing may move, nothing does: stillness asked for, motion paused, 
  s=arena();s.show(duel(27,24,0),0);s.sight(0,false);s.sight(1,false);const before=s.paints;s.show(duel(20,24,20),20000);assert.deepEqual([s.frames,s.paints,[s.b.race.attrs['data-glide'],s.b.mini.attrs['data-glide']]],[0,[before[0]+1,before[1]+1],['off','off']])
  // On another tab of the app a picture has no box: no sequence starts there, and one that is running ends when its tab is left.
  s=arena();const [big,small2]=[s.b.race.tags('canvas')[0],s.b.mini.tags('canvas')[0]];Object.assign(big,{clientWidth:320,clientHeight:78});Object.assign(small2,{clientWidth:0,clientHeight:0})
- s.show(a,0);assert.deepEqual(s.flow,['on','off']);s.show(z,20000);assert.deepEqual([s.steps,s.frames,s.paints[1]],[['game',''],1,0]);assert.equal(s.b.lead.className,'first is-held','and the picture that is not shown does not undo what the one in sight is telling');s.run(21600);Object.assign(big,{clientWidth:0,clientHeight:0});Object.assign(small2,{clientWidth:320,clientHeight:40});s.resized()
+ s.show(a,0);assert.deepEqual(s.flow,['on','off']);s.show(z,20000);assert.deepEqual([s.steps,s.frames,s.paints[1]],[['game',''],1,0]);s.run(21600);Object.assign(big,{clientWidth:0,clientHeight:0});Object.assign(small2,{clientWidth:320,clientHeight:40});s.resized()
  assert.deepEqual([s.steps,s.flow,s.dots(s.mini.at(-1))],[['',''],['off','on'],spotsOf(z.model,40)]);s.run(21700);assert.equal(s.frames,0,'the frame that was due does nothing more')
  // Turned on its side in the middle of a sequence: the picture is laid out for the new width at once, as it stands, and that is all.
  s=arena();Object.assign(s.b.race.tags('canvas')[0],{clientWidth:320,clientHeight:78});Object.assign(s.b.mini.tags('canvas')[0],{clientWidth:0,clientHeight:0});s.show(a,0);s.show(z,20000);s.run(21600);assert.deepEqual([s.steps,s.frames],[['move',''],1])
@@ -744,25 +732,25 @@ test('between checks the track runs only while a game is being played and somebo
  // What is shared is in memory for the visit: one switch, one answer about the device, and nothing asked again on a timer.
  let turned=0;const m=raceMotion({},()=>turned++);assert.deepEqual([m.paused,m.saving],[false,false]);m.toggle();m.toggle();assert.deepEqual([m.paused,turned],[false,2])
  assert.doesNotMatch(readFileSync(new URL('./field-track.js',import.meta.url),'utf8'),/setInterval|setTimeout|fetch\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon/,'the race starts no timer and asks nothing of the network')
- assert.match(readFileSync(new URL('./weekly-app.js',import.meta.url),'utf8'),new RegExp('\\nsetInterval\\(autoRefresh,'+CHECK+'\\);'),'the fill lasts as long as the page waits between checks');assert.match(readFileSync(new URL('./weekly-field.js',import.meta.url),'utf8'),new RegExp('\\nconst FRESH='+NEAR+'\\n'),'and a play is a change inside the time the page calls scores current')
+ assert.match(readFileSync(new URL('./weekly-app.js',import.meta.url),'utf8'),new RegExp('\\nsetInterval\\(autoRefresh,'+CHECK+'\\);'),'the fill lasts as long as the page waits between checks');assert.match(readFileSync(new URL('./scene.js',import.meta.url),'utf8'),new RegExp('\\nexport const FRESH='+NEAR+'\\n'),'and a play is a change inside the time the page calls scores current')
 })
 test('the first score of a week is told on the scale it ends on: the field is held at the start of the new columns, never where the old ones put it',()=>{
  // By hand: everyone but field-002 needs BBB in the game being played, and the tiebreak game has not started, so at AAA 0, BBB 7
  // four entries share first place, and at AAA 14, BBB 7 field-002 has it alone.
  const level={key:'d',entries:pair,designated:1,losses:true,games:[{teams:['AAA','BBB'],home:0,away:0,live:true},{teams:['CCC','DDD'],home:null,away:null}]}
  const at=(away,home,sec)=>{const input={...level,stamp:iso(sec),games:[{...level.games[0],away,home},level.games[1]]};return{model:fieldRace(input),games:input.games}}
- let s=arena();const a=at(0,0,0),z=at(0,7,20),strip=()=>[s.b.lead.className,s.b.lead.children.map(n=>n.textContent)]
- s.show(a,0);assert.deepEqual([a.model.state,s.left(),s.b.cols().length,strip()],['live',['7.14%','7.14%'],0,['',['Under way and level: nobody leads yet','Live']]],'under way and level: seven columns wide, everyone at the start')
+ let s=arena();const a=at(0,0,0),z=at(0,7,20)
+ s.show(a,0);assert.deepEqual([a.model.state,s.left(),s.b.cols().length],['live',['7.14%','7.14%'],0],'under way and level: seven columns wide, everyone at the start')
  s.show(z,20000);assert.deepEqual([s.steps,s.b.cols().length,s.left(),s.left(s.b.mini)],[['game','game'],3,['16.67%','16.67%'],['16.67%','16.67%']],'three columns now, and the plates held at the start of those')
  assert.deepEqual(s.dots(s.race.at(-1)),spotsOf(a.model,78,3));assert.deepEqual(s.told()[0],'BBB scored: AAA 0, BBB 7.')
- // First place is taken for the first time: until the gold is set down the strip and the line over the finish show that nobody had it.
- assert.deepEqual([strip(),s.first()],[['is-held',['4 tied for 1st at 1–0','Under way and level: nobody leads yet','Live']],['rt-first is-held','rt-was|true|Nobody leads yet','||4 tied · 1–0','||1st']])
+ // First place is taken for the first time: until the gold is set down the line over the finish shows that nobody had it.
+ assert.deepEqual(s.first(),['rt-first is-held','rt-was|true|Nobody leads yet','||4 tied · 1–0','||1st'])
  s.run(21000);s.run(22200);assert.deepEqual([s.left(),s.dots(s.race.at(-1)),s.cls()],[['83.33%','83.33%'],spotsOf(z.model),['rt-lane is-flip','rt-lane is-flip']]);s.run(22300)
- assert.deepEqual([s.steps,strip(),s.first(),s.cls(),s.b.strip.attrs['data-pass']],[['pass','pass'],['first',['4 tied for 1st at 1–0','Live']],['rt-first is-led','||4 tied · 1–0','||1st'],['rt-lane is-first is-flip','rt-lane is-first is-flip'],'on'])
+ assert.deepEqual([s.steps,s.first(),s.cls()],[['pass','pass'],['rt-first is-led','||4 tied · 1–0','||1st'],['rt-lane is-first is-flip','rt-lane is-first is-flip']])
  // The other side scores before that is over: what is held now is the picture just told, in the gold it had, not the one before it.
  s=arena();s.show(a,0);s.show(z,20000);s.run(20500);s.show(at(14,7,40),21000)
- assert.deepEqual([s.steps,strip(),s.first(),s.cls(),s.left()],[['game','game'],['first is-held',['1st: field-002, 1–0','4 tied for 1st at 1–0','Live']],['rt-first is-led is-held','rt-was|true|4 tied · 1–0','||field-002 · 1–0','||1st'],['rt-lane is-first is-flip','rt-lane is-first is-flip'],['83.33%','83.33%']])
- s.b.race.onpointerdown();assert.deepEqual([strip(),s.first(),s.cls(),s.left()],[['first',['1st: field-002, 1–0','Live']],['rt-first is-led','||field-002 · 1–0','||1st'],['rt-lane','rt-lane'],['50%','50%']])
+ assert.deepEqual([s.steps,s.first(),s.cls(),s.left()],[['game','game'],['rt-first is-led is-held','rt-was|true|4 tied · 1–0','||field-002 · 1–0','||1st'],['rt-lane is-first is-flip','rt-lane is-first is-flip'],['83.33%','83.33%']])
+ s.b.race.onpointerdown();assert.deepEqual([s.first(),s.cls(),s.left()],[['rt-first is-led','||field-002 · 1–0','||1st'],['rt-lane','rt-lane'],['50%','50%']])
 })
 // ---- The tour (field-track.js): the race shown round by itself. Four tracked entries and three of the field, three games.
 // By hand, with AAA 0, BBB 3 final and CCC 20, DDD 24 being played (no tiebreak game): Ann and field-001 are 2–0 and share first;
@@ -1062,7 +1050,7 @@ test('a touch, a key or the focus hands the picture to the person: the camera co
  // as they stay there; once the focus is elsewhere the tour goes on.
  s=arena({tour:true});s.show(d,0);s.pass(2500);const lane=s.b.lanes()[0],keyed={matches:query=>query===':focus-visible'},tapped={matches:()=>false}
  lane.focus();s.b.race.heard.focusin({target:keyed});assert.equal(s.tour[0],'home');s.pass(2900);assert.equal(s.tour[0],'rest');s.pass(17900);assert.deepEqual([s.tour[0],s.clocks.find(c=>c[0]==='race')[2]],['rest',15000],'still inside: another rest')
- s.pass(40000);assert.equal(s.tour[0],'rest');s.b.heading.focus();s.pass(47900);assert.deepEqual([s.tour[0],s.said()[0]],['pick','Ann']);s.pass(53400)
+ s.pass(40000);assert.equal(s.tour[0],'rest');s.b.input.focus();s.pass(47900);assert.deepEqual([s.tour[0],s.said()[0]],['pick','Ann']);s.pass(53400)
  // A lane that was only tapped keeps the focus too, and that holds nothing up.
  lane.focus();s.b.race.onpointerdown();s.b.race.heard.focusin({target:tapped});s.pass(53400+15400);assert.equal(s.tour[0],'pick')
  // A touch during a score being told ends the sequence, as before, and the rest begins.
@@ -1073,8 +1061,8 @@ test('a touch, a key or the focus hands the picture to the person: the camera co
  pause.onclick();assert.deepEqual([s.tour,s.flow,s.clocks,s.cam()[4],pause.textContent,small.textContent,small.attrs['aria-label']],[['held','held'],['held','held'],[],'400ms','Play','Play','Play the motion of the race'])
  s.pass(60000);assert.deepEqual([s.tour,s.clocks],[['held','held'],[]]);s.show(week3(20,{},{away:27}),60000);assert.deepEqual([s.tour,s.steps,s.frames],[['held','held'],['',''],0],'paused, a score is the new picture and nothing more')
  small.onclick();assert.deepEqual([s.tour,s.flow,pause.textContent,s.said()],[['pick','pick'],['on','on'],'Pause',['First place','2 tied · 2–0','Bo is among them.']],'either control is the same switch')
- // On Home a press on the control is not a press on the picture: it does not open the race.
- let opened=0;const open=s.b.one(s.b.mini,'rt-open');open.click=()=>opened++;s.b.mini.onclick({target:small});s.b.mini.onclick({target:open});assert.equal(opened,0);s.b.mini.onclick({target:s.b.one(s.b.mini,'rt-say')});assert.equal(opened,1)
+ // On Home the picture itself is not a control: a press on it does nothing, and the one control it has is Pause.
+ assert.equal(s.b.mini.onclick,undefined)
  // The tour moves in every state of the week, so the control is there in every state: before kickoff, and when every game is final.
  for(const w of [week3(0,{},idle,unplayed),week3(0,{settled:true},done,{},ended),week3(0,{delayed:true})]){s=arena({tour:true});s.show(w,0);assert.deepEqual([s.tour,s.flow,s.b.one(s.b.race,'rt-pause').hidden,s.b.one(s.b.mini,'rt-pause').hidden],[['pick','pick'],['off','off'],false,false],w.model.state)
    s.b.one(s.b.race,'rt-pause').onclick();assert.deepEqual([s.tour,s.flow,s.clocks],[['held','held'],['off','off'],[]],w.model.state)}
@@ -1085,7 +1073,7 @@ test('where nothing may move the tour is not there: reduced motion, a hidden pag
  // no game is being played. The whole race stands, and everything the tour would say is read by pressing, as before.
  let s=arena({calm:true,tour:true});s.show(d,0);s.pass(60000);assert.deepEqual([s.tour,s.clocks,s.flow,s.frames],[['off','off'],[],['off','off'],0]);assert.deepEqual(s.said(),['','',''])
  assert.deepEqual([s.b.one(s.b.race,'rt-pause').hidden,s.b.one(s.b.mini,'rt-pause').hidden],[true,true]);s.b.lanes()[1].onclick();assert.match(s.b.say(),/^Bo is tied for 3rd with 3 others at 1–1, 1 win behind first\. .*Can still finish first\.$/)
- assert.equal(s.b.cards()[0].attrs['aria-label'],'CCC at DDD, live, 20 to 24, 3rd 9:12');s.show(week3(20,{},{away:27}),60000);assert.deepEqual([s.tour,s.steps,s.frames,s.clocks],[['off','off'],['',''],0,[]])
+ s.show(week3(20,{},{away:27}),60000);assert.deepEqual([s.tour,s.steps,s.frames,s.clocks],[['off','off'],['',''],0,[]])
  // The wish for stillness arrives in the middle of a stop.
  s=arena({tour:true});s.show(d,0);s.pass(2500);s.wish.calm=true;s.b.race.onkeydown({key:'Tab'});s.hide(false);assert.deepEqual([s.tour,s.clocks],[['off','off'],[]])
  // A hidden page: over at once, wherever it was. Seen again, it starts from the whole race with the next stop.

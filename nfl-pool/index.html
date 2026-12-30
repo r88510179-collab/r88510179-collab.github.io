@@ -19,221 +19,104 @@
 <link rel="stylesheet" href="weekly.css?v=premium-v3">
 <link rel="stylesheet" href="survivor.css?v=4">
 <link rel="stylesheet" href="share.css?v=2">
-<link rel="stylesheet" href="home-dashboard.css?v=2">
 <link rel="stylesheet" href="picks-mobile.css?v=5">
 <link rel="stylesheet" href="season-record.css?v=1">
 <link rel="stylesheet" href="week-selector.css?v=1">
 <link rel="stylesheet" href="pool-alerts.css?v=1">
 <style>
 /* Closeout mobile touch targets (overlay, keep historical stylesheet immutable). */
-.app-menu summary{width:44px;height:44px}
-.week-select,.btn,.header-actions button,.pm-segment,.pm-toggle,.pm-slates-action,.dash-tool,.brand-lockup{min-height:44px}
-.menu-popover a,.menu-popover button{min-height:44px;display:flex;align-items:center}
+.week-select,.btn,.pm-segment,.pm-toggle,.pm-slates-action{min-height:44px}
 .share-btn{min-height:44px}
 /* An archived group should not show a live Survivor status chip or weekly call to action. */
-body[data-survivor-archived="true"] #dashSurvivor,
-body[data-survivor-archived="true"] #dashContests [data-dash-contest="survivor"],
-body[data-survivor-archived="true"] [data-dash-summary="survivor"],
 body[data-survivor-archived="true"] #svFeed{display:none!important}
 .group-survivor-complete{border:1px solid #4f745a;border-radius:12px;background:#153022;color:#e4f7e6;padding:12px 15px;margin:12px 0;font-size:14px;line-height:1.55}.group-survivor-complete strong{display:block;font-size:15px;margin-bottom:3px}.survivor-decision-card[hidden]{display:none!important}</style>
 <link rel="preload" href="assets/fonts/league-gothic.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/fonts/public-sans.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="field-board.css?v=2">
-<link rel="stylesheet" href="pool-center.css?v=3">
+<link rel="stylesheet" href="field-board.css?v=3">
+<link rel="stylesheet" href="screens.css?v=1">
+<link rel="stylesheet" href="pool-center.css?v=4">
 <script>try{var t=localStorage.getItem("poolcenter.theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
 </head>
 <body data-survivor-archived="true" data-pool-state="loading">
 <a class="pc-skip" href="#main">Skip to content</a>
 <a class="pc-skip" href="#tabs">Skip to the tabs</a>
-<div class="stadium-glow" aria-hidden="true"></div>
 <main class="app-shell">
-  <header class="app-header">
-    <a class="brand-lockup" href="./?view=home" data-view-target="home" aria-label="Pool Center home">
-      <img class="brand-icon" src="assets/pool-center-icon.svg" alt="">
-      <span class="brand-copy"><b>POOL CENTER</b><span class="league-line"><small>NFL PICK'EM LIVE</small></span></span>
-    </a>
-    <div class="header-actions">
-      <div class="feed" aria-live="polite"><span class="dot" id="dot"></span><span id="sync">Connecting…</span></div>
-      <details class="app-menu">
-        <summary aria-label="Open settings">•••</summary>
-        <div class="menu-popover">
-          <button type="button" data-install-app hidden>Install Pool Center</button>
-          <div class="pc-theme" role="group" aria-labelledby="pcThemeLabel"><span class="pc-theme-label" id="pcThemeLabel">Appearance</span><div class="pc-seg"><button type="button" data-theme-choice="system" aria-pressed="true">System</button><button type="button" data-theme-choice="light" aria-pressed="false">Light</button><button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button></div></div>
-          <button type="button" data-dash-customize aria-haspopup="dialog" hidden>Customize Home</button>
-          <a href="admin/">Admin</a>
-          <span>Scores refresh every 10 sec</span>
-        </div>
-      </details>
-    </div>
+  <header class="sc-head">
+    <a class="sc-name" href="./?view=home" data-view-target="home" aria-label="Pool Center home">Pool Center</a>
+    <label class="sc-week"><span class="sc-week-now" id="weekNow" aria-hidden="true">Week</span><select id="weekSelect" class="sc-week-select" aria-label="Choose pool week"><option>Loading…</option></select></label>
   </header>
-  <aside id="overallLead" aria-label="Overall standings" hidden></aside>
-
-  <section class="week-strip" aria-label="Week selector">
-    <div class="week-copy">
-      <span class="eyebrow">NFL Pool</span>
-      <div class="week" id="weekLine">Loading weekly pool…</div>
-    </div>
-    <select id="weekSelect" class="week-select" aria-label="Choose pool week"><option>Loading…</option></select>
-  </section>
+  <div class="sc-line"><span class="sc-tag" id="liveMark" hidden>Live</span><span class="sc-line-says"><span id="statusLine" role="status" aria-live="polite">Loading the week…</span><span id="statusAge"></span></span><span class="sc-line-dates" id="weekDates"></span></div>
   <div class="pc-status" id="appStatus" role="status" aria-live="polite" hidden></div>
 
   <div class="view-stack" id="main" tabindex="-1">
     <section class="view-panel" data-view-panel="home">
+      <h1 class="pc-sr">Home</h1>
       <aside class="release-notice" id="releaseNotice" aria-label="Official release" hidden>
         <span class="pa-tag" id="releaseNoticeTag">New</span>
         <a class="rn-text" id="releaseNoticeLink"><b id="releaseNoticeTitle"></b><span id="releaseNoticeMeta"></span></a>
         <button type="button" class="rn-dismiss" id="releaseNoticeDismiss" aria-label="Dismiss this notice"><span aria-hidden="true">×</span></button>
       </aside>
-      <div class="dash-toolbar">
-        <div class="dash-toolbar-copy"><span class="section-kicker">Pool Center</span><h1 class="dash-heading">Home Dashboard</h1></div>
-        <div class="dash-tools">
-          <button type="button" class="dash-tool" data-dash-customize aria-haspopup="dialog" hidden>Customize</button>
-          <details class="dash-share-menu">
-            <summary class="dash-tool dash-share-summary" aria-label="Share Home dashboard"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Share</span></summary>
-            <div class="menu-popover dash-share-popover">
-              <button type="button" data-share-card="dashboard" hidden>Share combined dashboard card</button>
-              <button type="button" data-share-card="pickem" hidden>Share Pick'em standings</button>
-              <button type="button" data-share-card="results" hidden>Share weekly results</button>
-              <button type="button" data-share-card="survivor" hidden>Share Survivor results</button>
-              <button type="button" data-share-card="swings" hidden>Share Swing Games</button>
-              <button type="button" data-share-link="dashboard" hidden>Copy dashboard link</button>
-              <p class="share-status" data-share-link-status role="status" aria-live="polite"></p>
-            </div>
-          </details>
-        </div>
+      <div class="sc-home" id="dashSections">
+        <section class="sc-sec sc-sec-race" data-dash-section="race" aria-label="The race">
+          <div class="race-home" id="homeRace" hidden></div>
+          <p class="sc-note" id="homeRaceNote" hidden></p>
+          <p class="sc-lede" id="homeWait" hidden></p>
+        </section>
+        <section class="sc-sec" data-dash-section="four" aria-labelledby="homeFourTitle">
+          <div class="sc-sec-head"><h2 id="homeFourTitle">Your four</h2><span class="sc-fact" id="homeFourFact"></span></div>
+          <div class="sc-fours" id="homeFour"></div>
+          <p class="sc-lede" id="homeFourWait">Your four appear here once the week is on screen.</p>
+          <p class="sc-note" id="homeFourNote" hidden></p>
+        </section>
+        <section class="sc-sec" data-dash-section="root" aria-labelledby="homeRootTitle">
+          <div class="sc-sec-head"><h2 id="homeRootTitle">Who to root for</h2><span class="sc-fact" id="homeRootFact"></span></div>
+          <p class="sc-headline is-gold" id="homeRootHead" hidden></p>
+          <div class="sc-games" id="homeRoot"></div>
+          <div class="sc-says" id="homeRootSays"></div>
+          <p class="sc-best" id="homeBest" hidden><span id="homeBestText"></span><a class="sc-go" id="homeBestLink" href="./?view=whatif" data-view-target="whatif">What if</a></p>
+        </section>
+        <section class="sc-sec" data-dash-section="next" aria-labelledby="homeNextTitle">
+          <div class="sc-sec-head"><h2 id="homeNextTitle">What’s next</h2></div>
+          <div class="sc-progress"><span class="sc-squares" id="homeNextBar" role="img"></span><span class="sc-progress-count" id="homeNextCount" aria-hidden="true"></span></div>
+          <div class="sc-says is-quiet" id="homeNextSays"></div>
+        </section>
+        <nav class="sc-rows" data-dash-section="rows" aria-label="More about the pool">
+          <a class="sc-row" data-row="home-season" href="./?view=season" data-view-target="season"><span class="sc-row-main"><b>Season</b><small></small></span><span class="sc-row-fact"></span><i class="sc-chev" aria-hidden="true"></i></a>
+          <a class="sc-row" data-row="home-alerts" href="./?view=alerts" data-view-target="alerts"><span class="sc-row-main"><b>Alerts</b><small></small></span><span class="sc-row-fact"></span><i class="sc-chev" aria-hidden="true"></i></a>
+          <a class="sc-row" data-row="home-survivor" href="./?view=survivor" data-view-target="survivor"><span class="sc-row-main"><b>Survivor</b><small></small></span><span class="sc-row-fact"></span><i class="sc-chev" aria-hidden="true"></i></a>
+        </nav>
       </div>
-
-      <div class="dash-sections" id="dashSections">
-        <section class="dash-section dash-overview" data-dash-section="overview" aria-labelledby="dash-overview-title">
-          <div class="dash-head">
-            <button type="button" class="dash-toggle" data-dash-toggle="overview" aria-expanded="true" aria-controls="dash-overview-body"><span class="dash-chevron" aria-hidden="true"></span><span class="dash-toggle-copy"><span class="section-kicker">Both contests</span><span class="dash-title" id="dash-overview-title">Quick Overview</span></span><span class="dash-summary" data-dash-summary="overview"></span></button>
-          </div>
-          <div class="dash-body" id="dash-overview-body">
-            <section class="card hero hero-stadium" aria-label="Pool leader and game summary">
-              <div class="hero-main">
-                <div class="kicker" id="leaderKicker">Current leader</div>
-                <div class="leader"><div class="leader-name" id="leaderName">—</div><div class="record" id="leaderRecord">0–0</div></div>
-                <div class="note" id="leaderNote">Standings update automatically as games go final.</div>
-              </div>
-              <div class="race-home" id="homeRace" hidden></div>
-              <div class="metrics">
-                <div class="metric"><span>Final</span><b id="finals">0/—</b></div>
-                <div class="metric"><span>Live</span><b id="liveCount">0</b><small class="metric-note" id="liveNote" hidden></small></div>
-                <div class="metric"><span>Remaining</span><b id="left">—</b></div>
-                <div class="metric"><span>TB Total</span><b id="mnf">—</b></div>
-              </div>
-            </section>
-            <div class="dash-contests" id="dashContests"></div>
-          </div>
-        </section>
-
-        <section class="card dash-section" data-dash-section="standings" aria-labelledby="dash-standings-title">
-          <div class="dash-head">
-            <button type="button" class="dash-toggle" data-dash-toggle="standings" aria-expanded="true" aria-controls="dash-standings-body"><span class="dash-chevron" aria-hidden="true"></span><span class="dash-toggle-copy"><span class="section-kicker">Leaderboard</span><span class="dash-title" id="dash-standings-title">Standings</span></span><span class="dash-summary" data-dash-summary="standings"></span></button>
-            <div class="dash-head-tools"><button class="text-action" type="button" data-view-target="standings">View all</button></div>
-          </div>
-          <div class="dash-body" id="dash-standings-body"><div id="homeFieldPulse" aria-live="polite"><div class="group-field-pulse field-pulse-empty" data-field-pulse="pending"><span class="field-pulse-label">Group vs full pool</span><p>Waiting for published standings.</p></div></div><div class="home-standings" id="homeStandings"></div><div class="season-strip" id="homeSeason"></div></div>
-        </section>
-
-        <section class="card dash-section" data-dash-section="games" aria-labelledby="dash-games-title">
-          <div class="dash-head">
-            <button type="button" class="dash-toggle" data-dash-toggle="games" aria-expanded="true" aria-controls="dash-games-body"><span class="dash-chevron" aria-hidden="true"></span><span class="dash-toggle-copy"><span class="section-kicker">Now &amp; next</span><span class="dash-title" id="dash-games-title">Game Watch</span></span><span class="dash-summary" data-dash-summary="games"></span></button>
-            <div class="dash-head-tools"><button class="text-action" type="button" data-view-target="games">All games</button></div>
-          </div>
-          <div class="dash-body" id="dash-games-body"><div class="home-game-preview" id="homeGamePreview"></div></div>
-        </section>
-
-        <section class="card dash-section" data-dash-section="alerts" aria-label="Pool Alerts" aria-labelledby="dash-alerts-title">
-          <div class="dash-head">
-            <button type="button" class="dash-toggle" data-dash-toggle="alerts" aria-expanded="true" aria-controls="dash-alerts-body"><span class="dash-chevron" aria-hidden="true"></span><span class="dash-toggle-copy"><span class="section-kicker">Official picks</span><span class="dash-title" id="dash-alerts-title">Pool Alerts</span></span></button>
-            <div class="dash-head-tools"><a class="dash-tool" id="poolAlertsLink" hidden>View picks</a></div>
-          </div>
-          <div class="pa-lede"><h2 id="poolAlertsTitle" role="status">Checking official picks…</h2><div class="meta" id="poolAlertsNote">Checking the latest release.</div></div>
-          <div class="dash-body" id="dash-alerts-body"><div class="pa-body"></div></div>
-        </section>
-
-        <section class="card dash-section is-collapsed" data-dash-section="scenarios" aria-labelledby="race-title">
-          <div class="dash-head">
-            <button type="button" class="dash-toggle" data-dash-toggle="scenarios" aria-expanded="false" aria-controls="dash-scenarios-body"><span class="dash-chevron" aria-hidden="true"></span><span class="dash-toggle-copy"><span class="section-kicker">Your four entries</span><span class="dash-title" id="race-title">Group Scenarios</span></span><span class="dash-summary" data-dash-summary="scenarios"></span></button>
-            <div class="dash-head-tools"><div class="meta" id="scenarioCount">—</div></div>
-          </div>
-          <div class="dash-body" id="dash-scenarios-body" hidden>
-            <div class="meta dash-note">Tracked entries only. ALIVE here does not mean first place in the full contest; the full-field outlook in Standings takes precedence.</div>
-            <div class="race-list" id="raceList"></div>
-          </div>
-        </section>
-
-        <section class="card dash-section is-collapsed" data-dash-section="pulse" aria-labelledby="pulse-title">
-          <div class="dash-head">
-            <button type="button" class="dash-toggle" data-dash-toggle="pulse" aria-expanded="false" aria-controls="dash-pulse-body"><span class="dash-chevron" aria-hidden="true"></span><span class="dash-toggle-copy"><span class="section-kicker">Week pulse</span><span class="dash-title" id="pulse-title">Pool Status</span></span><span class="dash-summary" data-dash-summary="pulse"></span></button>
-            <div class="dash-head-tools"><div class="meta" id="pulseWeek">Week —</div></div>
-          </div>
-          <div class="dash-body" id="dash-pulse-body" hidden>
-            <div class="dash-pulse">
-              <div class="pulse-grid">
-                <div class="pulse-box"><span>Pool Size</span><b id="entryCount">—</b></div>
-                <div class="pulse-box"><span>Games</span><b id="gameCount">—</b></div>
-                <div class="pulse-box"><span>Field Best</span><b id="bestWins">0</b></div>
-                <div class="pulse-box"><span>Swing Left</span><b id="swingLeft">—</b></div>
-              </div>
-              <div class="progressline"><span>Slate progress</span><span id="progressText">0%</span></div>
-              <div class="progress"><i id="progressBar"></i></div>
-              <div class="tb" id="tbNote">Tiebreak guesses load with the selected week.</div>
-            </div>
-          </div>
-        </section>
-
-        <section class="card dash-section is-collapsed" data-dash-section="insights" aria-labelledby="dash-insights-title">
-          <div class="dash-head">
-            <button type="button" class="dash-toggle" data-dash-toggle="insights" aria-expanded="false" aria-controls="dash-insights-body"><span class="dash-chevron" aria-hidden="true"></span><span class="dash-toggle-copy"><span class="section-kicker">Advanced · optional</span><span class="dash-title" id="dash-insights-title">Field Report</span></span><span class="dash-summary" data-insights-summary></span></button>
-            <div class="dash-head-tools"><button class="text-action" type="button" data-view-target="standings" data-insights-open>Full report</button></div>
-          </div>
-          <div class="dash-body" id="dash-insights-body" hidden><div class="field-report" data-insights="brief"><div class="empty">Loading the field report…</div></div></div>
-        </section>
-
-        <section class="card dash-section is-collapsed" data-dash-section="survivor" aria-labelledby="dash-survivor-title">
-          <div class="dash-head">
-            <button type="button" class="dash-toggle" data-dash-toggle="survivor" aria-expanded="false" aria-controls="dash-survivor-body"><span class="dash-chevron" aria-hidden="true"></span><span class="dash-toggle-copy"><span class="section-kicker">Survivor / Suicide</span><span class="dash-title" id="dash-survivor-title">Survivor Quick View</span></span><span class="dash-summary" data-dash-summary="survivor"></span></button>
-            <div class="dash-head-tools"><button class="text-action" type="button" data-view-target="survivor">View full Survivor</button></div>
-          </div>
-          <div class="dash-body" id="dash-survivor-body" hidden><div class="group-survivor-complete"><strong>Our Survivor run has ended</strong>All tracked group entries have been eliminated (owner-confirmed). No further Survivor updates are needed; published history remains in the archive. Pick&#39;em continues.</div><div class="dash-survivor" id="dashSurvivor"><div class="empty">Waiting for Survivor data.</div></div></div>
-        </section>
-      </div>
-
-      <dialog class="dash-panel" id="dashPanel" aria-labelledby="dashPanelTitle">
-        <div class="dash-panel-sheet">
-          <div class="dash-panel-head"><div><span class="section-kicker">Home dashboard</span><h2 id="dashPanelTitle">Customize Dashboard</h2></div><button type="button" class="share-close" data-dash-close aria-label="Close customization panel">✕</button></div>
-          <p class="dash-panel-note">Pick a layout, or arrange it yourself: show or hide sections, change their order, expand or collapse them, and pick a display density. Choices are saved in this browser only.</p>
-          <fieldset class="dash-presets"><legend>Layout</legend><div class="dash-preset-list" id="dashPresetList"></div><p class="dash-preset-custom" id="dashPresetCustom" hidden></p></fieldset>
-          <div class="dash-panel-list" id="dashPanelList"></div>
-          <fieldset class="dash-density"><legend>Display</legend><label><input type="radio" name="dashDensity" value="compact" checked> Compact</label><label><input type="radio" name="dashDensity" value="detailed"> Detailed</label></fieldset>
-          <p class="dash-panel-storage" id="dashPanelStorage" hidden></p>
-          <div class="dash-panel-actions"><button type="button" class="share-action" data-dash-reset>Restore default layout</button><button type="button" class="share-action primary" data-dash-close>Done</button></div>
-        </div>
-      </dialog>
+      <p class="sc-note sc-foot">Only final NFL results are official. A tied NFL game is a loss for both sides. Scores from ESPN.</p>
     </section>
 
     <section class="view-panel" data-view-panel="standings" hidden>
-      <section id="overallField" hidden><a class="sb-jump" href="#stand-title">Your Group, Field Report and Season Record ↓</a></section>
-      <section class="page-title"><span class="section-kicker">Your group vs the field</span><h1>Standings</h1><p>This table shows only your four entries, ranked on final results against the entire published field. The full field above also counts games in progress. First-place outlooks pause when results cannot be verified.</p></section>
-      <section class="card standings" aria-labelledby="stand-title">
-        <div class="head"><h2 id="stand-title">Your Group</h2><div class="meta" id="fieldSummary">Field data unavailable</div><button type="button" class="share-btn" data-share-card="pickem" aria-label="Share Pick'em standings" hidden><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Share</span></button></div>
-        <div class="table-wrap"><table><thead><tr><th>Group</th><th>Entry</th><th class="c">Overall</th><th class="c">W</th><th class="c">L</th><th class="c">Left</th><th class="c">Back</th><th class="c">Field outlook</th><th class="c">TB</th></tr></thead><tbody id="standings"></tbody></table></div>
+      <h1 class="pc-sr">Standings</h1>
+      <section class="sc-sec sc-sec-race" aria-label="The race">
+        <div id="standRace" hidden></div>
+        <p class="sc-lede" id="standWait" hidden></p>
+        <nav class="sc-rows" aria-label="What if">
+          <a class="sc-row" data-row="stand-whatif" href="./?view=whatif" data-view-target="whatif"><span class="sc-row-main"><b>What if?</b><small></small></span><span class="sc-row-fact"></span><i class="sc-chev" aria-hidden="true"></i></a>
+        </nav>
       </section>
-      <section class="card insights-card" aria-labelledby="insights-title">
-        <details class="fr-fold" data-insights-fold>
-          <summary><span class="fr-fold-copy"><span class="section-kicker">Advanced · optional</span><span class="fr-fold-title" id="insights-title">Field Report</span><span class="fr-fold-note">How the whole pool is spread, who is with the field or against it, and what the open games would do.</span></span><span class="fr-fold-action" aria-hidden="true"></span></summary>
-          <div class="field-report" data-insights="full"><div class="empty">Loading the field report…</div></div>
-        </details>
+      <section class="sc-sec" aria-labelledby="standFourTitle">
+        <div class="sc-sec-head"><h2 id="standFourTitle">Your four</h2><span class="sc-fact" id="standFourFact"></span></div>
+        <div class="sc-fours" id="standFour"></div>
+        <p class="sc-note" id="standFourNote" hidden></p>
       </section>
-      <section class="card season-card" aria-labelledby="season-title">
-        <div class="head"><div><span class="section-kicker">Weekly &amp; season</span><h2 id="season-title">Season Record</h2></div><div class="meta" id="seasonMeta">Loading season record…</div></div>
-        <div class="season-body" id="seasonRecord"><div class="empty">Loading season record…</div></div>
+      <section class="sc-sec" id="standTiebreak" aria-labelledby="standTiebreakTitle" hidden>
+        <div class="sc-sec-head"><h2 id="standTiebreakTitle">The tiebreak</h2></div>
+        <p class="sc-lede" id="tbSays"></p>
+        <div class="sc-tb" id="tbLine" aria-hidden="true" hidden><div id="tbStems"></div><div id="tbMarks"></div><i class="sc-tb-axis"></i></div>
+        <p class="pc-sr" id="tbAlt"></p>
+      </section>
+      <section class="sc-sec" id="standEntries" aria-labelledby="standEntriesTitle" hidden>
+        <div class="sc-sec-head"><h2 id="standEntriesTitle">Every entry</h2><span class="sc-fact" id="standEntriesFact"></span></div>
+        <div class="ff" id="everyEntry" hidden></div>
       </section>
     </section>
 
     <section class="view-panel" data-view-panel="games" hidden>
-      <section class="page-title"><span class="section-kicker">Scoreboard</span><h1>Games</h1><p>Live and upcoming pool games first, followed by finals.</p></section>
+      <div class="sc-sec-head sc-page-head"><h1>Games</h1></div>
       <section class="card games" aria-labelledby="games-title">
         <div class="head"><div><h2 id="games-title">Game Center</h2><div class="meta">Scores · final results · 10 sec refresh</div></div><button id="refresh" class="btn" type="button">Refresh</button></div>
         <a class="sb-jump" id="swingJump" href="#swing-title" hidden></a>
@@ -244,26 +127,11 @@ body[data-survivor-archived="true"] #svFeed{display:none!important}
         <div class="swing-board" id="swingBoard" hidden></div>
         <div class="swing-list" id="swingList"></div>
       </section>
-      <section class="card rules-card rules-collapsible is-collapsed" aria-labelledby="pickem-rules-title" data-rules-card="pickem">
-        <div class="head rules-head"><div class="rules-head-copy"><span class="section-kicker">Halted games</span><h2 id="pickem-rules-title">Rules &amp; rulings</h2><div class="meta">Contest policy and commissioner-confirmed rulings for this week</div></div><button type="button" class="rules-toggle" data-rules-toggle="pickem" aria-expanded="false" aria-controls="pickem-rules-body" aria-label="Expand Rules &amp; rulings"><span class="rules-chevron" aria-hidden="true"></span><span data-rules-toggle-label>Expand</span></button></div>
-        <div class="rules-status"><p class="rules-summary" data-rules-summary="pickem">Loading contest rules and rulings…</p><div class="rules-alerts" data-rules-alerts="pickem" role="status" aria-live="polite"></div></div>
-        <div class="rules-panel" id="pickem-rules-body" hidden><div class="rules-body" id="pickemRules"><div class="empty">Loading contest rules and rulings…</div></div></div>
-      </section>
-    </section>
-
-    <section class="view-panel" data-view-panel="survivor" hidden>
-      <section class="page-title survivor-title"><div><span class="section-kicker">Survivor / Suicide</span><h1>Survivor · archive</h1><p>Historical published weeks only. Our group is no longer competing in Survivor.</p></div><select id="survivorWeekSelect" class="week-select" aria-label="Choose Survivor week"><option>Loading…</option></select></section>
-      <div class="group-survivor-complete"><strong>Group Survivor tracking closed for 2026</strong>The last remaining group entrant was eliminated (owner-confirmed). We are no longer following future Survivor weeks. The archive reflects only official results published so far; no unpublished eliminations have been invented.</div>
-      <div id="survivorError"></div>
-      <section class="card survivor-hero"><div class="survivor-hero-head"><div><span class="section-kicker">Field status</span><h2>Survivor Pool</h2><div class="meta" id="svMeta">—</div></div><div class="share-slot"><span id="svFeed" class="survivor-feed">LOADING RESULTS</span><button type="button" class="share-btn" data-share-card="survivor" aria-label="Share Survivor results" hidden><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Share</span></button></div></div><div class="survivor-metrics"><div class="survivor-metric"><span>Original pool</span><b id="svPoolSize">—</b></div><div class="survivor-metric"><span>Week entries</span><b id="svEntered">—</b></div><div class="survivor-metric"><span>Still in</span><b id="svStillIn">—</b></div><div class="survivor-metric"><span>Pending</span><b id="svPending">—</b></div></div><div class="survivor-note" id="svSummaryNote">Waiting for published Survivor data.</div></section>
-      <div class="survivor-grid"><section class="card"><div class="head"><div><span class="section-kicker">Your entries</span><h2>D.C. · DJS · Thaddeus</h2></div></div><div class="survivor-card-body" id="svTracked"></div></section><section class="card"><div class="head"><div><span class="section-kicker">Current week</span><h2>Pick Distribution</h2></div></div><div class="survivor-card-body" id="svDistribution"></div></section></div>
-      <section class="card survivor-decision-card" style="margin-top:10px" hidden aria-hidden="true"><div class="head"><div><span class="section-kicker">Next week</span><h2>Decision Support · <span id="svDecisionWeek">Week —</span></h2><div class="meta" id="svDecisionNote">Waiting for current results and next-week schedule.</div></div></div><div class="survivor-decision-list" id="svDecisionEntries"></div><div class="survivor-decision-disclaimer">Market favorite labels use ESPN's available line when present. Field availability is historical burn data, not a forecast of what competitors will pick.</div></section>
-      <section class="card" style="margin-top:10px"><div class="head"><div><span class="section-kicker">Attrition</span><h2>Weekly Field Progress</h2></div></div><div class="survivor-progress" id="svProgress"></div></section>
-      <section class="card rules-card rules-collapsible is-collapsed" style="margin-top:10px" aria-labelledby="survivor-rules-title" data-rules-card="survivor"><div class="head rules-head"><div class="rules-head-copy"><span class="section-kicker">Halted games</span><h2 id="survivor-rules-title">Rules &amp; rulings</h2><div class="meta">Contest policy and commissioner-confirmed rulings through this week</div></div><button type="button" class="rules-toggle" data-rules-toggle="survivor" aria-expanded="false" aria-controls="survivor-rules-body" aria-label="Expand Rules &amp; rulings"><span class="rules-chevron" aria-hidden="true"></span><span data-rules-toggle-label>Expand</span></button></div><div class="rules-status"><p class="rules-summary" data-rules-summary="survivor">Loading contest rules and rulings…</p><div class="rules-alerts" data-rules-alerts="survivor" role="status" aria-live="polite"></div></div><div class="rules-panel" id="survivor-rules-body" hidden><div class="rules-body" id="svRules"><div class="empty">Loading contest rules and rulings…</div></div></div></section>
     </section>
 
     <section class="view-panel" data-view-panel="picks" hidden>
-      <section class="page-title"><span class="section-kicker">Weekly selections</span><h1>Picks</h1><p><span class="pm-copy-table">Side-by-side picks for D.C., JC, DJS and Thaddeus. Matchup headers show full-field ownership when available.</span><span class="pm-copy-cards">Picks for D.C., JC, DJS and Thaddeus by kickoff slate. Tap a matchup for every pick, its grading and full-field ownership.</span></p></section>
+      <div class="sc-sec-head sc-page-head"><h1>Picks</h1></div>
+      <div class="sc-lede"><p><span class="pm-copy-table">Side-by-side picks for D.C., JC, DJS and Thaddeus. Matchup headers show full-field ownership when available.</span><span class="pm-copy-cards">Picks for D.C., JC, DJS and Thaddeus by kickoff slate. Tap a matchup for every pick, its grading and full-field ownership.</span></p></div>
       <section class="card picks" aria-labelledby="picks-title">
         <div class="head"><h2 id="picks-title">Pick Board</h2><div class="meta">✓ correct · ✕ incorrect · tie = 1 loss · VOID = removed by commissioner ruling</div></div>
         <div class="picks-filters" id="picksFilters" hidden></div>
@@ -293,31 +161,185 @@ body[data-survivor-archived="true"] #svFeed{display:none!important}
         </div>
       </dialog>
     </section>
-  </div>
 
-  <footer class="foot"><span id="footerRule">Final NFL outcomes only · NFL ties = 1 loss for both picks.</span><span>Pool Center · ESPN live scoreboard</span></footer>
+    <section class="view-panel" data-view-panel="more" hidden>
+      <section class="sc-sec" aria-labelledby="moreTitle">
+        <div class="sc-sec-head"><h1 id="moreTitle">More</h1></div>
+        <nav class="sc-rows" aria-labelledby="moreTitle">
+          <a class="sc-row" data-row="more-season" href="./?view=season" data-view-target="season"><span class="sc-row-main"><b>Season record</b><small>Your four over the whole season</small></span><span class="sc-row-fact"></span><i class="sc-chev" aria-hidden="true"></i></a>
+          <a class="sc-row" data-row="more-whatif" href="./?view=whatif" data-view-target="whatif"><span class="sc-row-main"><b>What if?</b><small>Pick winners and see where your four land</small></span><span class="sc-row-fact"></span><i class="sc-chev" aria-hidden="true"></i></a>
+          <a class="sc-row" data-row="more-compare" href="./?view=compare" data-view-target="compare"><span class="sc-row-main"><b>Compare entries</b><small>Set any entry beside your four</small></span><span class="sc-row-fact"></span><i class="sc-chev" aria-hidden="true"></i></a>
+          <a class="sc-row" data-row="more-report" href="./?view=report" data-view-target="report"><span class="sc-row-main"><b>Field Report</b><small>How the whole pool picked and is spread</small></span><span class="sc-row-fact"></span><i class="sc-chev" aria-hidden="true"></i></a>
+          <a class="sc-row" data-row="more-survivor" href="./?view=survivor" data-view-target="survivor"><span class="sc-row-main"><b>Survivor archive</b><small>Over for your group</small></span><span class="sc-row-fact"></span><i class="sc-chev" aria-hidden="true"></i></a>
+        </nav>
+      </section>
+      <section class="sc-sec" aria-labelledby="moreAlertsTitle">
+        <div class="sc-sec-head"><h2 id="moreAlertsTitle">Alerts</h2></div>
+        <nav class="sc-rows" aria-labelledby="moreAlertsTitle">
+          <a class="sc-row" data-row="more-alerts" href="./?view=alerts" data-view-target="alerts"><span class="sc-row-main"><b>Pool alerts</b><small>When the organizer publishes or corrects picks</small></span><span class="sc-row-fact"></span><i class="sc-chev" aria-hidden="true"></i></a>
+          <a class="sc-row" data-row="more-phone" href="./?view=alerts" data-view-target="alerts"><span class="sc-row-main"><b>Phone alerts</b><small>How to get them on your phone</small></span><span class="sc-row-fact"></span><i class="sc-chev" aria-hidden="true"></i></a>
+        </nav>
+      </section>
+      <section class="sc-sec" aria-labelledby="moreAppTitle">
+        <div class="sc-sec-head"><h2 id="moreAppTitle">This app</h2></div>
+        <div class="sc-setting" role="group" aria-labelledby="pcThemeLabel"><b id="pcThemeLabel">Light or dark</b><div class="sc-seg"><button type="button" data-theme-choice="system" aria-pressed="true">System</button><button type="button" data-theme-choice="light" aria-pressed="false">Light</button><button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button></div></div>
+        <nav class="sc-rows" aria-labelledby="moreAppTitle">
+          <button type="button" class="sc-row" data-install-app hidden><span class="sc-row-main"><b>Install Pool Center</b><small>Put it on your home screen</small></span><span class="sc-row-fact"></span><i class="sc-chev" aria-hidden="true"></i></button>
+          <button type="button" class="sc-row" data-dash-customize aria-haspopup="dialog"><span class="sc-row-main"><b>Customize Home</b><small>Choose what Home shows, and in what order</small></span><span class="sc-row-fact"></span><i class="sc-chev" aria-hidden="true"></i></button>
+          <a class="sc-row" data-row="more-share" href="./?view=share" data-view-target="share"><span class="sc-row-main"><b>Share a picture</b><small>Standings, results or the week as a card</small></span><span class="sc-row-fact"></span><i class="sc-chev" aria-hidden="true"></i></a>
+          <a class="sc-row" data-row="more-how" href="./?view=how" data-view-target="how"><span class="sc-row-main"><b>How it works</b><small>Places, the tiebreak and what counts</small></span><span class="sc-row-fact"></span><i class="sc-chev" aria-hidden="true"></i></a>
+          <a class="sc-row" data-row="more-rules" href="./?view=rules" data-view-target="rules"><span class="sc-row-main"><b>Rules and rulings</b><small></small></span><span class="sc-row-fact"></span><i class="sc-chev" aria-hidden="true"></i></a>
+          <a class="sc-row" data-row="more-sheet" href="./?view=sheet" data-view-target="sheet"><span class="sc-row-main"><b>This week’s sheet</b><small>What the organizer published</small></span><span class="sc-row-fact"></span><i class="sc-chev" aria-hidden="true"></i></a>
+          <a class="sc-row" data-row="more-admin" href="admin/"><span class="sc-row-main"><b>Admin</b><small></small></span><span class="sc-row-fact"></span><i class="sc-chev" aria-hidden="true"></i></a>
+        </nav>
+      </section>
+      <p class="sc-note sc-foot" id="moreAbout">Pool Center follows a few entries in a pool. Nobody signs in or picks here. Scores from ESPN.</p>
+    </section>
+
+    <section class="view-panel" data-view-panel="whatif" hidden>
+      <a class="sc-back" href="./?view=standings" data-view-target="standings">Standings</a>
+      <section class="sc-sec" aria-labelledby="whatifTitle">
+        <div class="sc-sec-head"><h1 id="whatifTitle">What if?</h1></div>
+        <div id="whatifBody"><p class="sc-lede">Tap a winner for each game still open and see where your four land. This screen is being built.</p></div>
+      </section>
+    </section>
+
+    <section class="view-panel" data-view-panel="compare" hidden>
+      <a class="sc-back" href="./?view=picks" data-view-target="picks">Picks</a>
+      <section class="sc-sec" aria-labelledby="compareTitle">
+        <div class="sc-sec-head"><h1 id="compareTitle">Compare</h1><span class="sc-fact" id="compareFact"></span></div>
+        <div id="compareBody"><p class="sc-lede">Set any entry beside your four. This screen is being built.</p></div>
+      </section>
+    </section>
+
+    <section class="view-panel" data-view-panel="season" hidden>
+      <a class="sc-back" href="./?view=more" data-view-target="more">More</a>
+      <div id="seasonBody"></div>
+      <section class="card season-card" aria-labelledby="season-title">
+        <div class="head"><div><span class="section-kicker">Weekly &amp; season</span><h1 id="season-title">Season record</h1></div><div class="meta" id="seasonMeta">Loading season record…</div></div>
+        <div class="season-body" id="seasonRecord"><div class="empty">Loading season record…</div></div>
+      </section>
+    </section>
+
+    <section class="view-panel" data-view-panel="report" hidden>
+      <a class="sc-back" href="./?view=more" data-view-target="more">More</a>
+      <section class="sc-sec insights-card" aria-labelledby="insights-title">
+        <div class="sc-sec-head"><h1 id="insights-title">Field Report</h1></div>
+        <p class="sc-lede">How the whole pool is spread, who is with the pool or against it, and what the open games would do.</p>
+        <div class="field-report" data-insights="full"><div class="empty">Loading the field report…</div></div>
+      </section>
+    </section>
+
+    <section class="view-panel" data-view-panel="rules" hidden>
+      <a class="sc-back" href="./?view=more" data-view-target="more">More</a>
+      <div class="sc-sec-head sc-page-head"><h1>Rules and rulings</h1></div>
+      <section class="card rules-card rules-collapsible is-collapsed" aria-labelledby="pickem-rules-title" data-rules-card="pickem">
+        <div class="head rules-head"><div class="rules-head-copy"><span class="section-kicker">Halted games</span><h2 id="pickem-rules-title">This week</h2><div class="meta">Contest policy and commissioner-confirmed rulings for this week</div></div><button type="button" class="rules-toggle" data-rules-toggle="pickem" aria-expanded="false" aria-controls="pickem-rules-body" aria-label="Expand Rules &amp; rulings"><span class="rules-chevron" aria-hidden="true"></span><span data-rules-toggle-label>Expand</span></button></div>
+        <div class="rules-status"><p class="rules-summary" data-rules-summary="pickem">Loading contest rules and rulings…</p><div class="rules-alerts" data-rules-alerts="pickem" role="status" aria-live="polite"></div></div>
+        <div class="rules-panel" id="pickem-rules-body" hidden><div class="rules-body" id="pickemRules"><div class="empty">Loading contest rules and rulings…</div></div></div>
+      </section>
+    </section>
+
+    <section class="view-panel" data-view-panel="alerts" hidden>
+      <a class="sc-back" href="./?view=more" data-view-target="more">More</a>
+      <section class="sc-sec" aria-label="Pool Alerts">
+        <div class="sc-sec-head"><h1 id="dash-alerts-title">Alerts</h1><a class="sc-go" id="poolAlertsLink" hidden>View picks</a></div>
+        <div class="pa-lede"><h2 id="poolAlertsTitle" role="status">Checking official picks…</h2><div class="meta" id="poolAlertsNote">Checking the latest release.</div></div>
+        <div class="pa-body"></div>
+      </section>
+    </section>
+
+    <section class="view-panel" data-view-panel="sheet" hidden>
+      <a class="sc-back" href="./?view=more" data-view-target="more">More</a>
+      <section class="sc-sec" aria-labelledby="sheetTitle">
+        <div class="sc-sec-head"><h1 id="sheetTitle">This week’s sheet</h1></div>
+        <p class="sc-lede">What the organizer published for this week. Everybody outside your four is a number here, never a name.</p>
+        <p class="sc-lede" id="sheetWait">The sheet appears here once the week is on screen.</p>
+        <dl class="sc-facts" id="sheetFacts"></dl>
+        <div id="sheetCorrections"></div>
+        <table class="sc-table" id="sheetTable" hidden><caption class="pc-sr">The games on this week’s sheet</caption><thead><tr><th scope="col" class="pc-sr">Number</th><th scope="col">Game</th><th scope="col">Now</th></tr></thead><tbody id="sheetGames"></tbody></table>
+      </section>
+    </section>
+
+    <section class="view-panel" data-view-panel="how" hidden>
+      <a class="sc-back" href="./?view=more" data-view-target="more">More</a>
+      <section class="sc-sec" aria-labelledby="howTitle">
+        <div class="sc-sec-head"><h1 id="howTitle">How it works</h1></div>
+        <div id="howBody"><p class="sc-lede">Places, the tiebreak and what counts while games are on. This screen is being built.</p></div>
+      </section>
+    </section>
+
+    <section class="view-panel" data-view-panel="share" hidden>
+      <a class="sc-back" href="./?view=more" data-view-target="more">More</a>
+      <section class="sc-sec" aria-labelledby="shareTitle">
+        <div class="sc-sec-head"><h1 id="shareTitle">Share a picture</h1></div>
+        <p class="sc-lede">A card to send to the group: only your four by name, everybody else by number.</p>
+        <div class="sc-actions" id="shareBody">
+        <button type="button" data-share-card="dashboard" hidden>Share combined dashboard card</button>
+        <button type="button" data-share-card="pickem" hidden>Share Pick'em standings</button>
+        <button type="button" data-share-card="results" hidden>Share weekly results</button>
+        <button type="button" data-share-card="survivor" hidden>Share Survivor results</button>
+        <button type="button" data-share-card="swings" hidden>Share Swing Games</button>
+        <button type="button" data-share-link="dashboard" hidden>Copy dashboard link</button>
+        <p class="share-status" data-share-link-status role="status" aria-live="polite"></p>
+        </div>
+      </section>
+    </section>
+
+    <section class="view-panel" data-view-panel="survivor" hidden>
+      <a class="sc-back" href="./?view=more" data-view-target="more">More</a>
+      <div class="sc-sec-head sc-page-head survivor-title"><h1>Survivor</h1><select id="survivorWeekSelect" class="week-select" aria-label="Choose Survivor week"><option>Loading…</option></select></div>
+      <p class="sc-lede">Published weeks only. Nobody in your group is still in.</p>
+      <div class="group-survivor-complete"><strong>Group Survivor tracking closed for 2026</strong>The last remaining group entrant was eliminated (owner-confirmed). We are no longer following future Survivor weeks. The archive reflects only official results published so far; no unpublished eliminations have been invented.</div>
+      <div id="survivorError"></div>
+      <section class="card survivor-hero"><div class="survivor-hero-head"><div><span class="section-kicker">Field status</span><h2>Survivor Pool</h2><div class="meta" id="svMeta">—</div></div><div class="share-slot"><span id="svFeed" class="survivor-feed">LOADING RESULTS</span><button type="button" class="share-btn" data-share-card="survivor" aria-label="Share Survivor results" hidden><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Share</span></button></div></div><div class="survivor-metrics"><div class="survivor-metric"><span>Original pool</span><b id="svPoolSize">—</b></div><div class="survivor-metric"><span>Week entries</span><b id="svEntered">—</b></div><div class="survivor-metric"><span>Still in</span><b id="svStillIn">—</b></div><div class="survivor-metric"><span>Pending</span><b id="svPending">—</b></div></div><div class="survivor-note" id="svSummaryNote">Waiting for published Survivor data.</div></section>
+      <div class="survivor-grid"><section class="card"><div class="head"><div><span class="section-kicker">Your entries</span><h2>D.C. · DJS · Thaddeus</h2></div></div><div class="survivor-card-body" id="svTracked"></div></section><section class="card"><div class="head"><div><span class="section-kicker">Current week</span><h2>Pick Distribution</h2></div></div><div class="survivor-card-body" id="svDistribution"></div></section></div>
+      <section class="card survivor-decision-card" style="margin-top:10px" hidden aria-hidden="true"><div class="head"><div><span class="section-kicker">Next week</span><h2>Decision Support · <span id="svDecisionWeek">Week —</span></h2><div class="meta" id="svDecisionNote">Waiting for current results and next-week schedule.</div></div></div><div class="survivor-decision-list" id="svDecisionEntries"></div><div class="survivor-decision-disclaimer">Market favorite labels use ESPN's available line when present. Field availability is historical burn data, not a forecast of what competitors will pick.</div></section>
+      <section class="card" style="margin-top:10px"><div class="head"><div><span class="section-kicker">Attrition</span><h2>Weekly Field Progress</h2></div></div><div class="survivor-progress" id="svProgress"></div></section>
+      <section class="card rules-card rules-collapsible is-collapsed" style="margin-top:10px" aria-labelledby="survivor-rules-title" data-rules-card="survivor"><div class="head rules-head"><div class="rules-head-copy"><span class="section-kicker">Halted games</span><h2 id="survivor-rules-title">Rules &amp; rulings</h2><div class="meta">Contest policy and commissioner-confirmed rulings through this week</div></div><button type="button" class="rules-toggle" data-rules-toggle="survivor" aria-expanded="false" aria-controls="survivor-rules-body" aria-label="Expand Rules &amp; rulings"><span class="rules-chevron" aria-hidden="true"></span><span data-rules-toggle-label>Expand</span></button></div><div class="rules-status"><p class="rules-summary" data-rules-summary="survivor">Loading contest rules and rulings…</p><div class="rules-alerts" data-rules-alerts="survivor" role="status" aria-live="polite"></div></div><div class="rules-panel" id="survivor-rules-body" hidden><div class="rules-body" id="svRules"><div class="empty">Loading contest rules and rulings…</div></div></div></section>
+    </section>
+  </div>
 </main>
 
-<nav class="bottom-nav" id="tabs" tabindex="-1" aria-label="Primary">
-  <button type="button" data-view-target="home" aria-current="page"><span class="nav-icon">⌂</span><span>Home</span></button>
-  <button type="button" data-view-target="standings"><span class="nav-icon">▥</span><span>Standings</span></button>
-  <button type="button" data-view-target="games"><span class="nav-icon">◫</span><span>Games</span></button>
-  <button type="button" data-view-target="picks"><span class="nav-icon">✓</span><span>Picks</span></button>
-  <button type="button" data-view-target="survivor"><span class="nav-icon">◉</span><span>Archive</span></button>
+<dialog class="sc-dialog" id="dashPanel" aria-labelledby="dashPanelTitle">
+  <div class="sc-dialog-sheet">
+    <div class="sc-sec-head"><h2 id="dashPanelTitle">Customize Home</h2><button type="button" class="sc-x" data-dash-close aria-label="Close">✕</button></div>
+    <p class="sc-lede">Choose what Home shows, and in what order. This is saved in this browser only.</p>
+    <div class="sc-custom" id="dashPanelList"></div>
+    <p class="sc-note" id="dashPanelStorage" hidden></p>
+    <div class="sc-actions"><button type="button" class="sc-btn" data-dash-reset>Put it back as it was</button><button type="button" class="sc-btn is-ink" data-dash-close>Done</button></div>
+  </div>
+</dialog>
+
+<nav class="bottom-nav sc-tabs" id="tabs" tabindex="-1" aria-label="Primary">
+  <button type="button" data-view-target="home" aria-current="page"><span>Home</span></button>
+  <button type="button" data-view-target="standings"><span>Standings</span></button>
+  <button type="button" data-view-target="games"><span>Games</span></button>
+  <button type="button" data-view-target="picks"><span>Picks</span></button>
+  <button type="button" data-view-target="more"><span>More</span></button>
 </nav>
 
 <script src="score-feed-proxy.js?v=2"></script>
-<script type="module" src="weekly-field.js?v=2"></script>
-<script type="module" src="weekly-app.js?v=weekly-v31"></script>
+<script type="module" src="weekly-field.js?v=3"></script>
+<script type="module" src="weekly-app.js?v=weekly-v32"></script>
 <script type="module" src="survivor-app.js?v=12"></script>
+<script type="module" src="shell.js?v=1"></script>
+<script type="module" src="screen-home.js?v=1"></script>
+<script type="module" src="screen-standings.js?v=1"></script>
+<script type="module" src="screen-games.js?v=1"></script>
+<script type="module" src="screen-picks.js?v=1"></script>
+<script type="module" src="screen-whatif.js?v=1"></script>
+<script type="module" src="screen-season.js?v=1"></script>
+<script type="module" src="screen-more.js?v=1"></script>
+<script type="module" src="screen-info.js?v=1"></script>
+<script type="module" src="screen-how.js?v=1"></script>
 <script type="module" src="share-ui.js?v=6"></script>
-<script type="module" src="home-dashboard.js?v=5"></script>
+<script type="module" src="home-dashboard.js?v=6"></script>
 <script type="module" src="picks-mobile.js?v=6"></script>
-<script type="module" src="season-record.js?v=1"></script>
-<script type="module" src="week-date-range.js?v=2"></script>
+<script type="module" src="season-record.js?v=2"></script>
 <script type="module" src="pool-alerts.mjs?v=3"></script>
 <script type="module" src="push-client.mjs?v=2"></script>
-<script type="module" src="insights.js?v=1"></script>
+<script type="module" src="insights.js?v=2"></script>
 <script type="module" src="swing-board.js?v=2"></script>
 <script type="module" src="theme.js?v=1"></script>
 <script type="module" src="app-status.js?v=3"></script>

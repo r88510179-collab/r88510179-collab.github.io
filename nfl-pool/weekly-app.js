@@ -68,20 +68,34 @@ function fieldDetail(){
   };
 }
 const PUB_INDEX_COLUMNS='season,week,revision,published_at,status',PUB_ROW_COLUMNS='season,week,status,revision,published_at,config';
-const $=id=>document.getElementById(id);
+// The page shows fewer boxes than this file fills (the new screens draw from the scene). An id the page no longer has is
+// answered with a spare element, made once in a document of its own that never loads or runs anything, so every write
+// below still lands somewhere, no picture in it is ever fetched, and nothing of it is on the page.
+const SPARES=new Map();let spareDoc;
+function spare(id){
+  if(spareDoc===undefined)spareDoc=document.implementation?.createHTMLDocument?.('')??null;
+  if(!spareDoc)return null;
+  let node=SPARES.get(id);if(!node){node=spareDoc.createElement('div');SPARES.set(id,node)}
+  return node;
+}
+const $=id=>document.getElementById(id)??spare(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 const norm=x=>ALIAS[x]||x;
 const score=x=>{let n;if(typeof x==='string'){const v=x.trim();if(!v||!/^\d+$/.test(v))return null;n=Number(v)}else if(typeof x==='number')n=x;else return null;return Number.isFinite(n)&&Number.isInteger(n)&&n>=0?n:null};
-const VALID_VIEWS=new Set(['home','standings','games','picks','survivor']);
+// The five tabs, then the screens that open from one of them: each has a parent tab, which the tab bar keeps marked, and a
+// back link to it at its top (index.html).
+const VALID_VIEWS=new Set(['home','standings','games','picks','more','whatif','compare','season','report','rules','alerts','sheet','how','share','survivor']);
+const VIEW_PARENT={whatif:'standings',compare:'picks',season:'more',report:'more',rules:'more',alerts:'more',sheet:'more',how:'more',share:'more',survivor:'more'};
+const VIEW_TITLE={standings:'Standings',games:'Games',picks:'Picks',more:'More',whatif:'What if?',compare:'Compare',season:'Season',report:'Field Report',rules:'Rules and rulings',alerts:'Alerts',sheet:"This week's sheet",how:'How it works',share:'Share a picture',survivor:'Survivor'};
 function currentView(){const q=new URLSearchParams(location.search).get('view');return VALID_VIEWS.has(q)?q:'standings'}
 function setView(view,{push=false,scroll=true}={}){
   const next=VALID_VIEWS.has(view)?view:'home',previous=document.body.dataset.view;
   document.querySelectorAll('[data-view-panel]').forEach(panel=>{panel.hidden=panel.dataset.viewPanel!==next});
-  document.querySelectorAll('[data-view-target]').forEach(btn=>{if(btn.closest('.bottom-nav'))btn.setAttribute('aria-current',btn.dataset.viewTarget===next?'page':'false')});
+  const tab=VIEW_PARENT[next]||next;
+  document.querySelectorAll('[data-view-target]').forEach(btn=>{if(btn.closest('.bottom-nav'))btn.setAttribute('aria-current',btn.dataset.viewTarget===tab?'page':'false')});
   document.body.dataset.view=next;
-  document.title=next==='home'?'Pool Center':`Pool Center · ${next[0].toUpperCase()+next.slice(1)}`;
+  document.title=next==='home'?'Pool Center':`Pool Center · ${VIEW_TITLE[next]}`;
   if(push){const u=new URL(location.href);u.searchParams.set('view',next);history.pushState({view:next},'',u)}
-  document.querySelectorAll('.app-menu[open]').forEach(menu=>menu.removeAttribute('open'));
   if(scroll)window.scrollTo({top:0,behavior:'smooth'});
   // HDC-15: moving between Survivor and the Pick'em views hands the page to the other app, which refreshes once at once;
   // moving between Pick'em views changes nothing for Pick'em. While Survivor has the page, Pick'em does not refresh, so its
@@ -881,6 +895,8 @@ function rulesSnapshot(){
   return{ready:true,contest:'pickem',week:PUB.week,model:LAST_RULES};
 }
 document.addEventListener('poolcenter:picks',event=>{if(event?.detail?.contest==='pickem')event.detail.snapshot=picksSnapshot()});
+// The status line (scene.js) asks whether a chosen week could not be opened: its season and week, nothing else.
+document.addEventListener('poolcenter:page',event=>{if(event?.detail)event.detail.page={switchError:SWITCH_ERROR?{season:SWITCH_ERROR.season,week:SWITCH_ERROR.week}:null}});
 document.addEventListener('poolcenter:rules',event=>{if(event?.detail?.contest==='pickem')event.detail.snapshot=rulesSnapshot()});
 // Season record (season-record.js): the season history asks with a poolcenter:season event, answered at once; nothing is
 // fetched, rendered or changed for it. 'state' is the season of the week on screen: the publication index this page last

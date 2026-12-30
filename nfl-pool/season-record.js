@@ -247,6 +247,7 @@ export function boot(){
     Object.assign(entry(last.season,last.week),{prepared:c.week,revision:last.revision,rowError:null,nfl:c.nfl,events:c.events,issues:c.issues,rulings:c.rulings,graded:c.graded,
       feedAt:Date.parse(c.feed.fetchedAt)||Date.now(),feedTried:0,feedError:c.feed.failed?'the latest score refresh failed':null});
   }
+  let told='',latest=null;
   function render(){
     if(state&&!state.ready&&state.switching)return;
     const summary=state?.ready?seasonSummary(state,seasonHistory(state.season),{rulingsError:rulings.season===state.season&&!rulings.data?rulings.error:null}):null;
@@ -254,7 +255,11 @@ export function boot(){
     put('homeSeason',summary?homeSeasonHtml(summary):'');
     put('seasonRecord',summary?standingsSeasonHtml(summary):`<div class="empty">${esc(state?.reason?`Season record unavailable: ${state.reason}.`:'Loading season record…')}</div>`);
     put('seasonMeta',summary?seasonMetaText(summary):'Season record unavailable',true);
+    // The screens that say one line of the season (Home, More, Season) are told the summary when it changed, and may ask.
+    const now=summary?JSON.stringify(summary):'';
+    if(now!==told){told=now;latest=summary;if(typeof document.dispatchEvent==='function'&&typeof CustomEvent==='function')document.dispatchEvent(new CustomEvent('poolcenter:seasonrecord',{detail:summary}))}
   }
+  document.addEventListener('poolcenter:seasonrecord-ask',event=>{if(event?.detail)event.detail.summary=latest});
   // Nothing unexpected here may stop the history or reach the page that announced a change: it is reported and skipped.
   function read(){try{state=ask('state');if(state?.ready){handOver(state);last=state}render()}catch(e){console.warn(e)}}
   // Every read that is due starts, at most MAX_READS at a time; each one's answer is applied as it arrives and starts whatever

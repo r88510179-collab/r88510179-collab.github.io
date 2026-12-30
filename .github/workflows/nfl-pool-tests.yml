@@ -21,7 +21,7 @@ defaults:
 jobs:
   regression-gate:
     # Branch protection on main requires this exact check name, so it stays
-    # "12-suite regression gate" although the gate now runs the 29 suites
+    # "12-suite regression gate" although the gate now runs the 31 suites
     # below; renaming it is a separate, controlled branch-protection change.
     name: 12-suite regression gate
     runs-on: ubuntu-latest
@@ -31,7 +31,7 @@ jobs:
       # nfl-pool/**/*.test.mjs files are exactly these paths, so adding,
       # removing or renaming a suite means updating this list and the count in
       # the same change.
-      EXPECTED_SUITE_COUNT: '29'
+      EXPECTED_SUITE_COUNT: '31'
       EXPECTED_SUITES: |
         nfl-pool/admin/incident-rulings.test.mjs
         nfl-pool/admin/organizer-correction-core.test.mjs
@@ -52,7 +52,9 @@ jobs:
         nfl-pool/pwa.test.mjs
         nfl-pool/score-channel.test.mjs
         nfl-pool/score-feed-proxy.test.mjs
+        nfl-pool/scene.test.mjs
         nfl-pool/score-proxy/index.test.mjs
+        nfl-pool/screens.test.mjs
         nfl-pool/season-record.test.mjs
         nfl-pool/service-worker.test.mjs
         nfl-pool/share-card.test.mjs
@@ -135,7 +137,7 @@ jobs:
           fi
           echo "Inventory guard passed: the discovered suites are exactly the $count approved suites."
 
-      - name: Run 29 suites
+      - name: Run 31 suites
         run: |
           set -euo pipefail
           work="$(mktemp -d)"

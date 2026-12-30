@@ -4,23 +4,14 @@
 :root{--ff-gold:#775000;--ff-focus:#1656a0}
 @media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--ff-gold:#ffd371;--ff-focus:#96caff}}
 :root[data-theme="dark"]{--ff-gold:#ffd371;--ff-focus:#96caff}
-#overallLead,#overallField{box-sizing:border-box;background:var(--pc-surface,Canvas);color:var(--pc-ink,CanvasText);font:500 15px/1.4 var(--pc-text,system-ui);font-variant-numeric:tabular-nums;overflow-wrap:anywhere;padding:10px 14px;min-width:0}
-#overallLead{position:sticky;top:0;z-index:12;border-bottom:1px solid currentColor;font-size:13px;max-height:36dvh;overflow:auto;padding-block:6px}
-#overallLead[hidden],#overallField[hidden],#overallField [hidden],body[data-view="survivor"] #overallLead{display:none}
-/* The strip is one line in every state of the week: who is first, or that nobody is yet, with the week's state in a word.
-   It is as tall before the first score as after, and while the week loads its room is kept, so nothing under it ever moves. */
-body[data-pool-state="loading"]:not([data-view="survivor"]) #overallLead[hidden]{display:block!important;min-height:57px;visibility:hidden}
-#overallLead button{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:44px;padding:0;border:0;border-radius:0;background:none;color:inherit;font:800 15px/1.25 var(--pc-text,system-ui);letter-spacing:normal;text-transform:none;text-align:left;white-space:normal;cursor:pointer}
-#overallLead button.first>:is(span:first-child,.ff-was),#overallField button.first{color:var(--ff-gold);font-weight:800}
-/* While first place is about to pass in the race, the strip too shows its last holder and reads the new one (field-board.js). */
-#overallLead button.is-held>span:first-child{position:absolute;width:1px;height:1px;clip-path:inset(50%)}
-#overallLead div{font-weight:700}
-#overallLead div:empty{display:none}
+/* Where the race and the list stand on the page: on the page's own paper, with no box of their own. */
+#standRace,#everyEntry,.race-home{min-width:0;color:var(--pc-ink,CanvasText);font:500 15px/1.4 var(--pc-text,system-ui);font-variant-numeric:tabular-nums}
+#standRace[hidden],#everyEntry[hidden],#standRace [hidden],#everyEntry [hidden]{display:none}
 /* The week's state, always as a word: outlined, and filled only while a projection is live. */
-.ff-state,.rt-state{flex:none;padding:5px 8px;border:1px solid currentColor;color:var(--pc-ink-2,CanvasText);font:700 11px/1 var(--pc-text,system-ui);letter-spacing:.08em;text-transform:uppercase;white-space:nowrap}
-.ff-state:empty,.rt-state:empty{display:none}
-[data-state="live"]>button .ff-state,[data-state="live"] .rt-state{border-color:var(--pc-accent,currentColor);background:var(--pc-accent,transparent);color:var(--pc-on-accent,CanvasText)}
-[data-state="final"]>button .ff-state,[data-state="final"] .rt-state,[data-state="recorded"]>button .ff-state,[data-state="recorded"] .rt-state{color:var(--pc-ink,CanvasText)}
+.rt-state{flex:none;padding:5px 8px;border:1px solid currentColor;color:var(--pc-ink-2,CanvasText);font:700 11px/1 var(--pc-text,system-ui);letter-spacing:.08em;text-transform:uppercase;white-space:nowrap}
+.rt-state:empty{display:none}
+[data-state="live"] .rt-state{border-color:var(--pc-accent,currentColor);background:var(--pc-accent,transparent);color:var(--pc-on-accent,CanvasText)}
+[data-state="final"] .rt-state,[data-state="recorded"] .rt-state{color:var(--pc-ink,CanvasText)}
 
 /* ---- The race (field-track.js). Every part has its height before there is anything to show, so the picture arrives in place.
    Columns are equal shares of the width; a lane's plate and a pile of dots stand on the same share. */
@@ -114,7 +105,6 @@ body[data-pool-state="loading"]:not([data-view="survivor"]) #overallLead[hidden]
 @media(prefers-reduced-motion:no-preference){.rt[data-step="pass"] .rt-first>span{animation:rt-in .5s cubic-bezier(.2,.7,.2,1) both}}
 @media(prefers-reduced-motion:no-preference){.rt[data-step="pass"] :is(.rt-first>b,.is-first .rt-tag>b){animation:rt-set .6s cubic-bezier(.2,.7,.2,1) both}}
 @media(prefers-reduced-motion:no-preference){.rt[data-step="say"] .rt-say::before{content:"";position:absolute;left:-8px;top:.2em;width:3px;height:1em;background:var(--pc-ink,CanvasText);transform-origin:50% 0;animation:rt-stroke .6s ease-out both}}
-@media(prefers-reduced-motion:no-preference){#overallLead[data-pass="on"]::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--ff-gold);transform-origin:0 50%;pointer-events:none;animation:rt-under 1.4s ease-out both}}
 @keyframes rt-flow{to{transform:translateX(-28px)}}
 @keyframes rt-roll-a{to{transform:translateX(-56px)}}
 @keyframes rt-roll-b{to{transform:translateX(-56px)}}
@@ -123,7 +113,6 @@ body[data-pool-state="loading"]:not([data-view="survivor"]) #overallLead[hidden]
 @keyframes rt-in{from{opacity:0;transform:translateY(5px)}}
 @keyframes rt-set{from{transform:scale(1.2)}}
 @keyframes rt-stroke{from{transform:scaleY(0)}}
-@keyframes rt-under{from{transform:scaleX(0)}55%{transform:none;opacity:1}to{opacity:0}}
 /* ---- The tour (field-track.js sets each mark: data-tour for the part of a stop, and the camera's place as --rt-x, --rt-y and
    --rt-s). Left to itself the race shows itself round. 'pick': the whole race, and a frame set on what comes next. 'go': the
    scene, which is everything drawn, is moved and enlarged as one until that thing fills the room over the words, and the words
@@ -185,7 +174,6 @@ body[data-pool-state="loading"]:not([data-view="survivor"]) #overallLead[hidden]
 .rt-mini .rt-crowd{height:42px}
 .rt-mini .rt-crowd canvas{height:40px}
 .rt-mini .rt-say{min-height:59px;margin-top:8px;font-size:14px}
-.rt-mini{cursor:pointer}
 /* Home tours too, in the room it has: the same camera over a smaller picture, with smaller words. It moves by itself for
    longer than five seconds, so the control that stops all motion is on Home as well, under the picture beside the sentence. */
 .rt-mini .rt-stop{padding:11px 0 2px;background:var(--pc-bg,Canvas)}
@@ -197,64 +185,39 @@ body[data-pool-state="loading"]:not([data-view="survivor"]) #overallLead[hidden]
 .rt-mini.rt-tours{position:relative}
 .rt-mini.rt-tours .rt-say{padding-right:76px}
 .rt-mini .rt-pause{position:absolute;right:0;bottom:0}
-.rt-open,.rt-more{min-height:44px;padding:0 14px;border:1px solid var(--pc-ink,CanvasText);border-radius:2px;background:none;color:inherit;font:700 12px/1 var(--pc-text,system-ui);letter-spacing:.08em;text-transform:uppercase;cursor:pointer}
-.rt-open{margin-left:auto}
-.rt-more{width:100%;margin-top:12px}
-
-/* ---- The games that can still change it: two teams, who of the tracked entries needs which, and what each result leaves them. */
-.rt-games{margin:14px 0 6px;padding-top:10px;border-top:2px solid var(--pc-ink,CanvasText)}
-.rt-games h2{margin:0 0 4px;font:400 24px/1.05 var(--pc-display,inherit);letter-spacing:.015em;text-transform:uppercase}
-.rt-games-note,.rt-game-note{margin:0;color:var(--pc-ink-3,GrayText);font-size:13px;line-height:1.4}
-.rt-game{margin-top:10px;padding-top:8px;border-top:1px solid var(--pc-hair,GrayText)}
-.rt-game-head{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto auto;align-items:center;gap:10px}
-.rt-game-head>b,.rt-score{font:400 30px/1 var(--pc-display,inherit);letter-spacing:.02em}
-.rt-score:empty{display:block}
-.rt-when{display:flex;flex-direction:column;align-items:center;gap:3px;color:var(--pc-ink-2,CanvasText);font:700 11px/1 var(--pc-text,system-ui);letter-spacing:.06em;text-transform:uppercase;text-align:center}
-.rt-when b{padding:4px 8px;border:1px solid currentColor}
-.rt-when i{font-style:normal;color:var(--pc-ink-3,GrayText)}
-.rt-when i:empty{display:none}
-.rt-game.is-live .rt-when b{border-color:var(--pc-accent,currentColor);background:var(--pc-accent,transparent);color:var(--pc-on-accent,CanvasText)}
-.rt-game.is-live .rt-when i{color:var(--pc-accent-ink,CanvasText)}
-.rt-need{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-top:6px}
-.rt-need p{display:flex;flex-direction:column;margin:0}
-.rt-need p+p{text-align:right}
-.rt-need span,.rt-if-head{color:var(--pc-ink-3,GrayText);font:700 11px/1.4 var(--pc-text,system-ui);letter-spacing:.06em;text-transform:uppercase}
-.rt-need b{font-weight:800}
-/* What each result leaves them: the entries in the middle, under each team what its win would mean. The side an entry needs
-   is the heavier one, and the line above says who needs which team in words. */
-.rt-if{margin-top:8px;border-top:1px solid var(--pc-hair,GrayText)}
-.rt-if p{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr) minmax(0,1fr);gap:8px;align-items:baseline;margin:0;padding:5px 0;border-bottom:1px solid var(--pc-hair,GrayText);font-size:13.5px}
-.rt-if p>b{font-weight:700;text-align:center}
-.rt-if p>span:nth-child(3){text-align:right}
-.rt-on-away>span:first-child,.rt-on-home>span:nth-child(3){font-weight:800}
-.rt-game-note{margin-top:6px;font-size:12.5px}
-
-/* ---- Every entry. */
-#overallField,#stand-title{scroll-margin-top:36dvh}
-#overallField>h2{font:400 24px/1.05 var(--pc-display,inherit);letter-spacing:.015em;text-transform:uppercase;margin:6px 0 8px;scroll-margin-top:72px}
-#overallField .ff-tools{display:grid;grid-template-columns:1.3fr 1fr;gap:8px}
-#overallField :is(input,select){width:100%;min-width:0;min-height:44px;padding:6px;font-size:16px;background-color:inherit;color:inherit;border:1px solid;border-radius:3px}
-#overallField input::placeholder{color:var(--pc-ink-3,GrayText);opacity:1}
-#overallField .ff-count{font-size:13px}
-#overallField .ff-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 8px;width:100%;min-height:44px;padding:9px 3px;border:0;border-top:1px solid var(--pc-hair,GrayText);border-radius:0;background:none;color:inherit;font:inherit;letter-spacing:normal;text-transform:none;text-align:left;white-space:normal;cursor:pointer;scroll-margin-top:36dvh}
+/* ---- Every entry: a box to find one and a choice of which to show, then one entry a row. Place at the left in the gothic,
+   who it is (a plate for one of your four), the record at the right; under them whether first is still possible and how far
+   first place is. The first rows, then a button for the rest. */
+.ff-tools{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:8px;margin:0 0 2px}
+.ff-tools :is(input,select){width:100%;min-width:0;min-height:44px;padding:6px 11px;border:1px solid var(--pc-ink,CanvasText);border-radius:0;background-color:transparent;color:inherit;font:500 16px/1.2 var(--pc-text,system-ui)}
+.ff-tools input::placeholder{color:var(--pc-ink-3,GrayText);opacity:1}
+.ff-count{margin:8px 0 0;color:var(--pc-ink-2,CanvasText);font-size:13px}
+.ff-row{display:grid;grid-template-columns:74px minmax(0,1fr) auto;column-gap:0;row-gap:3px;align-items:baseline;width:100%;min-height:54px;padding:8px 0 9px;border:0;border-bottom:1px solid var(--pc-hair,GrayText);border-radius:0;background:none;color:inherit;font:inherit;letter-spacing:normal;text-transform:none;text-align:left;white-space:normal;cursor:pointer}
 /* No row is a scroll anchor. When the lead changes nearly every row moves, and a browser that anchors on one follows it down
-   the page. With the rows left out the list itself is the anchor: its top stays put when the rows change places, and still
-   moves, and is followed, when the race, the games or the count line above it grows. field-board.js holds a focused row in sight. */
-#overallField .ff-row{overflow-anchor:none}
-#overallField small{grid-column:1/-1;color:var(--pc-ink-2,CanvasText);font-size:13px}
-#overallField .ff-row[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--ff-focus);padding-inline:8px}
-#overallField :focus-visible,#overallLead :focus-visible{outline:3px solid var(--ff-focus);outline-offset:1px}
+   the page. With the rows left out the list itself is the anchor: its top stays put when the rows change places.
+   field-board.js holds a focused row in sight. */
+.ff-row{overflow-anchor:none}
+.ff-place{font:400 20px/1.1 var(--pc-display,inherit);letter-spacing:.01em;text-transform:uppercase;white-space:nowrap}
+.ff-who{display:flex;align-items:center;gap:8px;min-width:0;padding-right:8px;font-size:15px}
+.ff-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ff-who .sc-plate{height:22px;font-size:16px}
+.ff-who i{flex:none;color:var(--ff-focus);font:700 11px/1 var(--pc-text,system-ui);letter-spacing:.06em;text-transform:uppercase}
+.ff-who i:empty{display:none}
+.ff-rec{font:400 22px/1.1 var(--pc-display,inherit);text-align:right;white-space:nowrap}
+.ff-sub{grid-column:2/-1;display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 12px;color:var(--pc-ink-3,GrayText);font-size:12px;line-height:1.35}
+.ff-out.is-win{color:var(--pc-win,inherit)}
+.ff-gap{margin-left:auto;text-align:right}
+.ff-full{grid-column:2/-1;color:var(--pc-ink-2,CanvasText);font-size:13px;line-height:1.4}
+.ff-full:empty{display:none}
+.ff-row.first :is(.ff-place,.ff-rec,.ff-name){color:var(--ff-gold)}
+.ff-row.first .ff-name{font-weight:700}
+.ff-row[aria-pressed=true]{border-left:3px solid var(--ff-focus);padding-left:8px}
+.ff-more{width:100%;min-height:44px;margin-top:14px;border:1px solid var(--pc-ink,CanvasText);border-radius:0;background:none;color:inherit;font:400 19px/1 var(--pc-display,inherit);letter-spacing:.02em;text-transform:uppercase;cursor:pointer}
+:is(#standRace,#everyEntry,.race-home) :focus-visible{outline:3px solid var(--ff-focus);outline-offset:1px}
 /* A lane fills the track from edge to edge and the track cuts what leaves it, so a lane's focus ring, and a pile's, is drawn
    inside it, where it is always whole. Marked important because the design system's own ring is. */
-#overallField :is(.rt-lane,.rt-col):focus-visible{outline-offset:-2px!important}
+#standRace :is(.rt-lane,.rt-col):focus-visible{outline-offset:-2px!important}
 
-/* ---- While the week loads the pane is drawn as it will arrive: its surface, the race's title, its four lanes and the box of
-   the dots, each where it will be and as tall as it will be, and under them a quiet screen where the games will go. Whatever
-   follows is below the screen before the week arrives and after, so nothing in sight moves. What cannot be used yet keeps its
-   room and is out of reach, and the sections after the field appear with their figures, not ahead of them. */
-body[data-pool-state="loading"] #overallField[hidden]{display:block!important;min-height:100vh}
-body[data-pool-state="loading"] #overallField[hidden]~*,body[data-pool-state="loading"] #overallField[hidden] .rt-games~*{visibility:hidden}
-body[data-pool-state="loading"] #overallField[hidden] .rt-lanes{height:176px;background:repeating-linear-gradient(var(--pc-hair,GrayText) 0 1px,transparent 1px 44px)}
-body[data-pool-state="loading"] #overallField[hidden] .rt-games{display:block!important;height:100vh;border-top-color:var(--pc-hair,GrayText);background:repeating-linear-gradient(transparent 0 14px,var(--pc-sunken,transparent) 14px 27px,transparent 27px 61px) 0 0/62% 100% no-repeat}
-body[data-pool-state="loading"] #overallField[hidden] .rt-games>*{visibility:hidden}
-@media(prefers-reduced-motion:no-preference){body[data-pool-state="loading"] #overallField[hidden] .rt-games{animation:pc-wait 1.4s ease-in-out infinite alternate}}
+/* ---- While the week loads the full race has its room: its title, the score line, its four lanes, the dots and the words
+   under them, so what follows it on Standings arrives in place. Nothing in it can be used yet. */
+body[data-pool-state="loading"] #standRace[hidden]{display:block!important;min-height:476px;visibility:hidden}

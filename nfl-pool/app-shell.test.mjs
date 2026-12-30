@@ -14,7 +14,7 @@ import {CROWD,FRAME,TOUR,STEPS,CHECK} from './field-track.js';
 
 const failures=[];
 const check=async(name,fn)=>{try{await fn()}catch(error){failures.push(`${name}: [${error?.code||error?.name}] ${error?.message||error}`)}};
-const css=readFileSync(new URL('./pool-center.css',import.meta.url),'utf8'),page=readFileSync(new URL('./index.html',import.meta.url),'utf8');
+const css=readFileSync(new URL('./pool-center.css',import.meta.url),'utf8'),screens=readFileSync(new URL('./screens.css',import.meta.url),'utf8'),page=readFileSync(new URL('./index.html',import.meta.url),'utf8');
 
 // ---- theme.js
 function themeDocument(){
@@ -152,8 +152,9 @@ await check('a table that scrolls sideways can be reached and scrolled from a ke
   wide.clientWidth=700;markScrollRegions(doc);
   assert.deepEqual([...wide.attrs],[],'the tab stop, the role and the name all go, so nothing is left announcing a group that does not scroll');
   assert.doesNotThrow(()=>markScrollRegions({}),'a document without the method is not an error');
-  // The page's two scrolling tables are the ones the helper looks for, and each sits in a section with a heading.
-  for(const [cls,heading] of [['table-wrap','stand-title'],['scroll','picks-title']]){
+  // The page's one scrolling table (the Picks table; Standings is a list now) is one the helper looks for, in a section with a heading.
+  assert.equal(page.includes('<div class="table-wrap">'),false,'the nine-column Standings table is gone');
+  for(const [cls,heading] of [['scroll','picks-title']]){
     const at=page.indexOf(`<div class="${cls}">`);assert(at>0,cls);
     assert.equal(page.lastIndexOf('aria-labelledby="',at)>0&&page.slice(page.lastIndexOf('aria-labelledby="',at)+17).startsWith(heading),true,`${cls} is inside the section named by #${heading}`);
   }
@@ -167,35 +168,20 @@ const tokens=block=>Object.fromEntries([...block.matchAll(/--(pc-[a-z0-9-]+):(#[
 const light=tokens(/^:root\{([\s\S]*?)\n\}/m.exec(css)[1]);
 const darkDevice=tokens(/@media\(prefers-color-scheme:dark\)\{:root:not\(\[data-theme="light"\]\)\{([\s\S]*?)\n\}\}/.exec(css)[1]);
 const darkForced=tokens(/\n:root\[data-theme="dark"\]\{([\s\S]*?)\n\}/.exec(css)[1]);
-await check('on a phone the status is said whole, the week line is two lines, and Standings is two lines an entry instead of a table that scrolls sideways',()=>{
-  const phone=css.slice(css.indexOf('@media(max-width:760px){\n  .week-strip .eyebrow{display:none}'));
-  // The status has the line under the nameplate to itself, and is never cut with an ellipsis there.
-  assert(phone.includes('.header-actions{display:contents}'));
-  assert(phone.includes('.feed{order:3;flex:0 0 100%;align-items:baseline;padding:0 0 3px;white-space:normal}'));
-  assert(phone.includes('.feed span:last-child{max-width:none;overflow:visible;text-overflow:clip;white-space:normal}'));
-  assert(phone.includes('.week{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;white-space:normal;overflow:hidden;text-overflow:clip;line-height:1.3}'));
-  // Standings below 600px. The rules count the table's columns, so the order of its head and of a row is pinned here
-  // with them: if the page's table ever gains, loses or moves a column, this fails before a label sits on the wrong cell.
-  const head=[.../<table><thead><tr>(.*?)<\/tr><\/thead><tbody id="standings">/.exec(page)[1].matchAll(/<th[^>]*>([^<]*)<\/th>/g)].map(m=>m[1]);
-  assert.deepEqual(head,['Group','Entry','Overall','W','L','Left','Back','Field outlook','TB']);
-  const app=readFileSync(new URL('./weekly-app.js',import.meta.url),'utf8');
-  assert(app.includes('<td>${rank}</td><td class="entry">${esc(p.name)}</td><td class="c"><span class="standing-overall">${overall}</span>${overallSub}</td><td class="c w">${p.w}</td><td class="c l">${p.l}</td><td class="c">${p.left}</td><td class="c">${back}</td><td class="c"><span class="standing-overall">${ceiling}</span>${ceilingSub}</td><td class="c">${tb}${tbDelta}</td></tr>'),
-    'a row is the nine cells the head names, in that order');
-  const narrow=/@media\(max-width:600px\)\{\n  \.standings \.table-wrap\{overflow:visible;background:none\}[\s\S]*?\n\}/.exec(css)?.[0]||'';
-  assert(narrow,'the phone layout of Standings');
-  assert(narrow.includes('.standings tbody tr{display:grid;grid-template-columns:28px minmax(0,1fr) auto 40px 40px;'));
-  // To a screen reader it is still the table: the head and "Left" are out of sight, not removed, so each cell keeps
-  // its place under its own column's heading. (Chromium and WebKit both keep the table's roles under this layout.)
-  assert(narrow.includes('.standings thead,.standings tbody td:nth-child(6){position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}'));
-  assert.doesNotMatch(narrow,/display:none/);
-  assert(narrow.includes('.standings tbody td:nth-child(8){grid-column:2/4}'),'the field outlook under the name');
-  // Every figure has its label above it: W and L over the record, Back and TB under it. A figure with no label sits over
-  // the next one's ("8, BACK, —" reads as "8 back"). The labels are kept out of what a screen reader says where the
-  // browser knows the alternative-text syntax, and fall back to the plain declaration where it does not.
-  for(const [cell,label] of [['.w','W'],['.l','L'],[':nth-child(7)','Back'],[':nth-child(9)','TB']])
-    assert(narrow.includes(`.standings tbody td${cell}::before{content:"${label}";content:"${label}" / ""}`),`${label} is labelled above its figure`);
-  assert(narrow.includes('.standings tbody td.w::before,.standings tbody td.l::before,.standings tbody td:nth-child(7)::before,.standings tbody td:nth-child(9)::before{display:block;'),'one style for the four labels');
-  assert(css.includes('.standings table{min-width:660px}'),'wider screens keep the table as it was');
+await check('on a phone the status is said whole and Standings is a list of entries, two lines each, with no table that scrolls sideways',()=>{
+  const board=readFileSync(new URL('./field-board.css',import.meta.url),'utf8'),rule=(sheet,selector)=>{const at=sheet.indexOf(`\n${selector}{`);assert(at>=0,selector);return sheet.slice(at+selector.length+2,sheet.indexOf('}',at))};
+  // The status line has the width of the page under the double rule, wraps when it is long and is never cut with an ellipsis;
+  // the dates keep to the right and move to a line of their own before they squeeze it.
+  assert.match(rule(screens,'.sc-line'),/^display:flex;flex-wrap:wrap;align-items:baseline;/);assert.doesNotMatch(rule(screens,'.sc-line')+rule(screens,'.sc-line-says'),/ellipsis|nowrap|overflow:hidden/);
+  assert.match(rule(screens,'.sc-line-dates'),/^margin-left:auto;/);
+  assert.match(page,/<div class="sc-line"><span class="sc-tag" id="liveMark" hidden>Live<\/span><span class="sc-line-says"><span id="statusLine" role="status" aria-live="polite">Loading the week…<\/span><span id="statusAge"><\/span><\/span><span class="sc-line-dates" id="weekDates"><\/span><\/div>/,
+    'the LIVE mark is out of the page until the scene shows it; what the line says is the one live region, and its age is outside it so it is not read out every minute');
+  // Standings: the old table and its phone layout are gone from the page, the engine's row markup and the sheet.
+  assert.equal(/<tbody id="standings">|id="fieldSummary"/.test(page),false);assert.equal(/\.standings\b/.test(css),false,'no rule is left for the table');
+  // Every entry is a row of three columns (place, who, record) with one wrapping line under the last two.
+  assert.match(rule(board,'.ff-row'),/^display:grid;grid-template-columns:74px minmax\(0,1fr\) auto;[^}]*min-height:54px;/);
+  assert.match(rule(board,'.ff-sub'),/^grid-column:2\/-1;display:flex;flex-wrap:wrap;justify-content:space-between;/);assert.match(rule(board,'.ff-name'),/overflow:hidden;text-overflow:ellipsis;white-space:nowrap/,'only a name may be cut, and then with an ellipsis');
+  assert.match(rule(screens,'.sc-four'),/^display:grid;grid-template-columns:92px minmax\(0,1fr\) auto;/);
 });
 await check('both themes define every colour token; the dark theme is the same whether the device or the visitor asked for it; the browser colours are the page backgrounds',()=>{
   const names=['pc-bg','pc-surface','pc-sunken','pc-ink','pc-ink-2','pc-ink-3','pc-hair','pc-rule','pc-accent','pc-accent-ink','pc-on-accent','pc-win','pc-loss','pc-warn','pc-info','pc-hold','pc-focus','pc-track'];
@@ -352,75 +338,65 @@ await check('the colour contract: the accent fills only the nameplate mark, what
   const rule=selector=>{const at=css.indexOf(`${selector}{`);assert(at>=0,selector);return css.slice(at+selector.length+1,css.indexOf('}',at))};
   const accentFills=[...css.matchAll(/([^{}]+)\{[^{}]*background:var\(--pc-accent\)[^{}]*\}/g)].map(m=>m[1].trim().split('\n').pop());
   // Everything filled with the accent: the mark on the nameplate, LIVE stamps and clocks, a live row's label, and the leader's record.
-  assert.deepEqual(accentFills.sort(),['.brand-copy b::before','.dash-status.tone-ok','.game.live .status','.home-standing-row.lead .home-record','.pm-kind-live .pm-moment','.pm-slate-pill-live,.pm-status-live','.record','.sb-matrix tr.is-live th small','.sb-status.is-live'].sort());
-  assert.match(rule('.share-action.primary,.dash-tool.pa-primary'),/^background:var\(--pc-ink\);border-color:var\(--pc-ink\);color:var\(--pc-bg\)$/,'the primary action is ink');
-  assert.match(rule('.eyebrow,.section-kicker,.kicker'),/^color:var\(--pc-ink-2\);/,'labels are ink, not the accent');assert.match(rule('.text-action'),/color:var\(--pc-ink\);/);
+  assert.deepEqual(accentFills.sort(),['.game.live .status','.pm-kind-live .pm-moment','.pm-slate-pill-live,.pm-status-live','.sb-matrix tr.is-live th small','.sb-status.is-live'].sort());
+  // The screens: the mark on the nameplate, a tag (LIVE, a clock), the season leader's plate and a game being played in the week's row of squares.
+  assert.deepEqual([...screens.matchAll(/([^{}]+)\{[^{}]*background:var\(--pc-accent\)[^{}]*\}/g)].map(m=>m[1].trim().split('\n').pop()).sort(),['.sc-name::before','.sc-plate.is-accent','.sc-squares i[data-state="live"]','.sc-tag'].sort());
+  // Gold is first place in the pool and nothing else: a gold plate, a gold tag, a gold stem to the leader's guess, and gold ink.
+  assert.deepEqual([...screens.matchAll(/([^{}]+)\{[^{}]*var\(--ff-gold\)[^{}]*\}/g)].map(m=>m[1].trim().split('\n').pop()).sort(),['.is-gold','.sc-four.is-gold :is(.sc-four-place,.sc-four-rec,.sc-four-name)','.sc-plate.is-gold','.sc-tag.is-gold','.sc-tb-stem.is-gold'].sort());
+  assert.equal(/var\(--pc-(?:loss|warn|hold)\)/.test(screens.replace(/\.sc-line\[data-tone="bad"\] #statusLine\{[^}]*\}/,'')),false,'red is only the status line saying the week is on hold');
+  assert.match(rule('.share-action.primary'),/^background:var\(--pc-ink\);border-color:var\(--pc-ink\);color:var\(--pc-bg\)$/,'the primary action is ink');
+  assert.match(rule('.section-kicker'),/^color:var\(--pc-ink-2\);/,'labels are ink, not the accent');
   assert.equal(/var\(--tc/.test(css),false,'no team colour outside a logo');assert.match(css,/\.team-logo\{[^}]*mix-blend-mode:var\(--pc-logo-blend\)\}/,'logos sit in the paper by day');
   assert.match(css,/--pc-logo-blend:multiply;/);assert.equal(css.split('--pc-logo-blend:normal;').length-1,2,'and are left alone at night');
-  // The record is a reverse slug: ink on paper by day, paper on ink at night, by the same two tokens.
-  assert.match(rule('.home-record'),/background:var\(--pc-ink\);color:var\(--pc-bg\);font:400 28px\/1 var\(--pc-display\)/);
+  // A plate is a reverse slug: ink on paper by day, paper on ink at night, by the same two tokens.
+  assert.match(screens,/\n\.sc-plate\{[^}]*background:var\(--pc-ink\);color:var\(--pc-bg\);font:400 17px\/1 var\(--pc-display\)/);
   // The gothic is for headlines, team codes and big figures: every size it is set at is 18px or more.
   const gothic=[...css.matchAll(/font:400 (?:clamp\((\d+)px[^)]*\)|(\d+(?:\.\d+)?)px)\/[\d.]+ var\(--pc-display\)/g)].map(m=>Number(m[1]??m[2]));
-  assert(gothic.length>25);assert(Math.min(...gothic)>=18,`the gothic is never set under 18px (smallest ${Math.min(...gothic)}px)`);
-  // The italic is for commentary: three selectors, none of them a figure or an instruction.
-  assert.match(css,/\n\.page-title p,\.field-pulse-caption,\.field-pulse-empty p,\.home-game-preview:empty::after\{font-family:var\(--pc-serif\);font-style:italic;font-weight:400\}/);
-  assert.equal(css.split('var(--pc-serif)').length-1,3,'the serif is used by that rule and by the two sentences that say a board cannot be drawn');
+  assert(gothic.length>15);assert(Math.min(...gothic)>=18,`the gothic is never set under 18px (smallest ${Math.min(...gothic)}px)`);
+  // The screens set it as the approved pictures do: plates and small labels down to 14px, never smaller.
+  const plates=[...screens.matchAll(/font:400 (\d+(?:\.\d+)?)px\/[\d.]+ var\(--pc-display\)/g)].map(m=>Number(m[1]));assert(plates.length>10);assert(Math.min(...plates)>=16,`smallest ${Math.min(...plates)}px`);assert.deepEqual([...screens.matchAll(/\{[^{}]*font-size:(\d+)px[^{}]*\}/g)].map(m=>Number(m[1])).filter(n=>n<11),[],'and nothing is set under 11px');
+  // The italic is only for the two sentences that say a board cannot be drawn; the screens do not use it.
+  assert.equal(css.split('var(--pc-serif)').length-1,2);assert.equal(screens.includes('--pc-serif'),false);
   // On a phone the Share Studio is a full-width sheet like the other two: its fixed width applies only above the sheet rule's breakpoint.
-  assert.match(css,/@media\(max-width:560px\)\{\n  \.dash-panel,\.share-dialog,\.pm-dialog\{width:100%;max-width:100%;margin:auto 0 0;/);
+  assert.match(css,/@media\(max-width:560px\)\{\n  \.share-dialog,\.pm-dialog\{width:100%;max-width:100%;margin:auto 0 0;/);
   assert.match(css,/\n@media\(min-width:561px\)\{\.share-dialog\{width:min\(460px,calc\(100vw - 24px\)\)\}\}\n/);assert.doesNotMatch(css,/\n\.share-dialog\{width:/,'no unscoped width may override the phone sheet');
-  // A title that only repeats its tab is kept for assistive technology on a phone; one that holds a control keeps the control on the page.
-  assert.match(css,/\n  \.page-title:not\(\.survivor-title\),\.survivor-title>div,\.games>\.head h2\{position:absolute;width:1px;height:1px;/);
-  assert.doesNotMatch(css,/[\n,]\s*\.page-title\{position:absolute/,'no rule may clip a whole page title, the Survivor week selector with it');
-  assert.match(page,/<section class="page-title survivor-title"><div>[\s\S]*?<\/div><select id="survivorWeekSelect"/,'the selector is a sibling of the copy that is clipped, not inside it');
-  // A week that did not load shows its one line, not an empty week beside it.
-  // The week selector is the way out when only the newest week is broken, so it goes only when it has nothing to choose;
-  // the Survivor card does not depend on the Pick'em week, so only the Pick'em cards go.
-  assert.match(css,/\nbody\[data-pool-state="failed"\] \.week-strip:not\(:has\(option\+option\)\)\{display:none\}\n/);
-  assert.doesNotMatch(css,/data-pool-state="failed"\][^{]*\.week-strip[,{)]/,'the week band is never hidden outright');
-  assert.match(css,/\nbody\[data-pool-state="failed"\] :is\(\.share-btn,\.dash-share-popover button\):is\(\[data-share-card="pickem"\],\[data-share-card="results"\],\[data-share-card="swings"\],\[data-share-card="dashboard"\]\)\{display:none\}\n/);
-  assert.doesNotMatch(css,/data-pool-state="failed"\][^{]*data-share-card="survivor"/,'the Survivor card stays reachable');
-  assert.match(css,/\nbody\[data-pool-state="failed"\] \.dash-section:is\(\[data-dash-section="overview"\],\[data-dash-section="standings"\],\[data-dash-section="games"\],\[data-dash-section="scenarios"\],\[data-dash-section="pulse"\],\[data-dash-section="insights"\]\)\{display:none\}\n/);
-  assert.match(css,/\n\.home-game-preview:empty::after\{content:"Games appear here once the week is on screen\.";/);
-  // The nameplate: the mark, then a thick rule over a thin one.
-  assert.match(rule('.app-header'),/border-bottom:4px solid var\(--pc-rule\)/);assert.match(rule('.app-header::after'),/height:1px;background:var\(--pc-rule\)/);
+  // The Survivor screen's week menu stays a control on the page, beside its heading.
+  assert.match(page,/<div class="sc-sec-head sc-page-head survivor-title"><h1>Survivor<\/h1><select id="survivorWeekSelect" class="week-select" aria-label="Choose Survivor week">/);
+  // A week that did not load shows its one line (app-status.js) and hides nothing: the week menu is the way out when only the
+  // newest week is broken, and each screen keeps a plain sentence where its figures would be.
+  assert.doesNotMatch(css+screens,/data-pool-state="failed"\][^{]*\{[^}]*display:none/);
+  assert(page.includes('<p class="sc-lede" id="homeFourWait">Your four appear here once the week is on screen.</p>'));
+  // The head: the mark and the nameplate, a thick rule, then a thin one over the status line.
+  assert.match(screens,/\n\.sc-head\{[^}]*border-bottom:4px solid var\(--pc-rule\)\}/);assert.match(screens,/\n\.sc-line\{[^}]*border-top:1px solid var\(--pc-rule\);margin-top:3px;/);
+  assert.match(screens,/\n\.sc-name::before\{[^}]*width:5px;height:22px;[^}]*background:var\(--pc-accent\)\}/);
   // The old field line is gone from the page and from the sheet: the race (field-board.css) stands where it stood on Home.
   assert.equal(/\.fl-|\.field-line/.test(css),false,'no rule is left for a line nothing draws');assert.equal(/data-field-line|class="field-line"/.test(page),false)
-  assert.match(css,/\n\.race-home\{min-width:0;padding:2px 0 12px\}\n/);assert.match(css,/\n  \.race-home\{grid-area:line;padding-top:14px\}\n/,'on a wide screen it keeps the line\'s place beside the leader')
-  // The menu opens on Appearance when the Install button over it is hidden: no rule is drawn over the first thing in it.
-  assert.match(page,/<div class="menu-popover">\s*<button type="button" data-install-app hidden>Install Pool Center<\/button>\s*<div class="pc-theme" /);
-  assert.match(rule('.menu-popover .pc-theme'),/border-top:1px solid var\(--pc-hair\);margin-top:4px$/);assert.equal(rule('.menu-popover>[hidden]:first-child+.pc-theme'),'margin-top:0;border-top:0');
-  assert(css.indexOf('.menu-popover>[hidden]:first-child+.pc-theme{')>css.indexOf('.menu-popover .pc-theme{'));
+  assert.match(css,/\n\.race-home\{min-width:0;padding:2px 0 12px\}\n/)
+  // Light or dark is chosen in place on More; Install is a row there that is out of the page until the browser offers it.
+  assert.match(page,/<div class="sc-setting" role="group" aria-labelledby="pcThemeLabel"><b id="pcThemeLabel">Light or dark<\/b><div class="sc-seg"><button type="button" data-theme-choice="system" aria-pressed="true">System<\/button>/);
+  assert.match(page,/<button type="button" class="sc-row" data-install-app hidden><span class="sc-row-main"><b>Install Pool Center<\/b>/);assert.match(screens,/\n\.sc-row\[hidden\]\{display:none\}\n/);
   // Every row of the win ladder shares its columns, so its bars share one scale.
   assert.match(rule('.fr-rung'),/grid-template-columns:24px minmax\(60px,1fr\) 30px 92px/);
 });
-await check('the page keeps still while the week loads and when the first leader arrives: one line for the lead, a strip of one height, the race and the small race on Home each as tall as they will be, and no room for the loading line',()=>{
+await check('the page keeps still while the week loads: the race and the small race on Home each have their room before they are drawn, and the loading line takes none',()=>{
   const board=readFileSync(new URL('./field-board.css',import.meta.url),'utf8'),has=text=>assert.ok(board.includes(`\n${text}\n`),text);
   const rule=selector=>{const at=board.indexOf(`\n${selector}{`);assert(at>=0,selector);return board.slice(at+selector.length+2,board.indexOf('}',at))},px=(selector,property)=>{const m=new RegExp(`(?:^|;)${property}:(\\d+)px`).exec(rule(selector));assert(m,`${selector} sets ${property} in px`);return Number(m[1])};
-  assert.match(css,/\nbody\[data-pool-state="loading"\] \.leader-name,body\[data-pool-state="failed"\] \.leader-name\{width:min\(60%,280px\);height:\.9em;overflow:hidden;white-space:nowrap\}\n/,'however many names are in it, the bar is one line');
   assert.match(css,/\nbody\[data-pool-state="loading"\] \.pc-status\{position:absolute;width:1px;height:1px;[^}]*clip-path:inset\(50%\)[^}]*\}\n/,'still announced, but it takes no room');
   // Everything hidden is out of the page by one rule marked important, so the ones that keep room while loading are marked too.
   // They name the loading state, so in every other state that one rule holds again.
   assert.match(readFileSync(new URL('./style.css',import.meta.url),'utf8'),/\n\[hidden\]\{display:none!important\}\n/);
-  // The strip is one line in every state: its one button is always there, 44px high, inside 6px of padding and over a 1px rule.
-  // That is the room kept while the week loads, so the first score, and the first leader, move nothing under it.
-  assert.match(rule('#overallLead'),/^position:sticky;top:0;[^}]*padding-block:6px$/);assert.match(rule('#overallLead button'),/(?:^|;)min-height:44px;/);assert.match(rule('#overallLead'),/border-bottom:1px solid currentColor/);
-  has('body[data-pool-state="loading"]:not([data-view="survivor"]) #overallLead[hidden]{display:block!important;min-height:57px;visibility:hidden}');assert.equal(6+44+6+1,57);
-  assert.doesNotMatch(board,/#overallLead[^{}\n]*button\[hidden\]/,'no rule depends on the leader being absent: the line is always drawn');assert.doesNotMatch(board,/#overallLead[^{}\n]*\{[^}]*margin-bottom/,'and no gap is left under the strip');
-  assert.match(readFileSync(new URL('./field-board.js',import.meta.url),'utf8'),/\n  strip\.append\(lead,summary\)\n/);assert.doesNotMatch(readFileSync(new URL('./field-board.js',import.meta.url),'utf8'),/lead\.hidden/,'the board never hides the line');
+  // The strip that stood over every page is gone, with its rules: first place is the race's gold line and the gold row of Your four.
+  assert.equal(/overallLead|overallField/.test(page+board+css+screens+readFileSync(new URL('./field-board.js',import.meta.url),'utf8')+readFileSync(new URL('./weekly-field.js',import.meta.url),'utf8')),false);
   // The race has every height before it has anything to show: a lane is a 44px button, the dots a box of 78px over a 1px rule
   // and 21px of labels, and the words under it keep two lines. While the week loads the four lanes it will hold are drawn empty.
   assert.match(rule('.rt-lane'),/box-sizing:border-box;width:100%;height:44px;/);assert.match(rule('.rt-crowd'),/^box-sizing:border-box;height:101px;/);assert.match(rule('.rt-crowd canvas'),/^display:block;width:100%;height:78px;border-bottom:1px solid /);
   assert.equal(px('.rt-crowd','height'),1+px('.rt-crowd canvas','height')+1+21,'the dots, their rule and the labels fill the box');assert.match(rule('.rt-col'),/min-width:44px;/);assert.match(rule('.rt-col'),/font:700 12px\/21px /);
   assert.match(rule('.rt-first'),/height:26px;/);assert.match(rule('.rt-axis'),/^height:18px;/);assert.match(rule('.rt-say'),/^min-height:42px;/);assert.equal(px('.rt-finish','top'),px('.rt-first','height'));assert.equal(px('.rt-finish','bottom'),px('.rt-axis','height'));
-  const waiting='body[data-pool-state="loading"] #overallField[hidden]',sunken='var(--pc-sunken,transparent)';
-  has(`${waiting}{display:block!important;min-height:100vh}`);
-  has(`${waiting}~*,${waiting} .rt-games~*{visibility:hidden}`);
-  has(`${waiting} .rt-lanes{height:176px;background:repeating-linear-gradient(var(--pc-hair,GrayText) 0 1px,transparent 1px 44px)}`);assert.equal(4*px('.rt-lane','height'),176);
-  // Under the race the games have a screen to themselves while they load, so what follows is below the screen before and after.
-  has(`${waiting} .rt-games{display:block!important;height:100vh;border-top-color:var(--pc-hair,GrayText);background:repeating-linear-gradient(transparent 0 14px,${sunken} 14px 27px,transparent 27px 61px) 0 0/62% 100% no-repeat}`);
-  has(`${waiting} .rt-games>*{visibility:hidden}`);
-  has(`@media(prefers-reduced-motion:no-preference){${waiting} .rt-games{animation:pc-wait 1.4s ease-in-out infinite alternate}}`);
-  assert.match(page,/<section id="overallField" hidden><a class="sb-jump" href="#stand-title">/);assert.match(css,/\n\.sb-jump\{display:flex;align-items:center;min-height:44px;/);
+  // While the week loads the full race keeps its room: its head, the score line, the line over the finish, four lanes, the dots,
+  // the axis, two lines of words and the note under them with their gaps (37px).
+  const full=px('.rt-head','min-height')+px('.rt-news','height')+px('.rt-first','height')+4*px('.rt-lane','height')+px('.rt-crowd','height')+px('.rt-axis','height')+px('.rt-say','min-height')+37;
+  assert.equal(full,476);has(`body[data-pool-state="loading"] #standRace[hidden]{display:block!important;min-height:${full}px;visibility:hidden}`);
+  assert.match(page,/<div id="standRace" hidden><\/div>/);assert.match(css,/\n\.sb-jump\{display:flex;align-items:center;min-height:44px;/);
   // The small race on Home: its box is as tall while loading as the picture that fills it (its head, four lanes, the dots, the
   // axis, three lines of words and the box's own padding).
   const mini=selector=>px(`.rt-mini ${selector}`,/say/.test(selector)?'min-height':'height'),top=Number(/(?:^|;)margin-top:(\d+)px/.exec(rule('.rt-mini .rt-say'))[1]);
@@ -430,12 +406,12 @@ await check('the page keeps still while the week loads and when the first leader
   assert.equal(mini('.rt-crowd'),1+px('.rt-mini .rt-crowd canvas','height')+1);
   // Once the list is there a lead change moves nearly every row. No row is a scroll anchor, so the browser does not follow one
   // down the page; the pane and its list still are, so room that opens above the rows is still made up for.
-  has('#overallField .ff-row{overflow-anchor:none}');assert.equal([...`${css}\n${board}`.matchAll(/overflow-anchor/g)].length,1,'the rows alone are left out');
-  assert.match(board,/\n#overallField \.ff-tools\{display:grid;grid-template-columns:1\.3fr 1fr;gap:8px\}\n/);assert.match(rule('#overallField .ff-row'),/min-height:44px;/);
+  has('.ff-row{overflow-anchor:none}');assert.equal([...`${css}\n${board}`.matchAll(/overflow-anchor/g)].length,1,'the rows alone are left out');
+  assert.match(board,/\n\.ff-tools\{display:grid;grid-template-columns:minmax\(0,1\.5fr\) minmax\(0,1fr\);gap:8px;margin:0 0 2px\}\n/);assert.match(rule('.ff-row'),/min-height:54px;/);assert.match(rule('.ff-tools :is(input,select)'),/min-height:44px;/);assert.match(rule('.ff-more'),/min-height:44px;/);
   // Every rule of the placeholder names the loading state and the hidden pane, so the ready and the failed page are untouched.
-  assert.equal(board.split('\n').filter(line=>/visibility:hidden|100vh|176px/.test(line)&&!line.startsWith('/*')&&!line.startsWith(' ')).every(line=>line.includes('body[data-pool-state="loading"]')),true);
-  assert.equal([...`${css}\n${board}`.matchAll(/^[^\n{]*\[hidden\][^\n{]*\{display:block/gm)].length,4,'only the strip, the pane, its games and the small race are ever shown while hidden');
-  assert.match(page,/<aside id="overallLead" aria-label="Overall standings" hidden><\/aside>/);assert.match(page,/<div class="race-home" id="homeRace" hidden><\/div>/);
+  assert.equal(board.split('\n').filter(line=>/visibility:hidden|100vh|476px/.test(line)&&!line.startsWith('/*')&&!line.startsWith(' ')).every(line=>line.includes('body[data-pool-state="loading"]')),true);
+  assert.equal([...`${css}\n${board}`.matchAll(/^[^\n{]*\[hidden\][^\n{]*\{display:block/gm)].length,2,'only the full race and the small race are ever shown while hidden');
+  assert.match(page,/<div class="race-home" id="homeRace" hidden><\/div>/);
   // Motion: a plate glides only where motion is welcome, the dots under the same condition in the script, and neither on a hidden page.
   // The tour's camera (below) is the one other thing that is let glide, under the same condition.
   const glides=board.split('\n').filter(line=>/transition:/.test(line));assert.equal(glides.length,2);for(const line of glides)assert.match(line,/^@media\(prefers-reduced-motion:no-preference\)\{[^{}]+\{[^{}]+\}\}$/,line)
@@ -443,11 +419,11 @@ await check('the page keeps still while the week loads and when the first leader
   const track=readFileSync(new URL('./field-track.js',import.meta.url),'utf8');assert.match(track,/const still=\(\)=>!!view\.matchMedia\?\.\('\(prefers-reduced-motion: reduce\)'\)\.matches\|\|doc\.hidden===true\n/);
   // The race moves (field-track.js says when, by a mark on the picture; the sheet says how). Nothing in the sheet moves on its
   // own account: every animation is inside the wish for motion, and the one for slow screens only takes motion away.
-  const moving=board.split('\n').filter(line=>/animation(?:-name)?:/.test(line));assert.equal(moving.length,18,'thirteen for the track and a score being told, five for the tour');
+  const moving=board.split('\n').filter(line=>/animation(?:-name)?:/.test(line));assert.equal(moving.length,16,'eleven for the track and a score being told, five for the tour');
   for(const line of moving)assert.match(line,/^@media\(prefers-reduced-motion:no-preference\)\{[^{}]+\{[^{}]+\}\}$|^@media\(update:slow\)\{[^{}]+\{animation:none\}\}$/,line);
   assert.match(track,/\n  const quiet=\(\)=>still\(\)\|\|motion\.paused\|\|!seen\n/,'and the script starts nothing while motion is paused or the picture is out of sight');
   // Each of them moves by transform and opacity alone, which a phone draws without laying the page out or painting it again.
-  const frames=[...board.matchAll(/^@keyframes (rt-[a-z-]+)\{(.+)\}$/gm)];assert.deepEqual(frames.map(m=>m[1]),['rt-flow','rt-roll-a','rt-roll-b','rt-fill-a','rt-fill-b','rt-in','rt-set','rt-stroke','rt-under','rt-lock','rt-out']);
+  const frames=[...board.matchAll(/^@keyframes (rt-[a-z-]+)\{(.+)\}$/gm)];assert.deepEqual(frames.map(m=>m[1]),['rt-flow','rt-roll-a','rt-roll-b','rt-fill-a','rt-fill-b','rt-in','rt-set','rt-stroke','rt-lock','rt-out']);
   for(const [,name,body] of frames)assert.deepEqual([...new Set([...body.matchAll(/([a-z-]+):/g)].map(m=>m[1]))].filter(property=>property!=='transform'&&property!=='opacity'),[],name);
   for(const used of [...board.matchAll(/animation(?:-name)?:(rt-[a-z-]+)/g)].map(m=>m[1]))assert(frames.some(m=>m[1]===used),`${used} is defined`);
   // Between checks: the lanes are marked only while the track runs or is paused, a lane with no picks never, and the marks run
@@ -456,12 +432,12 @@ await check('the page keeps still while the week loads and when the first leader
   has('.rt:is([data-flow="on"],[data-flow="held"]) .rt-lane:not(.is-none)::before{content:"";position:absolute;top:-1px;left:0;width:calc(100% + 28px);height:2px;background:repeating-linear-gradient(to right,var(--pc-ink-3,GrayText) 0 12px,transparent 12px 28px);pointer-events:none}');
   has('@media(prefers-reduced-motion:no-preference){.rt[data-flow="on"] .rt-lane::before{animation:rt-flow 2s linear infinite;will-change:transform}}');has('@keyframes rt-flow{to{transform:translateX(-28px)}}');
   has('@media(prefers-reduced-motion:no-preference){.rt-mini[data-flow="on"] .rt-lane::before{animation:rt-roll-a 4s cubic-bezier(.45,0,.2,1) 1}}');has('@media(prefers-reduced-motion:no-preference){.rt-mini[data-flow="on"][data-beat="1"] .rt-lane::before{animation-name:rt-roll-b}}');
-  assert.equal([...board.matchAll(/\binfinite\b/g)].length,2,'the waiting pulse and the running track: nothing else is endless');assert(board.indexOf('.rt-mini[data-flow="on"] .rt-lane::before{')>board.indexOf('.rt[data-flow="on"] .rt-lane::before{'),'Home\'s rule comes after the one it replaces');
+  assert.equal([...board.matchAll(/\binfinite\b/g)].length,1,'the running track, and nothing else, is endless');assert(board.indexOf('.rt-mini[data-flow="on"] .rt-lane::before{')>board.indexOf('.rt[data-flow="on"] .rt-lane::before{'),'Home\'s rule comes after the one it replaces');
   has('@media(update:slow){.rt[data-flow] .rt-lane::before,.rt[data-flow] .rt-meter{animation:none}}');
   // The line that fills until the next check lasts exactly as long as the page waits between two (weekly-app.js), and a play is
   // a change inside the time the page calls scores current (weekly-field.js): field-track.js holds both numbers.
   has('@media(prefers-reduced-motion:no-preference){.rt[data-flow="on"] .rt-meter{animation:rt-fill-a 10s linear calc(var(--rt-age,0ms)*-1) 1 both}}');has('@media(prefers-reduced-motion:no-preference){.rt[data-flow="on"][data-beat="1"] .rt-meter{animation-name:rt-fill-b}}');
-  assert.match(track,/\nexport const CHECK=10000,NEAR=3\*CHECK\n/);assert.match(readFileSync(new URL('./weekly-app.js',import.meta.url),'utf8'),/\nsetInterval\(autoRefresh,10000\);/);assert.match(readFileSync(new URL('./weekly-field.js',import.meta.url),'utf8'),/\nconst FRESH=30000\n/);
+  assert.match(track,/\nexport const CHECK=10000,NEAR=3\*CHECK\n/);assert.match(readFileSync(new URL('./weekly-app.js',import.meta.url),'utf8'),/\nsetInterval\(autoRefresh,10000\);/);assert.match(readFileSync(new URL('./scene.js',import.meta.url),'utf8'),/\nexport const FRESH=30000\n/);
   assert.match(rule('.rt-meter'),/^position:absolute;left:0;right:0;bottom:-1px;height:2px;[^}]*transform:scaleX\(0\);transform-origin:0 50%;pointer-events:none$/,'out of the flow and empty until it runs');
   // A play: each part is one mark (data-step) and happens once. The plates take longer over it and are still the one transition.
   for(const [step,rest] of [['game',' .rt-play{animation:rt-in .4s cubic-bezier(.2,.7,.2,1) both}'],['game',' .rt-line>em{animation:rt-in .4s cubic-bezier(.2,.7,.2,1) .35s both}'],['move',' .rt-spot{transition-duration:1.2s}'],
@@ -469,15 +445,14 @@ await check('the page keeps still while the week loads and when the first leader
     ['say',' .rt-say::before{content:"";position:absolute;left:-8px;top:.2em;width:3px;height:1em;background:var(--pc-ink,CanvasText);transform-origin:50% 0;animation:rt-stroke .6s ease-out both}']])has(`@media(prefers-reduced-motion:no-preference){.rt[data-step="${step}"]${rest}}`);
   assert.match(track,/\nexport const STEPS=\{game:1000,move:1300,pass:800,say:600\}\nconst GLIDE=600,MOVE=1200,/,'the plates and the dots travel for the same 1.2s, inside the part that is theirs');
   // The strip stays one line: when first place passes it is underlined in gold once, by a line that takes no room.
-  has('@media(prefers-reduced-motion:no-preference){#overallLead[data-pass="on"]::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--ff-gold);transform-origin:0 50%;pointer-events:none;animation:rt-under 1.4s ease-out both}}');
   // Gold is first place and nothing else. No rule of the motion takes it but that underline, and the tour takes it twice, for
   // first place both times: the large fact of a stop that is first place, and the end of the line that is the finish.
-  assert.equal([...board.matchAll(/--ff-gold/g)].length,13);has('.rt-stop.is-first>strong{color:var(--ff-gold)}');has('.rt-where::after{content:"";position:absolute;right:0;top:-2px;width:3px;height:8px;background:var(--ff-gold)}');
+  assert.equal([...board.matchAll(/--ff-gold/g)].length,12);has('.rt-stop.is-first>strong{color:var(--ff-gold)}');has('.rt-where::after{content:"";position:absolute;right:0;top:-2px;width:3px;height:8px;background:var(--ff-gold)}');
   // Nothing of it moves the page. The score line is one height whatever it holds and in every state of the week; what a
   // sequence adds is out of the flow (the held name of first place, the mark under a place, the stroke, the underline).
   assert.match(rule('.rt-news'),/^position:relative;display:flex;align-items:center;gap:8px;height:44px;/);assert.match(rule('.rt-told'),/^flex:1 1 0;min-width:0;margin:0;/);assert.match(rule('.rt-line'),/;font:400 22px\/22px /);assert.equal(2*22,px('.rt-news','height'),'two games are two lines, and fill it');
   has('.rt-check,.rt-play,.rt-play>span{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}');
-  has('.rt-first.is-held>span:not(.rt-was){position:absolute;width:1px;height:1px;clip-path:inset(50%)}');has('#overallLead button.is-held>span:first-child{position:absolute;width:1px;height:1px;clip-path:inset(50%)}');has('#overallLead button.first>:is(span:first-child,.ff-was),#overallField button.first{color:var(--ff-gold);font-weight:800}');assert.match(rule('.rt-tag em'),/^position:absolute;top:100%;left:0;/);has('.is-flip .rt-tag em{left:auto;right:0}');
+  has('.rt-first.is-held>span:not(.rt-was){position:absolute;width:1px;height:1px;clip-path:inset(50%)}');has('.ff-row.first :is(.ff-place,.ff-rec,.ff-name){color:var(--ff-gold)}');assert.match(rule('.rt-tag em'),/^position:absolute;top:100%;left:0;/);has('.is-flip .rt-tag em{left:auto;right:0}');
   assert(px('.rt-lane','height')/2>=13*1.4/2+12,'a mark fits under a place inside its lane');assert.match(rule('.rt-say'),/;position:relative$/);
   has('@media(max-width:400px){.rt-say{min-height:63px}}');assert.equal(63,Math.round(3*15*1.4),'three lines of the sentence on a narrow phone, where a score would otherwise change its height');
   // The control that pauses it is a 44px target with its word; paused, its sign is the one for play.
@@ -485,9 +460,9 @@ await check('the page keeps still while the week loads and when the first leader
   // The board's sheet keeps the system's floor and manners: nothing under 11px, no pill, glow or blur, and a target is 44px.
   const sizes=[...board.matchAll(/font-size:([\d.]+)px|font:[^;{}]*?\s([\d.]+)px[\/ ]/g)].map(m=>Number(m[1]??m[2]));assert(sizes.length>20);assert.equal(Math.min(...sizes),11);
   assert.equal(/999px|border-radius:\s*(?:[4-9]|[1-9]\d)px|border-radius:50%|blur\(|text-shadow|radial-gradient/.test(board),false);
-  for(const selector of ['.rt-open,.rt-more','#overallLead button','#overallField .ff-row'])assert.match(rule(selector),/min-height:44px/,selector);assert.equal(px('.rt-lane','height'),44);
+  for(const selector of ['.ff-more','.ff-tools :is(input,select)'])assert.match(rule(selector),/min-height:44px/,selector);assert.match(rule('.ff-row'),/min-height:54px/);assert.equal(px('.rt-lane','height'),44);
   // The track cuts what leaves a lane (a long place never widens the page), so the focus ring of a lane and of a pile is drawn inside it.
-  has('.rt-lanes{overflow:hidden}');has('#overallField :is(.rt-lane,.rt-col):focus-visible{outline-offset:-2px!important}');assert.equal([...board.matchAll(/overflow:hidden/g)].length,4,'the lanes, a long name on a plate, the axis line and a line of the score line: nothing else is cut');
+  has('.rt-lanes{overflow:hidden}');has('#standRace :is(.rt-lane,.rt-col):focus-visible{outline-offset:-2px!important}');assert.equal([...board.matchAll(/overflow:hidden/g)].length,5,'the lanes, a long name on a plate, the axis line, a line of the score line and a long name in the list: nothing else is cut');
 });
 await check('the tour moves the scene by a transform inside the picture’s own box and sets its words over the foot of that box: no height changes, a stop is sharp, nothing of it is seen where motion is not welcome, and the sheet keeps the sizes the script counts on',()=>{
   const board=readFileSync(new URL('./field-board.css',import.meta.url),'utf8'),track=readFileSync(new URL('./field-track.js',import.meta.url),'utf8'),has=text=>assert.ok(board.includes(`\n${text}\n`),text);
@@ -549,26 +524,30 @@ await check('the tour moves the scene by a transform inside the picture’s own 
 });
 await check('focus is always visible, motion follows the device, the typefaces are served from this site, and controls keep a 44px target',()=>{
   assert.match(css,/:is\(a,button,summary,select,input,textarea,\[tabindex\]\):focus-visible\{outline:2px solid var\(--pc-focus\)!important;outline-offset:2px!important\}/);
-  assert.match(css,/@media\(prefers-reduced-motion:reduce\)\{\.view-panel\{animation:none\}/);assert.match(css,/@media\(prefers-reduced-motion:no-preference\)\{body\[data-pool-state="loading"\]/,'the waiting pulse runs only where motion is welcome');
+  assert.match(css,/@media\(prefers-reduced-motion:reduce\)\{\.view-panel\{animation:none\}/);assert.equal(/animation|transition|@keyframes/.test(screens),false,'the screens themselves do not move: only the race does, by its own rules');
   const faces=[...css.matchAll(/@font-face\{([^}]*)\}/g)].map(m=>m[1]);
   assert.equal(faces.length,3);for(const face of faces){assert.match(face,/src:url\("assets\/fonts\/[a-z0-9-]+\.woff2"\) format\("woff2"\)/);assert.match(face,/font-display:swap/)}
   assert.equal(/https?:\/\//.test(css.replace(/http:\/\/www\.w3\.org\/2000\/svg/g,'')),false,'the sheet asks no other site for anything');
-  for(const rule of [/\.dash-tool,\.share-btn,\.rules-toggle,\.btn,\.share-action,\.dash-panel-btn\{[^}]*min-height:44px/,/\.week-select\{min-height:44px/,/\.text-action\{min-height:44px/,/\.pm-segment\{min-height:44px/,/\.pm-toggle\{min-height:44px/,/\.studio-choice\{[^}]*min-height:44px/,/\.pc-status-action\{[^}]*min-height:44px/,/\.menu-popover \.pc-seg button\{[^}]*min-height:44px/,/\.dash-preset\{[^}]*min-height:64px/])
+  for(const rule of [/\.share-btn,\.rules-toggle,\.btn,\.share-action\{[^}]*min-height:44px/,/\.week-select\{min-height:44px/,/\.pm-segment\{min-height:44px/,/\.pm-toggle\{min-height:44px/,/\.studio-choice\{[^}]*min-height:44px/,/\.pc-status-action\{[^}]*min-height:44px/,/\.bottom-nav button\{[^}]*min-height:44px/])
     assert.match(css,rule,String(rule));
+  // Everything the screens let be pressed is 44px tall: the nameplate, the week menu, a back link, a row, a text link, a button, a choice, a label of Customize.
+  for(const selector of ['.sc-name','.sc-week','.sc-back','.sc-row','.sc-go','.sc-btn','.sc-seg button','.sc-custom-row label'])assert.match(screens,new RegExp('\\n'+selector.replace(/[.]/g,'\\.')+'\\{[^}]*min-height:4[48]px'),selector);
+  assert.match(screens,/\n\.sc-x\{[^}]*width:44px;height:44px;/);assert.match(screens,/\n\.sc-week:focus-within\{outline:2px solid var\(--pc-focus\);outline-offset:2px\}/,'the week menu shows the focus its hidden select has');
+  assert.match(screens,/\n\.sc-week-select\{position:absolute;inset:0;width:100%;height:100%;[^}]*opacity:0;font-size:16px;/,'the real select covers its label, so a tap opens the phone\'s own list (and 16px keeps a phone from zooming)');
   assert.match(css,/\.pc-skip:focus\{top:8px\}/);assert.match(css,/@media print\{/);
 });
 await check('the page’s own words say LIVE only of a game being played: the feed is about scores, the Standings title starts plain and the status line never calls the feed live',()=>{
-  // Static copy: the menu and the Games header describe the feed's cadence, which does not depend on a game being played.
-  assert(page.includes('<span>Scores refresh every 10 sec</span>')&&page.includes('<div class="meta">Scores · final results · 10 sec refresh</div>'));
-  assert.equal(/Live scores/.test(page.replace('<span>Pool Center · ESPN live scoreboard</span>','')),false,'no static line calls the feed live (the footer names ESPN’s own product)');
-  // Before the page knows the week, the Standings section carries no claim about it; home-dashboard.js writes the week's own.
-  assert(page.includes('<span class="dash-title" id="dash-standings-title">Standings</span>'));assert.equal(page.includes('Live Standings'),false);
+  // Static copy: no line of the page calls anything live before the scene says a game is being played. The one LIVE mark is
+  // out of the page (hidden) until then, and the status line starts with the plain fact that the week is loading.
+  assert.equal([...page.matchAll(/>\s*Live\s*</gi)].length,1,'one LIVE mark in the page');assert.match(page,/<span class="sc-tag" id="liveMark" hidden>Live<\/span>/);
+  assert.equal(/Live scores|Live Standings|LIVE\b/.test(page.replace(/<title>[^<]*<\/title>/,'')),false,'no static line calls the scores or the standings live');
+  assert.match(readFileSync(new URL('./shell.js',import.meta.url),'utf8'),/show\(\$\('liveMark'\),s\.mark\)/,'only the scene shows it');
   // The status line (app-status.js) says what it did: the scores are not arriving.
   const feed=pageStatus({season:{ready:true},pickem:{ready:true,feed:{failed:true}}});
   assert.equal(feed.text,'Scores are not reaching this page. Standings show the last verified results until they do.');assert.doesNotMatch(feed.text,/\blive\b/i);
 });
 await check('the page loads the design system last, preloads its typefaces, applies a saved theme before the first paint, and carries the shell’s landmarks',()=>{
-  const sheet=page.indexOf('<link rel="stylesheet" href="pool-center.css?v=3">'),lastOther=Math.max(...[...page.matchAll(/<link rel="stylesheet" href="(?!pool-center)[^"]+">/g)].map(m=>m.index));
+  const sheet=page.indexOf('<link rel="stylesheet" href="pool-center.css?v=4">'),lastOther=Math.max(...[...page.matchAll(/<link rel="stylesheet" href="(?!pool-center)[^"]+">/g)].map(m=>m.index));
   assert(sheet>lastOther&&sheet>page.indexOf('</style>'),'pool-center.css is the last stylesheet, after the page’s own style block');
   for(const face of ['league-gothic','public-sans'])assert.equal(page.split(`<link rel="preload" href="assets/fonts/${face}.woff2" as="font" type="font/woff2" crossorigin>`).length,2,`${face} is preloaded`);
   assert.equal(page.includes('gelasio-italic.woff2'),false,'the italic is not preloaded: it is used under the fold');
@@ -578,13 +557,14 @@ await check('the page loads the design system last, preloads its typefaces, appl
   assert.match(page,/<body data-survivor-archived="true" data-pool-state="loading">\n<a class="pc-skip" href="#main">Skip to content<\/a>/);assert.equal(page.split('id="main"').length,2);
   assert.match(page,/<div class="pc-status" id="appStatus" role="status" aria-live="polite" hidden><\/div>/);
   const choices=[...page.matchAll(/<button type="button" data-theme-choice="(\w+)" aria-pressed="(true|false)">(\w+)<\/button>/g)].map(m=>[m[1],m[2],m[3]]);
-  assert.deepEqual(choices,[['system','true','System'],['light','false','Light'],['dark','false','Dark']]);assert.match(page,/<div class="pc-theme" role="group" aria-labelledby="pcThemeLabel">/);
-  assert.deepEqual([...page.matchAll(/<nav class="bottom-nav" id="tabs" tabindex="-1" aria-label="Primary">([\s\S]*?)<\/nav>/g)].length,1,'one navigation');
+  assert.deepEqual(choices,[['system','true','System'],['light','false','Light'],['dark','false','Dark']]);assert.equal(page.split('data-theme-choice=').length,4,'one appearance control');
+  assert.deepEqual([...page.matchAll(/<nav class="bottom-nav sc-tabs" id="tabs" tabindex="-1" aria-label="Primary">([\s\S]*?)<\/nav>/g)].length,1,'one navigation');
+  assert(page.indexOf('<link rel="stylesheet" href="screens.css?v=1">')>page.indexOf('<link rel="stylesheet" href="field-board.css?v=3">')&&page.indexOf('<link rel="stylesheet" href="screens.css?v=1">')<sheet,'the screens\' sheet loads after the board\'s and before the design system');
   // On a desktop the tabs are drawn at the top but come last in the page, so a second skip link reaches them at once.
   assert.match(page,/<a class="pc-skip" href="#main">Skip to content<\/a>\n<a class="pc-skip" href="#tabs">Skip to the tabs<\/a>\n/);
-  assert.deepEqual([...page.matchAll(/<button type="button" data-view-target="(\w+)"(?: aria-current="page")?><span class="nav-icon">/g)].map(m=>m[1]),['home','standings','games','picks','survivor']);
+  assert.deepEqual([...page.matchAll(/<button type="button" data-view-target="(\w+)"(?: aria-current="page")?><span>(\w+)<\/span><\/button>/g)].map(m=>[m[1],m[2]]),[['home','Home'],['standings','Standings'],['games','Games'],['picks','Picks'],['more','More']]);
   assert.equal(/league-shield|hero-nfl-shield|teamlogos\/leagues/.test(page),false,'the page no longer requests a league mark');
-  for(const module of ['theme.js?v=1','app-status.js?v=3','insights.js?v=1','swing-board.js?v=2'])assert.equal(page.split(`<script type="module" src="${module}"></script>`).length,2,module);
+  for(const module of ['theme.js?v=1','app-status.js?v=3','insights.js?v=2','swing-board.js?v=2','shell.js?v=1','screen-home.js?v=1','screen-standings.js?v=1','screen-more.js?v=1'])assert.equal(page.split(`<script type="module" src="${module}"></script>`).length,2,module);
 });
 
 assert.equal(failures.length,0,`App shell regressions failed (${failures.length}):\n  ${failures.join('\n  ')}\n`);

@@ -31,7 +31,8 @@ const panelOf=name=>{
   while((m=tags.exec(index))){depth+=m[0][1]==='/'?-1:1;if(!depth)return index.slice(start,m.index+m[0].length)}
   throw new Error(`the ${name} panel does not close`);
 };
-const PAGE=[panelOf('games'),panelOf('survivor'),panelOf('picks')].join('\n');
+// The Pick'em Rules & rulings card now has a screen of its own under More.
+const PAGE=[panelOf('games'),panelOf('rules'),panelOf('survivor'),panelOf('picks')].join('\n');
 assert(PAGE.includes('data-rules-card="pickem"')&&PAGE.includes('data-rules-card="survivor"')&&PAGE.includes('id="picksBoard"')&&PAGE.includes('id="picksEntrants"'),'the panels of index.html hold the mobile UX markup');
 
 // ---- Fixtures, as weekly-app.js answers poolcenter:picks (weekly-app.test.mjs checks that it does).

@@ -22,12 +22,12 @@ let instance=0
 async function page(t,address){
   mock.timers.enable({apis:['setTimeout','Date'],now});t.after(()=>mock.timers.reset())
   const drawn=[],extras=[],sockets=[],listeners={}
-  globalThis.keep=(model,focus,extra)=>{drawn.push(model);extras.push(extra)}
+  globalThis.keep=(model,extra)=>{drawn.push(model);extras.push(extra)}
   globalThis.document={visibilityState:'visible',getElementById:id=>id,addEventListener:(n,f)=>(listeners[n]||=[]).push(f),removeEventListener(){}}
   globalThis.WebSocket=class{constructor(...args){this.args=args;sockets.push(this)} send(){assert.fail('the page sent something')} close(){this.closed=true}}
-  // The board is given the pane, the strip, the group's word and the place on Home for the small race.
-  let text=once(source,"import {fieldBoard} from './field-board.js?v=2'",'const fieldBoard=(...at)=>(globalThis.mounts=at,globalThis.keep)')
-  for(const file of ['./field-race.js?v=2','./score-channel.js?v=1'])text=once(text,`'${file}'`,`'${new URL(file,import.meta.url)}'`)
+  // The board is given the place for the race, the place for the list, the place on Home for the small race and the group's word.
+  let text=once(source,"import {fieldBoard} from './field-board.js?v=3'",'const fieldBoard=at=>(globalThis.mounts=at,globalThis.keep)')
+  for(const file of ['./field-race.js?v=2','./score-channel.js?v=1','./field-track.js?v=2','./scene.js?v=1'])text=once(text,`'${file}'`,`'${new URL(file,import.meta.url)}'`)
   if(address)text=once(text,ADDRESS,`const SCORE_CHANNEL_URL='${address}'`)
   await import('data:text/javascript,'+encodeURIComponent(text+'\n//'+ ++instance))
   return {drawn,extras,sockets,wait:ms=>mock.timers.tick(ms),last:()=>drawn.at(-1),beside:()=>extras.at(-1),
@@ -116,7 +116,7 @@ test('an address that cannot be used is the same as none: the board follows the 
 })
 test('beside the race the board is handed the games as they stand and one question: the same projection with one game over',async t=>{
   const {fieldRace}=await import('./field-race.js')
-  const p=await page(t);assert.deepEqual(globalThis.mounts,['overallField','overallLead','Group','homeRace'])
+  const p=await page(t);assert.deepEqual(globalThis.mounts,{race:'standRace',list:'everyEntry',home:'homeRace',group:'Your four'})
   // The designated game is being played at 20 to 24; the first game is final. Three entries, with different sides in the live game.
   const entries=[['A',44,['home','home']],['B',47,['home','away']],['C',46,['away','home']]].map(([name,guess,picks],id)=>({id,mine:id<2,name,guess,picks}))
   const week=pool({entries});p.say(week)

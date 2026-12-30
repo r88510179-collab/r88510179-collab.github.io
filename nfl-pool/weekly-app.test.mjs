@@ -2869,7 +2869,7 @@ console.log('weekly V1.3 mobile UX regressions passed: the Picks snapshot is the
   const D0='2026-09-27T17:00Z',D1='2026-09-27T20:25Z',D2='2026-09-28T20:05Z',final1=won('DEN','KC','24','17');
   const ask=(v,type,contest)=>{const detail={contest,snapshot:null};v.doc.dispatchEvent({type,detail});return detail.snapshot};
   const page=globalThis.document;delete globalThis.document;
-  const pm=await import('./picks-mobile.js'),hd=await import('./home-dashboard.js'),sr=await import('./share-render.js'),sc=await import('./share-card.js'),rc=await import('./results-card.js');
+  const pm=await import('./picks-mobile.js'),sn=await import('./scene.js'),sr=await import('./share-render.js'),sc=await import('./share-card.js'),rc=await import('./results-card.js');
   globalThis.document=page;
   const OPT={now:Date.now(),href:'https://example.test/nfl-pool/?view=home',timeZone:'America/New_York'};
   const all=[final1,won('BUF','MIA','20','10'),won('SEA','SF','13','30')];
@@ -2896,7 +2896,7 @@ console.log('weekly V1.3 mobile UX regressions passed: the Picks snapshot is the
     week('a game voided beside one being played',[canceled('DEN','KC',D0),live('BUF','MIA',D1),pre('SEA','SF',D2)],{store:voided(voidRow('DEN','KC')),chip:'IN PROGRESS',tone:'ok',title:'Live Standings',playing:'1',kicker:'Tracked entries'})
   ];
   for(const w of WEEKS){
-    const v=await view({weekConfig:cfg,initialScorePayload:{events:w.events},store:w.store}),snap=ask(v,'poolcenter:share','pickem'),chip=hd.contestStatus('pickem',snap,{now:Date.now()});
+    const v=await view({weekConfig:cfg,initialScorePayload:{events:w.events},store:w.store}),snap=ask(v,'poolcenter:share','pickem');
     // The feed line says how fresh the feed is, and that its data can be trusted: never what the games are doing.
     const sync=v.$('sync').textContent;
     assert.match(sync,w.chip==='INCOMPLETE'?/^INCOMPLETE · Updated (?:just now|\d+s ago) · 1 warning$/:/^Updated (?:just now|\d+s ago)$/,`${w.label}: the feed line`);
@@ -2904,11 +2904,20 @@ console.log('weekly V1.3 mobile UX regressions passed: the Picks snapshot is the
     // The Live figure is the games being played, and says the rest apart; the kicker does not name leaders where nothing is graded.
     assert.equal(v.$('liveCount').textContent,w.playing,`${w.label}: the Live figure counts games being played`);
     assert.equal(v.$('leaderKicker').textContent,w.kicker,`${w.label}: the leader's kicker`);
-    // Home and the page's week agree: the chip, the Standings title and the note under the Live figure.
-    assert.deepEqual([chip.label,chip.tone],[w.chip,w.tone],`${w.label}: Home's chip`);
-    assert.equal(hd.standingsTitle(snap),w.title,`${w.label}: the Standings title follows the week`);
-    assert.equal(hd.liveNote(snap),w.note||'',`${w.label}: what the Live figure left out`);
-    assert.equal(hd.sectionSummary('overview',{pickem:snap,survivor:null},{now:Date.now()}).startsWith(`Pick'em ${w.chip} · `),true,`${w.label}: the collapsed summary`);
+    // The page's one status line (scene.js, built from this page's own answers) agrees with the week: the LIVE mark is
+    // there only while a game is really being played, it counts exactly those games, a halted game is said by its own
+    // word and never as live, and a week that has not started or is over is never called in progress. (These held the old
+    // Home's chip, its Standings title and the note under its Live figure to the same facts.)
+    const scene=sn.buildScene({picks:ask(v,'poolcenter:picks','pickem'),share:snap,now:Date.now()}),line=sn.statusText(scene,Date.now());
+    assert.equal(scene.status.mark,w.playing!=='0',`${w.label}: the LIVE mark is shown only while a game is being played`);
+    assert.equal(scene.status.live,Number(w.playing),`${w.label}: the line counts the games being played`);
+    assert.equal(scene.games.filter(g=>g.state==='live').length,Number(w.playing),`${w.label}: only those games are live in the scene`);
+    assert.equal(line.includes(' on · '),w.playing!=='0',`${w.label}: "games on" is said only of games being played: ${line}`);
+    assert.equal(/can’t be checked/.test(line),w.chip==='INCOMPLETE',`${w.label}: a game the page cannot count is said on the line: ${line}`);
+    if(w.note)assert.deepEqual(scene.games.filter(g=>g.state==='stopped').map(g=>g.word),['Suspended'],`${w.label}: a halted game is said by its own word`);
+    if(w.chip==='NOT STARTED')assert.match(line,/^Starts |^Not started/,`${w.label}: a week that has not started says so: ${line}`);
+    if(w.chip==='FINAL')assert.match(line,/^All 3 games are over · updated just now$/,`${w.label}: a finished week says so: ${line}`);
+    assert.doesNotMatch(line,/\b(?:LIVE|IN PROGRESS|revision|feed|slate)\b/i,`${w.label}: the line keeps to plain words: ${line}`);
     // The card says the same: the status it is built with, the stamp and the words that leave with it.
     const built=sc.buildCard('pickem',snap,OPT);assert.equal(built.ok,true,`${w.label}: ${built.reason}`);
     const shared=sr.asShared(built,snap),said=shared.shareText.split('\n')[0];

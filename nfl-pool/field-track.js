@@ -417,7 +417,7 @@ export function raceTrack(doc,{compact=false,focus=()=>{},action=null,motion:sha
   const el=(tag,text,cls)=>{const n=doc.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n}
   const set=(n,s)=>{if(n.textContent!==s)n.textContent=s}
   const root=el('section',null,'rt'+(compact?' rt-mini':'')),head=el('div',null,'rt-head')
-  const title=el(compact?'h3':'h2','The race'),mark=el('span',null,'rt-state'),size=el('span',null,'rt-size')
+  const title=el('h2','The race'),mark=el('span',null,'rt-state'),size=el('span',null,'rt-size')
   const plot=el('div',null,'rt-plot'),first=el('p',null,'rt-first'),finish=el('div',null,'rt-finish'),lanes=el('div',null,'rt-lanes')
   const crowd=el('div',null,'rt-crowd'),canvas=el('canvas'),columns=el('div',null,'rt-cols'),axis=el('p',null,'rt-axis')
   const say=el('p',null,'rt-say'),note=el('p',null,'rt-note'),alt=el('p',null,'pc-sr'),moved=el('p',null,'pc-sr')

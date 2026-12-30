@@ -1,0 +1,112 @@
+// Home: the race (field-board.js draws it into #homeRace), your four, who to root for, what's next and three ways on.
+// What each part says in each state of a week is worked out by the pure functions here from the scene (scene.js); the
+// part at the end writes it into the page, in place, and only while Home is on screen.
+import {el,set,show,cls,attr,keyed,fourList,gameBlock,fillGame,rowFact,screen} from './parts.js?v=1'
+import {listed,whenWords,seasonLead} from './scene.js?v=1'
+
+const many=(n,one,more=one+'s')=>n+' '+(n===1?one:more)
+const NUMBERS=['no','one','two','three','four','five','six','seven','eight','nine']
+const count=n=>NUMBERS[n]??String(n)
+const firstKick=games=>games.map(g=>g.kickoff).filter(k=>Number.isFinite(Date.parse(k))).sort((a,b)=>Date.parse(a)-Date.parse(b))[0]||null
+export const ROOT_MAX=3
+
+// The fact at the right of Your four's head: what the places are made of right now.
+export function fourFact(scene){
+  if(!scene)return''
+  if(!scene.current)return scene.status.kind==='waiting'?'':'last known'
+  if(!scene.model)return scene.counts.done?'final games only':''
+  const s=scene.model.state
+  return s==='pre'?'not started':s==='final'||s==='recorded'?'final':s==='provisional'?'not official yet':s==='delayed'?'last known':'as it stands now'
+}
+// The note under the race: what the picture counts.
+export function raceNote(scene){
+  const s=scene?.model?.state
+  return s==='live'?'Games still being played count as they stand right now.':s==='delayed'?'Scores are old. This is the last known picture, not the current one.':s==='provisional'?'Every game is over, but the result is not official yet.':''
+}
+
+// Who to root for. Games being played come first, large enough to read across a room. Between games it is the next ones your
+// four disagree on, short. After the last final it is how the week ended. A game that is waiting (on hold, not checked) is
+// shown as that and never as live; with old scores nothing is.
+export function rootPlan(scene){
+  if(!scene)return{fact:'',headline:'',says:[],games:[],old:false}
+  const old=!scene.current,g=scene.games,live=g.filter(x=>x.state==='live'),soon=g.filter(x=>x.state==='soon'),waiting=g.filter(x=>x.state==='held'||x.state==='stopped')
+  const says=[]
+  if(live.length||waiting.length){
+    if(old&&live.length)says.push('Scores are not current, so these are the last known and nothing is shown as live.')
+    return{fact:old?'last known':live.length?many(live.length,'game')+' on':many(waiting.length,'game')+' waiting',headline:'',says,games:[...live,...waiting],old}
+  }
+  if(soon.length){
+    const kick=firstKick(soon),at=kick?Date.parse(kick):NaN
+    // The next window: the games that start with the next kickoff (within the same quarter hour).
+    const next=Number.isFinite(at)?soon.filter(x=>Math.abs(Date.parse(x.kickoff)-at)<=15*60000):soon
+    const split=next.filter(x=>x.need.away.length&&x.need.home.length),shown=split.slice(0,ROOT_MAX)
+    if(!split.length)says.push(scene.four.every(e=>e.none)?'None of your four has picks this week.':next.length===1?'Your four are on the same side in the next game.':'Your four are on the same side in the next '+count(next.length)+' games.')
+    else if(split.length>shown.length)says.push('And '+many(split.length-shown.length,'more game')+' at that time where your four differ. Games has them all.')
+    return{fact:kick?'next: '+whenWords(kick):'to come',headline:'',says,games:shown,old:false}
+  }
+  // Every game is over (or called off).
+  const lead=scene.lead,ours=scene.four.filter(e=>e.first).map(e=>e.name),official=!scene.model||scene.model.state==='final'||scene.model.state==='recorded'
+  if(lead)says.push(lead.count===1?lead.names[0]+' finished first at '+lead.record+'.':lead.says+' at '+lead.record+'.')
+  const best=scene.four.find(e=>!e.none&&e.place)
+  if(best&&!best.first)says.push('Your best: '+listed(scene.four.filter(e=>!e.none&&e.place===best.place&&e.record===best.record).map(e=>e.name))+', '+best.place+(best.record?' at '+best.record:'')+'.')
+  if(!official)says.push('This is not official yet.')
+  if(!says.length)says.push('Every game is over.')
+  return{fact:g.length===1?'over':'all '+g.length+' over',headline:ours.length&&official?listed(ours)+' finished first':'',says,games:[],old:false}
+}
+
+// What's next: the week as a row of squares (done, on now, waiting, to come), and in a sentence or two what is left and how a
+// tie on wins is settled.
+export function nextPlan(scene){
+  if(!scene)return{squares:[],count:'',says:[]}
+  const g=scene.games,c=scene.counts,says=[],soon=g.filter(x=>x.state==='soon'),kick=firstKick(soon)
+  if(c.done===c.total)says.push('Every game is over.')
+  else if(c.live&&!c.soon&&!c.waiting)says.push(c.live===1?'The last game finishes the week.':'The last '+count(c.live)+' games finish the week.')
+  else if(!c.done&&!c.live&&c.soon===c.total)says.push((c.total===1?'The game is':'All '+c.total+' games are')+' still to come.'+(kick?' First game: '+whenWords(kick)+'.':''))
+  else{
+    if(c.soon)says.push(many(c.soon,'game')+(c.soon===1?' is':' are')+' still to come'+(kick?', next '+whenWords(kick):'')+'.')
+    if(c.waiting)says.push(many(c.waiting,'game')+(c.waiting===1?' is':' are')+' waiting and '+(c.waiting===1?'counts':'count')+' for nobody yet.')
+  }
+  const tb=scene.tiebreak
+  if(tb)says.push(tb.state==='void'?tb.says[0]:'A tie on wins goes to the closest guess at the '+tb.match+' total'+(tb.state==='live'&&tb.total!=null?': '+many(tb.total,'point')+' so far.':tb.state==='final'&&tb.total!=null?', which was '+tb.total+'.':'.'))
+  return{squares:g.map(x=>x.state==='live'&&scene.current?'live':x.state==='final'||x.state==='tie'||x.state==='void'?'done':x.state==='soon'?'soon':'waiting'),count:c.done+' of '+c.total+' done',says}
+}
+
+// ---- The page part.
+function boot(){
+  const $=id=>document.getElementById(id)
+  if(!$('homeFour'))return
+  let summary=null
+  const seasonRow=()=>rowFact(document.querySelector('[data-row="home-season"]'),{right:seasonLead(summary)})
+  document.addEventListener('poolcenter:seasonrecord',event=>{summary=event.detail??null;seasonRow()})
+  const asked={summary:null};document.dispatchEvent(new CustomEvent('poolcenter:seasonrecord-ask',{detail:asked}));summary=asked.summary
+  screen('home',scene=>{
+    // The race itself is field-board.js's; here only what stands in for it when there is none, and the note under it.
+    set($('homeWait'),scene&&!scene.model?scene.withheld:'');show($('homeWait'),!!scene&&!scene.model)
+    set($('homeRaceNote'),raceNote(scene));show($('homeRaceNote'),!!raceNote(scene))
+    // Your four.
+    set($('homeFourFact'),fourFact(scene))
+    if(scene)fourList($('homeFour'),scene)
+    show($('homeFourWait'),!scene)
+    // Who to root for.
+    const root=rootPlan(scene)
+    set($('homeRootFact'),root.fact)
+    set($('homeRootHead'),root.headline);show($('homeRootHead'),!!root.headline)
+    keyed($('homeRoot'),root.games,g=>g.index,()=>gameBlock(),(node,g)=>fillGame(node,g,{old:root.old}))
+    keyed($('homeRootSays'),root.says,(s,i)=>i,()=>el('p'),(p,s)=>set(p,s))
+    // The one sentence about the last games, and the way to try the others.
+    const best=scene&&scene.open.length?scene.best():null,why=scene&&scene.open.length&&scene.model&&scene.withheld&&scene.counts.done+scene.counts.live>0?scene.withheld:''
+    set($('homeBestText'),best?best.text:why);show($('homeBest'),!!(best||why));show($('homeBestLink'),!!best)
+    cls($('homeBest'),'is-quiet',!best)
+    // What's next.
+    const next=nextPlan(scene)
+    keyed($('homeNextBar'),next.squares,(s,i)=>i,()=>el('i'),(node,s)=>attr(node,'data-state',s))
+    set($('homeNextCount'),next.count)
+    keyed($('homeNextSays'),next.says,(s,i)=>i,()=>el('p'),(p,s)=>set(p,s))
+    attr($('homeNextBar'),'aria-label',next.count)
+    // The ways on.
+    seasonRow()
+    rowFact(document.querySelector('[data-row="home-alerts"]'),{right:scene?.sheet.news||''})
+    rowFact(document.querySelector('[data-row="home-survivor"]'),{right:document.body.dataset.survivorArchived==='true'?'Over for your group':''})
+  })
+}
+if(typeof document!=='undefined'&&typeof document.getElementById==='function')boot()

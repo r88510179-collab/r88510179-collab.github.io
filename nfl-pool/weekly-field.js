@@ -1,15 +1,19 @@
 // The full-field board: one event from weekly-app.js, one pure projection, one drawing. Nothing here grades, ranks or records an
-// official result, and nothing is sent anywhere. The drawing is the race on Standings, the same race small on Home, the strip
-// above every Pick'em page and the list of every entry (field-board.js).
+// official result, and nothing is sent anywhere. The drawing is the race on Standings, the same race small on Home and the list
+// of every entry (field-board.js). The same projection, with the engine's other answers, is the scene every screen reads
+// (scene.js): it is built here after each answer and told with one event, poolcenter:scene, when its content changed.
 import {fieldRace} from './field-race.js?v=2'
-import {fieldBoard} from './field-board.js?v=2'
+import {fieldBoard} from './field-board.js?v=3'
+import {raceGames} from './field-track.js?v=2'
+import {buildScene,FRESH} from './scene.js?v=1'
 import {scoreChannel} from './score-channel.js?v=1'
 // The public score channel both pool apps can share. It has no address in this release, so no connection is ever opened and the
 // board follows the protected score feed alone. An address that cannot be used is the same as none: the board never waits for it.
 const SCORE_CHANNEL_URL=''
-const FRESH=30000
-const render=fieldBoard(document.getElementById('overallField'),document.getElementById('overallLead'),'Group',document.getElementById('homeRace'))
-let pool=null,shared=null,slate='',leave=()=>{},expiry
+const mount=id=>document.getElementById(id)
+// A page without the race's places (a test page, an old cached page) still gets the scene.
+const render=mount('standRace')&&mount('everyEntry')?fieldBoard({race:mount('standRace'),list:mount('everyEntry'),home:mount('homeRace'),group:'Your four'}):()=>{}
+let pool=null,shared=null,slate='',leave=()=>{},expiry,scene=null,sceneExpiry
 
 // The channel is told which public games to match and nothing else, and only while one is left to decide. A published week keeps
 // no kickoff time, so none is compared.
@@ -40,15 +44,39 @@ function overlay(facts,fed){
 }
 function draw(){
   clearTimeout(expiry)
-  if(!pool)return render(null)
+  if(!pool){render(null);publish(null,null);return}
   const facts=shared?.data,left=pool.fed?Date.parse(pool.stamp)+FRESH-Date.now():0,fed=left>0
   // Old before anything is drawn from it, whichever source it came from.
   if(fed)expiry=setTimeout(draw,left)
   // The channel while it is current; otherwise whichever source spoke last.
   const channel=facts&&(!shared.stale||!fed&&!(Date.parse(facts.fetchedAt)<=Date.parse(pool.stamp)))
   const race=channel?{...pool,...overlay(facts,fed),delayed:!pool.settled||shared.stale}:{...pool,delayed:!pool.settled||!fed}
-  render(fieldRace(race),undefined,{games:race.games,whatIf:what(race)})
+  const model=fieldRace(race)
+  // Before the first game the sentence under the race says when it starts (field-track.js works that out of the games).
+  render(model,{games:race.games,whatIf:what(race),kick:model?.state==='pre'?raceGames(model,race.games).kick:''})
+  publish(race,model)
 }
+// The scene: the engine's answers and this projection as what the screens say. The engine answers each question at once and
+// from the state it has just drawn, so nothing is fetched or graded for it. It is told only when what a screen shows changed;
+// a screen that starts late asks. Scores that stop arriving make it old by the clock alone, so it is looked at again then.
+const ask=(type,detail)=>{document.dispatchEvent(new CustomEvent(type,{detail}));return detail}
+function publish(race,model){
+  clearTimeout(sceneExpiry)
+  if(typeof document.dispatchEvent!=='function')return
+  let next=scene
+  try{
+    next=buildScene({field:pool,race,model,picks:ask('poolcenter:picks',{contest:'pickem',snapshot:null}).snapshot,share:ask('poolcenter:share',{contest:'pickem',snapshot:null}).snapshot,
+      season:ask('poolcenter:season',{op:'state',result:null}).result,rules:ask('poolcenter:rules',{contest:'pickem',snapshot:null}).snapshot,page:ask('poolcenter:page',{page:null}).page,
+      paused:document.body?.dataset?.view==='survivor',now:Date.now()},scene)
+  }catch(error){console.warn('The scene could not be built:',error?.message??error);next=null}
+  const left=next?.stamp?Date.parse(next.stamp)+FRESH-Date.now():0
+  if(left>0)sceneExpiry=setTimeout(draw,left+50)
+  if(next===scene)return
+  scene=next;document.dispatchEvent(new CustomEvent('poolcenter:scene',{detail:scene}))
+}
+document.addEventListener('poolcenter:scene-ask',event=>{if(event?.detail)event.detail.scene=scene})
+// Survivor taking the page, or giving it back, changes what the status line says and nothing else.
+document.addEventListener('poolcenter:viewchange',({detail})=>{if(detail?.view==='survivor'||detail?.previous==='survivor')draw()})
 // "And if this game ended that way?" is the same projection asked again: the same entries and games with that one game over and
 // won by that side, every other game as it stands. Only places and wins behind are read from the answer, so its paths to first
 // are left out. The tiebreak game's own result is asked without its total, which nobody can know: equal records then share a
