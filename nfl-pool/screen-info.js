@@ -5,7 +5,7 @@
 // in place, only while its screen is on, and only what changed. Alerts and Share a picture are drawn by their own modules
 // (pool-alerts.mjs, push-client.mjs, share-ui.js) into the markup of index.html.
 import {el,set,show,attr,cls,keyed,plate,rowFact,screen,currentView,bootFailed} from './parts.js?v=1'
-import {listed,shortName} from './scene.js?v=1'
+import {listed,shortName,dayWords} from './scene.js?v=1'
 import {ordinal} from './field-track.js?v=2'
 import {insightsModel} from './insights.js?v=2'
 
@@ -94,6 +94,10 @@ export const survivorRowSub=()=>survivorSub(askSurvivor(),document.body.dataset.
 // ---- Rules and rulings. answer is the poolcenter:rules answer of one contest; the model in it is contest-rulings.js's
 // own (rulesModel), with the organizer's public notes. Its words are kept; three of them are said the page's way.
 const RULING_WORD={APPLIED:'In force',HOLD:'On hold',WITHDRAWN:'Withdrawn','UNDER REVIEW':'Being checked'}
+// What was recorded about a game, without the score source's own codes: its status as a word, and no event number.
+export const plainEvidence=text=>plainRuling(text).replace(/\s*\u00b7\s*event\s+\d+/gi,'').replace(/\bSTATUS_([A-Z_]+)\b/g,(all,word)=>'listed as '+word.toLowerCase().replace(/_/g,' '))
+// A ruling's day as on the rest of the page ("Dec 4"). A date without a time is that calendar day wherever the phone is.
+export const rulingDay=date=>{const s=String(date??'');return(/^\d{4}-\d{2}-\d{2}$/.test(s)?dayWords(s+'T12:00:00Z',{timeZone:'UTC'}):dayWords(s))||s}
 export const plainRuling=text=>String(text??'').replace(/policy revision (\d+)/gi,'version $1 of the rules').replace(/^UNDER REVIEW: /,'Being checked: ').replace(/^Recorded incident: ABSENT FROM WEEK (\d+) FEED/,'Recorded: not in the Week $1 scores')
   .replace(/^Recorded incident: /,'Recorded: ').replace(/\bthe NFL feed\b/g,'the NFL scores').replace(/\bfeed\b/gi,'scores').replace(/\s@\s/g,' at ').replace(/\bcommissioner(?=\b)/g,'organizer').replace(/\bCommissioner\b/g,'Organizer')
 // What to write for one contest: [{key, kind: 'says'|'quiet'|'fact'|'head'|'line', text, label}] in order, and the fact for the head.
@@ -115,8 +119,8 @@ export function rulesPlan(answer){
     const key='r'+i+'|'+(x.key??'')
     items.push({key,kind:'head',text:'Week '+x.week+' \u00b7 '+plainRuling(x.matchup),label:RULING_WORD[x.status]||'On hold'},{key:key+'d',kind:'line',text:plainRuling(x.detail)})
     if(x.review)items.push({key:key+'v',kind:'line',text:plainRuling(x.review)})
-    if(x.evidence)items.push({key:key+'e',kind:'quiet',text:plainRuling(x.evidence)+'.'})
-    x.history.forEach((h,j)=>items.push({key:key+'h'+j,kind:'quiet',text:[plainRuling(h.label),h.date,h.note].filter(Boolean).join(' \u00b7 ')}))
+    if(x.evidence)items.push({key:key+'e',kind:'quiet',text:plainEvidence(x.evidence)+'.'})
+    x.history.forEach((h,j)=>items.push({key:key+'h'+j,kind:'quiet',text:[plainRuling(h.label),rulingDay(h.date),h.note].filter(Boolean).join(' \u00b7 ')}))
   })
   return{fact:n?n+(n===1?' ruling':' rulings'):'No rulings',items}
 }

@@ -352,7 +352,7 @@ test('Rules and rulings in plain words: the rule, each ruling and where it stand
   assert.equal(plan.items.find(x=>x.key==='history').text,'How the rule changed: Advance, team used from Week 1, then Void the game from Week 9.')
   assert.deepEqual(plan.items.filter(x=>x.kind==='head').map(x=>[x.text,x.label]),[['Week 13 \u00b7 BUF at CIN','In force'],['Week 13 \u00b7 DET at CHI','Being checked'],['Week 13 \u00b7 BUF at CIN','On hold'],['Week 13 \u00b7 BUF at CIN','Withdrawn']])
   const said=plan.items.map(x=>x.text+' '+(x.label||'')).join('\n')
-  assert.match(said,/The game is void: it counts for no entry\. Applied by organizer ruling under version 2 of the rules\./);assert.match(said,/Being checked: the scores now lists DET at CHI as final/);assert.match(said,/Recorded: not in the Week 13 scores · organizer attestation\./);assert.match(said,/Ruled void · 2026-12-04 · Stadium closed\./)
+  assert.match(said,/The game is void: it counts for no entry\. Applied by organizer ruling under version 2 of the rules\./);assert.match(said,/Being checked: the scores now lists DET at CHI as final/);assert.match(said,/Recorded: not in the Week 13 scores · organizer attestation\./);assert.match(said,/Ruled void · Dec 4 · Stadium closed\./);assert.match(said,/Recorded: listed as postponed\./);assert.doesNotMatch(said,/STATUS_|event 4\d+|\d{4}-\d{2}-\d{2}/,'no code of the score source, no event number, no machine date')
   assert.equal(/revision|\bfeed\b|UNDER REVIEW|APPLIED|\bHOLD\b|WITHDRAWN| @ |ommissioner|\u2014/.test(said),false,'none of the old words')
   assert.equal(plainRuling(null),'');assert.equal(new Set(plan.items.map(x=>x.kind+'|'+x.key)).size,plan.items.length,'every line has its own key')
 })

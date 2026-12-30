@@ -45,7 +45,7 @@
 
 /* ---- Page */
 html{background:var(--pc-bg)}
-body{background:var(--pc-bg);color:var(--pc-ink);font-family:var(--pc-text);font-size:15px;line-height:1.45;font-variant-numeric:tabular-nums lining-nums;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%;text-size-adjust:100%;padding-bottom:calc(60px + env(safe-area-inset-bottom))}
+body{background:var(--pc-bg);color:var(--pc-ink);font-family:var(--pc-text);font-size:15px;font-weight:500;line-height:1.45;font-variant-numeric:tabular-nums lining-nums;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%;text-size-adjust:100%;padding-bottom:calc(60px + env(safe-area-inset-bottom))}
 body:before{display:none}
 .app-shell{width:min(720px,100%);padding:0 var(--pc-gutter) 24px}
 :is(a,button,summary,select,input,textarea,[tabindex]):focus-visible{outline:2px solid var(--pc-focus)!important;outline-offset:2px!important}

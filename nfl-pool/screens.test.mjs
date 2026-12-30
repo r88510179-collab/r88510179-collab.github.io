@@ -257,3 +257,32 @@ test('nothing a screen writes is markup: every word goes in as text, and a name 
   const p=await page('home');p.tell(sceneOf(week({field:0,others:[{name:'field-0001',picks:['DET','NYG','HOU','TEN'],guess:47}],four:{'<img src=x onerror=1>':['DET','NYG','IND','JAX',45],B:['CHI','DAL','HOU','TEN',40]}})))
   assert.equal(p.$('homeFour').children[1].children[0].textContent,'<img src=x onerror=1>');assert.equal(p.doc.querySelectorAll('img').length,0)
 })
+
+// ---- What the layout review found, held as rules. Nobody here can see a browser, so each is the arithmetic of the sheet:
+// widths from the typefaces' own tables (parts.js), sizes from screens.css, at the widths the owner's phone can report.
+const sheet=read('screens.css'),systemSheet=read('pool-center.css')
+const ruleOf=(css,selector)=>{const at=css.indexOf('\n'+selector+'{');assert(at>=0,selector);return css.slice(at+selector.length+2,css.indexOf('}',at))}
+test('layout: a section head keeps its heading on one line, a game keeps its scores in a column, Your four keeps its line, and text has the weight of the pictures',async()=>{
+  const {gothicWidth,plateWidth}=await import('./parts.js')
+  // Running text is 500, as every sentence of the approved pictures is drawn.
+  assert.match(ruleOf(systemSheet,'body'),/;font-size:15px;font-weight:500;line-height:1\.45;/)
+  // A heading never shrinks or breaks; the quiet fact beside it is what wraps.
+  assert.match(ruleOf(sheet,'.sc-sec-head :is(h1,h2)'),/^flex:0 0 auto;max-width:100%;margin:0;font:400 24px\/1\.1 /);assert.match(ruleOf(sheet,'.sc-fact'),/^flex:0 1 auto;min-width:0;/)
+  assert.equal(/\.sc-page-head/.test(sheet+html),false,'a rule for a head no page has is gone')
+  // Scores line up from one game to the next: each team stands in a column as wide as the widest code (WAS, WSH), at both sizes.
+  const widest=size=>Math.max(...['WAS','WSH','MIN','NYG','HOU'].map(code=>gothicWidth(code,size,.01)))
+  assert.match(ruleOf(sheet,'.sc-team'),/^min-width:44px;font:400 30px\/1 /);assert(widest(30)<=44,String(widest(30)));assert.match(sheet,/\n  \.sc-game\.is-big \.sc-team\{min-width:52px;font-size:34px\}\n/);assert(widest(34)<=52)
+  assert.equal(ruleOf(sheet,'.sc-game-top>.sc-team:last-child'),'text-align:right')
+  // Your four on a small phone: the longest plate (THADDEUS at 18px) fits the narrower name column.
+  assert.match(sheet,/\n@media\(max-width:399px\)\{\.sc-four\{grid-template-columns:76px minmax\(0,1fr\) auto\}\.sc-four>\.sc-plate\{max-width:70px\}\}\n/);assert(plateWidth('Thaddeus',18,6)<=70)
+  // The tiebreak line cuts nothing: a label at an end may reach into the gutter.
+  assert.doesNotMatch(ruleOf(sheet,'.sc-tb'),/overflow/)
+  // Field Report: a column's heading stands over its numbers. Season: every plate starts 6px after its line.
+  assert.match(sheet,/\n\.sc-grain td,\.sc-if-table td,\.sc-grain thead th:not\(:first-child\),\.sc-if-table thead th:not\(:first-child\)\{padding-left:10px;text-align:right\}\n/)
+  assert.match(ruleOf(sheet,'.se-ends .sc-plate'),/^position:absolute;left:6px;/);assert.match(read('screen-season.js'),/gutter:Math\.max\(\.\.\.ends\.map\(e=>e\.width\)\)\+6,/,'and the gutter has those 6px')
+  // What if: with a few games the line of what is picked stands after the switches; with many it stays in sight where it is.
+  assert.equal(ruleOf(sheet,'#whatifBody'),'display:flex;flex-direction:column');assert.equal(ruleOf(sheet,'.wi-bar:not(.is-sticky)'),'order:2;margin:0;border-top:0')
+  // Loading: Your four has its room (a 47px head, the gold line of 44px and four rows of 60px) on Home and on Standings.
+  assert.equal(ruleOf(sheet,'body[data-pool-state="loading"] [data-dash-section="four"]'),'min-height:'+(3+44+44+4*60)+'px');assert.equal(ruleOf(sheet,'body[data-pool-state="loading"] #standFour:empty'),'display:block;min-height:'+(44+4*60)+'px')
+  assert.match(ruleOf(sheet,'.sc-four'),/;min-height:60px;/);assert.match(ruleOf(sheet,'.sc-four.is-lead'),/^min-height:44px;/)
+})

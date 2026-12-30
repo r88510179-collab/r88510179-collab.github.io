@@ -37,9 +37,8 @@
 /* A section: a heavy rule, the heading at the left and one quiet fact at the right. No box. */
 .sc-sec{margin:0 0 26px;border-top:3px solid var(--pc-rule)}
 .sc-sec-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;min-height:44px;padding:9px 0 3px}
-.sc-sec-head :is(h1,h2){margin:0;font:400 24px/1.1 var(--pc-display);letter-spacing:.015em;text-transform:uppercase}
-.sc-page-head{border-top:3px solid var(--pc-rule)}
-.sc-fact{color:var(--pc-ink-3);font-size:12px;line-height:1.3;text-align:right}
+.sc-sec-head :is(h1,h2){flex:0 0 auto;max-width:100%;margin:0;font:400 24px/1.1 var(--pc-display);letter-spacing:.015em;text-transform:uppercase}
+.sc-fact{flex:0 1 auto;min-width:0;color:var(--pc-ink-3);font-size:12px;line-height:1.3;text-align:right}
 .sc-lede{margin:0 0 12px;color:var(--pc-ink-2);font-size:13px;line-height:1.45}
 .sc-note{margin:6px 0 0;color:var(--pc-ink-3);font-size:12px;line-height:1.45}
 .sc-foot{margin:14px 0 0}
@@ -116,13 +115,17 @@
 .sc-four.is-lead>.sc-tag{justify-self:start}
 .sc-four-name{min-width:0;overflow:hidden;font-size:15px;font-weight:700;text-overflow:ellipsis;white-space:nowrap}
 .sc-four.is-gold :is(.sc-four-place,.sc-four-rec,.sc-four-name){color:var(--ff-gold)}
-/* A game: the two teams at the edges with the score beside each, what it is doing in a tag between them, and under them who
+/* A small phone gives the name less room (the longest plate is 66px), so the line under the place stays one line. */
+@media(max-width:399px){.sc-four{grid-template-columns:76px minmax(0,1fr) auto}.sc-four>.sc-plate{max-width:70px}}
+/* A game: the two teams at the edges, each in a column as wide as the widest code so that the scores of one game stand
+   under those of the last, with the score beside each, what it is doing in a tag between them, and under them who
    of the four needs which side. A game being played has the accent rule over it; any other has a hairline. */
 .sc-games:empty{display:none}
 .sc-game{margin:0 0 6px;padding:0 0 14px;border-top:1px solid var(--pc-hair)}
 .sc-game.is-live{border-top:3px solid var(--pc-accent)}
 .sc-game-top{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto auto;align-items:baseline;column-gap:10px;padding-top:12px}
-.sc-team{font:400 30px/1 var(--pc-display);letter-spacing:.01em}
+.sc-team{min-width:44px;font:400 30px/1 var(--pc-display);letter-spacing:.01em}
+.sc-game-top>.sc-team:last-child{text-align:right}
 .sc-score{min-width:1ch;font:400 40px/1 var(--pc-display)}
 .sc-score.is-behind{color:var(--pc-ink-2)}
 .sc-score:empty{min-width:0}
@@ -147,6 +150,8 @@
 
 /* ==== Home ==== */
 .sc-home{display:flex;flex-direction:column}
+/* While the week loads Your four keeps the room of its head, the gold line and four rows, so what follows arrives in place. */
+body[data-pool-state="loading"] [data-dash-section="four"]{min-height:331px}
 [data-dash-off]{display:none!important}
 /* The race has its own head (field-track.js), under the same heavy rule as every section. */
 .sc-sec-race{margin-bottom:22px}
@@ -165,9 +170,11 @@
 
 /* ==== Standings ==== */
 #standRace{margin-bottom:10px}
+body[data-pool-state="loading"] #standFour:empty{display:block;min-height:284px}
 /* The tiebreak: a line of guesses. Plates stand over it at their number, the leader's guess over them in gold, the total
-   under it. screen-standings.js gives each its place in pixels and the box its height; nothing here moves. */
-.sc-tb{position:relative;margin:6px 0 4px;overflow:hidden}
+   under it. screen-standings.js gives each its place in pixels and the box its height; nothing here moves. A label at either end of
+   the line may reach a few pixels into the page's gutter; it is never cut. */
+.sc-tb{position:relative;margin:6px 0 4px}
 .sc-tb[hidden]{display:none}
 .sc-tb-axis{position:absolute;left:0;right:0;bottom:44px;height:2px;background:var(--pc-rule)}
 .sc-tb-plate{position:absolute;height:22px;padding:0 6px;font-size:15px}
@@ -193,7 +200,7 @@
    track, the away side's share filled from the left and a mark where the two meet. The numbers stand under it as words. */
 .gm-top .sc-game{margin:0;padding-bottom:2px;cursor:pointer}
 @media(min-width:360px){
-  .sc-game.is-big .sc-team{font-size:34px}
+  .sc-game.is-big .sc-team{min-width:52px;font-size:34px}
   .sc-game.is-big .sc-score{font-size:52px}
 }
 .gm-share{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:9px 12px;margin-top:12px;color:var(--pc-ink-2);font-size:12px;line-height:1.3}
@@ -252,13 +259,14 @@
 .pk-key .gm-mark{width:12px;height:14px}
 .pk-swatch{box-sizing:border-box;flex:none;width:14px;height:14px;border:1.5px solid var(--pc-accent)}
 /* One table. Its columns are fixed, so nothing in a cell can widen the page: the game takes what the four picks (40px
-   each, 50px from 400px) and the last column (the pool or the chosen entry: 64px, then 68px) leave. Under 400px a game's
-   two sides stand one over the other; from there they stand side by side as drawn. */
+   each, 50px from 412px) and the last column (the pool or the chosen entry: 66px, then 68px) leave. A game's two sides
+   stand side by side wherever that column holds them both (from 370px: 384 and 412 are), and one over the other on a
+   smaller phone. A side is 55px, so two fit the 112px of the picture with the hairline the column shares. */
 .pk{width:100%;border-collapse:collapse;table-layout:fixed}
 .pk :is(th,td){padding:0;border:0;border-bottom:1px solid var(--pc-hair);background:none;font:500 12px/1.3 var(--pc-text);letter-spacing:0;text-align:center;text-transform:none;white-space:normal;vertical-align:middle;overflow-wrap:anywhere}
 .pk thead :is(th,td){padding:4px 0 6px;border-bottom:0;vertical-align:bottom}
 .pk-col{width:40px}
-.pk-last{width:64px}
+.pk-last{width:66px}
 .pk tr>:is(th,td)+.pk-last,.pk tr>th:first-child+:is(th,td){border-left:1px solid var(--pc-hair)}
 .pk .pk-corner{text-align:left}
 .pk-corner small,.pk-col small{display:block;min-height:16px;margin-top:5px;color:var(--pc-ink-2);font-size:12px;font-weight:700;line-height:16px}
@@ -275,11 +283,11 @@
 .pk-band td{height:24px;padding:0 8px;border-bottom:0;background:var(--pc-sunken);color:var(--pc-ink-2);font:700 11px/1.2 var(--pc-text);letter-spacing:.08em;text-align:left;text-transform:uppercase}
 .pk-band.is-live td{background:var(--pc-accent);color:var(--pc-on-accent)}
 /* A game: the row's header is one button, the two sides with their scores, the side in front in full ink. */
-.pk-game button{display:flex;flex-direction:column;justify-content:center;gap:1px;width:100%;min-height:44px;padding:4px 0;border:0;border-radius:0;background:none;color:var(--pc-ink);font:inherit;letter-spacing:normal;text-align:left;text-transform:none;cursor:pointer}
-.pk-side{display:flex;align-items:baseline;color:var(--pc-ink-3);font:400 18px/1 var(--pc-display);letter-spacing:.01em}
+.pk-game button{display:flex;flex-wrap:wrap;align-content:center;align-items:baseline;gap:3px 0;width:100%;min-height:44px;padding:4px 0;border:0;border-radius:0;background:none;color:var(--pc-ink);font:inherit;letter-spacing:normal;text-align:left;text-transform:none;cursor:pointer}
+.pk-side{display:flex;align-items:baseline;width:55px;color:var(--pc-ink-3);font:400 18px/1 var(--pc-display);letter-spacing:.01em}
 .pk-side b{flex:none;width:27px;font-weight:400}
 .pk-game button[data-lead="away"] .pk-side:first-child,.pk-game button[data-lead="home"] .pk-side:nth-child(2),.pk-game button[data-lead="none"] .pk-side{color:var(--pc-ink)}
-.pk-game small{color:var(--pc-ink-3);font:500 11px/1.25 var(--pc-text)}
+.pk-game small{flex-basis:100%;color:var(--pc-ink-3);font:500 11px/1.25 var(--pc-text)}
 .pk-game small:empty{display:none}
 /* A pick: the team in the gothic. Right is green with a tick, wrong is red, struck out, with a cross. While its game is
    played it stands in a box: filled when that side is in front, open when it is behind, quiet when the score is level. */
@@ -303,13 +311,10 @@
 .pk-sum td.pk-fact{color:var(--pc-ink-2);font:600 12px/1.3 var(--pc-text)}
 .pk tfoot tr:last-child>*{border-bottom:2px solid var(--pc-rule)}
 [data-view-panel="picks"]>.sc-rows{margin-top:-18px;border-top:0}
-@media(min-width:400px){
+@media(min-width:412px){
   .pk-seg button{font-size:19px}
   .pk-col{width:50px}
   .pk-last{width:68px}
-  .pk-game button{flex-direction:row;flex-wrap:wrap;align-content:center;align-items:baseline;gap:3px 0}
-  .pk-side{width:56px}
-  .pk-game small{flex-basis:100%}
   .pk-pick:is([data-kind="ahead"],[data-kind="behind"],[data-kind="level"]){width:38px}
   .pk-sum th{letter-spacing:.06em}
 }
@@ -343,6 +348,10 @@
 .wi-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px;margin:0 0 12px;padding:5px 0;border-top:1px solid var(--pc-hair);border-bottom:1px solid var(--pc-hair);background:var(--pc-bg)}
 .wi-bar[hidden]{display:none}
 .wi-bar.is-sticky{position:sticky;top:0;z-index:2}
+/* With a few games the line stands after the switches, so the first switch follows the instruction as drawn; with many
+   it stays where it is and in sight. It never changes place under a finger: a visit is one or the other. */
+#whatifBody{display:flex;flex-direction:column}
+.wi-bar:not(.is-sticky){order:2;margin:0;border-top:0}
 .wi-bar p{flex:1 1 auto;min-width:0;margin:0;font-size:13px;font-weight:600;line-height:1.35}
 .wi-bar p:not(.is-gold){color:var(--pc-ink-2)}
 .wi-bar .sc-btn{flex:none}
@@ -417,7 +426,7 @@
 .se-x{position:absolute;top:100%;left:0;right:0;height:26px}
 .se-x span{position:absolute;top:8px;width:36px;margin-left:-18px;color:var(--pc-ink-3);font-size:11px;font-weight:500;line-height:14px;text-align:center}
 .se-ends{position:absolute;top:12px;right:0;height:132px}
-.se-ends .sc-plate{position:absolute;right:0;height:20px;padding:0 5px;font-size:13px}
+.se-ends .sc-plate{position:absolute;left:6px;height:20px;padding:0 5px;font-size:13px}
 /* Week by week: a table, one column a week. The best of a week is an ink box; the week being played has the accent under it. */
 .se-grid{width:100%;margin:0 0 6px;table-layout:fixed;border-collapse:collapse}
 .se-grid+.se-grid{margin-top:14px}
@@ -449,7 +458,7 @@
 /* With the pool or against it, and what an open game would do: plain tables whose words may wrap. */
 .sc-grain :is(th,td),.sc-if-table :is(th,td){white-space:normal;vertical-align:top}
 .sc-grain :is(td,th):last-child,.sc-if-table :is(td,th):last-child{white-space:normal}
-.sc-grain td,.sc-if-table td{padding-left:10px;text-align:right}
+.sc-grain td,.sc-if-table td,.sc-grain thead th:not(:first-child),.sc-if-table thead th:not(:first-child){padding-left:10px;text-align:right}
 .sc-grain tbody th small,.sc-if-table tbody th small{display:block;margin-top:2px;color:var(--pc-ink-3);font-size:12px;font-weight:500}
 .sc-if{padding:12px 0 6px;border-top:1px solid var(--pc-hair)}
 .sc-if h3{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 12px;margin:0}

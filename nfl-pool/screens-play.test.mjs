@@ -119,6 +119,9 @@ test('Games when something cannot be verified: old scores, a game on hold, a hal
   assert.deepEqual(bigOf(p).map(g=>[g.className,g.getAttribute('aria-label'),g.querySelector('.sc-tag').className]),[['sc-game is-big','HOU at IND, 14 to 10, Last known','sc-tag is-quiet'],['sc-game is-big','JAX at TEN, 20 to 24, Last known','sc-tag is-quiet']])
   assert.deepEqual([p.seen('gamesBestText'),p.$('gamesBestLink').hidden,p.$('gamesBest').className],['What can still happen is not said while scores are old.',true,'sc-best is-quiet'],'no paths to first while scores are old, and no way into What if from here')
   assert.doesNotMatch(panel.seen.replace(/not shown as live|nothing is shown as live/g,''),/\blive\b/i)
+  // Old scores between two windows: the page cannot know that nothing is on, so it does not say so. It says what it last knew.
+  p.tell(week({...chase,games:[GAMES[0],GAMES[1],soon(GAMES[2]),soon(GAMES[3])],stamp:iso(NOW-5*60000),fed:false}))
+  assert.deepEqual([p.seen('gamesSays'),p.$('gamesLive').hidden,p.$('gamesNote').hidden],['Scores are not current, so this is the last known. A game may have started since. Next on the sheet: Sun 8:20 PM.',true,true]);assert.doesNotMatch(panel.seen,/No game is being played/)
   // A game on hold while another is played: the one being played first, live; the held one as that, with its last score.
   p.tell(week({...chase,games:game(2,{state:'hold'})}))
   assert.deepEqual([p.seen('gamesTitle'),p.$('gamesLive').hidden,p.seen('gamesSays')],['On now',false,'1 game is waiting and counts for nobody yet.'])
@@ -387,11 +390,16 @@ test('the Picks table fits a 320px phone without scrolling sideways: fixed colum
   // 320px wide, 16px each side: 288px. Four picks and the last column are fixed; the game has the rest, with its two sides
   // one over the other: a team code (22.1px for the widest, WSH, at 18px) in its 27px place and a two-digit score (12.6px).
   const narrow={pick:px('\n.pk-col'),last:px('\n.pk-last')},game=288-4*narrow.pick-narrow.last
-  assert.deepEqual([narrow,game],[{pick:40,last:64},64]);assert(game>=27+12.6,'the stacked game fits its column')
-  assert(narrow.pick>=36+2,'a boxed pick (36px) and a struck-out team with its cross (22.1 + 2 + 12) fit theirs');assert(narrow.last>=62.4,'"most picked" (62.4px at 11px) and "THE POOL" (60.2px) fit the last column')
-  // From 400px (368px of page) the sides stand side by side as drawn: 2 x 56px, with 50px picks and a 68px last column.
-  const wide={pick:px('.pk-col','@media(min-width:400px){\n  .pk-seg'),last:px('.pk-last','@media(min-width:400px){\n  .pk-seg'),side:px('.pk-side','@media(min-width:400px){\n  .pk-seg')}
-  assert.deepEqual(wide,{pick:50,last:68,side:56});assert(400-32-4*wide.pick-wide.last>=2*wide.side-17,'at 400px the two sides (56px and 39px of ink) fit beside each other');assert.equal(412-32-4*wide.pick-wide.last,112,'and at 412px the game has the 112px of the approved picture')
+  assert.deepEqual([narrow,game],[{pick:40,last:66},62]);assert(game>=27+12.6,'the stacked game fits its column')
+  assert(narrow.pick>=36+2,'a boxed pick (36px) and a struck-out team with its cross (22.1 + 2 + 12) fit theirs');assert(narrow.last-1>=62.4,'"most picked" (62.4px at 11px) and "THE POOL" (60.2px) fit the last column, beside its hairline')
+  // The two sides are boxes of 55px that wrap by themselves: side by side wherever the game's column holds both with the
+  // hairline it shares (111px), one over the other where it does not. So 384px and 412px look like the approved picture,
+  // 360px and 320px are stacked, and no width in between breaks a side in two.
+  const side=px('\n.pk-side');assert.equal(side,55);assert.match(css,/\n\.pk-game button\{display:flex;flex-wrap:wrap;align-content:center;align-items:baseline;gap:3px 0;/);assert.match(css,/\n\.pk-game small\{flex-basis:100%;/)
+  const column=(width,pick,last)=>width-32-4*pick-last-1;assert.deepEqual([320,360,384,400,411].map(w=>column(w,narrow.pick,narrow.last)>=2*side),[false,false,true,true,true])
+  // From 412px the picks have 50px and the last column 68px, and the game the 112px of the approved picture.
+  const wide={pick:px('.pk-col','@media(min-width:412px){\n  .pk-seg'),last:px('.pk-last','@media(min-width:412px){\n  .pk-seg')}
+  assert.deepEqual(wide,{pick:50,last:68});assert.equal(412-32-4*wide.pick-wide.last,112);assert(column(412,wide.pick,wide.last)>=2*side);assert.equal(/@media\(min-width:400px\)/.test(css),false)
   // The switch: two halves of the page; its longer word (108.6px at 16px for "WHERE THEY DIFFER 16") fits half of 288px with 6px each side.
   assert.match(css,/\n\.pk-seg button\{padding:0 6px\}\n/);assert(144-12>=108.6)
   // Compare's chooser asks for a number with a 16px field (a phone does not zoom in on it) as tall as any control.

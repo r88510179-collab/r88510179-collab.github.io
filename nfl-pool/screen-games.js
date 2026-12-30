@@ -140,6 +140,8 @@ export function gamesPlan(scene){
     if(kind==='waiting')says.push('Scores have not arrived yet.')
     else if(kind==='noscores')says.push('Scores could not be loaded yet, so every game is listed as to come.')
     else if(done.length===g.length)says.push(g.length===1?'The game is over.':'Every game is over.')
+    // With old scores the page cannot know that nothing is on: it says what it last knew, and that it is old.
+    else if(old)says.push('Scores are not current, so this is the last known. A game may have started since.'+(next?.when?' Next on the sheet: '+next.when+'.':''))
     else says.push('No game is being played right now.'+(next?.when?' Next: '+next.when+'.':''))
   }
   if(waiting.length)says.push(many(waiting.length,'game')+(waiting.length===1?' is':' are')+' waiting and '+(waiting.length===1?'counts':'count')+' for nobody yet.')
