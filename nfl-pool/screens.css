@@ -193,6 +193,63 @@
 
 /* ==== What if (screen-whatif.js) ==== */
 /* Builder B: this screen's rules go here, under this line and above the next section. Keep the lines around it as they are. */
+/* The line over the switches: how many are picked and what that makes, and Reset. With many games it stays in sight. */
+.wi-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px;margin:0 0 12px;padding:5px 0;border-top:1px solid var(--pc-hair);border-bottom:1px solid var(--pc-hair);background:var(--pc-bg)}
+.wi-bar[hidden]{display:none}
+.wi-bar.is-sticky{position:sticky;top:0;z-index:2}
+.wi-bar p{flex:1 1 auto;min-width:0;margin:0;font-size:13px;font-weight:600;line-height:1.35}
+.wi-bar p:not(.is-gold){color:var(--pc-ink-2)}
+.wi-bar .sc-btn{flex:none}
+/* One game, one switch: what it is doing now, then the two sides. A chosen side is ink; tapped again it lets go. */
+.wi-game{min-width:0;margin:0 0 14px}
+.wi-now{margin:0 0 6px;color:var(--pc-ink-2);font-size:12px;font-weight:600;line-height:1.35}
+.wi-seg button{min-height:48px;font-size:21px}
+.wi-when{margin:12px 0 6px;color:var(--pc-ink-3);font:700 11px/1.2 var(--pc-text);letter-spacing:.06em;text-transform:uppercase}
+/* Many games (before kickoff): two switches to a row under each kickoff time, the team alone on each side. */
+.wi-games.is-compact .wi-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.wi-games.is-compact .wi-game{display:flex;flex-direction:column-reverse;justify-content:flex-end;margin:0}
+.wi-games.is-compact .wi-now{margin:3px 0 0;color:var(--pc-ink-3);font-size:11px;font-weight:500}
+.wi-games.is-compact .wi-seg button{min-height:44px;padding:0 4px;font-size:18px}
+/* The lanes: screen-whatif.js gives every plate, outline, arrow and word its place in pixels. Nothing here moves. */
+.wi-race{margin:6px 0 0}
+.wi-lead{display:flex;align-items:center;justify-content:flex-end;gap:8px;min-height:26px;margin:0;font-size:12px;font-weight:700;line-height:1.25;text-align:right}
+.wi-lead[hidden]{display:none}
+.wi-lead:not(.is-gold){color:var(--pc-ink-2)}
+.wi-lanes{position:relative;overflow:hidden;border-bottom:2px solid var(--pc-rule)}
+.wi-cols i{position:absolute;top:0;bottom:0;box-sizing:border-box;border-left:1px solid var(--pc-hair)}
+/* The finish: the column of first place, with the gold line at its edge (.is-gold gives the colour). */
+.wi-cols i.is-gold{border-left:2px solid currentColor;background:var(--pc-sunken)}
+.wi-lane{position:relative;box-sizing:border-box;height:34px;border-top:1px solid var(--pc-hair)}
+.wi-lane>*{position:absolute;top:4px;box-sizing:border-box}
+.wi-lane>.sc-plate{max-width:none;height:24px;padding:0}
+.wi-ghost{height:24px;border:1px solid var(--pc-ink-3)}
+.wi-lane>.wi-arrow{top:15px;height:2px;background:var(--pc-ink-3)}
+.wi-arrow::after{content:"";position:absolute;top:-3px;right:-2px;border:4px solid transparent;border-right:0;border-left:7px solid var(--pc-ink-3)}
+.wi-arrow.is-back::after{right:auto;left:-2px;border-left:0;border-right:7px solid var(--pc-ink-3)}
+.wi-lane>.wi-was{top:8px;color:var(--pc-ink-2);font-size:12px;font-weight:600;line-height:16px;white-space:nowrap}
+.wi-axis{display:flex;padding-top:4px}
+.wi-axis span{flex:1 1 0;min-width:0;font-size:11px;font-weight:500;line-height:16px;text-align:center}
+.wi-axis span:not(.is-gold){color:var(--pc-ink-3)}
+.wi-axis .is-gold{font-weight:700}
+.wi-cap{margin:2px 0 0;color:var(--pc-ink-3);font-size:12px;line-height:1.4;text-align:center}
+.wi-fours{margin-top:12px;border-top:1px solid var(--pc-hair)}
+.wi-move{color:var(--pc-ink-2)}
+/* Every ending: a table of two or four cells, each one a button that picks it. The picked one has the ink edge. */
+.wi-ends{width:100%;table-layout:fixed;border-collapse:collapse}
+.wi-ends :is(th,td){padding:0;border:0;background:none;color:var(--pc-ink-2);font:400 17px/1.1 var(--pc-display);letter-spacing:.01em;text-align:center;text-transform:uppercase;white-space:normal;vertical-align:middle}
+.wi-ends thead :is(th,td){padding-bottom:6px}
+.wi-ends thead td,.wi-ends tbody th{width:44px}
+.wi-ends tbody th{font-size:20px;text-align:left}
+.wi-ends tbody th b{display:block;font-weight:400}
+.wi-ends tbody th small{display:block;color:var(--pc-ink-3);font:500 11px/1.3 var(--pc-text);letter-spacing:0;text-transform:none}
+.wi-ends tbody td{border:1px solid var(--pc-hair);vertical-align:top}
+.wi-ends tbody td.is-on{border:2px solid var(--pc-ink);background:var(--pc-surface)}
+.wi-end{display:block;width:100%;min-height:94px;padding:9px 10px 10px;border:0;border-radius:0;background:none;color:var(--pc-ink-3);font:500 12px/1.4 var(--pc-text);letter-spacing:0;text-align:left;text-transform:none;cursor:pointer}
+.wi-end>*{display:block}
+.wi-end>b{margin-bottom:3px;font:400 18px/1.15 var(--pc-display);letter-spacing:.01em;text-transform:uppercase}
+.wi-end>b:not(.is-gold){color:var(--pc-ink)}
+.wi-end-lead{color:var(--pc-ink-2);font-weight:600}
+.wi-end-rest span{display:block}
 
 /* ==== Season (screen-season.js) ==== */
 /* Builder B: this screen's rules go here, under this line and above the next section. Keep the lines around it as they are. */
