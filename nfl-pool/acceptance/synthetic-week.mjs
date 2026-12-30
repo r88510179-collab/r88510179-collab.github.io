@@ -49,7 +49,7 @@ const published = [WEEK - 1, WEEK].map(week => ({season: 2026, week, status: 'lo
 
 // Serves the app of a checkout (root holds nfl-pool/) at the production origin and answers everything else the page asks for.
 //   feed: a key of FEEDS, or a function returning the events (read on every request, so a test can change the week; null: the feed fails)
-//   config: the published week, when it is not weekConfig(field)    rulings: a function returning the incident rulings recorded
+//   config: the published week, when it is not weekConfig(field)    rulings: a function returning the incident rulings recorded (null: they cannot be read)
 //   delay: optional async (bytes) => void, awaited before each answer (a modelled link)    stats: optional counters {requests, bytes, appBytes}
 export async function serveSite(context, {root, feed = 'pre', field = 600, config = weekConfig(field), rulings = null, delay = null, stats = null}) {
   const events = typeof feed === 'function' ? feed : FEEDS[feed];
@@ -77,7 +77,8 @@ export async function serveSite(context, {root, feed = 'pre', field = 600, confi
         const found = week ? published.filter(w => w.week === week) : published;
         return answer(route, found.map(w => select.includes('config') ? {...w, config} : w), 'application/json');
       }
-      return answer(route, table === 'nfl_incident_rulings' && rulings ? rulings() : rows[table] || [], 'application/json');
+      const recorded = table === 'nfl_incident_rulings' && rulings ? rulings() : rows[table] || [];
+      return recorded ? answer(route, recorded, 'application/json') : route.fulfill({status: 503, body: ''});
     }
     if (url.hostname.includes('nflscores2') || url.hostname.includes('espn.com')) {
       const now = events();

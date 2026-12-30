@@ -31,12 +31,13 @@ export function cellOf(team,result,g,old=false){
 export const gradeOf=(team,g)=>g.state==='void'?'void':g.state==='held'?'hold':g.state==='tie'?'tie':g.state==='final'?(team&&team===g[wonSide(g)]?'correct':'incorrect'):'pending'
 // Two or more picks on different teams. A pick that was not made differs from nobody.
 export const differs=teams=>new Set(teams.filter(Boolean)).size>1
-// A game as its row's label: the two sides, the score when there is one, and what it is doing. Never "live" of a game
-// that is not being played with current scores.
-export function gameLabel(g,old=false){
+// A game as its row's name: first the words on the row, in their order (the two sides with their score, then gameSub's), so
+// that whoever says what they see can press it, and then what the game is doing. Never "live" of a game that is not being
+// played with current scores.
+export function gameLabel(g,old=false,timed=false){
   const scored=g.awayScore!=null&&g.state!=='soon'
-  const doing=g.state==='live'?(old?'last known score':'being played'+(g.clock&&g.clock!=='Being played'?', '+g.clock:'')):g.state==='soon'?g.when||'to come':g.state==='final'?'final':g.state==='tie'?'final, tied':g.state==='void'?'called off':g.state==='held'?'on hold':(g.word||'Not checked').toLowerCase()
-  return g.away+' at '+g.home+(scored?', '+g.awayScore+' to '+g.homeScore:'')+', '+doing+(g.tiebreak?', the tiebreak game':'')
+  const doing=g.state==='live'?(old?'last known score':'being played'+(g.clock&&g.clock!=='Being played'?', '+g.clock:'')):g.state==='soon'?(timed&&g.when?'':g.when||'to come'):g.state==='final'||g.state==='tie'?'final':''
+  return[g.away+(scored?' '+g.awayScore:''),g.home+(scored?' '+g.homeScore:''),...gameSub(g,timed).split(' · '),doing].filter(Boolean).join(', ')
 }
 // The few words under the two sides: the tiebreak game, and any state the cells cannot say themselves.
 export function gameSub(g,timed=false){
@@ -45,6 +46,7 @@ export function gameSub(g,timed=false){
 // What the records over the columns are made of.
 export function standingWords(scene){
   if(!scene||scene.status.kind==='waiting')return''
+  if(scene.model?.state==='waiting')return'no places yet'
   if(!scene.current)return'last known'
   const s=scene.model?.state
   if(!scene.model)return scene.counts.done?'final games only':''
@@ -60,7 +62,7 @@ export function gridPlan(scene,{mode='all',more=null}={}){
   const moreTeam=g=>more?teamOf(g,more.picks?.[g.index]):null
   const split=g=>differs([...g.picks.map(p=>p.team),moreTeam(g)])
   const shown=mode==='differ'?scene.games.filter(split):scene.games
-  const rowOf=(g,timed)=>({g,label:gameLabel(g,old),sub:gameSub(g,timed),lead:g.state==='soon'||g.awayScore==null||g.awayScore===g.homeScore?'none':g.state==='final'?wonSide(g)||'none':g.awayScore>g.homeScore?'away':'home',
+  const rowOf=(g,timed)=>({g,label:gameLabel(g,old,timed),sub:gameSub(g,timed),lead:g.state==='soon'||g.awayScore==null||g.awayScore===g.homeScore?'none':g.state==='final'?wonSide(g)||'none':g.awayScore>g.homeScore?'away':'home',
     cells:g.picks.map(p=>cellOf(p.team,p.result,g,old)),last:more?cellOf(moreTeam(g),gradeOf(moreTeam(g),g),g,old):pool?{text:mostPicked(g)}:null})
   const live=shown.filter(g=>g.state==='live'),waiting=shown.filter(g=>g.state==='held'||g.state==='stopped'),soon=shown.filter(g=>g.state==='soon'),done=shown.filter(g=>g.state==='final'||g.state==='tie'||g.state==='void')
   const clock=live.length&&live.every(g=>g.clock===live[0].clock)&&live[0].clock!=='Being played'?live[0].clock:''
@@ -78,7 +80,7 @@ export function gridPlan(scene,{mode='all',more=null}={}){
     last:more?(more.guess==null?'–':String(more.guess)):pool?(tb?.total==null?'':tb.state==='final'?tb.total+' final':tb.total+' so far'):null})
   return{old,standing:standingWords(scene),
     cols:names.map(name=>({name,short:shortName(name),record:by.get(name)?.none?'':by.get(name)?.record||'',none:!!by.get(name)?.none})),
-    last:more?{kind:'more',name:more.name,number:/^field-(\d+)$/.exec(more.name)?.[1]||more.name,lead,record:more.picks?more.w+'–'+more.l:''}:pool?{kind:'pool'}:null,
+    last:more?{kind:'more',name:more.name,number:/^field-(\d+)$/.exec(more.name)?.[1]||more.name,lead,record:more.picks&&scene.model?.state!=='waiting'?more.w+'–'+more.l:''}:pool?{kind:'pool'}:null,
     groups,foot,key:{graded:shown.some(g=>g.state==='final'||g.state==='tie'),live:groups.some(g=>g.live)},counts:{all:scene.games.length,differ:scene.games.filter(split).length},
     empty:shown.length?'':mode==='differ'?(more?'Your four and '+more.name+' have the same pick in every game.':scene.four.every(e=>e.none)?'None of your four has picks this week.':'Your four have the same pick in every game.'):'No game is on this week’s sheet.'}
 }

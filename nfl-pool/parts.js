@@ -92,7 +92,7 @@ export function fourList(box,scene){
     if(r.lead){set(row.children[1],r.lead.says);set(row.children[2],r.lead.record);return}
     const e=r.e,[name,place,record,sub,gap]=row.children
     cls(row,'is-gold',e.first);cls(name,'is-gold',e.first)
-    set(place,e.place||(e.none?'No picks':e.started?'Not placed':'Level'))
+    set(place,e.place||(e.none?'No picks':e.started?'Not placed':e.waiting?'No place yet':'Level'))
     set(record,e.record);set(gap,e.behind)
     const before=e.finals?'Finals '+e.finals+' · ':''
     set(sub.children[0],before);set(sub.children[1],before?e.outlook.text:upper(e.outlook.text))

@@ -139,12 +139,13 @@ export function gamesPlan(scene){
   if(!live.length){
     if(kind==='waiting')says.push('Scores have not arrived yet.')
     else if(kind==='noscores')says.push('Scores could not be loaded yet, so every game is listed as to come.')
+    else if(kind==='held')says.push('The pool’s rulings can’t be read right now, so no game counts for anybody yet.')
     else if(done.length===g.length)says.push(g.length===1?'The game is over.':'Every game is over.')
     // With old scores the page cannot know that nothing is on: it says what it last knew, and that it is old.
     else if(old)says.push('Scores are not current, so this is the last known. A game may have started since.'+(next?.when?' Next on the sheet: '+next.when+'.':''))
     else says.push('No game is being played right now.'+(next?.when?' Next: '+next.when+'.':''))
   }
-  if(waiting.length)says.push(many(waiting.length,'game')+(waiting.length===1?' is':' are')+' waiting and '+(waiting.length===1?'counts':'count')+' for nobody yet.')
+  if(waiting.length&&kind!=='held')says.push(many(waiting.length,'game')+(waiting.length===1?' is':' are')+' waiting and '+(waiting.length===1?'counts':'count')+' for nobody yet.')
   const open=live.length+soon.length
   return{title:live.length?'On now':waiting.length?'Waiting':done.length===g.length?'Games':'On now',live:live.length>0&&!old,old,says,now:[...live,...waiting],
     note:open&&!old&&(kind==='ok'||kind==='partial')?'Scores check themselves every 10 seconds.':'',
@@ -208,7 +209,8 @@ function boot(){
       const teams=el('span','gm-teams');teams.append(el('b'),el('i',null,'at'),el('b'))
       const need=el('span','gm-need')
       for(let i=0;i<2;i++){const side=el('span');side.append(el('span'),el('span','sc-plates'));need.append(side)}
-      row.append(teams,el('span','gm-row-fact'),need)
+      // The row is said in whole sentences (soonLabel), which begin with the words it begins with; the rest is for the eye.
+      row.append(teams,el('span','gm-row-fact'),need,el('span','pc-sr'));for(const part of [...row.children].slice(0,3))part.setAttribute('aria-hidden','true')
     }
     item.append(row,el('p','gm-row-note'),detailBox(id))
     return item
@@ -228,11 +230,11 @@ function boot(){
       attr(row,'data-won',side||'none');attr(row,'aria-label',finalLabel(g))
       keyed(row.children[1],g.picks,p=>p.name,()=>el('i','gm-mark'),(mark,p)=>attr(mark,'data-mark',markOf(p).kind))
     }else{
-      const [teams,fact,need]=row.children
+      const [teams,fact,need,said]=row.children
       set(teams.children[0],g.away);set(teams.children[2],g.home)
       set(fact,[r.group.when?'':g.when,mostPicked(g)].filter(Boolean).join(' · '))
       ;[[g.away,g.need.away],[g.home,g.need.home]].forEach(([team,who],i)=>{const side=need.children[i];set(side.children[0],who.length?team:'');plates(side.children[1],who);show(side,who.length>0)})
-      attr(row,'aria-label',soonLabel(g))
+      set(said,soonLabel(g))
     }
     attr(row,'aria-expanded',String(on))
     set(note,rowNote(g));show(note,!!note.textContent)

@@ -28,7 +28,7 @@ let PUB=null,PUB_STALE=null,PUB_WEEKS=[],SWITCH_ERROR=null,refreshStartedAt=0,sw
 // last good feed (null until one arrives), failed says the latest refresh failed (FEED UNAVAILABLE), and incomplete,
 // warnings and review are what the header's INCOMPLETE and UNDER REVIEW were set from. LAST_RACE is the group race
 // render() last computed for the config on screen (home-dashboard.js summarises it; it is never computed again for that).
-let SHARE_FEED=null,LAST_RACE=null;
+let SHARE_FEED=null,LAST_RACE=null,RACE_OF='';
 // V1.3 mobile UX (picks-mobile.js): LAST_RULES is the Rules & rulings model render() last built for the config on screen (the
 // collapsible card's summary and alerts are read from it with poolcenter:rules), and the Picks snapshot (poolcenter:picks) is
 // built on request from the same M, P, G, NFL, SLOTS and field data render() draws. Both are presentation reads: nothing is
@@ -50,7 +50,9 @@ function announce(){
 // waits for the pool. Such a game counts for nobody, and one the feed has halted, or the page cannot verify now (not listed, listed
 // twice, contradicted), is not being played, whatever its last known state says: the same games the Live figure counts.
 // For the cards under the race each game also carries what the Games grid shows of it and nothing ranks by: its kickoff, the
-// clock of a game being played, and which one is the tiebreak game.
+// clock of a game being played, and which one is the tiebreak game. begun: the NFL has started it, from the feed's own fact, so
+// that a week whose games cannot be counted now (no rulings, a game on hold) is never said not to have started.
+const begun=fact=>fact?.state==='in'||fact?.completed===true||(score(fact?.awayScore)??0)+(score(fact?.homeScore)??0)>0;
 function fieldDetail(){
   if(!fieldAvailable()||!PUB)return null;
   const feed=SHARE_FEED?.cfg===CFG?SHARE_FEED:null,issues=FEED_ISSUES.filter(reportableIssue),halted=new Set(issues.filter(x=>x.halted===true).map(x=>x.i)),stopped=new Set(issues.map(x=>x.i));
@@ -60,7 +62,7 @@ function fieldDetail(){
     hold:rulingsUnavailable()?'rulings unavailable':G.some((g,i)=>g.hold||halted.has(i))?'game on hold':G.some(g=>g.underReview)?'ruling under review':'',
     losses:true,designated:TIEBREAK_INDEX,
     games:G.map((g,i)=>{const live=g.state==='in'&&!g.hold&&!stopped.has(i);return{teams:M[i],home:score(g.homeScore),away:score(g.awayScore),live,
-      final:g.completed&&!g.hold,void:g.void,hold:!!g.hold||halted.has(i),kickoff:NFL[i]?.kickoff??null,clock:live&&!g.completed?String(g.detail||''):'',tiebreak:i===TIEBREAK_INDEX}}),
+      final:g.completed&&!g.hold,void:g.void,hold:!!g.hold||halted.has(i),begun:begun(NFL[i]),kickoff:NFL[i]?.kickoff??null,clock:live&&!g.completed?String(g.detail||''):'',tiebreak:i===TIEBREAK_INDEX}}),
     entries:allCompetitionEntries().map((p,i)=>({
       id:i,mine:p._tracked,name:p._tracked?p.name:/^field-[0-9]{3,6}$/.test(p.id)?p.id:'Entry '+(i-P.length+1),
       guess:p.mnf,picks:p.picks.map((pick,j)=>pick===M[j][0]?'away':pick===M[j][1]?'home':null)
@@ -425,6 +427,16 @@ function raceStatus(games=G){
   const items=new Map(S.map((p,i)=>{const status=clinched[i]?'CLINCHED':canTop[i]?'ALIVE':'OUT',roots=status==='OUT'?[]:activeSwings.map(gi=>p.picks[gi]);return[p,{name:p.name,status,ceiling:ceiling[i],roots,topPaths:topPaths[i],note:status==='CLINCHED'?'Sole pool win guaranteed':status==='OUT'?'Cannot finish first':`Ceiling ${ceiling[i]} wins`}]}));
   return{outcomes,racePaths,items:P.map(p=>items.get(p)||noPicks(p))};
 }
+// The group race of the games on screen, kept from one refresh to the next while nothing it is made of has changed: which games
+// are over, who won them, what the pool made of them, and every score (the tiebreak reads one). Before kickoff that is every
+// refresh, and there it is the costliest step of one by far. A game's clock is no part of it. A new config starts from nothing
+// (applyConfig), so the entries and their picks are always the ones it was worked out for, and what was worked out for a
+// race (IMPACTS) stays with it.
+function raceNow(){
+  const of=JSON.stringify(G.map(g=>[g.state,g.completed,g.winner,g.void,g.hold,g.awayScore,g.homeScore]));
+  if(!LAST_RACE||of!==RACE_OF){LAST_RACE=raceStatus();RACE_OF=of}
+  return LAST_RACE;
+}
 function renderRace(race){
   $('scenarioCount').textContent=race.outcomes===1?'Final':`${race.outcomes.toLocaleString()} outcomes · ${race.racePaths.toLocaleString()} race ${race.racePaths===1?'path':'paths'}`;
   $('raceList').innerHTML=race.items.map(x=>`<div class="race-row"><div class="race-copy"><div class="race-name">${esc(x.name)}</div><div class="race-sub">${esc(x.note)}</div></div><span class="status-pill ${x.status.toLowerCase()}">${x.status}</span><div class="rooting">${x.roots.length?x.roots.map(t=>{const gi=gameIndexForTeam(t),share=gi>=0?fieldShare(gi,t):null;return`<span class="root-chip${share&&share.pct<=35?' contrarian':''}">${badge(t,'tiny')}${esc(t)}${share?`<span class="field-pct">${share.pct}%</span>`:''}</span>`}).join(''):'<span class="race-sub">—</span>'}</div></div>`).join('');
@@ -433,8 +445,8 @@ function simulateGame(games,i,winner){return games.map((g,gi)=>gi===i?{...g,stat
 function unknownTiebreakImpact(games,baseRace,before){const wins=S.map(p=>stats(p,games).w),best=Math.max(...wins),leaders=wins.map((w,i)=>w===best?i:-1).filter(i=>i>=0),leaderNames=leaders.map(i=>S[i].name),active=baseRace.items.filter(x=>x.status!=='OUT').map(x=>x.name),newlyOut=active.filter(name=>!leaderNames.includes(name));if(leaders.length===1){const sole=leaderNames[0];if(!['CLINCHED','WINNER'].includes(before.get(sole)))return`clinches ${sole} by record`;if(newlyOut.length)return`eliminates ${newlyOut.join(', ')} · ${sole} leads by record`;return`${sole} leads by record`}if(newlyOut.length)return`eliminates ${newlyOut.join(', ')} · tiebreak total decides ${leaderNames.join(', ')}`;return`tiebreak total decides ${leaderNames.join(', ')}`}
 // One impact sentence per game, outcome and race. Each costs a simulation of every remaining game, and the same ones are
 // asked for twice in a refresh (the Swing Games list that render() draws, then the Swing Games snapshot the board and the
-// card read), so each is worked out once for the race it was asked about. render() makes a new race every time, so
-// nothing is kept from one refresh to the next.
+// card read), so each is worked out once for the race it was asked about, and kept for as long as that race is
+// (raceNow): a game that changes makes a new race, with nothing worked out yet.
 const IMPACTS=new WeakMap();
 function impactOnce(i,winner,race){
   if(!race||typeof race!=='object')return impactText(i,winner,race);
@@ -478,8 +490,7 @@ function render(){
   deriveGames();
   // HDC-12: a void game is resolved (complete, not remaining) but is not an NFL final; held games are not resolved.
   const nflFinals=G.filter(g=>g.completed&&!g.void).length,voids=G.filter(g=>g.void).length,onHold=rulingsUnavailable(),tbVoid=tiebreakVoid();
-  const r=rows(),lead=r[0],f=nflFinals+voids,live=playingCount(),graded=nflFinals>0||f===M.length,t=tiebreak(),finalWinners=f===M.length?finalWinnerIndices(G,t):[],race=raceStatus(),field=fieldSnapshot();
-  LAST_RACE=race;
+  const r=rows(),lead=r[0],f=nflFinals+voids,live=playingCount(),graded=nflFinals>0||f===M.length,t=tiebreak(),finalWinners=f===M.length?finalWinnerIndices(G,t):[],race=raceNow(),field=fieldSnapshot();
   let rank=1;
   const storedSubmitted=field?allCompetitionEntries().filter(p=>p.picks.some(Boolean)).length:0;
   $('fieldSummary').textContent=field?`${storedSubmitted} submitted · ${field.size-storedSubmitted} without picks · ${field.size} stored entries`:'Full-field data unavailable for this week.';

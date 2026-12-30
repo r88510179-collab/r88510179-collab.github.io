@@ -12,11 +12,15 @@ export const ROOT_MAX=3
 
 // The fact at the right of Your four's head: what the places are made of right now.
 export function fourFact(scene){
-  if(!scene)return''
-  if(!scene.current)return scene.status.kind==='waiting'?'':'last known'
+  if(!scene||scene.status.kind==='waiting')return''
+  // Nothing can be counted yet: the scores or the pool's rulings could not be read since the page opened, so nothing is known
+  // from before either. A week that has not started is known to be one, with the rulings read or not.
+  if(scene.model?.state==='waiting')return'no places yet'
+  if(scene.model?.state==='pre')return'not started'
+  if(!scene.current)return'last known'
   if(!scene.model)return scene.counts.done?'final games only':''
   const s=scene.model.state
-  return s==='pre'?'not started':s==='final'||s==='recorded'?'final':s==='provisional'?'not official yet':s==='delayed'?(scene.model.unchecked?'sheet not checked':'last known'):'as it stands now'
+  return s==='final'||s==='recorded'?'final':s==='provisional'?'not official yet':s==='delayed'?(scene.model.unchecked?'sheet not checked':'last known'):'as it stands now'
 }
 // The note under the race: what the picture counts.
 export function raceNote(scene){
@@ -31,6 +35,8 @@ export function rootPlan(scene){
   if(!scene)return{fact:'',headline:'',says:[],games:[],old:false}
   const old=!scene.current,g=scene.games,live=g.filter(x=>x.state==='live'),soon=g.filter(x=>x.state==='soon'),waiting=g.filter(x=>x.state==='held'||x.state==='stopped')
   const says=[]
+  // With the rulings out of reach every game is on hold: one sentence, and not a page of games nobody can root in.
+  if(scene.status.kind==='held'&&!live.length&&waiting.length>ROOT_MAX)return{fact:'on hold',headline:'',says:['The pool’s rulings can’t be read right now, so no game counts for anybody yet. Games has the scores.'],games:[],old}
   if(live.length||waiting.length){
     if(old&&live.length)says.push('Scores are not current, so these are the last known and nothing is shown as live.')
     return{fact:old?'last known':live.length?many(live.length,'game')+' on':many(waiting.length,'game')+' waiting',headline:'',says,games:[...live,...waiting],old}
@@ -42,7 +48,7 @@ export function rootPlan(scene){
     const split=next.filter(x=>x.need.away.length&&x.need.home.length),shown=split.slice(0,ROOT_MAX)
     if(!split.length)says.push(scene.four.every(e=>e.none)?'None of your four has picks this week.':next.length===1?'Your four are on the same side in the next game.':'Your four are on the same side in the next '+count(next.length)+' games.')
     else if(split.length>shown.length)says.push('And '+many(split.length-shown.length,'more game')+' at that time where your four differ. Games has them all.')
-    return{fact:kick?'next: '+whenWords(kick):'to come',headline:'',says,games:shown,old:false}
+    return{fact:scene.status.kind==='noscores'?'scores not loaded':kick?'next: '+whenWords(kick):'to come',headline:'',says,games:shown,old:false}
   }
   // Every game is over (or called off).
   const lead=scene.lead,ours=scene.four.filter(e=>e.first).map(e=>e.name),official=!scene.model||scene.model.state==='final'||scene.model.state==='recorded'
@@ -58,8 +64,9 @@ export function rootPlan(scene){
 // tie on wins is settled.
 export function nextPlan(scene){
   if(!scene)return{squares:[],count:'',says:[]}
-  const g=scene.games,c=scene.counts,says=[],soon=g.filter(x=>x.state==='soon'),kick=firstKick(soon)
-  if(c.done===c.total)says.push('Every game is over.')
+  const g=scene.games,c=scene.counts,says=[],soon=g.filter(x=>x.state==='soon'),kick=firstKick(soon),blind=scene.status.kind==='noscores'
+  if(blind)says.push('Scores could not be loaded yet, so this can’t say which games are over.')
+  else if(c.done===c.total)says.push('Every game is over.')
   else if(c.live&&!c.soon&&!c.waiting)says.push(c.live===1?'The last game finishes the week.':'The last '+count(c.live)+' games finish the week.')
   else if(!c.done&&!c.live&&c.soon===c.total)says.push((c.total===1?'The game is':'All '+c.total+' games are')+' still to come.'+(kick?' First game: '+whenWords(kick)+'.':''))
   else{
@@ -68,7 +75,7 @@ export function nextPlan(scene){
   }
   const tb=scene.tiebreak
   if(tb)says.push(tb.state==='void'?tb.says[0]:'A tie on wins goes to the closest guess at the '+tb.match+' total'+(tb.state==='live'&&tb.total!=null?': '+many(tb.total,'point')+' so far.':tb.state==='final'&&tb.total!=null?', which was '+tb.total+'.':'.'))
-  return{squares:g.map(x=>x.state==='live'&&scene.current?'live':x.state==='final'||x.state==='tie'||x.state==='void'?'done':x.state==='soon'?'soon':'waiting'),count:c.done+' of '+c.total+' done',says}
+  return{squares:g.map(x=>x.state==='live'&&scene.current?'live':x.state==='final'||x.state==='tie'||x.state==='void'?'done':x.state==='soon'?'soon':'waiting'),count:blind?'':c.done+' of '+c.total+' done',says}
 }
 
 // ---- The page part.

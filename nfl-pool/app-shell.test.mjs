@@ -10,7 +10,7 @@ import {readFileSync} from 'node:fs';
 import {STORAGE_KEY,CHOICES,THEME_COLORS,normalizeChoice,readChoice,writeChoice,resolvedTheme,applyChoice,boot as bootTheme} from './theme.js';
 import {NO_WEEKS,pageStatus,boot as bootStatus,markScrollRegions} from './app-status.js';
 import {LOOKS} from './share-render.js';
-import {CROWD,FRAME,TOUR,STEPS,CHECK} from './field-track.js';
+import {CROWD,FRAME,TOUR,STEPS,CHECK,PLATE,SHORT,plateWidth} from './field-track.js';
 
 const failures=[];
 const check=async(name,fn)=>{try{await fn()}catch(error){failures.push(`${name}: [${error?.code||error?.name}] ${error?.message||error}`)}};
@@ -471,6 +471,24 @@ await check('the page keeps still while the week loads: the race and the small r
   for(const selector of ['.ff-more','.ff-tools :is(input,select)'])assert.match(rule(selector),/min-height:44px/,selector);assert.match(rule('.ff-row'),/min-height:54px/);assert.equal(px('.rt-lane','height'),44);
   // The track cuts what leaves a lane (a long place never widens the page), so the focus ring of a lane and of a pile is drawn inside it.
   has('.rt-lanes{overflow:hidden}');has('#standRace :is(.rt-lane,.rt-col):focus-visible{outline-offset:-2px!important}');assert.equal([...board.matchAll(/overflow:hidden/g)].length,5,'the lanes, a long name on a plate, the axis line, a line of the score line and a long name in the list: nothing else is cut');
+  // A plate: the sheet and the script hold the same size, padding and most width, for the full race and for Home. The most is
+  // eight of the widest letter of the face (W: .512 of the size, and .01 between letters) with the padding and 2px to spare,
+  // so a name of up to eight letters is never cut.
+  for(const [selector,p] of [['.rt-tag>b',PLATE[0]],['.rt-mini .rt-tag>b',PLATE[1]]]){
+    const m=/(?:^|;)max-width:(\d+)px;[^}]*padding:\d+px (\d+)px \d+px;(?:[^}]*font:400 (\d+)px\/1 |font-size:(\d+)px)/.exec(rule(selector));assert(m,selector);
+    assert.deepEqual({size:Number(m[3]??m[4]),pad:2*Number(m[2]),most:Number(m[1])},p,selector);assert(Math.ceil(p.pad+8*(512+10)*p.size/1000)+2<=p.most&&p.most<Math.ceil(p.pad+9*(512+10)*p.size/1000),selector+': eight of the widest letter, and not nine');
+  }
+  assert.match(rule('.rt-tag>b'),/letter-spacing:\.01em;text-transform:uppercase$/);assert.deepEqual([plateWidth('Thaddeus'),plateWidth('Thaddeus',true),plateWidth('WWWWWWWW'),plateWidth('WWWWWWWW',true)],[76,65,100,85]);
+  assert.doesNotMatch(track,/\bEDGE\b/,'no plate is held on the track by a width that is not its own');assert.match(track,/\n      r\.spot\.style\.left='clamp\('\+wide\/2\+'px,'\+share\(x\)\+',calc\(100% - '\+wide\/2\+'px\)\)'\n/);
+  // The head is one line at every width: the title is never broken or narrowed, the state is one or two words, and on the
+  // narrowest phones the parts stand closer. What may take a second line inside the same height is the count of entries: two
+  // lines of it are lower than the room the head gives (44px with 9px over it and 3px under it).
+  has('.rt-head :is(h2,h3){flex:none;white-space:nowrap}');has('.rt-size{line-height:1.25;text-align:right}');has('@media(max-width:374px){.rt-head{gap:6px}}');
+  assert(2*12*1.25<=px('.rt-head','min-height')-9-3);assert.match(rule('.rt-state'),/^flex:none;[^}]*white-space:nowrap$/);
+  // When the scores were last checked is never cut: it may take two lines, which are lower than the score line.
+  has('.rt-check{white-space:normal}');assert(board.indexOf('\n.rt-check{white-space:normal}\n')>board.indexOf('\n.rt-check,.rt-play,.rt-play>span{'),'after the rule it changes');assert(2*12.5*1.3<=px('.rt-news','height'));assert.match(rule('.rt-told'),/;font-size:12\.5px;line-height:1\.3$/);
+  // A row's record is never broken at its dash.
+  assert.match(rule('.ff-rec'),/;white-space:nowrap$/);
 });
 await check('the tour moves the scene by a transform inside the picture’s own box and sets its words over the foot of that box: no height changes, a stop is sharp, nothing of it is seen where motion is not welcome, and the sheet keeps the sizes the script counts on',()=>{
   const board=readFileSync(new URL('./field-board.css',import.meta.url),'utf8'),track=readFileSync(new URL('./field-track.js',import.meta.url),'utf8'),has=text=>assert.ok(board.includes(`\n${text}\n`),text);
@@ -516,6 +534,13 @@ await check('the tour moves the scene by a transform inside the picture’s own 
   const wide='.rt-stop[data-kind="wide"]';assert.equal(tall('.rt-stop','.rt-stop>b','.rt-stop>strong','.rt-stop>span',2),154);assert(154<=FRAME[0].cap);assert.equal(tall(wide,wide+'>b',wide+'>strong',wide+'>span',2),117);assert(117<=FRAME[0].low);
   has('@media(max-width:400px){.rt-stop>strong{font-size:46px;line-height:46px}.rt-stop>span{font-size:15px;line-height:20px}}');assert(20+28+46+4+3*20<=FRAME[0].cap);
   assert.equal(tall('.rt-mini .rt-stop','.rt-mini .rt-stop>b','.rt-mini .rt-stop>strong','.rt-mini .rt-stop>span',2),99);assert(99<=FRAME[1].cap);assert.match(rule('.rt-mini .rt-stop'),/;background:var\(--pc-bg,Canvas\)$/,'Home\'s words stand on the page, as its picture does');
+  // Where the foot of the picture is out of sight the words stand that much higher, by a position inside the picture's box, and
+  // where the camera would have too little room they are set as small as on the whole race: three lines of the short line
+  // then fit the room the script gives them (SHORT), and on the whole race two lines fit the least it gives.
+  has('.rt-plot>.rt-stop{bottom:var(--rt-lift,0px)}');assert.match(track,/\['--rt-lift',\(shot\.lift\|\|0\)\+'px'\]/);
+  const snug='.rt-stop[data-kind="snug"]';assert.equal(tall(snug,snug+'>b',snug+'>strong',snug+'>span',3),137);assert(137<=SHORT[0].snug);assert.deepEqual(SHORT,[{snug:138,over:119},{snug:0,over:117}]);
+  for(const part of ['','>b','>strong','>span'])assert.equal(rule(snug+part),rule(wide+part),'snug'+part+' is set as a stop on the whole race is');
+  assert(117<=SHORT[0].over&&SHORT[0].over===FRAME[0].low);assert.equal(pads('.rt-mini .rt-stop')+line('.rt-mini .rt-stop>b')+line('.rt-mini '+wide+'>strong')+gap('.rt-mini .rt-stop>span')+2*line('.rt-mini '+wide+'>span'),117);
   // Large enough to read from across a table: the fact is set in the display face at 56px (46 on a narrow phone, 42 where the
   // camera stays on the whole race, 34 on Home), and nothing is under the sheet's floor of 11px.
   assert.match(rule('.rt-stop>strong'),/^display:block;font:400 56px\/56px var\(--pc-display,inherit\);/);assert.match(rule(wide+'>strong'),/^font-size:42px;/);assert.match(rule('.rt-mini .rt-stop>strong'),/^font-size:34px;/);
@@ -601,6 +626,12 @@ await check('focus is always visible, motion follows the device, the typefaces a
   assert.match(screens,/\n\.sc-x\{[^}]*width:44px;height:44px;/);assert.match(screens,/\n\.sc-week:has\(\.sc-week-select:focus-visible\)\{outline:2px solid var\(--pc-focus\);outline-offset:2px\}\n@supports not selector\(:has\(a\)\)\{\.sc-week:focus-within\{outline:2px solid var\(--pc-focus\);outline-offset:2px\}\}\n/,'the week menu shows the focus its hidden select has, for a keyboard and not after a touch; a browser without :has keeps the old ring');
   assert.match(screens,/\n\.sc-week-select\{position:absolute;inset:0;width:100%;height:100%;[^}]*opacity:0;font-size:16px;/,'the real select covers its label, so a tap opens the phone\'s own list (and 16px keeps a phone from zooming)');
   assert.match(css,/\.pc-skip:focus\{top:8px\}/);assert.match(css,/@media print\{/);
+});
+await check('what the keyboard brings into sight stops above the tabs at the foot of the screen, and only where the tabs are there',()=>{
+  // The tabs' own height (58px with their rule, and the safe area) with a focus ring to spare; from 1024px they are part of the head.
+  const padding=[...screens.matchAll(/^html\{scroll-padding-bottom:calc\((\d+)px \+ env\(safe-area-inset-bottom\)\)\}$/gm)],tabs=/\.bottom-nav\{left:0;[^}]*height:calc\((\d+)px \+ env\(safe-area-inset-bottom\)\)/.exec(css);
+  assert.equal(padding.length,1);assert(tabs&&Number(padding[0][1])>=Number(tabs[1])+2+3,'the tabs and a focus ring');
+  assert.match(screens,/@media\(min-width:1024px\)\{[^@]*\n  html\{scroll-padding-bottom:0\}/);assert.equal([...(css+screens).matchAll(/scroll-padding/g)].length,2,'and nowhere else');assert.match(css,/@media\(min-width:1024px\)\{[\s\S]*?\.bottom-nav\{position:absolute;top:9px;bottom:auto/);
 });
 await check('the page’s own words say LIVE only of a game being played: the feed is about scores, the Standings title starts plain and the status line never calls the feed live',()=>{
   // Static copy: no line of the page calls anything live before the scene says a game is being played. The two LIVE marks

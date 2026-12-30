@@ -50,7 +50,8 @@ function draw(){
   if(fed)expiry=setTimeout(draw,left)
   // The channel while it is current; otherwise whichever source spoke last.
   const channel=facts&&(!shared.stale||!fed&&!(Date.parse(facts.fetchedAt)<=Date.parse(pool.stamp)))
-  const race=channel?{...pool,...overlay(facts,fed),delayed:!pool.settled||shared.stale}:{...pool,delayed:!pool.settled||!fed}
+  // known: whether the source that is drawn says how every game stands now. With neither, nothing is said about what has started.
+  const race=channel?{...pool,...overlay(facts,fed),delayed:!pool.settled||shared.stale,known:!shared.stale}:{...pool,delayed:!pool.settled||!fed,known:fed}
   const model=fieldRace(race)
   // Paths to first are withheld for two reasons the race must not confuse: scores that are old, and scores that are current
   // on a sheet or rulings that could not be checked. The second is said as what it is, never as "scores are delayed".

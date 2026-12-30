@@ -37,9 +37,14 @@ const fourOf=(page,id)=>Object.fromEntries(page.all(`#${id} .sc-four`).filter(r=
 const leadOf=(page,id)=>{const r=page.find(`#${id} .sc-four.is-lead`);return r?flat(r.children[1].textContent)+' '+flat(r.children[2].textContent):''}
 const sceneOf=page=>{const asked={};page.doc.dispatchEvent(new CustomEvent('poolcenter:scene-ask',{detail:asked}));return asked.scene}
 const SHORT={Thaddeus:'Thad.'}
+// Whoever says what they see can press it: a control with a name of its own has the words on it in that name, in their order.
+const plain=t=>t.replace(/\(sr: [^)]*\)|\(screen readers: [^)]*\)|\(picture: [^)]*\)/g,'').toLowerCase().replace(/[[\]*/]/g,' ').replace(/[^\p{L}\p{N} ]/gu,'').replace(/\s+/g,' ').trim()
+function named(page,defects,where){
+  for(const n of page.visible('button[aria-label],a[aria-label],[role="button"][aria-label]')){const on=plain(page.text(n)),name=plain(n.getAttribute('aria-label'));if(!name.includes(on))defects.push(`${where}: "${on}" is on a control named "${n.getAttribute('aria-label')}"`)}
+}
 async function everyScreen(page,defects,moment,opts){
   for(const view of VIEWS){
-    await page.visit(view);reads(page,defects,`${moment} ${view}`,opts);fresh(page,defects,`${moment} ${view}`)
+    await page.visit(view);reads(page,defects,`${moment} ${view}`,opts);named(page,defects,`${moment} ${view}`);fresh(page,defects,`${moment} ${view}`)
     if(page.view!==view)defects.push(`${moment} ${view}: the page shows ${page.view}`)
     // The tab bar marks the screen's own tab, and a screen under a tab says the way back first.
     const tab=page.visible('#tabs [aria-current="page"]').map(b=>b.dataset.viewTarget).join()
@@ -239,6 +244,28 @@ test('scores stop arriving and come back; the sheet cannot be checked; a week ca
     await page.choose('#weekSelect','2026-13');const calls=page.net.scoreCalls;page.hide();await page.advance(31000);assert.equal(page.net.scoreCalls,calls);await page.show();assert.ok(page.net.scoreCalls>calls);assert.match(page.text('.sc-line'),/^LIVE/)
     fresh(page,defects,'at the end')
   }finally{page.close()}
+  assert.deepEqual(defects,[])
+})
+
+test('the pool’s rulings, or the scores, cannot be read when the page opens: every screen says that nothing counts yet, none calls it a week that has not started or makes a record of nothing, and all is there once they can',async()=>{
+  const none=/No scores yet|Not started|No game has started|[Ee]veryone is level|\bLEVEL\b|LAST KNOWN|last known|\b0–0\b|has not started|still to come\./,defects=[]
+  for(const [what,why,line] of [['rulings',/Nobody has a place until the pool’s rulings can be read\./,/On hold: the pool’s rulings can’t be read right now/],['scores',/Nobody has a place until the scores can be read\./,/Scores could not be loaded yet/]])for(const how of ['fail','error']){
+    const page=await open({moment:'live',view:'standings',network:{[what]:how}}),where=`${what}, ${how}`
+    try{
+      assert.match(page.text('.sc-line'),line,where);assert.match(page.text('#standRace'),why,where);assert.match(page.text('#standRace'),/WAITING\s+264 entries[\s\S]*First place: not known yet/,where)
+      for(const view of VIEWS){await page.visit(view);reads(page,defects,`${where}, ${view}`,{calm:true});if(!['season','how','share'].includes(view)&&none.test(page.text(page.panel())))defects.push(`${where}, ${view}: "${none.exec(page.text(page.panel()))[0]}" is said of a week nobody can count`)}
+      for(const id of ['homeFour','standFour']){await page.visit(id==='homeFour'?'home':'standings');for(const [n,r] of Object.entries(fourOf(page,id)))assert.deepEqual([r.place,r.record,r.gap],['No place yet','',''],`${where}, ${id}, ${n}`)}
+      for(const row of page.visible('#everyEntry .ff-row').slice(0,6))assert.equal(flat(row.children[0].textContent)+flat(row.children[2].textContent),'',where+': Every entry gives a place or a record')
+      // With the rulings out of reach every game is on hold: Home says so in a sentence and does not list fourteen of them.
+      await page.visit('home');if(what==='rulings'){assert.equal(page.visible('#homeRoot .sc-game').length,0);assert.match(page.text(page.panel()),/no game counts for anybody yet\. Games has the scores\./)}
+      page.net[what]='ok';await page.advance(10500);await page.visit('standings');assert.match(page.text('#standRace'),/^THE RACE\s+LIVE\s+264 entries/,where);assert.match(fourOf(page,'standFour').DJS.sub,/can still finish first/)
+      page.problems.splice(0);page.said.error.splice(0)   // the answers that failed are this test's own doing
+      await everyScreen(page,defects,where+', and back')
+    }finally{page.close()}
+  }
+  // Before the first kickoff the feed says that nothing has begun, with the rulings read or not.
+  const page=await open({moment:'pre',view:'standings',network:{rulings:'fail'}})
+  try{assert.match(page.text('#standRace'),/NOT STARTED[\s\S]*No game has started\. The pool’s rulings cannot be read right now\./);assert.equal(flat(page.$('standFourFact').textContent),'not started')}finally{page.close()}
   assert.deepEqual(defects,[])
 })
 

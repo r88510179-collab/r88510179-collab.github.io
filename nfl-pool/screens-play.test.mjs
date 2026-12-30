@@ -45,7 +45,7 @@ test('each of these screens opens with its heading and words under it, before a 
 
 // ---- Games.
 const bigOf=p=>p.$('gamesNow').children.map(item=>item.children[0])
-const listOf=(p,id)=>p.$(id).children.map(node=>node.tag==='h3'?['window',node.children[0].seen,node.children[1].seen]:['game',node.children[0].getAttribute('aria-label'),node.children[1].hidden?'':node.children[1].seen])
+const listOf=(p,id)=>p.$(id).children.map(node=>node.tag==='h3'?['window',node.children[0].seen,node.children[1].seen]:['game',node.children[0].getAttribute('aria-label')??node.children[0].children[3].seen,node.children[1].hidden?'':node.children[1].seen])
 const marksOf=(p,id)=>p.$(id).children.filter(node=>node.tag!=='h3').map(node=>node.querySelectorAll('.gm-mark').map(m=>m.getAttribute('data-mark')))
 
 test('Games with games on, as approved: On now with the LIVE tag and Refresh, each game large with the pool’s split and who needs which side, the one sentence with the way into What if, then the finals in their windows with right and wrong for each of the four',async()=>{
@@ -287,11 +287,11 @@ test('Picks with games on, as approved: one real table, the games on now first a
   assert.equal(table.querySelector('thead').children[0].children[5].className,'pk-col pk-last is-pool')
   const thad=table.querySelector('thead').children[0].children[4];assert.deepEqual([thad.children[0].className,thad.children[0].getAttribute('aria-hidden'),thad.children[1].className],['sc-plate','true','pc-sr'],'a shortened name is read out whole')
   assert.deepEqual(bodyOf(p),[['On now · 3rd 9:12 (live)'],
-    ['HOU at IND, 14 to 10, being played, 3rd 9:12','','IND:behind (behind now)','HOU:ahead (ahead now)','IND:behind (behind now)','IND:behind (behind now)','IND 60%'],
-    ['JAX at TEN, 20 to 24, being played, 3rd 9:12, the tiebreak game','tiebreak game','JAX:behind (behind now)','JAX:behind (behind now)','JAX:behind (behind now)','TEN:ahead (ahead now)','JAX 60%'],
+    ['HOU 14, IND 10, being played, 3rd 9:12','','IND:behind (behind now)','HOU:ahead (ahead now)','IND:behind (behind now)','IND:behind (behind now)','IND 60%'],
+    ['JAX 20, TEN 24, tiebreak game, being played, 3rd 9:12','tiebreak game','JAX:behind (behind now)','JAX:behind (behind now)','JAX:behind (behind now)','TEN:ahead (ahead now)','JAX 60%'],
     ['Final'],
-    ['DET at CHI, 27 to 20, final','','DET:right (right)','DET:right (right)','DET:right (right)','CHI:wrong (wrong)','DET 80%'],
-    ['DAL at NYG, 17 to 24, final','','NYG:right (right)','DAL:wrong (wrong)','NYG:right (right)','NYG:right (right)','NYG 80%']])
+    ['DET 27, CHI 20, final','','DET:right (right)','DET:right (right)','DET:right (right)','CHI:wrong (wrong)','DET 80%'],
+    ['DAL 17, NYG 24, final','','NYG:right (right)','DAL:wrong (wrong)','NYG:right (right)','NYG:right (right)','NYG 80%']])
   assert.deepEqual(footOf(p),[['Right so far','2','1','2','1','of 2'],['Tiebreak guess','66','51','45','41','44 so far']])
   const rows=table.querySelectorAll('.pk-row'),bands=table.querySelectorAll('.pk-band')
   assert(rows.every(tr=>tr.children[0].tag==='th'&&tr.children[0].scope==='row'&&tr.children[0].children[0].tag==='button'&&tr.children.length===6));assert(bands.every(tr=>tr.children.length===1&&tr.children[0].tag==='td'&&tr.children[0].getAttribute('colspan')==='6'),'a group’s line is one cell across the table, not a header of any column')
@@ -315,7 +315,7 @@ test('the switch shows the games where the four differ, for this visit only; a t
   const [all,differ]=p.$('picksGrid').querySelector('.pk-seg').children
   differ.focus();differ.click()
   assert.deepEqual(segOf(p),[['All 4','false'],['Where they differ 2','true']]);assert.equal(p.doc.activeElement,differ)
-  assert.deepEqual(bodyOf(p).map(r=>r[0]),['On now · 3rd 9:12 (live)','HOU at IND, 14 to 10, being played, 3rd 9:12','JAX at TEN, 20 to 24, being played, 3rd 9:12, the tiebreak game'],'the finals, where all four agree, step aside with their line')
+  assert.deepEqual(bodyOf(p).map(r=>r[0]),['On now · 3rd 9:12 (live)','HOU 14, IND 10, being played, 3rd 9:12','JAX 20, TEN 24, tiebreak game, being played, 3rd 9:12'],'the finals, where all four agree, step aside with their line')
   assert.deepEqual(footOf(p),[['Right so far','2','2','2','2','of 2'],['Tiebreak guess','66','51','45','41','44 so far']],'the sums are of the whole week, whatever is shown')
   // The same choice holds on Compare (one switch for the visit), and nothing is written anywhere.
   p.go('compare');assert.deepEqual(segOf(p,'compareGrid').map(b=>b[1]),['false','true']);p.go('picks')
@@ -351,30 +351,30 @@ test('Picks through a week and when something cannot be verified: loading, befor
   // Before kickoff: the games to come in their windows, plain picks, nothing right or wrong, no "right so far".
   p.tell(week({...chase,games:PRE}))
   assert.deepEqual(headOf(p),['Game','D.C. 0–0','JC 0–0','DJS 0–0','Thad. Thaddeus 0–0','The pool most picked'])
-  assert.deepEqual(bodyOf(p),[['Thursday early · Thu 1:00 PM'],['DET at CHI, Thu 1:00 PM','','DET:open','DET:open','DET:open','CHI:open','DET 80%'],['Sunday early · Sun 1:00 PM'],['DAL at NYG, Sun 1:00 PM','','NYG:open','DAL:open','NYG:open','NYG:open','NYG 80%'],
-    ['Sunday night · Sun 8:20 PM'],['HOU at IND, Sun 8:20 PM','','IND:open','HOU:open','IND:open','IND:open','IND 60%'],['JAX at TEN, Sun 8:20 PM, the tiebreak game','tiebreak game','JAX:open','JAX:open','JAX:open','TEN:open','JAX 60%']])
+  assert.deepEqual(bodyOf(p),[['Thursday early · Thu 1:00 PM'],['DET, CHI, Thu 1:00 PM','','DET:open','DET:open','DET:open','CHI:open','DET 80%'],['Sunday early · Sun 1:00 PM'],['DAL, NYG, Sun 1:00 PM','','NYG:open','DAL:open','NYG:open','NYG:open','NYG 80%'],
+    ['Sunday night · Sun 8:20 PM'],['HOU, IND, Sun 8:20 PM','','IND:open','HOU:open','IND:open','IND:open','IND 60%'],['JAX, TEN, tiebreak game, Sun 8:20 PM','tiebreak game','JAX:open','JAX:open','JAX:open','TEN:open','JAX 60%']])
   assert.deepEqual(footOf(p),[['Tiebreak guess','66','51','45','41','']]);assert.equal(tableOf(p).querySelectorAll('.is-live').length,0)
   // Every game over.
   p.tell(week({...chase,games:FINAL}))
-  assert.deepEqual([headOf(p)[0],bodyOf(p).map(r=>r[0]),footOf(p)],['Game final',['Final','DET at CHI, 27 to 20, final','DAL at NYG, 17 to 24, final','HOU at IND, 14 to 10, final','JAX at TEN, 20 to 24, final, the tiebreak game'],[['Right','2','2','2','2','of 4'],['Tiebreak guess','66','51','45','41','44 final']]])
+  assert.deepEqual([headOf(p)[0],bodyOf(p).map(r=>r[0]),footOf(p)],['Game final',['Final','DET 27, CHI 20, final','DAL 17, NYG 24, final','HOU 14, IND 10, final','JAX 20, TEN 24, tiebreak game, final'],[['Right','2','2','2','2','of 4'],['Tiebreak guess','66','51','45','41','44 final']]])
   // Old scores: no game is under the accent, no pick is "ahead" or "behind", and the line says the scores are the last known.
   p.tell(week({...chase,stamp:iso(NOW-5*60000),fed:false}))
-  assert.deepEqual([headOf(p)[0],bodyOf(p).slice(0,3)],['Game last known',[['Last known scores'],['HOU at IND, 14 to 10, last known score','','IND:open','HOU:open','IND:open','IND:open','IND 60%'],['JAX at TEN, 20 to 24, last known score, the tiebreak game','tiebreak game','JAX:open','JAX:open','JAX:open','TEN:open','JAX 60%']]])
+  assert.deepEqual([headOf(p)[0],bodyOf(p).slice(0,3)],['Game last known',[['Last known scores'],['HOU 14, IND 10, last known score','','IND:open','HOU:open','IND:open','IND:open','IND 60%'],['JAX 20, TEN 24, tiebreak game, last known score','tiebreak game','JAX:open','JAX:open','JAX:open','TEN:open','JAX 60%']]])
   assert.equal(tableOf(p).querySelectorAll('.is-live').length,0);assert.doesNotMatch(panel.seen,/\blive\b|being played|ahead now, |behind now, /i)
   // A game on hold, a halted game and one the page cannot check: under Waiting, each with its word, never live, never graded.
   p.tell(week({...chase,games:[GAMES[0],{...GAMES[1],state:'hold'},{...GAMES[2],state:'halted'},{...GAMES[3],state:'unverified'}]}))
-  assert.deepEqual(bodyOf(p).slice(0,4),[['Waiting'],['DAL at NYG, 17 to 24, on hold','on hold','NYG:wait (on hold)','DAL:wait (on hold)','NYG:wait (on hold)','NYG:wait (on hold)','NYG 80%'],
-    ['HOU at IND, 14 to 10, suspended','suspended','IND:wait (not counted yet)','HOU:wait (not counted yet)','IND:wait (not counted yet)','IND:wait (not counted yet)','IND 60%'],
-    ['JAX at TEN, 20 to 24, not checked, the tiebreak game','not checked · tiebreak game','JAX:wait (not counted yet)','JAX:wait (not counted yet)','JAX:wait (not counted yet)','TEN:wait (not counted yet)','JAX 60%']])
+  assert.deepEqual(bodyOf(p).slice(0,4),[['Waiting'],['DAL 17, NYG 24, on hold','on hold','NYG:wait (on hold)','DAL:wait (on hold)','NYG:wait (on hold)','NYG:wait (on hold)','NYG 80%'],
+    ['HOU 14, IND 10, suspended','suspended','IND:wait (not counted yet)','HOU:wait (not counted yet)','IND:wait (not counted yet)','IND:wait (not counted yet)','IND 60%'],
+    ['JAX 20, TEN 24, not checked, tiebreak game','not checked · tiebreak game','JAX:wait (not counted yet)','JAX:wait (not counted yet)','JAX:wait (not counted yet)','TEN:wait (not counted yet)','JAX 60%']])
   assert.deepEqual(footOf(p)[0],['Right so far','1','1','1','0','of 1'],'only the one final counts');assert.equal(tableOf(p).querySelectorAll('.is-live').length,0)
   // A tied NFL game (a loss for both sides) and a game called off (it counts for nobody).
   p.tell(week({...chase,games:[{...GAMES[0],hs:27},{...GAMES[1],state:'void'},GAMES[2],GAMES[3]]}))
-  assert.deepEqual(bodyOf(p).slice(3),[['Final'],['DET at CHI, 27 to 27, final, tied','tied','DET:wrong (wrong, the game was tied)','DET:wrong (wrong, the game was tied)','DET:wrong (wrong, the game was tied)','CHI:wrong (wrong, the game was tied)','DET 80%'],
-    ['DAL at NYG, 17 to 24, called off','called off','NYG:off (not counted)','DAL:off (not counted)','NYG:off (not counted)','NYG:off (not counted)','NYG 80%']])
+  assert.deepEqual(bodyOf(p).slice(3),[['Final'],['DET 27, CHI 27, tied, final','tied','DET:wrong (wrong, the game was tied)','DET:wrong (wrong, the game was tied)','DET:wrong (wrong, the game was tied)','CHI:wrong (wrong, the game was tied)','DET 80%'],
+    ['DAL 17, NYG 24, called off','called off','NYG:off (not counted)','DAL:off (not counted)','NYG:off (not counted)','NYG:off (not counted)','NYG 80%']])
   assert.deepEqual(footOf(p)[0],['Right so far','0','0','0','0','of 1'])
   // The pool's picks are not published: no last column at all, and the row to Compare says why it has nothing to offer.
   p.tell(week({published:false}))
-  assert.deepEqual([headOf(p),bodyOf(p)[1],footOf(p),p.row('picks-compare')],[['Game final games only','D.C. 2–0','JC 1–1','DJS 2–0','Thad. Thaddeus 1–1'],['HOU at IND, 14 to 10, being played, 3rd 9:12','','IND:behind (behind now)','HOU:ahead (ahead now)','IND:behind (behind now)','IND:behind (behind now)'],[['Right so far','2','1','2','1']],'Compare with another entry The whole pool’s picks are not published for this week'])
+  assert.deepEqual([headOf(p),bodyOf(p)[1],footOf(p),p.row('picks-compare')],[['Game final games only','D.C. 2–0','JC 1–1','DJS 2–0','Thad. Thaddeus 1–1'],['HOU 14, IND 10, being played, 3rd 9:12','','IND:behind (behind now)','HOU:ahead (ahead now)','IND:behind (behind now)','IND:behind (behind now)'],[['Right so far','2','1','2','1']],'Compare with another entry The whole pool’s picks are not published for this week'])
   assert(tableOf(p).querySelectorAll('.pk-band td').every(td=>td.getAttribute('colspan')==='5'));assert.equal(tableOf(p).querySelector('caption').seen,'The picks of your four, game by game')
   // One pick left out, and an entry that sent in nothing: a dash, said as no pick; in a final it is a wrong, with its cross.
   p.tell(week({...chase,four:{...FOUR,JC:['DET',null,null,'JAX',51],DJS:[null,null,null,null,null]}}))
@@ -420,7 +420,7 @@ test('the pure parts of Picks: a pick’s cell in every state, the engine’s ow
     for(const g of sceneOf(week({...chase,games,four:{...FOUR,DJS:[null,'NYG',null,'JAX',45]}})).games)for(const pick of g.picks)assert.equal(gradeOf(pick.team,g),pick.result,`${g.away}–${g.home} ${g.state}: ${pick.name}`)
   assert.deepEqual([differs(['A','A','A']),differs(['A','B']),differs(['A',null,'A']),differs([null,null]),differs(['A']),differs(['A',null,'B'])],[false,true,false,false,false,true],'a pick that was not made differs from nobody')
   assert.deepEqual([gameLabel(fin),gameLabel(tie),gameLabel(on),gameLabel(on,true),gameLabel(next),gameLabel({...next,when:''}),gameLabel({...on,state:'void'}),gameLabel({...on,state:'held'}),gameLabel({...on,state:'stopped',word:'Postponed',awayScore:null})],
-    ['DET at CHI, 27 to 20, final','DAL at NYG, 20 to 20, final, tied','HOU at IND, 14 to 10, being played, 3rd 9:12','HOU at IND, 14 to 10, last known score','JAX at TEN, Sun 8:20 PM, the tiebreak game','JAX at TEN, to come, the tiebreak game','HOU at IND, 14 to 10, called off','HOU at IND, 14 to 10, on hold','HOU at IND, postponed'])
+    ['DET 27, CHI 20, final','DAL 20, NYG 20, tied, final','HOU 14, IND 10, being played, 3rd 9:12','HOU 14, IND 10, last known score','JAX, TEN, tiebreak game, Sun 8:20 PM','JAX, TEN, tiebreak game, to come','HOU 14, IND 10, called off','HOU 14, IND 10, on hold','HOU, IND, postponed'])
   assert.deepEqual([gameSub(next),gameSub(next,true),gameSub(tie),gameSub({...on,state:'stopped',word:''})],['tiebreak game','Sun 8:20 PM · tiebreak game','tied','not checked'])
   assert.deepEqual([standingWords(null),standingWords(scene),standingWords(sceneOf(week({...chase,games:PRE}))),standingWords(sceneOf(week({...chase,games:FINAL}))),standingWords(sceneOf(week({published:false}))),standingWords(sceneOf(week({...chase,games:FINAL,settled:false})))],['','as it stands','','final','final games only','last known'])
   assert.equal(gridPlan(null),null);assert.deepEqual([picksFact(null),picksFact(scene),picksFact(sceneOf(week({...chase,games:[GAMES[0]]}))),compareSub(null)],['','your four, all 4 games','your four, all 1 game',''])
@@ -455,9 +455,9 @@ test('Compare, as approved: first place set beside your four in a fifth column, 
   const last=table.querySelector('thead').children[0].children[5]
   assert.deepEqual([last.className,last.children[0].className,last.children[1].className,last.children[1].seen,last.children[2].hidden],['pk-col pk-last is-gold','sc-tag is-gold','pc-sr','field-0147',true],'first in the pool: the gold tag stands for it, as approved, and its whole label is read out')
   assert.deepEqual(bodyOf(p,'compareGrid'),[['On now · 3rd 9:12 (live)'],
-    ['HOU at IND, 14 to 10, being played, 3rd 9:12','','IND:behind (behind now)','HOU:ahead (ahead now)','IND:behind (behind now)','IND:behind (behind now)','HOU:ahead (ahead now)'],
-    ['JAX at TEN, 20 to 24, being played, 3rd 9:12, the tiebreak game','tiebreak game','JAX:behind (behind now)','JAX:behind (behind now)','JAX:behind (behind now)','TEN:ahead (ahead now)','TEN:ahead (ahead now)'],
-    ['Final'],['DET at CHI, 27 to 20, final','','DET:right (right)','DET:right (right)','DET:right (right)','CHI:wrong (wrong)','DET:right (right)'],['DAL at NYG, 17 to 24, final','','NYG:right (right)','DAL:wrong (wrong)','NYG:right (right)','NYG:right (right)','NYG:right (right)']])
+    ['HOU 14, IND 10, being played, 3rd 9:12','','IND:behind (behind now)','HOU:ahead (ahead now)','IND:behind (behind now)','IND:behind (behind now)','HOU:ahead (ahead now)'],
+    ['JAX 20, TEN 24, tiebreak game, being played, 3rd 9:12','tiebreak game','JAX:behind (behind now)','JAX:behind (behind now)','JAX:behind (behind now)','TEN:ahead (ahead now)','TEN:ahead (ahead now)'],
+    ['Final'],['DET 27, CHI 20, final','','DET:right (right)','DET:right (right)','DET:right (right)','CHI:wrong (wrong)','DET:right (right)'],['DAL 17, NYG 24, final','','NYG:right (right)','DAL:wrong (wrong)','NYG:right (right)','NYG:right (right)','NYG:right (right)']])
   assert.deepEqual(footOf(p,'compareGrid'),[['Right so far','2','1','2','1','2'],['Tiebreak guess','66','51','45','41','47']])
   assert(table.querySelector('tfoot').children.every(tr=>tr.children[5].classList.contains('is-gold')),'first place’s own figures are gold too')
   assert.match(panel.seen,/Entries other than your four are shown by number only\.$/);assert.doesNotMatch(panel.seen,BANNED)
@@ -512,7 +512,7 @@ test('Compare through a week and when it has nothing to show: loading, before ki
   assert.deepEqual([p.seen('compareNowName'),p.$('compareNowTag').hidden,p.$('compareChooser').hidden,p.$('compareNow').getAttribute('aria-expanded'),says(p),p.$('compareSays').className,p.$('compareGrid').hidden,p.$('compareDiff').hidden,p.$('compareQuickHead').hidden],['Choose an entry',true,false,'true',['Choose any entry of the pool to set beside your four.'],'sc-says is-quiet',true,true,true])
   p.$('compareFind').value='12';p.$('compareFind').dispatchEvent({type:'input'});assert.deepEqual(p.$('compareResults').children.map(b=>b.seen),['field-0012 · 0–0']);p.$('compareResults').children[0].click()
   assert.deepEqual([p.seen('compareNowName'),p.seen('compareNowFact'),says(p),p.seen('compareDiff'),footOf(p,'compareGrid')],['field-0012','0–0',['4 games are still open. Against field-0012, D.C. has the other side in 0, JC in 2, DJS in 0 and Thaddeus in 2.'],'Different picks from field-0012 this week: D.C. 0, JC 2, DJS 0, Thaddeus 2.',[['Tiebreak guess','66','51','45','41','40']]])
-  assert.deepEqual(bodyOf(p,'compareGrid')[1],['DET at CHI, Thu 1:00 PM','','DET:open','DET:open','DET:open','CHI:open','DET:open'])
+  assert.deepEqual(bodyOf(p,'compareGrid')[1],['DET, CHI, Thu 1:00 PM','','DET:open','DET:open','DET:open','CHI:open','DET:open'])
   // Every game over, with first place somebody else's.
   p.tell(week({...POOL,revision:3,games:FINAL}))
   assert.deepEqual([p.seen('compareNowName'),p.seen('compareNowFact'),says(p),bodyOf(p,'compareGrid').map(r=>r.at(-1)),footOf(p,'compareGrid')],['field-0147','4–0',['Every game is over, so nothing between them can change now.'],['Final','DET:right (right)','NYG:right (right)','HOU:right (right)','TEN:right (right)'],[['Right','2','2','2','2','4'],['Tiebreak guess','66','51','45','41','47']]])

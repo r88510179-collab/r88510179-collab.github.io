@@ -23,7 +23,7 @@ export function week({games=GAMES,four=FOUR,field=20,others=[],stamp=iso(NOW-400
   const counted=g=>g.state==='final'||g.state==='live'
   const detail={key:JSON.stringify([2026,13,revision]),season:2026,week:13,stamp,settled,fed,hold:hold||(games.some(g=>g.state==='hold'||g.state==='halted')?'game on hold':''),losses:true,designated:tb,
     games:games.map(g=>({teams:[g.away,g.home],away:counted(g)||g.state==='void'&&g.as!=null?g.as??null:null,home:counted(g)||g.state==='void'&&g.hs!=null?g.hs??null:null,live:g.state==='live',final:g.state==='final',void:g.state==='void',hold:g.state==='hold'||g.state==='halted',kickoff:g.kickoff??null,clock:g.state==='live'?g.clock||'':'',tiebreak:!!g.tiebreak})),entries}
-  const race={...detail,delayed:!settled||!fed},model=fieldRace(race)
+  const race={...detail,delayed:!settled||!fed,known:fed},model=fieldRace(race)
   const winner=g=>g.state==='final'&&g.as!==g.hs?(g.as>g.hs?g.away:g.home):null
   const grade=(team,g)=>g.state==='void'?'void':g.state==='hold'?'hold':g.state!=='final'?'pending':g.as===g.hs?'tie':team===winner(g)?'correct':'incorrect'
   const share1=(i,s)=>{const picked=entries.filter(e=>e.picks[i]).length,c=entries.filter(e=>e.picks[i]===s).length;return{pct:picked?Math.round(c/picked*100):0,count:c,total:picked}}

@@ -99,7 +99,8 @@ export function readable(root,css){
   const put=text=>{if(!text)return;const l=lines.at(-1);lines[lines.length-1]=l+(!l||/\s$/.test(l)?text.replace(/^\s+/,''):text)}
   const cased=(text,how)=>how==='uppercase'?text.toUpperCase():how==='lowercase'?text.toLowerCase():how==='capitalize'?text.replace(/(^|\s)(\S)/g,(_,a,b)=>a+b.toUpperCase()):text
   const walk=(node,inBoxes,columns)=>{
-    if(node.nodeType===3){put(cased(node.data.replace(/\s+/g,' '),css.transform(node.parentNode)));return}
+    // A word joiner (U+2060) is not seen: the race keeps a record on one line with it.
+    if(node.nodeType===3){put(cased(node.data.replace(/\u2060/g,'').replace(/\s+/g,' '),css.transform(node.parentNode)));return}
     if(node.nodeType!==1)return
     const d=css.display(node);if(d==='none'||css.visibility(node)==='hidden')return
     // A closed <details> shows its summary and nothing else, whatever the stylesheet gives its other children.

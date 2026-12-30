@@ -19,12 +19,22 @@
 .rt-head{display:flex;align-items:center;gap:10px;box-sizing:border-box;min-height:44px;padding:9px 0 3px}
 .rt-head :is(h2,h3){margin:0;font:400 24px/1.1 var(--pc-display,inherit);letter-spacing:.015em;text-transform:uppercase}
 .rt-size{margin-left:auto;color:var(--pc-ink-3,GrayText);font-size:12px}
+/* The head is one line at every width, in every state of the week. The title is never broken or narrowed; the state beside it
+   is one or two words (field-track.js), never the reason for a hold, which is a sentence and stands under the picture. Where a
+   state is wide or a phone narrow (under 375px the parts stand closer) the count of entries takes two lines inside the same
+   height: nothing is cut, nothing is taller and the page is never wider than the screen. */
+.rt-head :is(h2,h3){flex:none;white-space:nowrap}
+.rt-size{line-height:1.25;text-align:right}
+@media(max-width:374px){.rt-head{gap:6px}}
 /* The score line, over the picture: the game a score check changed (field-track.js), or when the scores were last checked; the
    control that pauses the motion; and along its foot the line that fills until the next check. It is 44px in every state of
    the week, so nothing under it ever moves. One game is its score over a few words; two are two lines. */
 .rt-news{position:relative;display:flex;align-items:center;gap:8px;height:44px;border-bottom:1px solid var(--pc-hair,GrayText)}
 .rt-told{flex:1 1 0;min-width:0;margin:0;color:var(--pc-ink-2,CanvasText);font-size:12.5px;line-height:1.3}
 .rt-check,.rt-play,.rt-play>span{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+/* When the scores were last checked is never cut. Where one line is too narrow for it (beside the control on a 320px phone)
+   it takes two, with "No change." whole on the second (field-track.js); two lines of it are 33px, inside the same 44px. */
+.rt-check{white-space:normal}
 .rt-line{color:var(--pc-ink-2,CanvasText);font:400 22px/22px var(--pc-display,inherit);letter-spacing:.03em;text-transform:uppercase}
 .rt-line>*{margin-right:.3em;font:inherit;text-decoration:none}
 .rt-line>:is(i,s){color:var(--pc-ink-3,GrayText)}
@@ -52,9 +62,12 @@
 .rt-lanes,.rt-crowd{position:relative;background:linear-gradient(to right,var(--pc-hair,GrayText) 1px,transparent 1px) 0 0/calc(100%/var(--rt-n,6)) 100%}
 .rt-lane{position:relative;display:block;box-sizing:border-box;width:100%;height:44px;margin:0;padding:0;border:0;border-top:1px solid var(--pc-hair,GrayText);border-radius:0;background:none;color:inherit;font:inherit;letter-spacing:normal;text-transform:none;cursor:pointer}
 .rt-spot{position:absolute;top:0;bottom:0;width:0}
-/* The plate is an entry's name, centred on its column; where it stands in words sits beside it, on the side with room. */
+/* The plate is an entry's name, centred on its column; where it stands in words sits beside it, on the side with room.
+   A name of up to eight letters is shown whole, whatever the letters: 100px is eight of the widest (W) at this size with the
+   padding, and on Home 85px. A longer name ends in an ellipsis. field-track.js counts each plate's width from its letters
+   (plateWidth, which holds the same sizes) and holds the plate on the track by half of that, so its edge never cuts one. */
 .rt-tag{position:absolute;top:50%;left:0;transform:translate(-50%,-50%);white-space:nowrap}
-.rt-tag>b{display:block;max-width:76px;overflow:hidden;text-overflow:ellipsis;padding:3px 7px 4px;background:var(--pc-ink,CanvasText);color:var(--pc-bg,Canvas);font:400 20px/1 var(--pc-display,inherit);letter-spacing:.01em;text-transform:uppercase}
+.rt-tag>b{display:block;max-width:100px;overflow:hidden;text-overflow:ellipsis;padding:3px 7px 4px;background:var(--pc-ink,CanvasText);color:var(--pc-bg,Canvas);font:400 20px/1 var(--pc-display,inherit);letter-spacing:.01em;text-transform:uppercase}
 .rt-tag>span{position:absolute;top:50%;left:calc(100% + 7px);transform:translateY(-50%);color:var(--pc-ink-2,CanvasText);font-size:13px}
 .is-flip .rt-tag>span{left:auto;right:calc(100% + 7px)}
 /* Up or down since the last scores, in places: under the place, on its side of the plate, so no place is ever cut for it. */
@@ -98,7 +111,7 @@
 @media(update:slow){.rt[data-flow] .rt-lane::before,.rt[data-flow] .rt-meter{animation:none}}
 /* A play, told in order (data-step): the game comes in and its new number after it; the plates take 1.2s to their places; the
    gold is set down once where first place now is; one stroke beside the sentence says it has been brought up to date. Each
-   happens once. The strip over the page stays one line and is underlined in gold once when first place passes. */
+   happens once. */
 @media(prefers-reduced-motion:no-preference){.rt[data-step="game"] .rt-play{animation:rt-in .4s cubic-bezier(.2,.7,.2,1) both}}
 @media(prefers-reduced-motion:no-preference){.rt[data-step="game"] .rt-line>em{animation:rt-in .4s cubic-bezier(.2,.7,.2,1) .35s both}}
 @media(prefers-reduced-motion:no-preference){.rt[data-step="move"] .rt-spot{transition-duration:1.2s}}
@@ -149,6 +162,16 @@
 .rt-where{position:absolute;left:0;right:0;top:5px;height:4px;background:var(--pc-hair,GrayText)}
 .rt-where::after{content:"";position:absolute;right:0;top:-2px;width:3px;height:8px;background:var(--ff-gold)}
 .rt-where>span{position:absolute;top:0;bottom:0;background:var(--pc-ink-2,CanvasText)}
+/* Where the foot of the picture is out of sight (under the page's tabs on a short phone), the words stand that much higher
+   (--rt-lift, which field-track.js reads from the page once before each stop), at the foot of what is in sight, and the camera
+   has the room over them. Where that room would be less than the box of the dots, the words of a stop the camera goes close
+   for are set as small as where it stays on the whole race ("snug": 138px with three lines of the short line), which
+   leaves the camera the rest. Only where they stand changes, by a position inside the picture's own box: no height does. */
+.rt-plot>.rt-stop{bottom:var(--rt-lift,0px)}
+.rt-stop[data-kind="snug"]{padding:11px 0 4px}
+.rt-stop[data-kind="snug"]>b{font:700 13px/16px var(--pc-text,system-ui);letter-spacing:.06em}
+.rt-stop[data-kind="snug"]>strong{font-size:42px;line-height:42px}
+.rt-stop[data-kind="snug"]>span{margin-top:2px;font-size:15px;line-height:20px}
 .rt-stop::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--pc-ink-2,CanvasText);transform:scaleX(0);transform-origin:0 50%}
 @media(prefers-reduced-motion:no-preference){.rt:is([data-tour="go"],[data-tour="hold"]) .rt-stop{opacity:1;pointer-events:auto;animation:rt-in .45s cubic-bezier(.2,.7,.2,1) .4s both}}
 @media(prefers-reduced-motion:no-preference){.rt[data-tour="hold"] .rt-stop::after{animation:rt-fill-a var(--rt-t,2.4s) linear both}}
@@ -166,7 +189,7 @@
 .rt-mini .rt-plot{margin-top:0}
 .rt-mini .rt-first{font-size:12px;font-weight:700}
 .rt-mini .rt-lane{height:34px;cursor:inherit}
-.rt-mini .rt-tag>b{max-width:76px;padding:3px 6px 4px;font-size:17px}
+.rt-mini .rt-tag>b{max-width:85px;padding:3px 6px 4px;font-size:17px}
 .rt-mini .rt-tag>span{font-size:12px}
 .rt-mini .rt-tag em,.rt-mini .is-flip .rt-tag em{position:static;margin-left:6px;font-size:12px}
 .rt-mini .rt-lane::before{opacity:.55}

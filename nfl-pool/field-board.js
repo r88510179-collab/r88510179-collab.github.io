@@ -2,7 +2,7 @@
 // What it draws: the race (field-track.js) on Standings, the same race small on Home, and every entry as a list to search,
 // filter and follow. Every word and place comes from the model; this file only decides where each is put.
 // Following an entry lasts for this visit and this week only: field numbers change every week, so none is ever stored.
-import {raceTrack,raceMotion,racePrint,tiesOf,entrySentence} from './field-track.js?v=2'
+import {raceTrack,raceMotion,racePrint,tiesOf,entrySentence,unbroken} from './field-track.js?v=2'
 import {rowWords} from './scene.js?v=1'
 import {changed,takeoff,play,welcome} from './motion.js?v=1'
 export const FIRST_ROWS=8
@@ -27,14 +27,22 @@ export function fieldBoard({race:pane,list:box,home=null,group='Your four'}) {
   box.append(controls,count,list,more,note)
   let model=null,chosen=null,live=null,print='',all=false,told=''
   const stars=new Set(), nodes=new Map(), ifs=new Map()
+  // The row pressed last, for as long as nothing else has been pressed or given the focus. Safari does not give a pressed button
+  // the focus, so the focus alone cannot say which row is under the finger (draw, below).
+  let pressed=null
+  doc.addEventListener?.('click',({target})=>{pressed=target?.closest?.('.ff-row')??null},true)
+  doc.addEventListener?.('focusin',({target})=>{if(!list.contains(target))pressed=null})
   // Motion is paused for both pictures at once, for this visit: the track, a score being told and the tour each of them makes
   // of itself, by the one control.
   const motion=raceMotion(doc.defaultView||{},()=>{track.flow();mini?.flow()})
+  // What can stand over either picture: the tabs, which on a phone stay at the foot of the screen. The tour asks before each
+  // stop, so that its words are never set under them (field-track.js).
+  const covers=()=>[doc.querySelector?.('.bottom-nav')]
   // Pressing a lane or a pile explains it under the race; pressing it again, or another, lets it go.
-  const track=raceTrack(doc,{motion,focus:next=>{chosen=chosen&&chosen.id===next.id&&chosen.col===next.col?null:next;draw()}})
+  const track=raceTrack(doc,{motion,covers,focus:next=>{chosen=chosen&&chosen.id===next.id&&chosen.col===next.col?null:next;draw()}})
   pane.append(track.root)
   // Home has the same picture, smaller and all of a piece: it explains nothing itself.
-  const mini=home?raceTrack(doc,{compact:true,motion}):null
+  const mini=home?raceTrack(doc,{compact:true,motion,covers}):null
   if(home)home.append(mini.root)
   const update=(n,s)=>{if(n.textContent!==s)n.textContent=s}
   // Asked once for each state of the race: the same model with one game ended one way (weekly-field.js).
@@ -67,9 +75,9 @@ export function fieldBoard({race:pane,list:box,home=null,group='Your four'}) {
     count.hidden=!narrowed
     more.hidden=narrowed||all||matches.length<=FIRST_ROWS;update(more,'Show all '+rows.length)
     // When the lead changes nearly every row moves. The page stays where it is: no row is a scroll anchor (field-board.css),
-    // and only a focused row that is really in sight, not off the screen or under the tabs or a dialog, is held
-    // under the finger. Wherever it is it keeps the focus, which moving a node drops.
-    const focus=doc.activeElement, anchor=list.contains(focus)?focus:null, was=anchor?.getBoundingClientRect()
+    // and only the focused row, or else the one pressed last, that is really in sight, not off the screen or under the tabs or
+    // a dialog, is held under the finger. A focused row keeps the focus wherever it is, which moving a node drops.
+    const focus=doc.activeElement, focused=list.contains(focus), anchor=focused?focus:list.contains(pressed)?pressed:null, was=anchor?.getBoundingClientRect()
     const held=was&&anchor.contains(doc.elementFromPoint(was.left+was.width/2,was.top+was.height/2))
     // Rows in sight travel to their new places when the scores move them, and the gold place is set down once when first
     // place passes (motion.js). What a search or a filter changes is simply shown.
@@ -100,13 +108,13 @@ export function fieldBoard({race:pane,list:box,home=null,group='Your four'}) {
       update(place,w.place);update(who.children[1],on?'Following':'');update(record,w.record)
       update(out,cap(w.outlook.text));out.className='ff-out'+(w.outlook.tone==='win'?' is-win':'')
       update(gap,r.back===0&&!r.lead&&r.gap!=null?'level, behind on the tiebreak':w.behind)
-      update(full,on?entrySentence(r,model,ties):'')
+      update(full,on?unbroken(entrySentence(r,model,ties)):'')
       if(node!==cursor)list.insertBefore(node,cursor)
       cursor=node.nextSibling
     }
     while(cursor){const next=cursor.nextSibling;cursor.remove();cursor=next}
     if(anchor?.isConnected){
-      anchor.focus({preventScroll:true})
+      if(focused)anchor.focus({preventScroll:true})
       const top=held?anchor.getBoundingClientRect().top-was.top:0
       if(top)doc.defaultView.scrollBy({top,behavior:'instant'})
     }

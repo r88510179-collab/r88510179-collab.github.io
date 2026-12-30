@@ -197,7 +197,7 @@ git archive <previous-commit> --prefix=before/ | tar -x -C /tmp
 node nfl-pool/acceptance/mobile-load-compare.mjs --base /tmp/before --candidate . --runs 9
 ~~~
 
-**Does the full field follow the scores?** `acceptance/live-field-browser.mjs` (add `--engine webkit` for Safari's engine) plays a synthetic week on the real page, with the same Playwright and no network: the tiebreak game goes from 44 to 47 points in fields of 264 and 512 entries, with ties, missing and zero predictions, a suspended and a voided game, late scores and the finals. Every row is compared with a count of its own.
+**Does the full field follow the scores?** `acceptance/live-field-browser.mjs` (add `--engine webkit` for Safari's engine) plays a synthetic week on the real page, with the same Playwright and no network: the tiebreak game goes from 44 to 47 points in fields of 264 and 512 entries, with ties, missing and zero predictions, a suspended and a voided game, late scores, rulings that cannot be read and the finals. Every row is compared with a count of its own. The race is measured at rest, and its tour is watched on a small phone.
 
 **Not yet moved to the new screens:** `mobile-load-compare.mjs`, `live-field-browser.mjs`, `field-browser.mjs` and `gameday-accuracy-browser.mjs` still look for sections and words of the page before the five tabs. They have to be brought up to date before their result says anything about this page.
 

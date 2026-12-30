@@ -32,7 +32,7 @@ class Answer{
   async json(){this.bodyUsed=true;return JSON.parse(this.body)} async text(){this.bodyUsed=true;return this.body} async blob(){return new Blob([this.body])} async arrayBuffer(){return new TextEncoder().encode(this.body).buffer} clone(){return new Answer(this.body,{status:this.status})}
 }
 
-export async function open({moment='final',view=null,search='',now=MOMENTS[moment]??MOMENTS.final,entries=264,width=412,motion=false,dark=false,storage={},tour=false,sample=true,boot=true}={}){
+export async function open({moment='final',view=null,search='',now=MOMENTS[moment]??MOMENTS.final,entries=264,width=412,motion=false,dark=false,storage={},tour=false,sample=true,boot=true,network={}}={}){
   if(current)throw new Error('whole-page: close the open page first')
   const mark=++pages,problems=[],told=[],asked=[],navigations=[],said={error:[],warn:[],log:[]}
   const problem=(error,where)=>{problems.push(`${where}: ${error?.stack||error}`)}
@@ -126,10 +126,11 @@ export async function open({moment='final',view=null,search='',now=MOMENTS[momen
   process.on('unhandledRejection',rejected)
 
   // ---- what the network does besides answering: page.net ----
-  // scores: 'ok', 'fail' (no answer) or 'error' (a 500). index: the same for the list of published weeks. finish: the games
+  // scores: 'ok', 'fail' (no answer) or 'error' (a 500). index and rulings: the same for the list of published weeks and for
+  // the pool's rulings. open({network}) says how it stands as the page opens. finish: the games
   // being played are final at their score. second: revision 2 is published, with the organizer's corrections. entries: the
   // size of the pool (the sample has 264: your four and 260 others).
-  const net={scores:'ok',index:'ok',finish:false,second:false,entries,calls:0,scoreCalls:0}
+  const net={scores:'ok',index:'ok',rulings:'ok',finish:false,second:false,entries,calls:0,scoreCalls:0,...network}
   const reshape=(url,body)=>{
     const u=new URL(url)
     if(u.hostname.includes('apirest')&&/nfl_pool_weeks$/.test(u.pathname)&&Array.isArray(body))for(const row of body){
@@ -146,7 +147,8 @@ export async function open({moment='final',view=null,search='',now=MOMENTS[momen
       const url=String(input?.url??input),u=new URL(url,address);net.calls++
       const scores=u.hostname.includes('nflscores2')||u.hostname==='site.api.espn.com',index=u.hostname.includes('apirest')&&/nfl_pool_weeks$/.test(u.pathname)&&!/config/.test(u.searchParams.get('select')||'')
       if(scores)net.scoreCalls++
-      const how=scores?net.scores:index?net.index:'ok'
+      const rulings=u.hostname.includes('apirest')&&/rulings$/.test(u.pathname)
+      const how=scores?net.scores:index?net.index:rulings?net.rulings:'ok'
       if(how==='fail'){await new Promise(r=>later(r,120));throw new TypeError('Failed to fetch')}
       if(how==='error'){await new Promise(r=>later(r,120));return new Answer({message:'unavailable'},{status:500})}
       if(init?.signal?.aborted)throw Object.assign(new Error('The operation was aborted.'),{name:'AbortError'})
