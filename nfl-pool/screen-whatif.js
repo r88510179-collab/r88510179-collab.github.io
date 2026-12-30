@@ -123,8 +123,8 @@ export function ending(scene,after,chosen){
   const four=mineOf(after).map(r=>{
     const w=rowWords(r,after,ties),was=now.get(r.id),placed=was&&was.rank!=null&&scene.model.started,moved=placed&&r.rank!=null?was.rank-r.rank:null
     return{id:r.id,name:r.name,first:w.first,none:!r.picks||r.none,place:w.place||(r.picks?'':'No picks'),record:w.record,behind:w.behind,
-      now:placed?'now '+placeWords(was,scene.ties):r.picks?'no place yet':'',
-      move:moved==null?'':moved>0?'up '+many(moved,'place'):moved<0?'down '+many(-moved,'place'):'no change'}
+      now:!r.picks||r.none?(r.picks?'no picks this week':''):placed?'now '+placeWords(was,scene.ties):'no place yet',
+      move:moved==null||r.none?'':moved>0?'up '+many(moved,'place'):moved<0?'down '+many(-moved,'place'):'no change'}
   })
   return{gold:head.gold,headline:head.text,says,four,
     lead:top?{text:(lead.length===1?top.name:lead.every(r=>r.mine)?listed(lead.map(r=>r.name)):lead.length+' tied for 1st')+' · '+rec(top),gold:first.length>0}:null}
@@ -188,7 +188,7 @@ export function lanesPlan(scene,after,{width=328}={}){
 }
 // The drawing said in a sentence, for a screen reader: the rows under it say the same to the eye.
 export function lanesAlt(end){
-  return'By wins behind first place: '+end.four.map(e=>e.name+(e.none?' has no picks':' would be '+e.place+(e.behind?', '+e.behind:'')+(e.now&&e.move&&e.move!=='no change'?' ('+e.now+')':''))).join('; ')+'.'
+  return'By wins behind first place: '+end.four.map(e=>e.name+(e.none?' has no picks this week':' would be '+e.place+(e.behind?', '+e.behind:'')+(e.move&&e.move!=='no change'?' ('+e.now+')':''))).join('; ')+'.'
 }
 
 // ---- The page part.
@@ -206,7 +206,9 @@ function boot(){
     const d=event?.detail
     if(d?.view!=='whatif'||d.previous==='whatif')return
     const best=fromHome?made?.scene?.best?.():null
-    chosen=best?{...best.chosen}:{};left='';fromHome=false
+    chosen=best?{...best.chosen}:{};left='';fromHome=false;week=made?.scene?.key??week
+    // The scene may be one this screen has drawn before with other picks: it is drawn again for this visit.
+    made?.again()
   })
   const ask=scene=>{
     const key=raceKey(scene)
@@ -226,7 +228,8 @@ function boot(){
   }
   function draw(scene){
     const why=whyNot(scene),offered=!why
-    if(scene&&scene.key!==week){week=scene.key;chosen={};left=''}
+    // Another week, or its sheet published again: those were other games, so the picks go without a word.
+    if(scene&&scene.key!==week){if(week){chosen={};left=''}week=scene.key}
     if(offered){const k=kept(chosen,scene);if(k.gone.length){chosen=k.chosen;left=leftWords(k.gone)}}
     const plan=offered?switchPlan(scene,chosen):{compact:false,open:0,picked:0,groups:[]},answer=offered?ask(scene):null
     const after=offered&&plan.picked?answer(chosen):null,end=after?ending(scene,after,chosen):null
