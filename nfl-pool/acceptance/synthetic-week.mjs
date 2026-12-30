@@ -47,6 +47,29 @@ const rows = {
 };
 const published = [WEEK - 1, WEEK].map(week => ({season: 2026, week, status: 'locked', revision: 1, published_at: `2026-11-${week + 12}T14:00:00+00:00`}));
 
+// What Neon, the score feed and the logos answer to an address: {status, body, type}, or null for an address that is not theirs.
+// The browser scripts serve it through serveSite; the same week is read in Node by acceptance-reads.test.mjs, with no browser.
+export function answerTo(address, {events, config, rulings = null}) {
+  const url = new URL(address), json = body => ({status: 200, body, type: 'application/json'}), down = {status: 503, body: '', type: 'text/plain'};
+  if (url.hostname.includes('neonauth')) return json({token: `x.${Buffer.from(JSON.stringify({exp: Math.floor(Date.now() / 1000) + 3600})).toString('base64url')}.y`});
+  if (url.hostname.includes('apirest')) {
+    const table = url.pathname.split('/').pop();
+    if (table === 'nfl_pool_weeks') {
+      const select = url.searchParams.get('select') || '', week = Number((url.searchParams.get('week') || '').replace('eq.', ''));
+      const found = week ? published.filter(w => w.week === week) : published;
+      return json(found.map(w => select.includes('config') ? {...w, config} : w));
+    }
+    const recorded = table === 'nfl_incident_rulings' && rulings ? rulings() : rows[table] || [];
+    return recorded ? json(recorded) : down;
+  }
+  if (url.hostname.includes('nflscores2') || url.hostname.includes('espn.com')) {
+    const now = events();
+    return now ? json({fetchedAt: new Date().toISOString(), events: now}) : down;
+  }
+  if (url.hostname.includes('espncdn.com')) return {status: 200, body: PIXEL, type: 'image/png'};
+  return null;
+}
+
 // Serves the app of a checkout (root holds nfl-pool/) at the production origin and answers everything else the page asks for.
 //   feed: a key of FEEDS, or a function returning the events (read on every request, so a test can change the week; null: the feed fails)
 //   config: the published week, when it is not weekConfig(field)    rulings: a function returning the incident rulings recorded (null: they cannot be read)
@@ -69,22 +92,8 @@ export async function serveSite(context, {root, feed = 'pre', field = 600, confi
       if (!file.startsWith(join(root, 'nfl-pool')) || !existsSync(file) || !statSync(file).isFile()) return route.fulfill({status: 404, body: 'not found'});
       return answer(route, readFileSync(file), TYPES[extname(file)] || 'application/octet-stream', true);
     }
-    if (url.hostname.includes('neonauth')) return answer(route, {token: `x.${Buffer.from(JSON.stringify({exp: Math.floor(Date.now() / 1000) + 3600})).toString('base64url')}.y`}, 'application/json');
-    if (url.hostname.includes('apirest')) {
-      const table = url.pathname.split('/').pop();
-      if (table === 'nfl_pool_weeks') {
-        const select = url.searchParams.get('select') || '', week = Number((url.searchParams.get('week') || '').replace('eq.', ''));
-        const found = week ? published.filter(w => w.week === week) : published;
-        return answer(route, found.map(w => select.includes('config') ? {...w, config} : w), 'application/json');
-      }
-      const recorded = table === 'nfl_incident_rulings' && rulings ? rulings() : rows[table] || [];
-      return recorded ? answer(route, recorded, 'application/json') : route.fulfill({status: 503, body: ''});
-    }
-    if (url.hostname.includes('nflscores2') || url.hostname.includes('espn.com')) {
-      const now = events();
-      return now ? answer(route, {fetchedAt: new Date().toISOString(), events: now}, 'application/json') : route.fulfill({status: 503, body: ''});
-    }
-    if (url.hostname.includes('espncdn.com')) return answer(route, PIXEL, 'image/png');
+    const found = answerTo(url.href, {events, config, rulings});
+    if (found) return found.status === 200 ? answer(route, found.body, found.type) : route.fulfill({status: found.status, body: found.body});
     return route.abort();
   });
 }

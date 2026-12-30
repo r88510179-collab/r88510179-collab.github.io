@@ -46,11 +46,14 @@ const probe = () => {
   watch('largest-contentful-paint', e => { m.lcp = e.startTime; });
   watch('layout-shift', e => { if (!e.hadRecentInput) m.cls += e.value; });
   watch('longtask', e => { m.longTasks.push(e.duration); });
-  const shown = () => (document.body?.dataset?.poolState ?? 'ready') === 'ready' && (document.getElementById('leaderName')?.textContent || '').trim().replace('—', '') !== '';
+  // Either page: the one with a leader's name on Home (#leaderName), or the one where Your four, the race or Picks is drawn.
+  const has = part => !!document.querySelector(part);
+  const shown = () => (document.body?.dataset?.poolState ?? 'ready') === 'ready' && ((document.getElementById('leaderName')?.textContent || '').trim().replace('—', '') !== '' || has('#homeFour .sc-four') || has('#standFour .sc-four') || has('#picksGrid .pk-game'));
+  const line = () => (document.getElementById('sync') || document.querySelector('.sc-line-says'))?.textContent.trim() || '';
   const tests = {
     standings: shown,
-    scored: () => shown() && !/^(?:Connecting|Updating|$)/.test((document.getElementById('sync')?.textContent || '').trim()),
-    board: () => document.querySelectorAll('#picksBoard .pm-card').length > 0
+    scored: () => shown() && !/^(?:Connecting|Updating|Loading|Getting|$)/.test(line()),
+    board: () => has('#picksBoard .pm-card') || has('#picksGrid .pk-game')
   };
   const check = () => { for (const [name, test] of Object.entries(tests)) if (m.ready[name] === undefined) { try { if (test()) m.ready[name] = performance.now(); } catch {} } };
   new MutationObserver(check).observe(document, {childList: true, subtree: true, characterData: true, attributes: true});
@@ -72,6 +75,8 @@ async function load(browser, tree, name) {
   await cdp.send('Performance.enable');
   await cdp.send('Emulation.setCPUThrottlingRate', {rate: CPU});
   await page.addInitScript(probe);
+  // The four cards of a first visit stand over the newer page; both are timed as somebody who has seen them.
+  await page.addInitScript(() => { try { localStorage.setItem('poolcenter.tour.v1', 'seen'); } catch {} });
   const errors = [];
   page.on('pageerror', e => errors.push(String(e.message || e)));
   await page.goto(`${ORIGIN}${sc.path}`, {waitUntil: 'load', timeout: 120000});

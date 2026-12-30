@@ -20,12 +20,12 @@ export function fourFact(scene){
   if(!scene.current)return'last known'
   if(!scene.model)return scene.counts.done?'final games only':''
   const s=scene.model.state
-  return s==='final'||s==='recorded'?'final':s==='provisional'?'not official yet':s==='delayed'?(scene.model.unchecked?'sheet not checked':'last known'):'as it stands now'
+  return s==='final'||s==='recorded'?'final':s==='provisional'?'not official yet':s==='delayed'?(scene.model.unchecked?'sheet not checked':'last known'):scene.model.playing!==false||scene.model.hold?'as it stands now':'so far'
 }
 // The note under the race: what the picture counts.
 export function raceNote(scene){
   const s=scene?.model?.state
-  return s==='live'?'Games still being played count as they stand right now.':s==='delayed'?(scene.model.unchecked?'This week’s sheet could not be checked just now. The scores are current.':'Scores are old. This is the last known picture, not the current one.'):s==='provisional'?'Every game is over, but the result is not official yet.':''
+  return s==='live'?(scene.model.playing!==false||scene.model.hold?'Games still being played count as they stand right now.':'No game is being played right now. Not official until every game is final.'):s==='delayed'?(scene.model.unchecked?'This week’s sheet could not be checked just now. The scores are current.':'Scores are old. This is the last known picture, not the current one.'):s==='provisional'?'Every game is over, but the result is not official yet.':''
 }
 
 // Who to root for. Games being played come first, large enough to read across a room. Between games it is the next ones your

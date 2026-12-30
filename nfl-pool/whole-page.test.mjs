@@ -44,7 +44,7 @@ function named(page,defects,where){
 }
 async function everyScreen(page,defects,moment,opts){
   for(const view of VIEWS){
-    await page.visit(view);reads(page,defects,`${moment} ${view}`,opts);named(page,defects,`${moment} ${view}`);fresh(page,defects,`${moment} ${view}`)
+    await page.visit(view);reads(page,defects,`${moment} ${view}`,opts);named(page,defects,`${moment} ${view}`);once(page,defects,`${moment} ${view}`);fresh(page,defects,`${moment} ${view}`)
     if(page.view!==view)defects.push(`${moment} ${view}: the page shows ${page.view}`)
     // The tab bar marks the screen's own tab, and a screen under a tab says the way back first.
     const tab=page.visible('#tabs [aria-current="page"]').map(b=>b.dataset.viewTarget).join()
@@ -54,6 +54,11 @@ async function everyScreen(page,defects,moment,opts){
     // No list that is kept by key stands beside loose words of the page's own (they would stay beside what the list says).
     for(const box of page.panel().querySelectorAll('*'))if(box.children.some(c=>c.dataset.key!==undefined)&&box.childNodes.some(n=>n.nodeType===3&&n.data.trim()))defects.push(`${moment} ${view}: #${box.id} keeps the page's waiting words beside its list: "${flat(box.textContent).slice(0,90)}"`)
   }
+}
+// A name (id) is given once: a label or a description that points to it would otherwise be read from the wrong place.
+function once(page,defects,where){
+  const seen=new Set();for(const n of page.all('[id]')){if(seen.has(n.id))defects.push(`${where}: two parts are called #${n.id}`);seen.add(n.id)}
+  for(const how of['aria-labelledby','aria-describedby'])for(const n of page.all(`[${how}]`))for(const id of n.getAttribute(how).split(/\s+/))if(!page.$(id))defects.push(`${where}: ${how} points to #${id}, which is not on the page`)
 }
 // The screens against each other: the same four, places, records, leader, tiebreak total and progress wherever they are said.
 async function screensAgree(page,defects,moment){

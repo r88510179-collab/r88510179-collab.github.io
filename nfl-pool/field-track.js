@@ -42,6 +42,7 @@ const STATES={
   pre:['Not started','No game has started.'],
   waiting:['Waiting','Nothing is counted yet.'],
   live:['Live','Live projection: a game in progress counts as it stands now. Not official until every game is final.'],
+  between:['So far','No game is being played right now, so this is the week so far. Not official until every game is final.'],
   delayed:['Delayed','Scores are delayed. This is the last known picture, not the current one.'],
   unchecked:['Not checked','This week’s sheet or its rulings could not be checked just now, so what can still happen is not said. The scores are current.'],
   provisional:['Provisional','Every game is over, but the result is not final yet.'],
@@ -51,8 +52,8 @@ const STATES={
 // otherwise nothing that can be named in a word (the one game begun is on hold, which the hold says).
 const unread=m=>m.state==='waiting'&&m.known===false,waitsFor=m=>m.state!=='waiting'?'':m.hold==='rulings unavailable'?'rulings':unread(m)?'scores':''
 export function stateWords(model){
-  const [mark,plain]=STATES[model.unchecked&&model.state==='delayed'?'unchecked':model.state]||STATES.live,says=plain+(unread(model)?' The scores cannot be read right now.':''),hold=model.hold?HOLDS[model.hold]||'Paths to first are on hold: '+model.hold+'.':''
-  return{mark:model.hold&&model.state==='live'?'On hold':mark,says:[says,hold].filter(Boolean).join(' '),hold}
+  const kind=model.unchecked&&model.state==='delayed'?'unchecked':model.state==='live'&&model.playing===false&&!model.hold?'between':model.state,[mark,plain]=STATES[kind]||STATES.live,says=plain+(unread(model)?' The scores cannot be read right now.':''),hold=model.hold?HOLDS[model.hold]||'Paths to first are on hold: '+model.hold+'.':''
+  return{kind,mark:model.hold&&model.state==='live'?'On hold':mark,says:[says,hold].filter(Boolean).join(' '),hold}
 }
 // The line that stays in sight on every Pick'em page: who is first, or that nobody is yet.
 export function leadLine(model){
@@ -219,7 +220,7 @@ export function raceGames(model,games,{whatIf=null,all=false,limit=4,timeZone}={
 }
 
 // What a refresh can change, as one string: when it is the same as last time nothing is laid out, written, projected or painted.
-export const racePrint=m=>[m.key,m.state,m.hold,m.total,m.size,m.rows.map(r=>[r.id,r.rank,r.w,r.l,r.back,r.diff,r.outlook].join(':')).join(',')].join('|')
+export const racePrint=m=>[m.key,m.state,m.playing,m.hold,m.total,m.size,m.rows.map(r=>[r.id,r.rank,r.w,r.l,r.back,r.diff,r.outlook].join(':')).join(',')].join('|')
 
 // ---- What one score check changed, for the sequence the race tells it in: the game, who moves, first place, the sentence.
 // was and now are two pictures of the same week, each the model and the games handed over beside it. Nothing is guessed. A play
@@ -618,7 +619,7 @@ export function raceTrack(doc,{compact=false,focus=()=>{},action=null,motion:sha
   // telling: a sequence is about to begin with this picture.
   function words(telling=false){
     const state=stateWords(model),ties=tiesOf(model),top=model.leaders[0]
-    root.setAttribute('data-state',model.state)
+    root.setAttribute('data-state',state.kind==='between'?'between':model.state)
     set(mark,state.mark);set(size,many(model.size,'entry','entries'))
     set(holder,!top?(model.state==='pre'?'First place: open':waitsFor(model)?'First place: not known yet':'Nobody leads yet'):model.leaders.length===1?top.name+' · '+record(top):model.leaders.length+' tied · '+record(top))
     if(!run?.pass)first.className='rt-first'+(top?' is-led':'')

@@ -32,7 +32,7 @@ class Answer{
   async json(){this.bodyUsed=true;return JSON.parse(this.body)} async text(){this.bodyUsed=true;return this.body} async blob(){return new Blob([this.body])} async arrayBuffer(){return new TextEncoder().encode(this.body).buffer} clone(){return new Answer(this.body,{status:this.status})}
 }
 
-export async function open({moment='final',view=null,search='',now=MOMENTS[moment]??MOMENTS.final,entries=264,width=412,motion=false,dark=false,storage={},tour=false,sample=true,boot=true,network={}}={}){
+export async function open({moment='final',view=null,search='',now=MOMENTS[moment]??MOMENTS.final,entries=264,width=412,motion=false,dark=false,storage={},tour=false,sample=true,boot=true,network={},answers=null}={}){
   if(current)throw new Error('whole-page: close the open page first')
   const mark=++pages,problems=[],told=[],asked=[],navigations=[],said={error:[],warn:[],log:[]}
   const problem=(error,where)=>{problems.push(`${where}: ${error?.stack||error}`)}
@@ -132,6 +132,7 @@ export async function open({moment='final',view=null,search='',now=MOMENTS[momen
   // size of the pool (the sample has 264: your four and 260 others).
   const net={scores:'ok',index:'ok',rulings:'ok',finish:false,second:false,entries,calls:0,scoreCalls:0,...network}
   const reshape=(url,body)=>{
+    if(answers)return body
     const u=new URL(url)
     if(u.hostname.includes('apirest')&&/nfl_pool_weeks$/.test(u.pathname)&&Array.isArray(body))for(const row of body){
       if(row.week!==13)continue
@@ -160,7 +161,10 @@ export async function open({moment='final',view=null,search='',now=MOMENTS[momen
   // ---- the page's own scripts, in the page's order ----
   const classic=(source,name)=>{try{new Function(source+`\n//# sourceURL=${name}`).call(globalThis)}catch(e){problem(e,name)}}
   current={mark};doc.readyState='loading'
-  if(sample)classic(file('test-support/sample-season.js'),'sample-season.js')
+  // Another season than the sample's: answers(address) gives {status, body}, or null for an address nobody answers.
+  if(answers)win.fetch=async input=>{const url=String(input?.url??input),found=answers(new URL(url,address).href);asked.push(url);if(!found){problem(new Error(url),'a request nobody answers');throw new TypeError('Failed to fetch')}
+    await new Promise(r=>later(r,40));return new Answer(found.body,{status:found.status})}
+  else if(sample)classic(file('test-support/sample-season.js'),'sample-season.js')
   install()
   const scripts=doc.querySelectorAll('script')
   for(const s of scripts.filter(s=>!s.hasAttribute('src')&&s.getAttribute('type')!=='module'&&s.getAttribute('type')!=='importmap'))classic(s.textContent,'the page\'s own script')

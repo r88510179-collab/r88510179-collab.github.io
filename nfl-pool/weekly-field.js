@@ -56,6 +56,8 @@ function draw(){
   // Paths to first are withheld for two reasons the race must not confuse: scores that are old, and scores that are current
   // on a sheet or rulings that could not be checked. The second is said as what it is, never as "scores are delayed".
   if(model&&!pool.settled&&(channel?!shared.stale:fed))model.unchecked=true
+  // Between two windows of games the week is under way and nothing is being played: then no word on the page says live.
+  if(model)model.playing=race.games.some(g=>!!g.live&&!g.final&&!g.void)
   // Before the first game the sentence under the race says when it starts (field-track.js works that out of the games).
   render(model,{games:race.games,whatIf:what(race),kick:model?.state==='pre'?raceGames(model,race.games).kick:''})
   publish(race,model)

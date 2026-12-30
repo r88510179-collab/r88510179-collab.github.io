@@ -31,8 +31,9 @@ jobs:
       # nfl-pool/**/*.test.mjs files are exactly these paths, so adding,
       # removing or renaming a suite means updating this list and the count in
       # the same change.
-      EXPECTED_SUITE_COUNT: '33'
+      EXPECTED_SUITE_COUNT: '34'
       EXPECTED_SUITES: |
+        nfl-pool/acceptance-reads.test.mjs
         nfl-pool/admin/incident-rulings.test.mjs
         nfl-pool/admin/organizer-correction-core.test.mjs
         nfl-pool/admin/parser-core.test.mjs
