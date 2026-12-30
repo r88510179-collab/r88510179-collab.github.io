@@ -90,11 +90,11 @@ const says=(page,pattern)=>page.waitForFunction(source=>new RegExp(source).test(
 const browser=await createRequire(import.meta.url)('playwright')[engine].launch()
 console.log(`${engine} ${browser.version()}`)
 const sockets=[],outside=[],errors=[];let hub=null
-async function open(size,{width=390,scheme='light',channel=false,facts}){
-  const context=await browser.newContext({viewport:{width,height:844},colorScheme:scheme,deviceScaleFactor:shots?2:1,serviceWorkers:'block'})
-  const pool={config:week(size),facts}
+async function open(size,{width=390,height=844,scheme='light',channel=false,unread=false,facts}){
+  const context=await browser.newContext({viewport:{width,height},colorScheme:scheme,deviceScaleFactor:shots?2:1,serviceWorkers:'block'})
+  const pool={config:week(size),facts,unread}
   context.on('request',r=>{if(!/^(https:\/\/(r88510179-collab\.github\.io|[a-z0-9.-]*(neonauth|apirest|nflscores2|espncdn)[a-z0-9.-]*)\/|data:|blob:)/.test(r.url()))outside.push(r.url())})
-  await serveSite(context,{root,config:pool.config,feed:()=>feedOf(pool.facts),rulings:()=>rulingsOf(pool.facts??pool.ruled)})
+  await serveSite(context,{root,config:pool.config,feed:()=>feedOf(pool.facts),rulings:()=>pool.unread?null:rulingsOf(pool.facts??pool.ruled)})
   await context.routeWebSocket(/.*/,ws=>{
     const link={url:ws.url(),sent:[]};sockets.push(link);ws.onMessage(frame=>link.sent.push(frame))
     return hub?hub.connect(ws):ws.close({code:1013})
@@ -116,7 +116,7 @@ const passed=words=>console.log('PASS '+words)
 const shot=async(page,name)=>{if(shots){mkdirSync(shots,{recursive:true});await page.evaluate(()=>scrollTo(0,0));await page.screenshot({path:join(shots,name+'.png')})}}
 try{
   const phone=await open(264,{facts:at44}),dark=await open(512,{width:375,scheme:'dark',facts:at44}),pages=[phone,dark]
-  // The page asks the protected feed every twenty seconds by itself; the clock is moved on to that moment.
+  // The page asks the protected feed every ten seconds by itself; the clock is moved on past that moment.
   const play=async facts=>{for(const page of pages){page.pool.facts=facts;if(facts)page.pool.ruled=facts;await page.clock.fastForward(20000)}}
   const all=async(facts,pattern,words,options)=>{let want;for(const page of [...pages].reverse()){await says(page,pattern);want=await agrees(page,facts,options,`${page.pool.config.competitionSize} entries, ${words}`)}return want}
 
@@ -160,8 +160,14 @@ try{
   await shot(phone,'personal-264-at-47-light-390');await shot(dark,'personal-512-at-47-dark-375')
   passed('from 44 to 47 every place changes by itself')
 
+  // Everything is measured on the picture at rest. The race shows itself round, and while its camera is close it draws the lanes larger
+  // than they are, on purpose and inside its own frame: a visitor who asks for less motion has the same page with the camera at home.
+  const rest=async(page,scheme)=>{
+    await page.emulateMedia({colorScheme:scheme,reducedMotion:'reduce'})
+    await page.waitForFunction(()=>{const rt=document.querySelector('#overallField .rt'),view=rt.querySelector('.rt-view');return !['go','hold','back','home'].includes(rt.dataset.tour)&&['none','matrix(1, 0, 0, 1, 0, 0)'].includes(getComputedStyle(view).transform)&&!rt.dataset.step},null,{timeout:8000})
+  }
   for(const page of pages)for(const scheme of ['light','dark']){
-    await page.emulateMedia({colorScheme:scheme})
+    await rest(page,scheme)
     for(const width of [375,390,430,1280]){
       await page.setViewportSize({width,height:844})
       const bad=await page.evaluate(()=>{
@@ -183,8 +189,17 @@ try{
       assert.deepEqual(await page.evaluate(()=>axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']}}).then(r=>r.violations.map(v=>`${v.id}: ${v.nodes.slice(0,3).map(n=>n.target.join(' ')).join(' | ')}`))),[],`axe, ${scheme}`)
     }
   }
-  await phone.emulateMedia({colorScheme:'light'}) // the pictures below are named for it
-  passed('375, 390, 430 and 1280 px, light and dark: nothing cut off, 44 px controls'+(axeSource?', no axe-core WCAG A or AA finding':' (axe-core not run: pass --axe)'))
+  // With motion welcome again the tour goes on, and it may never make the page wider or shorten what is outside its own frame.
+  for(const page of pages){
+    await page.emulateMedia({colorScheme:'light',reducedMotion:'no-preference'}) // the pictures below are named for it
+    await page.setViewportSize({width:375,height:844});await page.evaluate(()=>scrollTo(0,0))
+    for(const part of ['go','hold','back']){
+      await page.waitForFunction(part=>document.querySelector('#overallField .rt').dataset.tour===part,part,{timeout:20000,polling:50})
+      assert.deepEqual(await page.evaluate(()=>[document.documentElement.scrollWidth-innerWidth>0,[...document.querySelectorAll('#overallLead button,#overallField :is(button,input,select)')].filter(n=>n.getClientRects().length&&!n.closest('.rt-view')).filter(n=>{const r=n.getBoundingClientRect();return r.height<43.5||r.left<0||r.right>innerWidth+.5}).map(n=>n.className||n.tagName)]),[false,[]],`the tour, ${part}`)
+    }
+    await page.setViewportSize({width:390,height:844})
+  }
+  passed('375, 390, 430 and 1280 px, light and dark: nothing cut off, 44 px controls, and the tour leaves the page as wide as it is'+(axeSource?', no axe-core WCAG A or AA finding':' (axe-core not run: pass --axe)'))
 
   const leading=played(['live',10,17],['live',20,27]),held=played(['held',10,17],['live',20,27]),voided=played(['void',0,0],['live',20,27])
   await play(leading);await phone.locator('.ff-row span').filter({hasText:/^14–0/}).first().waitFor({timeout:8000});await all(leading,/ Tiebreak game total so far: 47\./,'the other game counted')
@@ -214,6 +229,39 @@ try{
   assert.equal(sockets.length,0,'the page as it ships opened a socket')
   passed('the page as it ships opened no connection for live scores')
   for(const page of pages)await page.context().close()
+
+  // The rulings cannot be read when the app is opened in the middle of the games. Nothing can be counted, and the page says that: never
+  // that there are no scores or that no game has started. Once they are read it is the week as it stands.
+  const blind=await open(264,{facts:at47,unread:true})
+  await says(blind,/^Nothing is counted yet\. The pool.s rulings cannot be read right now\./)
+  assert.deepEqual((await strip(blind)).slice(0,2),['Waiting for the rulings','Waiting'])
+  assert.doesNotMatch(await blind.locator('body').innerText(),/No scores yet|No game has started|Everyone is level/)
+  await shot(blind,'personal-264-rulings-unread-light-390')
+  blind.pool.unread=false;await blind.clock.fastForward(20000)
+  await says(blind,/^Live projection: .* Tiebreak game total so far: 47\./);await agrees(blind,at47,undefined,'the rulings read at last')
+  passed('opened during the games with the rulings out of reach, the page waits for them and never says that no game has started')
+
+  // A row that was pressed stays under the finger when first place changes, also where a press gives a button no focus (Safari).
+  const row=blind.locator('.ff-row').filter({hasText:'field-0001'}).first(),placeOf=()=>row.evaluate(n=>[[...n.parentNode.children].indexOf(n),n.getBoundingClientRect().top])
+  await blind.evaluate(()=>{document.querySelector('.ff-row').scrollIntoView({block:'center',behavior:'instant'})})
+  await row.click();await blind.evaluate(()=>document.activeElement?.blur?.())
+  for(const [facts,total] of [[at44,44],[at47,47]]){
+    const [from,top]=await placeOf();blind.pool.facts=facts;await blind.clock.fastForward(20000);await says(blind,new RegExp(`total so far: ${total}\\.`))
+    const [to,now]=await placeOf();assert.notEqual(from,to,'the row moved in the list');assert(Math.abs(now-top)<=1.5,`at ${total} the pressed row went from ${top} to ${now}`)
+  }
+  await blind.context().close()
+  passed('a pressed row without the focus stays where it is on the screen when the order changes')
+
+  // On the smallest phone the words of a stop are read over the menu at the foot of the screen, without scrolling.
+  const small=await open(264,{width:320,height:568,facts:at47});await says(small,/^Live projection/)
+  for(let stop=0;stop<3;stop++){
+    await small.waitForFunction(()=>document.querySelector('#overallField .rt').dataset.tour==='hold',null,{timeout:20000,polling:50})
+    const seen=await small.evaluate(()=>{const words=document.querySelector('#overallField .rt-stop').getBoundingClientRect(),menu=document.querySelector('.bottom-nav').getBoundingClientRect();return{top:words.top,bottom:words.bottom,menu:menu.top,scrolled:scrollY,wide:document.documentElement.scrollWidth-innerWidth}})
+    assert(seen.scrolled===0&&seen.wide<=0&&seen.top>=0&&seen.bottom<=seen.menu+1,`320 x 568, stop ${stop+1}: ${JSON.stringify(seen)}`)
+    await small.waitForFunction(()=>document.querySelector('#overallField .rt').dataset.tour!=='hold',null,{timeout:20000,polling:50})
+  }
+  await small.context().close()
+  passed('320 x 568: the words of three stops of the tour stand above the menu')
 
   if(commercial){
     const {verifiedWeek}=await import(join(commercial,'live-scores/synthetic.mjs')),now=Date.now(),kickoff=now-2.5*HOUR

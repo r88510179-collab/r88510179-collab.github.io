@@ -24,6 +24,11 @@ export function fieldBoard(pane,strip,group='My entries',home=null) {
   summary.setAttribute('aria-live','polite')
   let model=null,selected=null,own=null,chosen=null,live=null,print='',all=false,drawn=''
   const stars=new Set(), nodes=new Map(), ifs=new Map()
+  // The row pressed last, for as long as nothing else has been pressed or given the focus. Safari does not give a pressed button
+  // the focus, so the focus alone cannot say which row is under the finger (draw, below).
+  let pressed=null
+  doc.addEventListener?.('click',({target})=>{pressed=target?.closest?.('.ff-row')??null},true)
+  doc.addEventListener?.('focusin',({target})=>{if(!list.contains(target))pressed=null})
   // Motion is paused for both pictures at once, for this visit: the track, a score being told and the tour each of them makes
   // of itself, by the one control. When first place passes in either the strip is told: its one line gets one quiet mark
   // (field-board.css) and stays one line. The strip itself never moves.
@@ -120,9 +125,9 @@ export function fieldBoard(pane,strip,group='My entries',home=null) {
       (!f||f===1&&stars.has(r.id)||f===2&&r.mine||f===3&&r.lead))
     count.textContent=matches.length+' of '+rows.length+' entries · '+model.size+' with picks · Tap one to follow it'
     // When the lead changes nearly every row moves. The page stays where it is: no row is a scroll anchor (field-board.css),
-    // and only a focused row that is really in sight, not off the screen or under the strip, the tabs or a dialog, is held
-    // under the finger. Wherever it is it keeps the focus, which moving a node drops.
-    const focus=doc.activeElement, anchor=list.contains(focus)?focus:null, was=anchor?.getBoundingClientRect()
+    // and only the focused row, or else the one pressed last, that is really in sight, not off the screen or under the strip,
+    // the tabs or a dialog, is held under the finger. A focused row keeps the focus wherever it is, which moving a node drops.
+    const focus=doc.activeElement, focused=list.contains(focus), anchor=focused?focus:list.contains(pressed)?pressed:null, was=anchor?.getBoundingClientRect()
     const held=was&&anchor.contains(doc.elementFromPoint(was.left+was.width/2,was.top+was.height/2))
     let cursor=list.firstChild
     for(const r of matches){
@@ -152,7 +157,7 @@ export function fieldBoard(pane,strip,group='My entries',home=null) {
     }
     while(cursor){const next=cursor.nextSibling;cursor.remove();cursor=next}
     if(anchor?.isConnected){
-      anchor.focus({preventScroll:true})
+      if(focused)anchor.focus({preventScroll:true})
       const top=held?anchor.getBoundingClientRect().top-was.top:0
       if(top)doc.defaultView.scrollBy({top,behavior:'instant'})
     }

@@ -45,6 +45,8 @@
 
 /* ---- Page */
 html{background:var(--pc-bg)}
+/* The menu stands over the foot of the page on a phone. Whatever is brought into sight, by the keyboard above all, stops above it. */
+@media(max-width:1023.98px){html{scroll-padding-bottom:calc(60px + env(safe-area-inset-bottom))}}
 body{background:var(--pc-bg);color:var(--pc-ink);font-family:var(--pc-text);font-size:15px;line-height:1.45;font-variant-numeric:tabular-nums lining-nums;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%;text-size-adjust:100%;padding-bottom:calc(54px + env(safe-area-inset-bottom))}
 body:before,.stadium-glow,.hero-stadium:before,.hero-stadium:after{display:none}
 .app-shell{width:min(1200px,100%);padding:0 var(--pc-gutter) 24px}

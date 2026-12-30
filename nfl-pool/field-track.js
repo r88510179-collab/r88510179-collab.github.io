@@ -40,19 +40,23 @@ export const behindWords=r=>r.back==null?'':r.back?r.back+' behind':r.lead?'firs
 const HOLDS={'game on hold':'A game is on hold and counts for nobody.','rulings unavailable':'The pool’s rulings cannot be read right now.','ruling under review':'A ruling is under review.'}
 const STATES={
   pre:['Not started','No game has started.'],
+  waiting:['Waiting','Nothing is counted yet.'],
   live:['Live','Live projection: a game in progress counts as it stands now. Not official until every game is final.'],
   delayed:['Delayed','Scores are delayed. This is the last known picture, not the current one.'],
   provisional:['Provisional','Every game is over, but the result is not final yet.'],
   recorded:['Final','Official: these are the recorded results.'],
   final:['Final','Official: every game is final.']}
+// What a week in which nothing counts yet is waiting for: the pool's rulings or the scores, where one of them cannot be read, and
+// otherwise nothing that can be named in a word (the one game begun is on hold, which the hold says).
+const unread=m=>m.state==='waiting'&&m.known===false,waitsFor=m=>m.state!=='waiting'?'':m.hold==='rulings unavailable'?'rulings':unread(m)?'scores':''
 export function stateWords(model){
-  const [mark,says]=STATES[model.state]||STATES.live,hold=model.hold?HOLDS[model.hold]||'Paths to first are on hold: '+model.hold+'.':''
+  const [mark,plain]=STATES[model.state]||STATES.live,says=plain+(unread(model)?' The scores cannot be read right now.':''),hold=model.hold?HOLDS[model.hold]||'Paths to first are on hold: '+model.hold+'.':''
   return{mark:model.hold&&model.state==='live'?'On hold':mark,says:[says,hold].filter(Boolean).join(' '),hold}
 }
 // The line that stays in sight on every Pick'em page: who is first, or that nobody is yet.
 export function leadLine(model){
   const top=model.leaders[0],n=model.leaders.length
-  if(!top)return model.state==='pre'?'No scores yet':model.started?'No entry with picks leads':'Under way and level: nobody leads yet'
+  if(!top)return model.state==='pre'?'No scores yet':model.state==='waiting'?(waitsFor(model)?'Waiting for the '+waitsFor(model):'Nothing counts yet'):model.started?'No entry with picks leads':'Under way and level: nobody leads yet'
   return n===1?'1st: '+top.name+', '+record(top):n+' tied for 1st at '+record(top)
 }
 
@@ -82,7 +86,7 @@ function outlookSentence(r,model){
 export function entrySentence(r,model,ties=tiesOf(model)){
   if(!r.picks)return r.name+' has no picks this week and is not ranked.'
   const parts=[]
-  if(r.rank==null)parts.push(r.name+(r.none?' has no picks this week.':' is level with everyone: no game has counted yet.'))
+  if(r.rank==null)parts.push(r.name+(r.none?' has no picks this week.':model.state==='waiting'?' has no place yet: no game has counted.':' is level with everyone: no game has counted yet.'))
   else{
     const others=ties.get(r.rank)-1,place=others?'tied for '+ordinal(r.rank)+' with '+many(others,'other'):ordinal(r.rank)+' of '+model.size
     const gap=r.rank===1?'':r.back?', '+many(r.back,'win')+' behind first':', level on wins with first'
@@ -97,6 +101,7 @@ export function entrySentence(r,model,ties=tiesOf(model)){
 // game it is when that game starts (kick: its kickoff in words, from the games handed over, when there is one).
 export function raceSentence(model,ties=tiesOf(model),kick=''){
   if(model.state==='pre')return kick?'Everyone is level. First game: '+kick+'.':'No game has started, so everyone is level.'
+  if(model.state==='waiting')return waitsFor(model)?'Nobody has a place until the '+(waitsFor(model)==='scores'?'scores':'pool’s rulings')+' can be read.':'Nothing has counted yet, so nobody has a place.'
   if(!model.started)return'Games are under way and level. Nobody leads yet.'
   const top=model.leaders[0],n=model.leaders.length,mine=model.rows.filter(r=>r.mine&&r.rank!=null&&!r.none),parts=[]
   if(!top)parts.push('No entry with picks leads.')
@@ -189,7 +194,7 @@ export function raceGames(model,games,{whatIf=null,all=false,limit=4,timeZone}={
   const cards=shown.map(({g,i})=>{
     const [away,home]=g.teams,team={away,home},on=side=>mine.filter(r=>r.picks[i]===side).map(r=>r.name)
     const card={index:i,away,home,status:g.hold?'hold':g.live?'live':'soon',score:g.live&&!g.hold?[g.away,g.home]:null,
-      when:g.hold?'On hold':g.live?g.clock||'In progress':whenWords(g.kickoff,timeZone)||'Not started',tiebreak:!!g.tiebreak,
+      when:g.hold?'On hold':g.live?g.clock||'In progress':whenWords(g.kickoff,timeZone)||(model.state==='waiting'?'Waiting':'Not started'),tiebreak:!!g.tiebreak,
       sides:{away:on('away'),home:on('home')},unpicked:mine.filter(r=>!r.picks[i]).map(r=>r.name),lines:[]}
     const A=project?whatIf(i,'away'):null,H=project&&A?whatIf(i,'home'):null
     if(A&&H){
@@ -287,7 +292,8 @@ export function storyLines(story){
 // of them pass between two score checks; home and rest are for when somebody takes over (below).
 export const TOUR={pick:900,go:1000,hold:2400,back:700,home:400,rest:15000}
 export function tourStops(model,games,{whatIf=null,timeZone}={}){
-  if(!model)return[]
+  // While nothing can be counted there is nothing to show round, and nothing is said that is not known.
+  if(!model||model.state==='waiting')return[]
   const stops=[],ties=tiesOf(model),mine=model.rows.filter(r=>r.mine).sort(byId),your=mine.length===4?'your four':'your entries',list=Array.isArray(games)?games:[]
   const state=model.state,over=state==='final'||state==='recorded',old=state==='delayed',wait=state==='provisional',clear=state==='live'&&!model.hold
   const add=(key,kind,name,fact,line,more)=>stops.push({key,kind,name,fact,line,gold:false,...more})
@@ -485,6 +491,8 @@ export function raceTrack(doc,{compact=false,focus=()=>{},action=null,motion:sha
   const ctx=canvas.getContext?.('2d')||null,runners=new Map(),buttons=[],marks=new Map()
   let model=null,games=null,layout=null,at=null,was=null,frame=0,sig='',shown=null,chosen=null,stars=null,places=null,kick=''
   // tale: the story on the score line until the next check. same: that check changed nothing. run: the sequence being told.
+  // later: the sentence a sequence ends with, kept back until it is its turn.
+  let later=null
   let tale=null,same=false,lined=null,run=null,seen=true,flowing='',beats=0,pulse=null
   // stops: what the tour says of the picture as it stands. zoom: how much larger than their own size the dots are painted,
   // which is as much as the camera has gone close to them since the race last changed.
@@ -549,7 +557,7 @@ export function raceTrack(doc,{compact=false,focus=()=>{},action=null,motion:sha
         let b=buttons[i]
         if(!b){b=buttons[i]=el('button',null,'rt-col');b.type='button';b.append(el('span'));b.onclick=()=>focus({col:b.back})}
         b.back=col.back;b.style.left=share(col.left);b.style.width=share(1/layout.n)
-        set(b.children[0],col.label);b.setAttribute('aria-label',columnSentence(col));b.setAttribute('aria-pressed',String(chosen?.col===col.back))
+        set(b.children[0],col.label);b.setAttribute('aria-label',col.label+' behind: '+columnSentence(col));b.setAttribute('aria-pressed',String(chosen?.col===col.back))
         if(b.parentNode!==columns)columns.append(b)
       })
       for(const b of buttons.slice(layout.cols.length))b.remove()
@@ -560,7 +568,9 @@ export function raceTrack(doc,{compact=false,focus=()=>{},action=null,motion:sha
       if(runners.has(lane.id))continue
       const row=el(compact?'div':'button',null,'rt-lane'),spot=el('span',null,'rt-spot'),tag=el('span',null,'rt-tag')
       if(!compact){row.type='button';row.onclick=()=>focus({id:lane.id})}
-      const where=el('span');where.append(el('span'),el('em'));tag.append(el('b'),where);spot.append(tag);row.append(spot);lanes.append(row)
+      // The space is for whoever says what they see to press it: the name and the place are two words in the page as well. The
+      // mark of a move is left out of what is heard here, because the lane's own name says it in a sentence.
+      const where=el('span'),space=doc.createTextNode?.(' ');where.append(el('span'),el('em'));tag.append(el('b'),...(space?[space]:[]),where);where.children[1].setAttribute('aria-hidden','true');spot.append(tag);row.append(spot);lanes.append(row)
       runners.set(lane.id,{row,spot,where,name:tag.children[0],place:where.children[0],move:where.children[1]})
     }
     for(const [id,gone] of runners)if(!here.has(id)){gone.row.remove();runners.delete(id)}
@@ -586,7 +596,7 @@ export function raceTrack(doc,{compact=false,focus=()=>{},action=null,motion:sha
       set(r.move,early?'':move>0?'up '+move:move<0?'down '+-move:'')
       if(!compact){
         r.row.setAttribute('aria-pressed',String(chosen?.id===lane.id))
-        r.plain=lane.name+(lane.none?', no picks':lane.place?', '+lane.place+(lane.behind&&lane.behind!=='first'?', '+lane.behind:''):', at the start')
+        r.plain=lane.name+(lane.none?', no picks':lane.place?', '+lane.place+(lane.behind&&lane.behind!=='first'?', '+lane.behind:''):model.state==='waiting'?', no place yet':', at the start')
         name(r,r.plain+(move>0?', moved up '+many(move,'place'):move<0?', moved down '+many(-move,'place'):''))
       }
     }
@@ -597,19 +607,23 @@ export function raceTrack(doc,{compact=false,focus=()=>{},action=null,motion:sha
     const time=Number.isFinite(ms)?new Date(ms).toLocaleTimeString([],{hour:'numeric',minute:'2-digit',second:'2-digit'}):''
     play.hidden=!on;check.hidden=on
     // Where the line is too narrow for all of it, "No change." goes under the time whole (the space inside it does not break).
-    set(check,time?(model.state==='delayed'?'Last checked ':'Checked ')+time+'.'+(same?' No\u00a0change.':''):'')
+    set(check,time?(model.state==='delayed'||unread(model)?'Last checked ':'Checked ')+time+'.'+(same?' No\u00a0change.':''):'')
     if(lined===(on?tale:null))return
     lined=on?tale:null;play.replaceChildren();play.setAttribute('aria-label',on?tale.said:'')
     for(const {cls,parts} of storyLines(lined)){const row=el('span',null,cls);for(const [tag,text,part] of parts)row.append(el(tag,text,part));play.append(row)}
   }
-  function words(){
+  // telling: a sequence is about to begin with this picture.
+  function words(telling=false){
     const state=stateWords(model),ties=tiesOf(model),top=model.leaders[0]
     root.setAttribute('data-state',model.state)
     set(mark,state.mark);set(size,many(model.size,'entry','entries'))
-    set(holder,!top?(model.state==='pre'?'First place: open':'Nobody leads yet'):model.leaders.length===1?top.name+' · '+record(top):model.leaders.length+' tied · '+record(top))
+    set(holder,!top?(model.state==='pre'?'First place: open':waitsFor(model)?'First place: not known yet':'Nobody leads yet'):model.leaders.length===1?top.name+' · '+record(top):model.leaders.length+' tied · '+record(top))
     if(!run?.pass)first.className='rt-first'+(top?' is-led':'')
     const row=chosen?.id!=null?model.rows.find(r=>r.id===chosen.id):null,col=chosen?.col!=null?layout.cols.find(c=>c.back===chosen.col):null
-    set(say,unbroken(row?entrySentence(row,model,ties):col?columnSentence(col):raceSentence(model,ties,kick)))
+    // While a score is being told the sentence waits for its turn: it changes with the gold where first place passes, and
+    // otherwise last. So the page is never seen to name two different leaders at once.
+    const text=unbroken(row?entrySentence(row,model,ties):col?columnSentence(col):raceSentence(model,ties,kick))
+    if(telling||run&&later!=null)later=text;else{later=null;set(say,text)}
     // The tiebreak game's total is "so far" until the week is over.
     const over=model.state==='final'||model.state==='recorded'||model.state==='provisional'
     set(note,state.says+(model.total==null?'':' Tiebreak game total'+(over?': ':' so far: ')+model.total+'.'))
@@ -617,8 +631,8 @@ export function raceTrack(doc,{compact=false,focus=()=>{},action=null,motion:sha
     // Home has no note under its picture either, so while something is on hold that line says why, and so does the text
     // equivalent; the full race says it in its note.
     const why=compact?state.hold:''
-    set(axis,compact&&tale?.games.length?tale.said:why||(layout.ranked?'Wins behind first place. ':'Nobody has moved yet. ')+(layout.each>1?'Each dot is '+layout.each+' entries.':'Each dot is one entry.'))
-    set(alt,crowdText(layout)+(model.rows.some(r=>!r.picks)?' '+many(model.rows.filter(r=>!r.picks).length,'entry','entries')+' without picks '+(model.rows.filter(r=>!r.picks).length===1?'is':'are')+' not on the track.':'')+(why&&' '+why))
+    set(axis,compact&&tale?.games.length?tale.said:why||(layout.ranked?'Wins behind first place. ':model.state==='waiting'?'No places yet. ':'Nobody has moved yet. ')+(layout.each>1?'Each dot is '+layout.each+' entries.':'Each dot is one entry.'))
+    set(alt,(model.state==='waiting'&&layout.size?many(layout.size,'entry','entries')+', none with a place yet.':crowdText(layout))+(model.rows.some(r=>!r.picks)?' '+many(model.rows.filter(r=>!r.picks).length,'entry','entries')+' without picks '+(model.rows.filter(r=>!r.picks).length===1?'is':'are')+' not on the track.':'')+(why&&' '+why))
     if(!compact)line()
   }
   // ---- The sequence. One run of frames tells a play in order and is over in under four seconds; a tap, a key, another change,
@@ -629,6 +643,7 @@ export function raceTrack(doc,{compact=false,focus=()=>{},action=null,motion:sha
     if(held){set(ghost,held.text);if(ghost.parentNode!==first)first.insertBefore(ghost,holder);first.className=held.cls+' is-held'}
     else if(ghost.parentNode){ghost.remove();first.className='rt-first'+(model?.leaders[0]?' is-led':'')}
   }
+  const speak=()=>{if(later!=null)set(say,later);later=null}
   function step(name){
     run.step=name;root.setAttribute('data-step',name)
     if(name==='game'){
@@ -636,7 +651,8 @@ export function raceTrack(doc,{compact=false,focus=()=>{},action=null,motion:sha
       if(run.from){dress('hold');if(was)paint(0,true)}
       if(run.pass)hand(run.held)
     }else if(name==='move'){root.setAttribute('data-glide','on');dress('move')}
-    else if(name==='pass'){hand(null);dress();paint(1)}
+    else if(name==='pass'){hand(null);dress();paint(1);speak()}
+    else if(name==='say')speak()
     onstep(name,run.pass)
   }
   // The place beside a plate counts through the places between, for the eye; the lane's name already says where it ends.
@@ -654,7 +670,7 @@ export function raceTrack(doc,{compact=false,focus=()=>{},action=null,motion:sha
     if(!run)return
     view.cancelAnimationFrame?.(frame);frame=0;run=null
     root.setAttribute('data-step','');root.setAttribute('data-glide','off')
-    hand(null)
+    hand(null);speak()
     if(layout){dress();paint(1)}
     onstep('',false)
     if(!drawing)tour()
@@ -799,7 +815,9 @@ export function raceTrack(doc,{compact=false,focus=()=>{},action=null,motion:sha
   // everything in it pressed as ever. After fifteen seconds of rest the tour goes on by itself.
   function hands(keyed){
     trip.keyed=keyed
-    if(trip.phase==='go'||trip.phase==='hold'||trip.phase==='back')begin('home',TOUR.home)
+    // A camera that is already on its way back keeps its pace, so it is given what is left of the way.
+    const left=trip.phase==='back'?TOUR.back-((view.performance?.now()??Date.now())-trip.since):0
+    if(trip.phase==='go'||trip.phase==='hold'||trip.phase==='back')begin('home',Math.min(TOUR.back,Math.max(TOUR.home,Math.ceil(left))))
     else if(trip.phase==='pick'||trip.phase==='rest')begin('rest',TOUR.rest)
   }
   // What a change of the race is about, for the tour to show first: what kind of picture it now is, if that changed (and of a
@@ -839,7 +857,7 @@ export function raceTrack(doc,{compact=false,focus=()=>{},action=null,motion:sha
         marks.clear()
         if(places)for(const l of layout.lanes){const p=places.get(l.id);if(p&&l.rank!=null&&p.rank!=null&&p.rank!==l.rank)marks.set(l.id,p.rank-l.rank)}
       }
-      dress();words()
+      dress();words(go)
       if(changed&&places&&!compact){
         // A tracked entry whose distance from first changed, or that took or lost first place, is announced, after the game that
         // did it; a shuffle of places among entries the same distance behind is seen, not read out.
@@ -852,7 +870,7 @@ export function raceTrack(doc,{compact=false,focus=()=>{},action=null,motion:sha
       // No place changed: the marks of the last change go with the next check, the words are kept current, and nothing is
       // painted. A score that moved nobody is still told: its game, then the sentence.
       if(!run)dress()
-      words()
+      words(go)
       if(go)start(story,null,before,held)
     }
     if(changed)places=new Map(layout.lanes.map(l=>[l.id,{rank:l.rank,back:l.back,lead:l.lead}]))

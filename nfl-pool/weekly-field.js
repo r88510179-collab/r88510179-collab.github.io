@@ -46,7 +46,8 @@ function draw(){
   if(fed)expiry=setTimeout(draw,left)
   // The channel while it is current; otherwise whichever source spoke last.
   const channel=facts&&(!shared.stale||!fed&&!(Date.parse(facts.fetchedAt)<=Date.parse(pool.stamp)))
-  const race=channel?{...pool,...overlay(facts,fed),delayed:!pool.settled||shared.stale}:{...pool,delayed:!pool.settled||!fed}
+  // known: whether the source that is drawn says how every game stands now. With neither, nothing is said about what has started.
+  const race=channel?{...pool,...overlay(facts,fed),delayed:!pool.settled||shared.stale,known:!shared.stale}:{...pool,delayed:!pool.settled||!fed,known:fed}
   render(fieldRace(race),undefined,{games:race.games,whatIf:what(race)})
 }
 // "And if this game ended that way?" is the same projection asked again: the same entries and games with that one game over and

@@ -61,6 +61,21 @@ test('unverified rules, a failed feed, a game on hold and a void each say what i
   assert.deepEqual([p.last().total,p.last().leaders.length,p.last().rows[0].outlook,p.last().mode],[null,3,'First on results','Final results'],'a void designated game leaves the tie shared')
   p.say(pool({settled:false},[{},{live:false,final:true}]));assert.equal(p.last().mode,'Delayed · last known','finals under rulings that cannot be read are not the result yet')
 })
+test('whether the scores at hand say how the games stand now is handed on, so a week is never said not to have started when nobody knows',async t=>{
+  const quiet={live:false,final:false,home:null,away:null},p=await page(t),now=(change,games)=>{p.say(pool(change,games));return[p.last().state,p.last().known,p.last().hold]}
+  assert.deepEqual(now({},[quiet,quiet]),['pre',true,''],'before the first kickoff, with scores that were read')
+  assert.deepEqual(now({fed:false},[quiet,quiet]),['waiting',false,''],'the scores cannot be read on opening')
+  assert.deepEqual(now({settled:false,hold:'rulings unavailable'},[{...quiet,hold:true},{...quiet,hold:true}]),['pre',true,'rulings unavailable'],'the rulings cannot be read, and no game has begun')
+  assert.deepEqual(now({settled:false,hold:'rulings unavailable'},[{...quiet,hold:true,begun:true},{...quiet,hold:true}]),['waiting',true,'rulings unavailable'],'the rulings cannot be read, and one has')
+  assert.deepEqual(now({fed:false}),['delayed',false,''],'old scores that count are still the last known places')
+})
+test('with the score channel on, it is the channel that says whether the games are known',async t=>{
+  const p=await page(t,CHANNEL),facts=()=>[p.last().state,p.last().known]
+  p.say(pool());p.push(packet());assert.deepEqual(facts(),['live',true])
+  p.wait(10*60*SECOND);p.say(pool());assert.deepEqual(facts(),['live',true],'a quiet channel leaves it to a feed that is current')
+  p.say(pool({fed:false}));assert.deepEqual(facts(),['delayed',false],'and with neither nobody knows')
+  p.say(pool({fed:false,stamp:iso(now-3600*SECOND)}));assert.deepEqual([facts(),p.last().total],[['delayed',false],47],'nor when it is the quiet channel that is drawn, as the later of the two')
+})
 test('switched on, 44 to 47 arrives with no refresh, and the address is all the service is told',async t=>{
   const p=await page(t,CHANNEL)
   p.say(pool());assert.deepEqual(p.sockets.map(s=>s.args),[[CHANNEL]])

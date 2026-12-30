@@ -584,6 +584,12 @@ await check('focus is always visible, motion follows the device, the typefaces a
     assert.match(css,rule,String(rule));
   assert.match(css,/\.pc-skip:focus\{top:8px\}/);assert.match(css,/@media print\{/);
 });
+await check('what the keyboard brings into sight stops above the menu at the foot of the screen, and only where the menu is there',()=>{
+  // The menu's own height (52px and the safe area) with its 3px rule and a focus ring to spare; from 1024px it is part of the head.
+  const padding=[...css.matchAll(/@media\(max-width:1023\.98px\)\{html\{scroll-padding-bottom:calc\((\d+)px \+ env\(safe-area-inset-bottom\)\)\}\}/g)],menu=/\.bottom-nav\{left:0;[^}]*height:calc\((\d+)px \+ env\(safe-area-inset-bottom\)\)/.exec(css);
+  assert.equal(padding.length,1);assert(menu&&Number(padding[0][1])>=Number(menu[1])+3+2,'the menu, its rule and a focus ring');
+  assert.equal([...css.matchAll(/scroll-padding/g)].length,1,'and nowhere else');assert.match(css,/@media\(min-width:1024px\)\{[\s\S]*?\.bottom-nav\{position:absolute;top:13px;bottom:auto/);
+});
 await check('the page’s own words say LIVE only of a game being played: the feed is about scores, the Standings title starts plain and the status line never calls the feed live',()=>{
   // Static copy: the menu and the Games header describe the feed's cadence, which does not depend on a game being played.
   assert(page.includes('<span>Scores refresh every 10 sec</span>')&&page.includes('<div class="meta">Scores · final results · 10 sec refresh</div>'));
