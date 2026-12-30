@@ -14,8 +14,9 @@ export const FRESH=30000
 const many=(n,one,more=one+'s')=>n+' '+(n===1?one:more)
 const rec=r=>r.w+'–'+r.l
 export const listed=names=>names.length<3?names.join(' and '):names.slice(0,-1).join(', ')+' and '+names.at(-1)
-// A name where there is room for five letters (the tiebreak line, a grid's column head).
-export const shortName=name=>{const s=String(name??'');return[...s].length>5?[...s].slice(0,4).join('')+'.':s}
+// A name where there is little room (a grid's column head, the tiebreak line). Every such place holds eight letters, so each
+// of the four is written whole there; only a longer name is cut.
+export const shortName=name=>{const s=String(name??'');return[...s].length>8?[...s].slice(0,7).join('')+'.':s}
 
 // ---- Time, in words.
 export function agoWords(ms){
@@ -189,10 +190,11 @@ function tiebreakOf(games,index,model,ties,current){
   }
   return{state,match,total:state==='pre'||state==='held'?null:total,mine,lead:top,says}
 }
-// Where the guesses sit on a line: pure geometry for the drawing. width in CSS px. Equal guesses share one plate; plates that
-// would overlap go up a row. Every label carries its own number, so nothing depends on reading the scale exactly.
+// Where the guesses sit on a line: pure geometry for the drawing. width in CSS px. Equal guesses share one plate; a plate
+// that would touch the one before it moves aside while its stem still stands well under it, and goes up a row where it
+// cannot. Every label carries its own number, so nothing depends on reading the scale exactly.
 // plateWidth(text): how wide a plate with that text is drawn.
-export function tiebreakLine(tb,{width=380,plateWidth=t=>[...t].length*6.4+11,gap=4}={}){
+export function tiebreakLine(tb,{width=380,plateWidth=t=>[...t].length*6.4+11,gap=4,stem=6}={}){
   if(!tb||!tb.mine.length)return null
   const values=[...tb.mine.map(m=>m.guess),...(tb.lead?[tb.lead.guess]:[]),...(tb.total!=null?[tb.total]:[])]
   let lo=Math.min(...values),hi=Math.max(...values)
@@ -203,9 +205,9 @@ export function tiebreakLine(tb,{width=380,plateWidth=t=>[...t].length*6.4+11,ga
   const groups=new Map()
   for(const m of tb.mine)groups.set(m.guess,[...(groups.get(m.guess)||[]),m.name])
   const rows=[],plates=[...groups].sort((a,b)=>a[0]-b[0]).map(([guess,names])=>{
-    const text=names.map(shortName).join(' · ')+' '+guess,w=Math.min(width,plateWidth(text.toUpperCase())),at=x(guess),left=Math.max(0,Math.min(at-w/2,width-w))
-    let row=0
-    while(rows[row]!==undefined&&left<rows[row]+gap)row++
+    const text=names.map(shortName).join(' · ')+' '+guess,w=Math.min(width,plateWidth(text.toUpperCase())),at=x(guess)
+    let row=0,left=Math.max(0,Math.min(at-w/2,width-w))
+    for(;rows[row]!==undefined&&left<rows[row]+gap;row++){const aside=rows[row]+gap;if(aside<=at-stem&&aside+w<=width){left=aside;break}}
     rows[row]=left+w
     return{names,guess,text,x:at,left,width:w,row}
   })

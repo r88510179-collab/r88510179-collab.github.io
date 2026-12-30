@@ -36,7 +36,6 @@ body:has(dialog[open]){overflow:hidden}
 .sc-week:has(.sc-week-select:focus-visible){outline:2px solid var(--pc-focus);outline-offset:2px}
 @supports not selector(:has(a)){.sc-week:focus-within{outline:2px solid var(--pc-focus);outline-offset:2px}}
 .sc-line{display:flex;align-items:baseline;gap:8px;min-height:44px;padding:13px 0 9px;border-top:1px solid var(--pc-rule);margin-top:3px;color:var(--pc-ink-2);font-size:13px;line-height:1.35}
-.sc-line>.sc-tag{align-self:center}
 .sc-line-says{flex:1 1 0;min-width:0}
 .sc-line-dates{margin-left:auto;flex:none;color:var(--pc-ink-3);white-space:nowrap}
 .sc-line[data-tone="warn"] .sc-line-says{color:var(--pc-ink)}
@@ -253,7 +252,8 @@ body[data-pool-state="loading"] #standFour:empty{display:block;min-height:284px}
 .gm-band{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:26px;margin:0;padding:0 0 0 8px;background:var(--pc-sunken);color:var(--pc-ink-2);font:700 11px/1.2 var(--pc-text);letter-spacing:.08em;text-transform:uppercase}
 .gm-band-when{padding-right:8px;font-size:12px;font-weight:500;letter-spacing:0;text-transform:none;white-space:nowrap}
 .gm-band-names,.gm-marks{display:flex;flex:none}
-.gm-band-names span{width:36px;font-family:var(--pc-display);font-size:14px;font-weight:400;letter-spacing:.01em;text-align:center}
+/* Every name whole: THADDEUS is 34px of a 36px column, and 38px of a 40px one from 370px. */
+.gm-band-names span{width:36px;font-family:var(--pc-display);font-size:12px;font-weight:400;letter-spacing:0;text-align:center;white-space:nowrap}
 .gm-row{display:flex;align-items:center;width:100%;min-height:44px;padding:0;border:0;border-bottom:1px solid var(--pc-hair);border-radius:0;background:none;color:var(--pc-ink);font:inherit;letter-spacing:normal;text-align:left;text-transform:none;cursor:pointer}
 /* A final: the two sides with their scores, the loser quiet and the winner in full ink; then right or wrong for each of
    the four as a drawn tick or cross (the row's own label says each by name). */
@@ -267,6 +267,7 @@ body[data-pool-state="loading"] #standFour:empty{display:block;min-height:284px}
 .gm-mark[data-mark="right"]::before{content:"";position:absolute;left:50%;top:50%;width:5px;height:11px;margin:-8px 0 0 -3px;border:solid currentColor;border-width:0 1.9px 1.9px 0;transform:rotate(45deg)}
 .gm-mark[data-mark="wrong"]::before,.gm-mark[data-mark="wrong"]::after{content:"";position:absolute;left:50%;top:50%;width:1.9px;height:13px;margin:-6.5px 0 0 -1px;background:currentColor;transform:rotate(45deg)}
 .gm-mark[data-mark="wrong"]::after{transform:rotate(-45deg)}
+@media(min-width:370px){.gm-band-names span,.gm-mark{width:40px}.gm-band-names span{font-size:13px}}
 .gm-mark[data-mark="off"]::before{content:"";position:absolute;left:50%;top:50%;width:10px;height:1.9px;margin:-1px 0 0 -5px;background:currentColor}
 /* A game to come: the two sides, when and how the pool leans at the right, and under them who of the four needs which. */
 .gm-row-soon{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px 10px;padding:9px 0 10px 8px}
@@ -291,10 +292,12 @@ body[data-pool-state="loading"] #standFour:empty{display:block;min-height:284px}
 .pk-key>span{display:inline-flex;align-items:center;gap:5px}
 .pk-key .gm-mark{width:12px;height:14px}
 .pk-swatch{box-sizing:border-box;flex:none;width:14px;height:14px;border:1.5px solid var(--pc-accent)}
-/* One table. Its columns are fixed, so nothing in a cell can widen the page: the game takes what the four picks (40px
-   each, 50px from 412px) and the last column (the pool or the chosen entry: 66px, then 68px) leave. A game's two sides
-   stand side by side wherever that column holds them both (from 370px: 384 and 412 are), and one over the other on a
-   smaller phone. A side is 55px, so two fit the 112px of the picture with the hairline the column shares. */
+/* One table. Its columns are fixed, so nothing in a cell can widen the page: the game takes what the four picks and the
+   last column (the pool or the chosen entry: 66px, then 68px) leave. A game's two sides stand side by side wherever that
+   column holds them both (from 370px), and one over the other on a smaller phone. A side is 55px, so two fit the 112px of
+   the picture with the hairline the column shares. From 370px the four take all that is over those 112px, 40px to 50px
+   each: a phone that says it is 411px wide gets what one of 412px does. Their names are whole at every width: THADDEUS
+   is 35px at 12px and 41px at 14px. */
 .pk{width:100%;border-collapse:collapse;table-layout:fixed}
 .pk :is(th,td){padding:0;border:0;border-bottom:1px solid var(--pc-hair);background:none;font:500 12px/1.3 var(--pc-text);letter-spacing:0;text-align:center;text-transform:none;white-space:normal;vertical-align:middle;overflow-wrap:anywhere}
 .pk thead :is(th,td){padding:4px 0 6px;border-bottom:0;vertical-align:bottom}
@@ -304,8 +307,8 @@ body[data-pool-state="loading"] #standFour:empty{display:block;min-height:284px}
 .pk .pk-corner{text-align:left}
 .pk-corner small,.pk-col small{display:block;min-height:16px;margin-top:5px;color:var(--pc-ink-2);font-size:12px;font-weight:700;line-height:16px}
 .pk-corner small{color:var(--pc-ink-3);font-weight:500}
-.pk-col .sc-plate{height:22px;padding:0 6px;font-size:15px}
-.pk-col b{display:block;color:var(--pc-ink-3);font:700 11px/22px var(--pc-text);letter-spacing:.06em;text-transform:uppercase}
+.pk-col .sc-plate{display:flex;width:fit-content;height:22px;margin:0 auto;padding:0 2px;font-size:12px}
+.pk-col b:not(.sc-plate){display:block;color:var(--pc-ink-3);font:700 11px/22px var(--pc-text);letter-spacing:.06em;text-transform:uppercase}
 .pk-col.is-pool small{color:var(--pc-ink-3);font-size:11px;font-weight:500}
 /* The chosen entry's column on Compare: its number; when it is first in the pool, the gold tag, a gold rule and gold figures. */
 .pk-col.is-gold{border-top:2px solid currentColor}
@@ -344,13 +347,21 @@ body[data-pool-state="loading"] #standFour:empty{display:block;min-height:284px}
 .pk-sum td.pk-fact{color:var(--pc-ink-2);font:600 12px/1.3 var(--pc-text)}
 .pk tfoot tr:last-child>*{border-bottom:2px solid var(--pc-rule)}
 [data-view-panel="picks"]>.sc-rows{margin-top:-18px;border-top:0}
-@media(min-width:412px){
+@media(min-width:350px) and (max-width:369px){
+  .pk-col{width:44px}
+  .pk-col .sc-plate{font-size:13px}
+}
+@media(min-width:370px){
+  .pk-col{width:clamp(40px,calc((100vw - 210px)/4),50px)}
+  .pk-col .sc-plate{font-size:clamp(12px,calc((100vw - 210px)*.07),14px)}
+}
+@media(min-width:400px){
   .pk-seg button{font-size:19px}
-  .pk-col{width:50px}
-  .pk-last{width:68px}
+  .pk-col .sc-plate{padding:0 3px}
   .pk-pick:is([data-kind="ahead"],[data-kind="behind"],[data-kind="level"]){width:38px}
   .pk-sum th{letter-spacing:.06em}
 }
+@media(min-width:412px){.pk-last{width:68px}}
 
 /* ==== Compare (screen-picks.js) ==== */
 /* Builder A: this screen's rules go here, under this line and above the next section. Keep the lines around it as they are. */
@@ -466,7 +477,7 @@ body[data-pool-state="loading"] #standFour:empty{display:block;min-height:284px}
 .se-grid :is(th,td){height:36px;padding:0 1px;border:0;border-bottom:1px solid var(--pc-hair);background:none;color:var(--pc-ink);font:400 18px/1 var(--pc-display);letter-spacing:0;text-align:center;text-transform:none;white-space:nowrap;vertical-align:middle}
 .se-grid thead :is(th,td){height:20px;color:var(--pc-ink-3);font:700 11px/1 var(--pc-text)}
 .se-grid thead th.is-now{color:var(--pc-accent-ink)}
-.se-grid :is(thead td,tbody th){width:46px;padding:0;text-align:left}
+.se-grid :is(thead td,tbody th){width:54px;padding:0;text-align:left}
 .se-grid tbody th .sc-plate{height:20px;padding:0 5px;font-size:14px;vertical-align:middle}
 .se-grid td span{display:block;height:22px;line-height:23px}
 .se-grid td.is-best span{background:var(--pc-ink);color:var(--pc-bg)}
@@ -624,7 +635,7 @@ body[data-pool-state="loading"] #standFour:empty{display:block;min-height:284px}
 .sa-col{display:flex;flex:1 1 0;flex-direction:column;align-items:center;min-width:0}
 .sa-outs{display:flex;flex-direction:column;align-items:center;gap:3px}
 .sa-out{display:flex;flex-direction:column;align-items:center}
-.sa-out .sc-plate{height:22px;padding:0 5px;font-size:15px}
+.sa-out .sc-plate{max-width:none;height:22px;padding:0 4px;font-size:14px}
 .sa-out em{font:700 11px/16px var(--pc-text);font-style:normal}
 .sa-out::after{content:"";width:1.5px;height:14px;margin-bottom:3px;background:var(--pc-ink)}
 .sa-col:last-child .sa-outs{align-self:flex-end}
@@ -639,7 +650,7 @@ body[data-pool-state="loading"] #standFour:empty{display:block;min-height:284px}
 .sa-grid :is(th,td){height:40px;padding:0 2px;border:0;border-bottom:1px solid var(--pc-hair);background:none;text-align:center;vertical-align:middle}
 .sa-grid thead :is(th,td){height:22px;color:var(--pc-ink-3);font:700 11px/1.2 var(--pc-text);letter-spacing:0;text-transform:none}
 .sa-grid tbody th{padding:0 8px 0 0;text-align:left}
-.sa-grid tbody th .sc-plate{height:22px;padding:0 6px;font-size:15px}
+.sa-grid tbody th .sc-plate{height:22px;padding:0 5px;font-size:14px}
 .sa-grid td>span:first-child{font:400 17px/1 var(--pc-display);letter-spacing:.01em}
 .sa-grid td[data-kind="after"]>span:first-child,.sa-grid td[data-kind="none"]>span:first-child{color:var(--pc-ink-3);font:500 11px/1 var(--pc-text)}
 .sa-grid td[data-kind="lost"]>span:first-child{color:var(--pc-loss);text-decoration:line-through;text-decoration-thickness:1.5px}

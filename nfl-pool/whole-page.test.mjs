@@ -7,6 +7,7 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {open,VIEWS,PARENT,CORRECTED} from './test-support/whole-page.mjs'
+import {gothicWidth} from './parts.js'
 
 // ---- what every screen is held to, whatever it shows ----
 const NEVER=[[/\bundefined\b|\bNaN\b|\bnull\b|\[object |Infinity|\bfunction\b/,'a value that is not a word'],[/\u2014/,'an em dash'],
@@ -36,7 +37,6 @@ const flat=s=>String(s??'').replace(/\s+/g,' ').trim(),low=s=>flat(s).toLowerCas
 const fourOf=(page,id)=>Object.fromEntries(page.all(`#${id} .sc-four`).filter(r=>!r.classList.contains('is-lead')).map(r=>{const [name,place,record,sub,gap]=r.children.map(c=>flat(c.textContent));return[name,{place,record,sub,gap}]}))
 const leadOf=(page,id)=>{const r=page.find(`#${id} .sc-four.is-lead`);return r?flat(r.children[1].textContent)+' '+flat(r.children[2].textContent):''}
 const sceneOf=page=>{const asked={};page.doc.dispatchEvent(new CustomEvent('poolcenter:scene-ask',{detail:asked}));return asked.scene}
-const SHORT={Thaddeus:'Thad.'}
 // Whoever says what they see can press it: a control with a name of its own has the words on it in that name, in their order.
 const plain=t=>t.replace(/\(sr: [^)]*\)|\(screen readers: [^)]*\)|\(picture: [^)]*\)/g,'').toLowerCase().replace(/[[\]*/]/g,' ').replace(/[^\p{L}\p{N} ]/gu,'').replace(/\s+/g,' ').trim()
 function named(page,defects,where){
@@ -75,7 +75,7 @@ async function screensAgree(page,defects,moment){
   for(const [view,grid] of[['picks','picksGrid'],['compare','compareGrid']]){
     await page.visit(view);if(!page.shown('#'+grid))continue
     const cols=page.visible(`#${grid} th.pk-col`).filter(th=>!th.classList.contains('pk-last')).map(th=>[flat(th.children[0].textContent),flat(th.querySelector('small').textContent)])
-    say(`the records over ${view}`,cols.sort(),names.map(n=>[SHORT[n]||n,home[n].record]).sort())
+    say(`the records over ${view}`,cols.sort(),names.map(n=>[n,home[n].record]).sort())
   }
   await page.visit('games');say('the sentence about the last games, on Home and on Games',bestOn?best:'',page.shown('#gamesBest')?flat(page.$('gamesBestText').textContent):'')
   const done=page.shown('#gamesFinal')?flat(page.$('gamesFinalFact').textContent):'';if(done)say('games done, on Home and on Games',progress.replace(' done',''),done.replace(/ games?$/,''))
@@ -175,6 +175,42 @@ test('two games being played: every screen, every control a person would press, 
     await page.visit('standings');await page.visit('whatif');await page.back();assert.equal(page.view,'standings');await page.back();assert.equal(page.view,'survivor');fresh(page,defects,'live, back')
   }finally{page.close()}
   assert.deepEqual(defects,[])
+})
+
+// A name on its plate, and over a grid of marks, is said by the same few rules everywhere: the display face in the page's own
+// colour, whole, in no less room than its letters take (parts.js has the widths of the face). A rule for some other word in the
+// same box must not reach it: that is how THADDEUS once stood cut off, in grey text letters, over Picks.
+test('the names of the four are whole, in the display face, and fit their place on every screen from 320px to 430px',async()=>{
+  const px=(value,width)=>value==='0'?0:Function('clamp',`return ${value.replaceAll('calc','').replace(/([\d.]+)vw/g,(_,n)=>n*width/100).replace(/([\d.]+)px/g,'$1')}`)((a,b,c)=>Math.max(a,Math.min(b,c)))
+  const NAMES=['D.C.','JC','DJS','Thaddeus'],WIDTHS=[320,344,360,370,375,384,390,393,400,411,412,430],defects=new Set(),seen=new Map()
+  for(const moment of ['live','final']){
+   const page=await open({moment})
+   try{
+    const css=WIDTHS.map(w=>[w,page.at(w)])
+    const look=(view,el,box,room)=>{
+      const word=flat(el.textContent)
+      if(!NAMES.includes(word))return
+      seen.set(view,(seen.get(view)||0)+1)
+      for(const [w,at] of css){
+        const say=t=>defects.add(`${view} at ${w}px: ${word}: ${t}`),family=at.own(el,'font-family'),size=px(at.own(el,'font-size'),w),spacing=parseFloat(at.own(el,'letter-spacing'))||0
+        if(!family.includes('--pc-display'))say('written in '+(family||'the text face'))
+        if(el.classList.contains('sc-plate')&&!/^var\(--pc-(?:bg|on-accent|ink-3)\)$/.test(at.own(el,'color')))say('coloured '+at.own(el,'color'))
+        if(!(size>=12))say(size+'px letters')
+        if(!box)continue
+        const pad=el.classList.contains('sc-plate')?2*px(at.own(el,'padding').split(' ').at(-1),w):0,need=gothicWidth(word,size,spacing)+pad,has=px(at.own(box,'width'),w)-room
+        if(!(need<=has))say(`${need.toFixed(1)}px in ${has.toFixed(1)}px`)
+      }
+    }
+    for(const view of VIEWS){
+      await page.visit(view)
+      for(const el of page.visible('.sc-plate')){const cell=el.parentNode;look(view,el,cell.matches('.pk-col')||cell.localName==='th'&&cell.closest('.se-grid')?cell:null,cell.matches('.pk-col')?.5:0)}
+      for(const el of page.visible('.gm-band-names span'))look(view,el,el,0)
+      if(/Thad(?!deus)/i.test(page.text()))defects.add(`${view}: a name is cut short`)
+    }
+   }finally{page.close()}
+  }
+  assert.deepEqual([...defects],[])
+  for(const view of['home','standings','games','picks','compare','season','report'])assert(seen.get(view)>=4,`${view} names the four`)
 })
 
 test('all final: every screen, the screens against each other, and addresses that open a screen directly',async()=>{

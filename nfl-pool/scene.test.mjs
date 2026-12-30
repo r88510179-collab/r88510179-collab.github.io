@@ -28,7 +28,7 @@ test('small words: how long ago, a kickoff, a clock, the dates of a week, a shor
   assert.equal(weekDates(k('2026-11-27T01:15:00Z','2026-12-01T01:15:00Z')),'Nov 26–30');assert.equal(weekDates(k('2026-12-31T18:00:00Z','2027-01-04T01:15:00Z')),'Dec 31–Jan 3')
   // Without a verified kickoff for every game nothing is said: a published date can be a day off.
   assert.deepEqual([weekDates([{kickoff:null,date:'2026-12-03'},{kickoff:'2026-12-08T01:15:00Z',date:'2026-12-07'}]),weekDates([{date:'2026-11-30'}]),weekDates([{}]),weekDates([])],['','','',''])
-  assert.deepEqual(['Thaddeus','D.C.','JC','DJS','Maria','Marias'].map(shortName),['Thad.','D.C.','JC','DJS','Maria','Mari.'])
+  assert.deepEqual(['Thaddeus','D.C.','JC','DJS','Maria','Maximilian'].map(shortName),['Thaddeus','D.C.','JC','DJS','Maria','Maximil.'],'each of the four is written whole')
   assert.deepEqual([listed(['A']),listed(['A','B']),listed(['A','B','C'])],['A','A and B','A, B and C'])
 })
 
@@ -157,15 +157,18 @@ test('the tiebreak: its facts and one or two sentences, in every state of its ga
 test('the line of guesses: equal guesses share a plate, near ones go up a row, far ones stay on the line, and nothing is drawn without a guess',()=>{
   const tb=(guesses,o={})=>({state:'live',match:'A–B',total:44,lead:null,mine:guesses.map((guess,i)=>({name:['D.C.','JC','DJS','Thaddeus','Eve'][i],guess,diff:Math.abs(44-guess)})),says:[],...o})
   const wide=text=>plateWidth(text,15,6),picture=tiebreakLine(tb([66,51,45,41],{lead:{name:'field-0147',guess:47}}),{width:380,plateWidth:wide})
-  assert.deepEqual([Math.round(gothicWidth('THADDEUS',18)*10)/10,Math.round(gothicWidth('10–8',25)*10)/10,plateWidth('THAD. 41',15,6)],[51.8,33.2,48],'the widths are the font\'s own (the kit that drew the pictures measures the same)')
-  assert.deepEqual(picture.plates.map(p=>[p.text,p.row]),[['Thad. 41',0],['DJS 45',0],['JC 51',0],['D.C. 66',0]],'as the approved picture: one row');assert.equal(picture.rows,1)
+  assert.deepEqual([Math.round(gothicWidth('THADDEUS',18)*10)/10,Math.round(gothicWidth('10–8',25)*10)/10,plateWidth('THADDEUS 41',15,6)],[51.8,33.2,67],'the widths are the font\'s own (the kit that drew the pictures measures the same)')
+  assert.deepEqual(picture.plates.map(p=>[p.text,p.row]),[['Thaddeus 41',0],['DJS 45',0],['JC 51',0],['D.C. 66',0]],'as the approved picture: one row');assert.equal(picture.rows,1)
+  assert(picture.plates.every((p,i,a)=>p.left<=p.x-6&&p.left+p.width>=p.x+6&&(!i||p.left>=a[i-1].left+a[i-1].width+4)),'DJS stands a few pixels aside so that THADDEUS is whole: no two touch, and each stem is under its own plate')
   assert.deepEqual([picture.total,picture.lead.guess],[{value:44,x:picture.total.x,final:false},47]);assert(picture.plates.every(p=>p.left>=0&&p.left+p.width<=380),'every plate is inside the line')
   assert(picture.ticks.length>=3&&picture.ticks.every(t=>t.value%5===0&&t.x>=0&&t.x<=380))
   // One to five equal guesses: one plate with every name, never a pile of plates on one spot.
   for(let n=1;n<=5;n++){const g=tiebreakLine(tb(Array(n).fill(45)),{width:288,plateWidth:wide});assert.deepEqual([g.plates.length,g.rows,g.plates[0].names.length],[1,1,n]);assert(g.plates[0].left>=0&&g.plates[0].left+g.plates[0].width<=288,n+' names fit the narrowest phone')}
   assert.equal(tiebreakLine(tb([45,45,45])).plates[0].text,'D.C. · JC · DJS 45')
-  // Guesses a point apart cannot stand side by side: each goes up a row, and the box is told how many rows there are.
-  const close=tiebreakLine(tb([44,45,46,47]),{width:288,plateWidth:wide});assert.equal(close.rows,2,'two rows are enough for four guesses a point apart on a narrow phone');assert.deepEqual(close.plates.map(p=>p.row),[0,1,0,1])
+  // Four guesses a point apart and nothing else on the scale: they step aside a little and stay on the line.
+  assert.equal(tiebreakLine(tb([44,45,46,47]),{width:288,plateWidth:wide}).rows,1)
+  // With a far one on the scale too they cannot stand side by side: they go up a row, and the box is told how many rows there are.
+  const close=tiebreakLine(tb([41,43,46,60]),{width:288,plateWidth:wide});assert.equal(close.rows,2,'two rows are enough on a narrow phone');assert.deepEqual(close.plates.map(p=>p.row),[0,1,0,0])
   for(const row of [0,1]){const on=close.plates.filter(p=>p.row===row).sort((a,b)=>a.left-b.left);for(let i=1;i<on.length;i++)assert(on[i].left>=on[i-1].left+on[i-1].width)}
   // Far apart: the scale stretches, the ticks thin out, and the far one is still on it.
   const far=tiebreakLine(tb([3,45,120,300]),{width:320,plateWidth:wide});assert(far.hi>=300&&far.lo<=3);assert(far.ticks.length<=8,'no forest of ticks');assert.deepEqual(far.plates.map(p=>p.guess),[3,45,120,300]);assert(far.plates.every(p=>p.left>=0&&p.left+p.width<=320))

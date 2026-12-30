@@ -3,7 +3,8 @@
 // read as they ship, in the order index.html loads them, with a browser's own rules for hidden, dialog and details under them.
 // Not a layout engine: it answers "is this on screen, is it a line of its own, how is it written", nothing about where.
 import {parseSelector,matchLists,specificity,splitTop} from './page-dom.mjs'
-const WATCHED=new Set(['display','visibility','text-transform','flex-direction','grid-template-columns','grid-auto-flow','content','clip','position','white-space'])
+const WATCHED=new Set(['display','visibility','text-transform','flex-direction','grid-template-columns','grid-auto-flow','content','clip','position','white-space','font-size','font-family','letter-spacing','color','background','padding','width'])
+const SIZE=/(?:^|\s)((?:clamp|calc)\(.*\)|[\d.]+(?:px|em|rem|%))(?:\s*\/\s*[\w.%]+)?\s+(.+)$/
 const UA=`[hidden]{display:none}dialog:not([open]){display:none}head,script,style,template,title,datalist,noscript,meta,link,base,source,track,area,param{display:none}
 address,article,aside,blockquote,body,dd,details,dialog,div,dl,dt,fieldset,figcaption,figure,footer,form,h1,h2,h3,h4,h5,h6,header,hgroup,hr,html,legend,main,menu,nav,ol,p,pre,search,section,summary,ul,optgroup,option,center{display:block}
 li{display:list-item}table{display:table}caption{display:table-caption}thead{display:table-header-group}tbody{display:table-row-group}tfoot{display:table-footer-group}tr{display:table-row}td,th{display:table-cell}col,colgroup{display:none}
@@ -28,7 +29,7 @@ function readSheet(text,origin,out,warn){
       }
       let k=j+1,q='';for(;k<text.length;k++){const c=text[k];if(q){if(c==='\\')k++;else if(c===q)q='';continue}if(c==='"'||c==="'")q=c;else if(c==='}')break}
       const decls=[]
-      for(const part of splitTop(text.slice(j+1,k),';')){const at=part.indexOf(':');if(at<0)continue;const prop=part.slice(0,at).trim().toLowerCase();let value=part.slice(at+1).trim();const important=/!important$/i.test(value);if(important)value=value.replace(/\s*!important$/i,'');if(WATCHED.has(prop))decls.push({prop,value,important})}
+      for(const part of splitTop(text.slice(j+1,k),';')){const at=part.indexOf(':');if(at<0)continue;const prop=part.slice(0,at).trim().toLowerCase();let value=part.slice(at+1).trim();const important=/!important$/i.test(value);if(important)value=value.replace(/\s*!important$/i,'');if(prop==='font'){const m=SIZE.exec(value);decls.push({prop:'font-size',value:m?m[1]:'inherit',important},{prop:'font-family',value:m?m[2]:'inherit',important})}else if(WATCHED.has(prop))decls.push({prop,value,important})}
       if(decls.length)for(const one of splitTop(head,',')){
         const pseudo=/::?(before|after)$/.exec(one)?.[1]||null,sel=pseudo?one.replace(/::?(before|after)$/,'')||'*':one
         if(/::/.test(sel))continue
@@ -75,6 +76,8 @@ export function styles(sheets){
     }
     const inherited=(el,prop,start)=>{for(let n=el;n&&n.nodeType===1;n=n.parentNode){const v=own(n)[prop];if(v&&v!=='inherit')return v}return start}
     return{
+      // What the winning rule says of one property of this element itself, or '' (nothing is inherited, nothing worked out).
+      own:(el,prop)=>own(el)[prop]||'',
       display:el=>own(el).display||'inline',
       shown(el){for(let n=el;n&&n.nodeType===1;n=n.parentNode){if(this.display(n)==='none')return false;const p=n.parentNode;if(p?.localName==='details'&&!p.hasAttribute('open')&&n!==p.children.find(c=>c.localName==='summary'))return false;if(n.localName==='dialog'&&!n.hasAttribute('open'))return false}return inherited(el,'visibility','visible')!=='hidden'},
       visibility:el=>inherited(el,'visibility','visible'),

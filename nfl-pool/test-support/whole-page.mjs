@@ -191,6 +191,8 @@ export async function open({moment='final',view=null,search='',now=MOMENTS[momen
     async settle(ms=1200){await advance(ms);pictures()},
     panel:(v=doc.body.dataset.view)=>doc.querySelector(`[data-view-panel="${v}"]`),
     text:(what=doc.body)=>readable(find(what),reader()),
+    // The sheets read as a window of another width would (page-css.mjs): what a rule says of an element there.
+    at:other=>sheets.reader({width:other,motion,dark}),
     // A press as a person makes it: only on what is on screen and not switched off.
     async press(what,{wait=400}={}){const el=find(what);if(!el)throw new Error(`whole-page: nothing to press: ${what}`);if(!shown(el))throw new Error(`whole-page: not on screen, so nobody could press it: ${typeof what==='string'?what:el.outerHTML.slice(0,120)}`);if(el.disabled)throw new Error(`whole-page: switched off: ${typeof what==='string'?what:el.outerHTML.slice(0,120)}`);el.focus?.();el.click();await page.settle(wait);return el},
     async type(what,text){const el=find(what);if(!shown(el))throw new Error(`whole-page: not on screen: ${what}`);el.focus();el.value=text;el.dispatchEvent(new PageEvent('input',{bubbles:true,data:text,inputType:'insertText'}));await page.settle(400);return el},

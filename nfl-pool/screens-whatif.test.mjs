@@ -345,13 +345,13 @@ test('Season as approved: the four ranked by season wins, the leader in slate, o
   assert.equal(lines[3].getAttribute('points'),'0,1 1,0 2,0 3,0 4,0 5,0 6,0 7,0 8,0 9,0 10,0 11,0 12,0');assert.equal(lines.find(l=>l.dataset.key==='e0').getAttribute('points').split(' ').at(-1),'12,13')
   assert.deepEqual(chart.querySelector('.se-y').children.map(n=>[n.seen,n.style.top]),[['0','0%'],['4','25%'],['8','50%'],['12','75%'],['16','100%']])
   assert.deepEqual(chart.querySelector('.se-x').children.map(n=>[n.seen,n.style.left]),[['W1','0%'],['W4','25%'],['W7','50%'],['W10','75%'],['W13','100%']])
-  assert.deepEqual(chart.querySelector('.se-ends').children.map(n=>[n.seen,n.className,n.style.top]),[['JC','sc-plate is-accent','-10px'],['DJS · Thad.','sc-plate','40px'],['D.C.','sc-plate','97px']],'equal lines share one plate at their end')
-  assert.deepEqual([chart.querySelector('.se-plot').style.right,chart.querySelector('.se-ends').style.width],['56px','56px'])
+  assert.deepEqual(chart.querySelector('.se-ends').children.map(n=>[n.seen,n.className,n.style.top]),[['JC','sc-plate is-accent','-10px'],['DJS · Thaddeus','sc-plate','40px'],['D.C.','sc-plate','97px']],'equal lines share one plate at their end')
+  assert.deepEqual([chart.querySelector('.se-plot').style.right,chart.querySelector('.se-ends').style.width],['73px','73px'])
   assert.equal(p.seen('seasonChartNote'),'The top line is your four’s leader that week. JC has led or shared the lead since Week 2.')
   assert.equal(p.$('seasonChartAlt').textContent,'Wins behind the leader of your four after each week, from Week 1 to Week 13. JC: in front at the end, 1 behind at the most, after Week 1. DJS: 6 behind at the end, 12 behind at the most, after Week 7. Thaddeus: 6 behind at the end, 10 behind at the most, after Week 7. D.C.: 13 behind at the end, 15 behind at the most, after Week 12.')
   // Week by week: one table, thirteen weeks, the best of each week marked, the week being played marked.
   assert.deepEqual(gridOf(p),[{caption:'Wins each week, Weeks 1–13',head:['','1','2','3','4','5','6','7','8','9','10','11','12','13'],
-    rows:['JC 8 11* 10* 6 11* 11* 12* 7 9 12* 10 10* 9','DJS 9* 8 8 7 8 8 9 10 11* 10 12* 9 11*','Thad. 8 8 7 9* 7 10 10 11* 11* 11 10 10* 8','D.C. 9* 10 8 8 6 11* 7 7 9 10 8 9 11*']}])
+    rows:['JC 8 11* 10* 6 11* 11* 12* 7 9 12* 10 10* 9','DJS 9* 8 8 7 8 8 9 10 11* 10 12* 9 11*','Thaddeus 8 8 7 9* 7 10 10 11* 11* 11 10 10* 8','D.C. 9* 10 8 8 6 11* 7 7 9 10 8 9 11*']}])
   const table=p.$('seasonGrid').children[0],head=table.children[1].children[0].children,first=table.children[2].children[0].children
   assert.deepEqual([head[0].tag,head[1].tag,head[1].scope,head[13].className,head[13].getAttribute('aria-label'),head[1].getAttribute('aria-label')],['td','th','col','is-now','Week 13, still being played','Week 1'])
   assert.deepEqual([first[0].tag,first[0].scope,first[0].getAttribute('aria-label'),first[2].getAttribute('aria-label'),first[1].getAttribute('aria-label'),first[13].className],['th','row','JC','11 wins, best of the week','8 wins','is-now'])
@@ -376,7 +376,7 @@ test('Season in every state: before anything is known, weeks read one by one, a 
   assert.deepEqual([p.seen('seasonFact'),p.seen('seasonHead'),p.seen('seasonSays')],['10 of 13 weeks','Reading the season','10 weeks of 13 are in so far. Places are said when every week is in. Week 13 counts its finished games only.'])
   assert.deepEqual(seasonRows(p).map(r=>r.slice(1)),[['D.C.','…','90–45','66.7% of picks right','so far'],['JC','…','100–35','74.1% of picks right','so far'],['DJS','…','94–41','69.6% of picks right','so far'],['Thaddeus','…','93–42','68.9% of picks right','so far']],'the sheet’s order, no place, and what is in so far')
   assert.deepEqual([...hidden(),p.$('seasonChart').className,p.seen('seasonChart'),p.$('seasonChartNote').hidden,p.$('seasonChartAlt').textContent],[false,false,'se-chart is-empty','Drawn when every week is in.',true,''])
-  assert.deepEqual(gridOf(p)[0].rows,['D.C. 9* 10 8   11* 7 7  10 8 9 11*','JC 8 11* 10*   11* 12* 7  12* 10 10* 9','DJS 9* 8 8   8 9 10  10 12* 9 11*','Thad. 8 8 7   10 10 11*  11 10 10* 8'],'weeks not read yet are empty')
+  assert.deepEqual(gridOf(p)[0].rows,['D.C. 9* 10 8   11* 7 7  10 8 9 11*','JC 8 11* 10*   11* 12* 7  12* 10 10* 9','DJS 9* 8 8   8 9 10  10 12* 9 11*','Thaddeus 8 8 7   10 10 11*  11 10 10* 8'],'weeks not read yet are empty')
   assert.equal(p.$('seasonGrid').children[0].children[1].children[0].children[4].getAttribute('aria-label'),'Week 4, still being read');assert.equal(p.seen('seasonLegend'),'Filled box: best of your four that week (ties share it). Week 13 is still being played. Empty: still being read.')
   // The rest arrives: the same rows are ranked in place.
   const rows=[...p.$('seasonFour').children];tellSeason(p,PICTURE())
@@ -392,15 +392,15 @@ test('Season in every state: before anything is known, weeks read one by one, a 
   // The first week of a season: places, no picture yet (and its room says why).
   tellSeason(p,summaryOf(BY.slice(0,1)))
   assert.deepEqual([p.seen('seasonFact'),p.seen('seasonHead'),p.seen('seasonSays'),p.seen('seasonChart'),p.$('seasonGap').hidden],['1 week','D.C. and DJS are level in front','D.C. and DJS are level, 1 win clear of JC and Thaddeus, who are level.','The picture starts when a second week is in.',false])
-  assert.deepEqual(gridOf(p),[{caption:'Wins each week, Week 1',head:['','1'],rows:['D.C. 9*','DJS 9*','JC 8','Thad. 8']}])
+  assert.deepEqual(gridOf(p),[{caption:'Wins each week, Week 1',head:['','1'],rows:['D.C. 9*','DJS 9*','JC 8','Thaddeus 8']}])
   // An entry one week does not list: it has no total, stands last, and the others are ranked without it.
   tellSeason(p,summaryOf(BY.slice(0,5),{missing:{2:['DJS']}}))
   assert.equal(p.seen('seasonSays'),'JC is 5 wins clear of D.C. and 7 clear of Thaddeus. DJS could not be matched in Week 2, so there is no season total for DJS.')
   assert.deepEqual(seasonRows(p).map(r=>r.slice(1)),[['JC','1st','46–24','65.7% of picks right','leads your four'],['D.C.','2nd','41–29','58.6% of picks right','5 wins back'],['Thaddeus','3rd','39–31','55.7% of picks right','7 wins back'],['DJS','No total','','could not be matched in Week 2','']])
-  assert.equal(gridOf(p)[0].rows[3],'DJS 9* · 8 7 8');assert.deepEqual(p.$('seasonChart').querySelector('.se-ends').children.map(n=>n.seen),['JC','D.C.','Thad.'],'no line for an entry without a total')
+  assert.equal(gridOf(p)[0].rows[3],'DJS 9* · 8 7 8');assert.deepEqual(p.$('seasonChart').querySelector('.se-ends').children.map(n=>n.seen),['JC','D.C.','Thaddeus'],'no line for an entry without a total')
   // All level.
   tellSeason(p,summaryOf([[8,8,8,8],[9,9,9,9]]))
-  assert.deepEqual([p.seen('seasonHead'),p.seen('seasonSays'),seasonRows(p).map(r=>[r[0],r[2],r[5]]),p.$('seasonChart').querySelector('.se-ends').children.map(n=>n.seen)],['All four are level','All four have 17 wins.',[['sc-plate is-accent','tied 1st','all level'],['sc-plate is-accent','tied 1st','all level'],['sc-plate is-accent','tied 1st','all level'],['sc-plate is-accent','tied 1st','all level']],['D.C. · JC · DJS · Thad.']])
+  assert.deepEqual([p.seen('seasonHead'),p.seen('seasonSays'),seasonRows(p).map(r=>[r[0],r[2],r[5]]),p.$('seasonChart').querySelector('.se-ends').children.map(n=>n.seen)],['All four are level','All four have 17 wins.',[['sc-plate is-accent','tied 1st','all level'],['sc-plate is-accent','tied 1st','all level'],['sc-plate is-accent','tied 1st','all level'],['sc-plate is-accent','tied 1st','all level']],['D.C. · JC · DJS · Thaddeus']])
   // Another season chosen in the week menu: it says which.
   tellSeason(p,summaryOf(BY.slice(0,3),{season:2025,index:[...[1,2,3].map(w=>({season:2025,week:w,revision:1})),{season:2026,week:1,revision:1}]}));assert.deepEqual([p.seen('seasonFact'),p.seen('seasonHead')],['2025 · 3 weeks','JC leads your four'])
   // An earlier week on screen does not change the season; a week as last checked and a week without picks are said.
@@ -449,7 +449,7 @@ test('the pure plans of Season: week ranges in words, the picture’s scale, pla
     assert.deepEqual(g.ends.flatMap(e=>e.names).sort(),[...NAMES].sort())
   }
   // The widest plate there can be (three level behind a leader) still leaves a plot on a 320px phone.
-  const wide=gapPlan(seasonPlan(summaryOf([[9,8,8,8],[9,8,8,8]])));assert.deepEqual([wide.ends.map(e=>e.text),wide.gutter<=110],[['D.C.','JC · DJS · Thad.'],true])
+  const wide=gapPlan(seasonPlan(summaryOf([[9,8,8,8],[9,8,8,8]])));assert.deepEqual([wide.ends.map(e=>e.text),wide.gutter<=110],[['D.C.','JC · DJS · Thaddeus'],true])
   // Who led, in words, only when it is true.
   assert.match(gapPlan(seasonPlan(summaryOf([[9,8,7,6],[9,8,7,6]]))).note,/D\.C\. has led from the start\.$/);assert.match(gapPlan(seasonPlan(summaryOf([[8,9,7,6],[9,9,7,6],[10,8,7,6]]))).note,/D\.C\. has led since Week 3\.$/)
   assert.equal(gapPlan(seasonPlan(summaryOf([[9,9,7,6],[9,9,7,6]]))).note,'The top line is your four’s leader that week.','two level in front: nobody "has led"')

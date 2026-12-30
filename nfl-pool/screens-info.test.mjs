@@ -191,7 +191,7 @@ test('the tour: four cards in a dialog, Next and Skip, a count, focus looked aft
   assert.deepEqual(say(),[TOUR[0].title,'1 of 4',TOUR[0].text]);assert.equal(p.doc.activeElement,btn('Next'),'focus starts on Next')
   assert.equal(tour().querySelector('.sc-tour-text').parentNode.getAttribute('aria-live'),'polite')
   // The drawing is the app's own parts with the four's names, hidden from screen readers, and no picture is loaded.
-  const pic=tour().querySelector('.sc-tour-pic');assert.equal(pic.getAttribute('aria-hidden'),'true');assert.deepEqual(pic.querySelectorAll('.sc-plate').map(x=>x.textContent).sort(),['D.C.','DJS','JC','Thad.']);assert.equal(tour().querySelectorAll('img').length,0)
+  const pic=tour().querySelector('.sc-tour-pic');assert.equal(pic.getAttribute('aria-hidden'),'true');assert.deepEqual(pic.querySelectorAll('.sc-plate').map(x=>x.textContent).sort(),['D.C.','DJS','JC','Thaddeus']);assert.equal(tour().querySelectorAll('img').length,0)
   assert.equal(/\d/.test(pic.textContent),false,'no number in a drawing could be read as a real place or score')
   const seenCards=[say()];for(let i=1;i<4;i++){btn('Next').click();seenCards.push(say())}
   assert.deepEqual(seenCards.map(c=>c[0]),TOUR.map(c=>c.title));assert.deepEqual(seenCards.map(c=>c[1]),['1 of 4','2 of 4','3 of 4','4 of 4']);assert.equal(TOUR.length,4)
@@ -307,11 +307,11 @@ test('the archive on the page: the sentence, the bars with a plate over each exi
   const chart=p.$('saChart'),cols=chart.querySelectorAll('.sa-col');assert.equal(chart.getAttribute('role'),'img');assert.match(chart.getAttribute('aria-label'),/^Entries left in the pool: 123 at the start, 96 after Week 1/)
   assert.deepEqual(cols.map(c=>c.querySelector('.sa-n').textContent),['123','96','65','54','37','28','19','15','10','8']);assert.deepEqual(cols.map(c=>c.querySelector('.sa-w').textContent),['Start','W1','W2','W3','W4','W5','W6','W7','W8','W9'])
   assert.deepEqual(cols.map(c=>c.querySelector('.sa-bar').style.height),[123,...LEFT].map(v=>Math.max(2,Math.round(v/123*128))+'px'));assert.deepEqual(cols.filter(c=>c.classList.contains('is-now')).length,1)
-  assert.deepEqual(cols.map(c=>c.querySelectorAll('.sa-out').map(o=>o.seen).join('+')).filter(Boolean),['D.C. out','Thad. out','DJS out'])
+  assert.deepEqual(cols.map(c=>c.querySelectorAll('.sa-out').map(o=>o.seen).join('+')).filter(Boolean),['D.C. out','Thaddeus out','DJS out'])
   assert.equal(p.seen('saSum'),'123 started. 10 were left going into Week 9, the last week followed here, and 8 came through it.')
   const head=p.$('saGridHead').children,body=p.$('saGridBody').children
   assert.deepEqual(head.map(c=>[c.tag,c.textContent,c.getAttribute('scope')]),[['td','',null],...LEFT.map((_,i)=>['th','W'+(i+1),'col'])])
-  assert.deepEqual(body.map(tr=>[tr.children[0].tag,tr.children[0].getAttribute('scope'),tr.children[0].textContent]),[['th','row','D.C.'],['th','row','DJS'],['th','row','Thad.']])
+  assert.deepEqual(body.map(tr=>[tr.children[0].tag,tr.children[0].getAttribute('scope'),tr.children[0].textContent]),[['th','row','D.C.'],['th','row','DJS'],['th','row','Thaddeus']])
   assert.deepEqual(body[1].children.slice(1).map(td=>td.children[0].textContent),['NYJ','MIN','BAL','HOU','NE','DET','PHI','TEN','CHI']);assert.equal(body[1].children[9].getAttribute('data-kind'),'lost');assert.equal(body[1].children[9].children[1].textContent,'CHI, which ended the run')
   assert.deepEqual(body[0].children.slice(1).map(td=>td.getAttribute('data-kind')),['pick','pick','pick','pick','lost','after','after','after','after']);assert.equal(body[0].children[6].children[0].getAttribute('aria-hidden'),'true')
   assert.equal(p.seen('saLegend'),'A red, struck team is the loss that ended the run.');assert.equal(p.seen('saWeekBox'),'Week 9, the last one 10 picks JAX was picked twice. ARI, CAR, CHI, DEN, IND, LAC, LAR and WAS once each. Two entries went out, DJS with CHI among them.')

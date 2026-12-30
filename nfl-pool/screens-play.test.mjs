@@ -63,7 +63,7 @@ test('Games with games on, as approved: On now with the LIVE tag and Refresh, ea
   // Nothing is to come, so that list is out of the page. The finals: a line for each window, the four names in the first as drawn, then the games.
   assert.equal(p.$('gamesSoon').hidden,true)
   assert.deepEqual([p.$('gamesFinal').hidden,p.seen('gamesFinalFact')],[false,'2 of 4 games'])
-  assert.deepEqual(listOf(p,'gamesFinalList'),[['window','Thursday early','D.C. JC DJS Thad.'],['game','DET 27, CHI 20. DET won. D.C. right, JC right, DJS right, Thaddeus wrong.',''],['window','Sunday early',''],['game','DAL 17, NYG 24. NYG won. D.C. right, JC wrong, DJS right, Thaddeus right.','']])
+  assert.deepEqual(listOf(p,'gamesFinalList'),[['window','Thursday early','D.C. JC DJS Thaddeus'],['game','DET 27, CHI 20. DET won. D.C. right, JC right, DJS right, Thaddeus wrong.',''],['window','Sunday early',''],['game','DAL 17, NYG 24. NYG won. D.C. right, JC wrong, DJS right, Thaddeus right.','']])
   assert.deepEqual(marksOf(p,'gamesFinalList'),[['right','right','right','wrong'],['right','wrong','right','right']])
   const rows=p.$('gamesFinalList').children.filter(n=>n.tag!=='h3').map(n=>n.children[0])
   assert.deepEqual(rows.map(r=>[r.tag,r.type,r.getAttribute('data-won'),r.getAttribute('aria-expanded'),r.querySelector('.gm-line').children.map(c=>c.seen)]),[['button','button','away','false',['DET','27','CHI','20']],['button','button','home','false',['DAL','17','NYG','24']]],'the winner is marked on the row, so it is set in full ink and the loser quiet')
@@ -152,7 +152,7 @@ test('Games when something cannot be verified: old scores, a game on hold, a hal
 test('Games says a tie, a game called off and a missing pick with a mark and with words, never by colour alone; without the pool’s picks it shows no split',async()=>{
   // A tied NFL game and a game called off, among the finals.
   const p=await shown('games',week({...chase,games:[{...GAMES[0],hs:27},{...GAMES[1],state:'void'},GAMES[2],GAMES[3]]}))
-  assert.deepEqual(listOf(p,'gamesFinalList'),[['window','Thursday early','D.C. JC DJS Thad.'],['game','DET 27, CHI 27. Tied, a loss for both sides. D.C. wrong, the game was tied, JC wrong, the game was tied, DJS wrong, the game was tied, Thaddeus wrong, the game was tied.','Tied: a loss for both sides.'],
+  assert.deepEqual(listOf(p,'gamesFinalList'),[['window','Thursday early','D.C. JC DJS Thaddeus'],['game','DET 27, CHI 27. Tied, a loss for both sides. D.C. wrong, the game was tied, JC wrong, the game was tied, DJS wrong, the game was tied, Thaddeus wrong, the game was tied.','Tied: a loss for both sides.'],
     ['window','Sunday early',''],['game','DAL 17, NYG 24. Called off, it counts for nobody. D.C. not counted, JC not counted, DJS not counted, Thaddeus not counted.','Called off: it counts for nobody.']])
   assert.deepEqual(marksOf(p,'gamesFinalList'),[['wrong','wrong','wrong','wrong'],['off','off','off','off']])
   assert.deepEqual(p.$('gamesFinalList').children.filter(n=>n.tag!=='h3').map(n=>n.children[0].getAttribute('data-won')),['none','none'],'neither side is set as the winner')
@@ -283,9 +283,9 @@ test('Picks with games on, as approved: one real table, the games on now first a
   assert.equal(p.$('picksGrid').querySelector('.pk-key').seen,'right wrong ahead now behind now')
   // A table of facts: a caption, a column header for each of the four, a row header for each game.
   assert.deepEqual([table.tag,table.querySelector('caption').seen,table.querySelector('caption').className],['table','The picks of your four, game by game, with the side most of the pool took','pc-sr'])
-  assert.deepEqual(headOf(p),['Game as it stands','D.C. 2–2','JC 2–2','DJS 2–2','Thad. Thaddeus 2–2','The pool most picked']);assert(table.querySelector('thead').children[0].children.every(th=>th.tag==='th'&&th.scope==='col'))
+  assert.deepEqual(headOf(p),['Game as it stands','D.C. 2–2','JC 2–2','DJS 2–2','Thaddeus 2–2','The pool most picked']);assert(table.querySelector('thead').children[0].children.every(th=>th.tag==='th'&&th.scope==='col'))
   assert.equal(table.querySelector('thead').children[0].children[5].className,'pk-col pk-last is-pool')
-  const thad=table.querySelector('thead').children[0].children[4];assert.deepEqual([thad.children[0].className,thad.children[0].getAttribute('aria-hidden'),thad.children[1].className],['sc-plate','true','pc-sr'],'a shortened name is read out whole')
+  const thad=table.querySelector('thead').children[0].children[4];assert.deepEqual([thad.children[0].className,thad.children[0].textContent,thad.children[0].getAttribute('aria-hidden'),thad.children[1].className,thad.children[1].textContent],['sc-plate','Thaddeus',null,'pc-sr',''],'the name stands whole, and is said once')
   assert.deepEqual(bodyOf(p),[['On now · 3rd 9:12 (live)'],
     ['HOU 14, IND 10, being played, 3rd 9:12','','IND:behind (behind now)','HOU:ahead (ahead now)','IND:behind (behind now)','IND:behind (behind now)','IND 60%'],
     ['JAX 20, TEN 24, tiebreak game, being played, 3rd 9:12','tiebreak game','JAX:behind (behind now)','JAX:behind (behind now)','JAX:behind (behind now)','TEN:ahead (ahead now)','JAX 60%'],
@@ -350,7 +350,7 @@ test('Picks through a week and when something cannot be verified: loading, befor
   assert.deepEqual([p.seen('picksWait'),p.$('picksGrid').hidden,p.seen('picksFact'),p.row('picks-compare')],['The picks of your four appear here once the week is on screen.',true,'','Compare with another entry'])
   // Before kickoff: the games to come in their windows, plain picks, nothing right or wrong, no "right so far".
   p.tell(week({...chase,games:PRE}))
-  assert.deepEqual(headOf(p),['Game','D.C. 0–0','JC 0–0','DJS 0–0','Thad. Thaddeus 0–0','The pool most picked'])
+  assert.deepEqual(headOf(p),['Game','D.C. 0–0','JC 0–0','DJS 0–0','Thaddeus 0–0','The pool most picked'])
   assert.deepEqual(bodyOf(p),[['Thursday early · Thu 1:00 PM'],['DET, CHI, Thu 1:00 PM','','DET:open','DET:open','DET:open','CHI:open','DET 80%'],['Sunday early · Sun 1:00 PM'],['DAL, NYG, Sun 1:00 PM','','NYG:open','DAL:open','NYG:open','NYG:open','NYG 80%'],
     ['Sunday night · Sun 8:20 PM'],['HOU, IND, Sun 8:20 PM','','IND:open','HOU:open','IND:open','IND:open','IND 60%'],['JAX, TEN, tiebreak game, Sun 8:20 PM','tiebreak game','JAX:open','JAX:open','JAX:open','TEN:open','JAX 60%']])
   assert.deepEqual(footOf(p),[['Tiebreak guess','66','51','45','41','']]);assert.equal(tableOf(p).querySelectorAll('.is-live').length,0)
@@ -374,7 +374,7 @@ test('Picks through a week and when something cannot be verified: loading, befor
   assert.deepEqual(footOf(p)[0],['Right so far','0','0','0','0','of 1'])
   // The pool's picks are not published: no last column at all, and the row to Compare says why it has nothing to offer.
   p.tell(week({published:false}))
-  assert.deepEqual([headOf(p),bodyOf(p)[1],footOf(p),p.row('picks-compare')],[['Game final games only','D.C. 2–0','JC 1–1','DJS 2–0','Thad. Thaddeus 1–1'],['HOU 14, IND 10, being played, 3rd 9:12','','IND:behind (behind now)','HOU:ahead (ahead now)','IND:behind (behind now)','IND:behind (behind now)'],[['Right so far','2','1','2','1']],'Compare with another entry The whole pool’s picks are not published for this week'])
+  assert.deepEqual([headOf(p),bodyOf(p)[1],footOf(p),p.row('picks-compare')],[['Game final games only','D.C. 2–0','JC 1–1','DJS 2–0','Thaddeus 1–1'],['HOU 14, IND 10, being played, 3rd 9:12','','IND:behind (behind now)','HOU:ahead (ahead now)','IND:behind (behind now)','IND:behind (behind now)'],[['Right so far','2','1','2','1']],'Compare with another entry The whole pool’s picks are not published for this week'])
   assert(tableOf(p).querySelectorAll('.pk-band td').every(td=>td.getAttribute('colspan')==='5'));assert.equal(tableOf(p).querySelector('caption').seen,'The picks of your four, game by game')
   // One pick left out, and an entry that sent in nothing: a dash, said as no pick; in a final it is a wrong, with its cross.
   p.tell(week({...chase,four:{...FOUR,JC:['DET',null,null,'JAX',51],DJS:[null,null,null,null,null]}}))
@@ -400,10 +400,12 @@ test('the Picks table fits a 320px phone without scrolling sideways: fixed colum
   // hairline it shares (111px), one over the other where it does not. So 384px and 412px look like the approved picture,
   // 360px and 320px are stacked, and no width in between breaks a side in two.
   const side=px('\n.pk-side');assert.equal(side,55);assert.match(css,/\n\.pk-game button\{display:flex;flex-wrap:wrap;align-content:center;align-items:baseline;gap:3px 0;/);assert.match(css,/\n\.pk-game small\{flex-basis:100%;/)
-  const column=(width,pick,last)=>width-32-4*pick-last-1;assert.deepEqual([320,360,384,400,411].map(w=>column(w,narrow.pick,narrow.last)>=2*side),[false,false,true,true,true])
-  // From 412px the picks have 50px and the last column 68px, and the game the 112px of the approved picture.
-  const wide={pick:px('.pk-col','@media(min-width:412px){\n  .pk-seg'),last:px('.pk-last','@media(min-width:412px){\n  .pk-seg')}
-  assert.deepEqual(wide,{pick:50,last:68});assert.equal(412-32-4*wide.pick-wide.last,112);assert(column(412,wide.pick,wide.last)>=2*side);assert.equal(/@media\(min-width:400px\)/.test(css),false)
+  const column=(width,pick,last)=>width-32-4*pick-last-1;// From 370px the four picks share all that is over the 112px of the approved picture, 40px to 50px each, so a phone that
+  // says it is 411px wide (a Galaxy S Ultra as it comes) looks like one of 412px.
+  assert.match(css,/\n@media\(min-width:350px\) and \(max-width:369px\)\{\n  \.pk-col\{width:44px\}\n/);assert.match(css,/\n@media\(min-width:370px\)\{\n  \.pk-col\{width:clamp\(40px,calc\(\(100vw - 210px\)\/4\),50px\)\}\n/);assert.match(css,/\n@media\(min-width:412px\)\{\.pk-last\{width:68px\}\}\n/)
+  const pick=w=>w<350?narrow.pick:w<370?44:Math.min(50,Math.max(40,(w-210)/4)),last=w=>w<412?66:68
+  assert.deepEqual([320,360,370,384,400,411,412,430].map(w=>[pick(w),column(w,pick(w),last(w))>=2*side]),[[40,false],[44,false],[40,true],[43.5,true],[47.5,true],[50,true],[50,true],[50,true]]);assert.equal(412-32-4*50-68,112)
+  for(let w=320;w<=430;w++)assert(column(w,pick(w),last(w))>=(w<370?55:2*side),w+'px: the game has its room')
   // The switch: two halves of the page; its longer word (108.6px at 16px for "WHERE THEY DIFFER 16") fits half of 288px with 6px each side.
   assert.match(css,/\n\.pk-seg button\{padding:0 6px\}\n/);assert(144-12>=108.6)
   // Compare's chooser asks for a number with a 16px field (a phone does not zoom in on it) as tall as any control.
@@ -425,7 +427,7 @@ test('the pure parts of Picks: a pick’s cell in every state, the engine’s ow
   assert.deepEqual([standingWords(null),standingWords(scene),standingWords(sceneOf(week({...chase,games:PRE}))),standingWords(sceneOf(week({...chase,games:FINAL}))),standingWords(sceneOf(week({published:false}))),standingWords(sceneOf(week({...chase,games:FINAL,settled:false})))],['','as it stands','','final','final games only','last known'])
   assert.equal(gridPlan(null),null);assert.deepEqual([picksFact(null),picksFact(scene),picksFact(sceneOf(week({...chase,games:[GAMES[0]]}))),compareSub(null)],['','your four, all 4 games','your four, all 1 game',''])
   const plan=gridPlan(scene)
-  assert.deepEqual([plan.groups.map(g=>[g.key,g.label,g.live,g.rows.map(r=>r.g.index)]),plan.counts,plan.last,plan.empty,plan.cols.map(c=>c.short)],[[['live','On now · 3rd 9:12',true,[2]],['soon20261206night','Sunday night · Sun 8:20 PM',false,[3]],['final','Final',false,[0,1]]],{all:4,differ:4},{kind:'pool'},'',['D.C.','JC','DJS','Thad.']])
+  assert.deepEqual([plan.groups.map(g=>[g.key,g.label,g.live,g.rows.map(r=>r.g.index)]),plan.counts,plan.last,plan.empty,plan.cols.map(c=>c.short)],[[['live','On now · 3rd 9:12',true,[2]],['soon20261206night','Sunday night · Sun 8:20 PM',false,[3]],['final','Final',false,[0,1]]],{all:4,differ:4},{kind:'pool'},'',['D.C.','JC','DJS','Thaddeus']])
   assert.deepEqual(plan.groups[2].rows.map(r=>r.lead),['away','none'],'a tied final has no side in full ink')
   // Two games on with different clocks: the line names neither.
   assert.equal(gridPlan(sceneOf(week({...chase,games:game(3,{clock:'2:00 - 4th'})}))).groups[0].label,'On now')
@@ -451,7 +453,7 @@ test('Compare, as approved: first place set beside your four in a fifth column, 
   assert.deepEqual(says(p),['First place has HOU and TEN in the games on now.','D.C. and DJS have the other side of both, so each of those games is a win gained or lost against first place.'])
   assert.equal(p.seen('compareDiff'),'Different picks from field-0147 this week: D.C. 2, JC 2, DJS 2, Thaddeus 2.')
   assert.equal(table.querySelector('caption').seen,'The picks of your four and of field-0147, game by game')
-  assert.deepEqual(headOf(p,'compareGrid'),['Game as it stands','D.C. 2–2','JC 2–2','DJS 2–2','Thad. Thaddeus 2–2','1st field-0147 4–0'])
+  assert.deepEqual(headOf(p,'compareGrid'),['Game as it stands','D.C. 2–2','JC 2–2','DJS 2–2','Thaddeus 2–2','1st field-0147 4–0'])
   const last=table.querySelector('thead').children[0].children[5]
   assert.deepEqual([last.className,last.children[0].className,last.children[1].className,last.children[1].seen,last.children[2].hidden],['pk-col pk-last is-gold','sc-tag is-gold','pc-sr','field-0147',true],'first in the pool: the gold tag stands for it, as approved, and its whole label is read out')
   assert.deepEqual(bodyOf(p,'compareGrid'),[['On now · 3rd 9:12 (live)'],
