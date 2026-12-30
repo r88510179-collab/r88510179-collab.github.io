@@ -860,7 +860,7 @@ test('the tour says the basics of a week in the words of its own state: first pl
  assert.doesNotMatch(JSON.stringify([live,pre,level,old,held,review,final,wait,gaps].map(words)),/\u2014|undefined|NaN|null/)
 })
 test('the camera goes close enough to read and never past the edge of the picture; a plate is shown with its own lane and nothing beside it; the words keep their room',()=>{
- assert.deepEqual(FRAME,[{first:26,lane:44,plate:27,dots:78,crowd:101,axis:18,cap:160,low:119},{first:0,lane:26,plate:23,dots:40,crowd:42,axis:18,cap:100,low:0}])
+ assert.deepEqual(FRAME,[{first:26,lane:44,plate:27,dots:78,crowd:101,axis:18,cap:160,low:119},{first:26,lane:34,plate:24,dots:40,crowd:63,axis:18,cap:100,low:0}])
  const d=week3(),stops=told(d),L=trackLayout(d.model,{width:320,height:78}),near=(a,b)=>Math.abs(a-b)<=.06
  assert.deepEqual([L.n,L.lanes.map(l=>[l.name,Math.round(l.x*1e4)/1e4,l.place])],[3,[['Ann',.8333,'tied 1st'],['Bo',.5,'tied 3rd'],['Cy',.5,'tied 3rd'],['Di',.1667,'7th']]])
  // By hand, 320px wide with four lanes: the picture is 26+4*44+101+18 = 321px high and 160 of it is for the words, which leaves
@@ -880,9 +880,9 @@ test('the camera goes close enough to read and never past the edge of the pictur
  // A game: the camera stays, and the words take the box of the dots, so all four lanes and the line over them are in sight.
  const game=tourShot(stops[6],L);assert.deepEqual(game,{x:0,y:0,s:1,cap:119,box:{x:0,y:26,w:320,h:176},from:0,span:1,crowd:false,near:false});assert.equal(321-game.cap,26+4*44)
  assert.deepEqual(tourShot({kind:'card'},L),{...game,box:null});assert.deepEqual(tourShot({kind:'entry',id:99},L),{...game,box:null},'an entry that is not on the track is not gone to')
- // On Home the small picture is 4*26+42+18 = 164px high. A plate fills the 64px over the words; a game has all of it for its words.
+ // On Home the picture is 26+4*34+63+18 = 243px high. A plate is shown at its largest with its lane, and the words take the rest; a game has all of it for its words.
  const M=trackLayout(d.model,{width:320,height:40}),small=stops.map(s=>tourShot(s,M,true))
- assert.deepEqual(small.map(c=>[c.s,c.cap,c.near]),[[1.52,100,true],[2.3,101,true],[2.21,100,true],[2.21,100,true],[2.3,101,true],[1.35,100,true],[1,164,false]])
+ assert.deepEqual(small.map(c=>[c.s,c.cap,c.near]),[[1.74,100,true],[2.3,153,true],[2.3,142,true],[2.3,142,true],[2.3,153,true],[1.35,100,true],[1,243,false]])
  // In every state, at every width, on both pictures: between 1 and 2.3 times, the picture's edge never passed, what is looked
  // at in the middle of its room or held at the picture's edge, and the words never given less than their room.
  const weeks=[d,week3(0,{},idle,unplayed),week3(0,{settled:true},done,{},ended),week3(0,{delayed:true}),week3(0,{},idle,{final:false,live:true,away:0,home:0})]
@@ -904,8 +904,8 @@ test('the camera goes close enough to read and never past the edge of the pictur
    }
  }
  // A picture with too few lanes has no room over the words for a plate, and is not toured: two lanes are enough for the full
- // race, and Home's small one needs three.
- const lanes=n=>({lanes:Array(n)});assert.deepEqual([1,2,3,4].map(n=>[tourFits(lanes(n)),tourFits(lanes(n),true)]),[[false,false],[true,false],[true,true],[true,true]])
+ // race and, since it has the picture's proportions, for Home's.
+ const lanes=n=>({lanes:Array(n)});assert.deepEqual([1,2,3,4].map(n=>[tourFits(lanes(n)),tourFits(lanes(n),true)]),[[false,false],[true,true],[true,true],[true,true]])
 })
 test('left to itself the race shows itself round, a stop every five seconds: the whole race with a frame on what comes next, the way there, the stop, the way back; while a stop is held the script does nothing at all',()=>{
  const s=arena({tour:true}),d=week3(),stops=told(d),time=ms=>[['race','rt-clock',ms,['opacity','opacity']],['home','rt-clock',ms,['opacity','opacity']]]
@@ -918,9 +918,9 @@ test('left to itself the race shows itself round, a stop every five seconds: the
  assert.deepEqual([aim.hidden,aim.style,sight.style,canvas.width,small.width],[false,{left:'160px',top:'237px',width:'160px',height:'66px'},{left:'42.53%',width:'57.47%'},320,320])
  const painted=s.paints;s.pass(899);assert.deepEqual([s.tour,s.paints],[['pick','pick'],painted])
  // The camera leaves for the finish. The dots are a bitmap, so they are painted once at the size they are about to be seen
- // (1.74 times: 557 dots of the screen across, and 1.52 times on Home), which is what keeps them round. That one painting
+ // (1.74 times: 557 dots of the screen across, and as many on Home), which is what keeps them round. That one painting
  // serves every later stop: nothing more is painted for the tour until the race changes.
- s.pass(900);assert.deepEqual([s.tour,s.clocks,s.cam()[4],canvas.width,small.width,s.paints,s.frames],[['go','go'],time(1000),'1000ms',557,486,[painted[0]+1,painted[1]+1],0])
+ s.pass(900);assert.deepEqual([s.tour,s.clocks,s.cam()[4],canvas.width,small.width,s.paints,s.frames],[['go','go'],time(1000),'1000ms',557,557,[painted[0]+1,painted[1]+1],0])
  assert.deepEqual(s.dots(s.race.at(-1)),spotsOf(d.model),'the same dots in the same places');s.pass(1899);assert.deepEqual(s.tour,['go','go'])
  // It stands for 2.4 seconds. Nothing is painted, no frame is asked for, and the one thing waiting is the end of that time.
  s.pass(1900);assert.deepEqual([s.tour,s.clocks,s.cam()[4]],[['hold','hold'],time(2400),'2400ms']);const held=s.paints
@@ -938,13 +938,13 @@ test('left to itself the race shows itself round, a stop every five seconds: the
  // The game: the camera stays on the whole race (nothing to go to), the words take the box of the dots, and on its way in
  // each plate is given its team and what a win of it would do, in place of its place. Home's words stand over all of its picture.
  const needs=(root=s.b.race)=>s.b.lanes(root).map(n=>n.all('rt-tag')[0].children[1].attrs['data-need']),tags=()=>[s.b.race.attrs['data-tags'],s.b.mini.attrs['data-tags']]
- assert.deepEqual([s.cam().slice(0,4),s.cam(s.b.mini).slice(0,4),aim.style,sight.style,tags(),needs()],[['0px','0px','1','119px'],['0px','0px','1','164px'],{left:'0px',top:'26px',width:'320px',height:'176px'},{left:'0%',width:'100%'},['off','off'],['DDD win:\ntied for 1st','CCC win:\ntied for 1st','DDD win:\n1 behind','CCC win:\n1 behind']])
+ assert.deepEqual([s.cam().slice(0,4),s.cam(s.b.mini).slice(0,4),aim.style,sight.style,tags(),needs()],[['0px','0px','1','119px'],['0px','0px','1','243px'],{left:'0px',top:'26px',width:'320px',height:'176px'},{left:'0%',width:'100%'},['off','off'],['DDD win:\ntied for 1st','CCC win:\ntied for 1st','DDD win:\n1 behind','CCC win:\n1 behind']])
  s.pass(30900);assert.deepEqual([s.tour,tags(),needs(s.b.mini)],[['go','go'],['on','off'],[undefined,undefined,undefined,undefined]]);s.pass(34999);assert.deepEqual([s.tour,tags()],[['back','back'],['on','off']])
  assert.deepEqual(s.tags(),['Ann tied 1st ','Bo tied 3rd ','Cy tied 3rd ','Di 7th '],'the place itself is still there to be read; only what is seen beside the plate changes')
  // Round again, from first place, with the plates' places back. In the whole round the dots were painted that once, and
  // a second round paints nothing at all.
  s.pass(35000);assert.deepEqual([s.tour,s.said(),tags(),s.clocks,s.paints],[['pick','pick'],['First place','2 tied · 2–0','Ann is among them.'],['off','off'],time(900),held])
- s.pass(70000);assert.deepEqual([s.tour,s.said()[0],s.paints,s.frames,canvas.width,small.width],[['pick','pick'],'First place',held,0,557,486])
+ s.pass(70000);assert.deepEqual([s.tour,s.said()[0],s.paints,s.frames,canvas.width,small.width],[['pick','pick'],'First place',held,0,557,557])
  // In all of that the picture itself, and all that is read of it, never changed: the tour is for the eye alone.
  assert.deepEqual([s.b.say(),s.left(),s.b.lanes().map(n=>n.attrs['aria-label']),s.steps,s.flow],['2 entries are tied for 1st at 2–0, Ann among them.',['83.33%','50%','50%','16.67%'],['Ann, tied 1st','Bo, tied 3rd, 1 behind','Cy, tied 3rd, 1 behind','Di, 7th, 2 behind'],['',''],['on','on']])
  for(const root of [s.b.race,s.b.mini])for(const cls of ['rt-stop','rt-pick','rt-clock'])assert.equal(s.b.one(root,cls).attrs['aria-hidden'],'true',cls)
@@ -1097,8 +1097,8 @@ test('where nothing may move the tour is not there: reduced motion, a hidden pag
  s=arena();s.show(d,0);assert.deepEqual([s.tour,s.clocks,s.b.race.className,s.b.mini.className],[[undefined,undefined],[],'rt','rt rt-mini'])
  for(const cls of ['rt-stop','rt-pick','rt-clock'])assert.deepEqual([s.b.race.all(cls).length,s.b.mini.all(cls).length],[0,0],cls);assert.deepEqual([s.b.race.all('rt-view').length,s.b.mini.all('rt-pause').length,s.b.race.all('rt-pause').length],[1,0,1])
  s.b.race.onpointerdown();s.b.race.onkeydown({key:'Tab'});assert.equal(s.b.race.heard,undefined,'and it listens for nothing more')
- // With one tracked entry there is no room over the words for a plate, and with two there is on Standings and not on Home.
- for(const [n,want] of [[1,['off','off']],[2,['pick','off']],[3,['pick','pick']]]){s=arena({tour:true});s.show(week3(0,{entries:four.filter(e=>!e.mine||e.id<n)}),0);assert.deepEqual([s.tour,s.b.one(s.b.mini,'rt-pause').hidden],[want,want[1]==='off'],n+' tracked')}
+ // With one tracked entry there is no room over the words for a plate; with two there is, on Standings and on Home.
+ for(const [n,want] of [[1,['off','off']],[2,['pick','pick']],[3,['pick','pick']]]){s=arena({tour:true});s.show(week3(0,{entries:four.filter(e=>!e.mine||e.id<n)}),0);assert.deepEqual([s.tour,s.b.one(s.b.mini,'rt-pause').hidden],[want,want[1]==='off'],n+' tracked')}
  // Nothing here keeps a timer, asks for a frame or the network, or stores a thing: the only time kept is the animation's.
  const track=readFileSync(new URL('./field-track.js',import.meta.url),'utf8'),own=track.slice(track.indexOf('\n  const trip='),track.indexOf('\n  function draw('))
  assert(own.length>2000);assert.doesNotMatch(own,/requestAnimationFrame|setTimeout|setInterval|Date\.now\(\)\s*[-+]|fetch|Storage|getBoundingClientRect|offset(?:Width|Height)|client(?:Width|Height)/,'the tour asks for no frame and measures nothing')

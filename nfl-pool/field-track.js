@@ -355,7 +355,7 @@ export function tourStops(model,games,{whatIf=null,timeZone}={}){
 // the room the words of a stop take at the foot of the picture (cap, at least). low: the room they take at a stop where the
 // camera stays on the whole race. In the full race that is the box of the dots, so every lane is in sight over them; the small
 // one has no such room, and there the words stand over all of it (0).
-export const FRAME=[{first:26,lane:44,plate:27,dots:78,crowd:101,axis:18,cap:160,low:119},{first:0,lane:26,plate:23,dots:40,crowd:42,axis:18,cap:100,low:0}]
+export const FRAME=[{first:26,lane:44,plate:27,dots:78,crowd:101,axis:18,cap:160,low:119},{first:26,lane:34,plate:24,dots:40,crowd:63,axis:18,cap:100,low:0}]
 const clamp=(n,lo,hi)=>Math.min(hi,Math.max(lo,n)),tenth=n=>Math.round(n*10)/10
 // A picture with too few lanes has no room over the words for a plate to be seen in, and is not toured.
 export const tourFits=(layout,compact=false)=>{const f=FRAME[+compact];return f.first+layout.lanes.length*f.lane+f.crowd+f.axis-f.cap>=1.25*f.lane}
@@ -440,8 +440,10 @@ export function raceTrack(doc,{compact=false,focus=()=>{},action=null,motion:sha
   root.setAttribute('aria-label','The race for first place');head.append(title,mark,action||size);crowd.append(canvas,columns);first.append(holder,el('b','1st'))
   told.append(play,check);news.append(told,pause,meter)
   rail.append(sight);card.append(rail,...lines);scene.append(first,finish,lanes,crowd,axis,...(tours?[aim]:[]));plot.append(scene,...(tours?[card,clock]:[]))
-  // Home has no score line. Where it tours it has the control that stops it, under the picture.
-  root.append(head,...(compact?[]:[news]),plot,say,...(compact&&tours?[pause]:[]),note,alt,moved)
+  // Home has no score line. Where it tours it has the control that stops it, at the end of its head, so the sentence under
+  // the picture keeps the whole width.
+  if(compact&&tours)head.append(pause)
+  root.append(head,...(compact?[]:[news]),plot,say,note,alt,moved)
   if(action)root.onclick=event=>{if(event?.target!==action&&event?.target!==pause)action.click?.()}
   const motion=shared||raceMotion(view,()=>flow())
   const ctx=canvas.getContext?.('2d')||null,runners=new Map(),buttons=[],marks=new Map()
@@ -500,22 +502,22 @@ export function raceTrack(doc,{compact=false,focus=()=>{},action=null,motion:sha
     return width>0&&height>0?{width,height}:null
   }
   function lay(){
-    const box=measure()||at||{width:320,height:compact?40:78},next=trackLayout(model,{...box,stars})
+    const box=measure()||at||{width:320,height:FRAME[+compact].dots},next=trackLayout(model,{...box,stars})
     // Where each dot was, for the glide: only between two pictures of the same week, drawn one dot an entry at the same width.
     was=layout&&layout.each===1&&next.each===1&&layout.width===next.width?new Map(layout.dots.map(d=>[d.id,d])):null
     layout=next;at=box
     // Columns: the finish band, the buttons that say who is in each pile, and the lanes' runners.
     finish.style.left=share((layout.n-1)/layout.n);finish.style.width=share(1/layout.n);plot.style.setProperty?.('--rt-n',layout.n)
-    if(!compact){
-      layout.cols.forEach((col,i)=>{
-        let b=buttons[i]
-        if(!b){b=buttons[i]=el('button',null,'rt-col');b.type='button';b.append(el('span'));b.onclick=()=>focus({col:b.back})}
-        b.back=col.back;b.style.left=share(col.left);b.style.width=share(1/layout.n)
-        set(b.children[0],col.label);b.setAttribute('aria-label',columnSentence(col));b.setAttribute('aria-pressed',String(chosen?.col===col.back))
-        if(b.parentNode!==columns)columns.append(b)
-      })
-      for(const b of buttons.slice(layout.cols.length))b.remove()
-    }
+    // Home has the numbers under the piles and nothing to press: the scale is read, and the sentence under it says the rest.
+    layout.cols.forEach((col,i)=>{
+      let b=buttons[i]
+      if(!b){b=buttons[i]=el(compact?'span':'button',null,compact?'rt-num':'rt-col');b.append(el('span'));if(!compact){b.type='button';b.onclick=()=>focus({col:b.back})}}
+      b.back=col.back;b.style.left=share(col.left);b.style.width=share(1/layout.n)
+      set(b.children[0],col.label)
+      if(!compact){b.setAttribute('aria-label',columnSentence(col));b.setAttribute('aria-pressed',String(chosen?.col===col.back))}
+      if(b.parentNode!==columns)columns.append(b)
+    })
+    for(const b of buttons.slice(layout.cols.length))b.remove()
     const here=new Set()
     for(const lane of layout.lanes){
       here.add(lane.id)

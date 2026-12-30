@@ -399,13 +399,18 @@ await check('the page keeps still while the week loads: the race and the small r
   const full=px('.rt-head','min-height')+px('.rt-news','height')+px('.rt-first','height')+4*px('.rt-lane','height')+px('.rt-crowd','height')+px('.rt-axis','height')+px('.rt-say','min-height')+37;
   assert.equal(full,488);has(`body[data-pool-state="loading"] #standRace[hidden]{display:block!important;min-height:${full}px;visibility:hidden}`);
   assert.match(page,/<div id="standRace" hidden><\/div>/);
-  // The small race on Home: its box is as tall while loading as the picture that fills it (its head, four lanes, the dots, the
-  // axis, three lines of words and the box's own padding).
-  const mini=selector=>px(`.rt-mini ${selector}`,/say/.test(selector)?'min-height':'height'),top=Number(/(?:^|;)margin-top:(\d+)px/.exec(rule('.rt-mini .rt-say'))[1]);
-  assert.match(rule('.rt-mini .rt-first,.rt-mini .rt-note,.rt-mini .rt-cols'),/^display:none$/);assert.equal(rule('.rt-mini .rt-plot'),'margin-top:0');assert.equal(/\.rt-mini \.rt-head/.test(board),false,'one head for both races');
-  const room=44+4*mini('.rt-lane')+mini('.rt-crowd')+px('.rt-axis','height')+top+mini('.rt-say')+2+12;
-  assert.equal(room,289);assert.match(css,new RegExp(`\\nbody\\[data-pool-state="loading"\\] \\.race-home\\[hidden\\]\\{display:block!important;height:${room}px;box-sizing:border-box;visibility:hidden\\}\\n`));
-  assert.equal(mini('.rt-crowd'),1+px('.rt-mini .rt-crowd canvas','height')+1);
+  // Home's race: its box is as tall while loading as the picture that fills it (its head, the line of first place, four lanes,
+  // the dots over their numbers, the axis, the words and the box's own padding). It is the approved Home's: 34px lanes, 24px
+  // plates, the gold line and the scale. A narrow phone keeps a third line of words, as the full race does.
+  const mini=selector=>px(`.rt-mini ${selector}`,'height'),top=Number(/(?:^|;)margin-top:(\d+)px/.exec(rule('.rt-mini .rt-say'))[1]);
+  assert.equal(rule('.rt-mini .rt-note'),'display:none');assert.equal(/\.rt-mini \.rt-(?:first|cols|finish)[^{]*\{[^}]*(?:display:none|top:0)/.test(board),false,'first place and the scale are in Home\'s race too');assert.equal(rule('.rt-mini .rt-plot'),'margin-top:0');
+  assert.deepEqual([mini('.rt-lane'),mini('.rt-crowd'),top],[34,63,6]);assert.match(rule('.rt-mini .rt-say'),/^margin-top:6px;font-weight:700$/,'the sentence as bold as the one under Who to root for, at the race\'s own 15px');
+  const room=px('.rt-head','min-height')+px('.rt-first','height')+4*mini('.rt-lane')+mini('.rt-crowd')+px('.rt-axis','height')+top+px('.rt-say','min-height')+2+12;
+  assert.equal(room,349);assert.match(css,new RegExp(`\\nbody\\[data-pool-state="loading"\\] \\.race-home\\[hidden\\]\\{display:block!important;height:${room}px;box-sizing:border-box;visibility:hidden\\}\\n@media\\(max-width:400px\\)\\{body\\[data-pool-state="loading"\\] \\.race-home\\[hidden\\]\\{height:${room+63-42}px\\}\\}\\n`));
+  assert.equal(mini('.rt-crowd'),1+px('.rt-mini .rt-crowd canvas','height')+1+21,'the dots, their rule and the numbers fill the box');
+  // The numbers of the scale on Home are words, not buttons: out of the flow, 21px tall, first place in gold.
+  assert.match(rule('.rt-num'),/^position:absolute;bottom:0;[^}]*font:500 11px\/21px /);has('.rt-num:last-child{color:var(--ff-gold);font-weight:700}');
+  assert.match(readFileSync(new URL('./field-track.js',import.meta.url),'utf8'),/b=buttons\[i\]=el\(compact\?'span':'button',null,compact\?'rt-num':'rt-col'\)/);
   // Once the list is there a lead change moves nearly every row. No row is a scroll anchor, so the browser does not follow one
   // down the page; the pane and its list still are, so room that opens above the rows is still made up for.
   has('.ff-row{overflow-anchor:none}');assert.equal([...`${css}\n${board}`.matchAll(/overflow-anchor/g)].length,1,'the rows alone are left out');
@@ -449,7 +454,7 @@ await check('the page keeps still while the week loads: the race and the small r
   // The strip stays one line: when first place passes it is underlined in gold once, by a line that takes no room.
   // Gold is first place and nothing else. No rule of the motion takes it but that underline, and the tour takes it twice, for
   // first place both times: the large fact of a stop that is first place, and the end of the line that is the finish.
-  assert.equal([...board.matchAll(/--ff-gold/g)].length,12);has('.rt-stop.is-first>strong{color:var(--ff-gold)}');has('.rt-where::after{content:"";position:absolute;right:0;top:-2px;width:3px;height:8px;background:var(--ff-gold)}');
+  assert.equal([...board.matchAll(/--ff-gold/g)].length,13);has('.rt-num:last-child{color:var(--ff-gold);font-weight:700}');has('.rt-stop.is-first>strong{color:var(--ff-gold)}');has('.rt-where::after{content:"";position:absolute;right:0;top:-2px;width:3px;height:8px;background:var(--ff-gold)}');
   // Nothing of it moves the page. The score line is one height whatever it holds and in every state of the week; what a
   // sequence adds is out of the flow (the held name of first place, the mark under a place, the stroke, the underline).
   assert.match(rule('.rt-news'),/^position:relative;display:flex;align-items:center;gap:8px;height:44px;/);assert.match(rule('.rt-told'),/^flex:1 1 0;min-width:0;margin:0;/);assert.match(rule('.rt-line'),/;font:400 22px\/22px /);assert.equal(2*22,px('.rt-news','height'),'two games are two lines, and fill it');
@@ -502,7 +507,7 @@ await check('the tour moves the scene by a transform inside the picture’s own 
   // dots, the line under it; and where the camera stays on the whole race the words take the box of the dots and that line.
   const plate=selector=>{const m=/padding:(\d+)px \d+px (\d+)px;(?:[^}]*font:400 (\d+)px\/1 |font-size:(\d+)px)/.exec(rule(selector));assert(m,selector);return Number(m[1])+Number(m[2])+Number(m[3]??m[4])};
   assert.deepEqual(FRAME[0],{first:px('.rt-first','height'),lane:px('.rt-lane','height'),plate:plate('.rt-tag>b'),dots:px('.rt-crowd canvas','height'),crowd:px('.rt-crowd','height'),axis:px('.rt-axis','height'),cap:160,low:px('.rt-crowd','height')+px('.rt-axis','height')});
-  assert.deepEqual(FRAME[1],{first:0,lane:px('.rt-mini .rt-lane','height'),plate:plate('.rt-mini .rt-tag>b'),dots:px('.rt-mini .rt-crowd canvas','height'),crowd:px('.rt-mini .rt-crowd','height'),axis:px('.rt-axis','height'),cap:100,low:0});
+  assert.deepEqual(FRAME[1],{first:px('.rt-first','height'),lane:px('.rt-mini .rt-lane','height'),plate:plate('.rt-mini .rt-tag>b'),dots:px('.rt-mini .rt-crowd canvas','height'),crowd:px('.rt-mini .rt-crowd','height'),axis:px('.rt-axis','height'),cap:100,low:0});
   // The words fit the room they are given: a name, the large fact and two lines of the short line, between the padding and
   // over the rule; three lines on a narrow phone, where the fact is set smaller.
   const line=selector=>{const m=/font:\d+ \d+px\/(\d+)px |line-height:(\d+)px/.exec(rule(selector));assert(m,selector);return Number(m[1]??m[2])},gap=selector=>Number(/margin-top:(\d+)px/.exec(rule(selector))[1]);
@@ -517,9 +522,9 @@ await check('the tour moves the scene by a transform inside the picture’s own 
   // what is read of a lane is its own name, as ever.
   has('@media(prefers-reduced-motion:no-preference){.rt[data-tags="on"] .rt-tag>span>*{opacity:0}}');assert.match(board,/\n@media\(prefers-reduced-motion:no-preference\)\{\.rt\[data-tags="on"\] \.rt-tag>span::after\{content:attr\(data-need\);position:absolute;[^}]*white-space:pre\}\}\n/);
   // One control stops all of it. Paused, its sign is the one for play in every state of the week; on Home it stands under
-  // the picture, beside the sentence, which keeps room for it whether it is shown or not.
+  // at the end of the race's head, so the sentence under the picture keeps the whole width.
   has('.rt[data-tour="held"] .rt-pause::before{width:0;height:0;border:solid transparent;border-width:6px 0 6px 10px;border-left-color:currentColor}');
-  has('.rt-mini.rt-tours{position:relative}');has('.rt-mini.rt-tours .rt-say{padding-right:76px}');has('.rt-mini .rt-pause{position:absolute;right:0;bottom:0}');assert.match(rule('.rt-pause'),/min-width:44px;min-height:44px;/);assert(px('.rt-mini .rt-say','min-height')>=44);
+  assert.match(track,/\n  if\(compact&&tours\)head\.append\(pause\)\n/);has('.rt-mini .rt-pause{margin:-9px 0 -3px}');assert.match(rule('.rt-head'),/padding:9px 0 3px$/,'the control is 44px in a head that stays 44px');assert.match(rule('.rt-pause'),/min-width:44px;min-height:44px;/);assert.equal(/\.rt-mini[^{]*\.rt-say\{[^}]*padding-right/.test(board),false,'the sentence has the whole width');
   // Nothing in these files is set with a long dash, and the tour's rules bring no colour of their own.
   for(const file of ['field-track.js','field-board.js','field-board.css','field-race.test.mjs','README.md'])assert.doesNotMatch(readFileSync(new URL('./'+file,import.meta.url),'utf8').split('\n').filter(line=>/tour|rt-stop|rt-view|rt-pick|camera/i.test(line)).join('\n'),/\u2014/,file);
   assert.equal([...board.matchAll(/#[0-9a-fA-F]{3,8}\b/g)].length,6,'the board\'s two tokens in both themes, and no other colour');

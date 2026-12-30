@@ -384,9 +384,10 @@ td.fr-num{font:800 15px/1.3 var(--pc-text)}
 .pc-status-action:hover{background:var(--pc-sunken)}
 /* The page keeps still while it waits: the race on Home has its room before it is drawn (field-board.css keeps the full
    race its own), and the loading line, which the status line also says, is there for a screen reader and takes no room.
-   289px: the small race's 44px head, four 26px lanes, 42px of dots, the 18px axis and its three lines of words (67px), with
-   this box's own 14px. */
-body[data-pool-state="loading"] .race-home[hidden]{display:block!important;height:289px;box-sizing:border-box;visibility:hidden}
+   349px: Home's race with its 44px head, the 26px line of first place, four 34px lanes, 63px of dots and numbers, the 18px
+   axis and two lines of words (48px), with this box's own 14px; a narrow phone keeps three lines of words (21px more). */
+body[data-pool-state="loading"] .race-home[hidden]{display:block!important;height:349px;box-sizing:border-box;visibility:hidden}
+@media(max-width:400px){body[data-pool-state="loading"] .race-home[hidden]{height:370px}}
 body[data-pool-state="loading"] .pc-status{position:absolute;width:1px;height:1px;margin:0;padding:0;border:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 /* The week did not load: the line says why, once, and larger. Each screen keeps its own plain sentence for what is not there. */
 body[data-pool-state="failed"] .pc-status{margin:18px 0 6px;padding:12px 0 12px 14px;font-size:16px;line-height:1.5}

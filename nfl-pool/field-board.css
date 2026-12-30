@@ -160,29 +160,30 @@
 @media(prefers-reduced-motion:no-preference){.rt[data-tags="on"] .is-flip .rt-tag>span::after{left:auto;right:0;text-align:right}}
 @keyframes rt-lock{from{opacity:0;transform:scale(1.25)}to{opacity:1}}
 @keyframes rt-out{from{opacity:1}to{opacity:0}}
-/* On Home the same picture is smaller and all of a piece: no pile to press, one way through to the full one. */
-.rt-mini .rt-first,.rt-mini .rt-note,.rt-mini .rt-cols{display:none}
+/* On Home the same picture is smaller and all of a piece, in the proportions of the approved Home: the gold line of first
+   place, 34px lanes with 24px plates, 40px of dots and under them the numbers of the scale. Nothing in it is pressed. */
+.rt-mini .rt-note{display:none}
 .rt-mini .rt-plot{margin-top:0}
-.rt-mini .rt-finish{top:0}
-.rt-mini .rt-lane{height:26px;cursor:inherit}
-.rt-mini .rt-tag>b{max-width:64px;padding:2px 5px 3px;font-size:18px}
+.rt-mini .rt-first{font-size:12px;font-weight:700}
+.rt-mini .rt-lane{height:34px;cursor:inherit}
+.rt-mini .rt-tag>b{max-width:76px;padding:3px 6px 4px;font-size:17px}
 .rt-mini .rt-tag>span{font-size:12px}
 .rt-mini .rt-tag em,.rt-mini .is-flip .rt-tag em{position:static;margin-left:6px;font-size:12px}
 .rt-mini .rt-lane::before{opacity:.55}
-.rt-mini .rt-crowd{height:42px}
+.rt-mini .rt-crowd{height:63px}
 .rt-mini .rt-crowd canvas{height:40px}
-.rt-mini .rt-say{min-height:59px;margin-top:8px;font-size:14px}
+.rt-num{position:absolute;bottom:0;color:var(--pc-ink-3,GrayText);font:500 11px/21px var(--pc-text,system-ui);text-align:center}
+.rt-num:last-child{color:var(--ff-gold);font-weight:700}
+.rt-mini .rt-say{margin-top:6px;font-weight:700}
 /* Home tours too, in the room it has: the same camera over a smaller picture, with smaller words. It moves by itself for
-   longer than five seconds, so the control that stops all motion is on Home as well, under the picture beside the sentence. */
+   longer than five seconds, so the control that stops all motion is on Home as well, at the end of the race's head. */
 .rt-mini .rt-stop{padding:11px 0 2px;background:var(--pc-bg,Canvas)}
 .rt-mini .rt-stop>b{font:700 11px/14px var(--pc-text,system-ui);letter-spacing:.06em}
 .rt-mini .rt-stop>strong{font-size:34px;line-height:34px}
 .rt-mini .rt-stop>span{margin-top:2px;font-size:13px;line-height:17px}
 .rt-mini .rt-stop[data-kind="wide"]>strong{font-size:44px;line-height:46px}
 .rt-mini .rt-stop[data-kind="wide"]>span{font-size:15px;line-height:20px}
-.rt-mini.rt-tours{position:relative}
-.rt-mini.rt-tours .rt-say{padding-right:76px}
-.rt-mini .rt-pause{position:absolute;right:0;bottom:0}
+.rt-mini .rt-pause{margin:-9px 0 -3px}
 /* ---- Every entry: a box to find one and a choice of which to show, then one entry a row. Place at the left in the gothic,
    who it is (a plate for one of your four), the record at the right; under them whether first is still possible and how far
    first place is. The first rows, then a button for the rest. */
