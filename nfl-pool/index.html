@@ -20,7 +20,6 @@
 <link rel="stylesheet" href="survivor.css?v=4">
 <link rel="stylesheet" href="share.css?v=2">
 <link rel="stylesheet" href="rules-cards.css?v=1">
-<link rel="stylesheet" href="season-record.css?v=1">
 <link rel="stylesheet" href="week-selector.css?v=1">
 <link rel="stylesheet" href="pool-alerts.css?v=1">
 <style>
@@ -191,8 +190,36 @@ body[data-survivor-archived="true"] #svFeed{display:none!important}
     <section class="view-panel" data-view-panel="whatif" hidden>
       <a class="sc-back" href="./?view=standings" data-view-target="standings">Standings</a>
       <section class="sc-sec" aria-labelledby="whatifTitle">
-        <div class="sc-sec-head"><h1 id="whatifTitle">What if?</h1></div>
-        <div id="whatifBody"><p class="sc-lede">Tap a winner for each game still open and see where your four land. This screen is being built.</p></div>
+        <div class="sc-sec-head"><h1 id="whatifTitle">What if?</h1><span class="sc-fact" id="whatifFact"></span></div>
+        <div id="whatifBody">
+          <p class="sc-lede" id="whatifLede" hidden>Tap a winner for each game still open. Nothing here changes the real standings.</p>
+          <p class="sc-lede" id="whatifWhy">Loading the week…</p>
+          <div class="wi-bar" id="whatifBar" hidden><p id="whatifSum" aria-live="polite"></p><button class="sc-btn" id="whatifReset" type="button" disabled>Reset</button></div>
+          <p class="sc-note" id="whatifLeft" hidden></p>
+          <div class="wi-games" id="whatifGames"></div>
+        </div>
+      </section>
+      <section class="sc-sec" id="whatifThen" aria-labelledby="whatifThenTitle" hidden>
+        <div class="sc-sec-head"><h2 id="whatifThenTitle">Then it ends like this</h2></div>
+        <p class="sc-lede" id="whatifEmpty" hidden></p>
+        <div id="whatifResult" hidden>
+          <p class="sc-headline" id="whatifHead"></p>
+          <p class="sc-lede" id="whatifSays"></p>
+          <div class="wi-race" aria-hidden="true">
+            <p class="wi-lead" id="whatifLead"><span id="whatifLeadText"></span><b class="sc-tag is-gold" id="whatifLeadTag">1st</b></p>
+            <div class="wi-lanes" id="whatifLanes"><div class="wi-cols" id="whatifCols"></div><div id="whatifRows"></div></div>
+            <div class="wi-axis" id="whatifAxis"></div>
+            <p class="wi-cap">Wins behind first place.</p>
+          </div>
+          <p class="pc-sr" id="whatifAlt"></p>
+          <p class="sc-note">Outlined: where each one is now.</p>
+          <div class="sc-fours wi-fours" id="whatifFour"></div>
+        </div>
+      </section>
+      <section class="sc-sec" id="whatifEnds" aria-labelledby="whatifEndsTitle" hidden>
+        <div class="sc-sec-head"><h2 id="whatifEndsTitle">All four endings</h2><span class="sc-fact">tap one to pick it</span></div>
+        <table class="wi-ends" id="whatifTable"><thead><tr id="whatifEndsHead"></tr></thead><tbody id="whatifEndsBody"></tbody></table>
+        <p class="sc-note">Each ending is worked out from every published pick in the pool.</p>
       </section>
     </section>
 
@@ -223,10 +250,22 @@ body[data-survivor-archived="true"] #svFeed{display:none!important}
 
     <section class="view-panel" data-view-panel="season" hidden>
       <a class="sc-back" href="./?view=more" data-view-target="more">More</a>
-      <div id="seasonBody"></div>
-      <section class="card season-card" aria-labelledby="season-title">
-        <div class="head"><div><span class="section-kicker">Weekly &amp; season</span><h1 id="season-title">Season record</h1></div><div class="meta" id="seasonMeta">Loading season record…</div></div>
-        <div class="season-body" id="seasonRecord"><div class="empty">Loading season record…</div></div>
+      <section class="sc-sec" aria-labelledby="seasonTitle">
+        <div class="sc-sec-head"><h1 id="seasonTitle">Season</h1><span class="sc-fact" id="seasonFact"></span></div>
+        <p class="sc-headline" id="seasonHead" aria-live="polite">Loading the season…</p>
+        <p class="sc-lede" id="seasonSays">Your four over every week of the season show here.</p>
+        <div class="sc-fours se-fours" id="seasonFour"></div>
+      </section>
+      <section class="sc-sec" id="seasonGap" aria-labelledby="seasonGapTitle" hidden>
+        <div class="sc-sec-head"><h2 id="seasonGapTitle">How the gap grew</h2><span class="sc-fact">wins behind the leader, week by week</span></div>
+        <div class="se-chart" id="seasonChart" aria-hidden="true"></div>
+        <p class="pc-sr" id="seasonChartAlt"></p>
+        <p class="sc-note" id="seasonChartNote" hidden></p>
+      </section>
+      <section class="sc-sec" id="seasonWeeks" aria-labelledby="seasonWeeksTitle" hidden>
+        <div class="sc-sec-head"><h2 id="seasonWeeksTitle">Week by week</h2><span class="sc-fact">wins each week</span></div>
+        <div id="seasonGrid"></div>
+        <p class="sc-note" id="seasonLegend"></p>
       </section>
     </section>
 

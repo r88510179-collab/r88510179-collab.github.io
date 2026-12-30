@@ -46,7 +46,6 @@ const SHELL=[
   './share.css?v=2',
   './home-dashboard.js?v=6',
   './season-record.js?v=2',
-  './season-record.css?v=1',
   './week-date-range.js?v=3',
   './week-selector.css?v=1',
   './pool-center.css?v=4',

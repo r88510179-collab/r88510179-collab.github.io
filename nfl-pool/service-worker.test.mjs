@@ -3542,11 +3542,11 @@ function memoryIndexedDb(){
   assert.equal(was.length,52,'the v47 shell, as c568e29 shipped it');
   assert.equal(new Set(now).size,now.length,'no asset is precached twice');
   assert.equal(new Set(now.map(entry=>part(entry).path)).size,now.length,'no asset is precached at two versions');
-  // The assets that are gone: the old Home's stylesheet, the Swing Games board (Games now draws its games from the scene;
+  // The assets that are gone: the old Home's and season card's stylesheets, the Swing Games board (Games now draws its games from the scene;
   // the Swing Games card is still shared from Share a picture), and the Pick Board with its stylesheet (Picks is one
   // table now; the Rules & rulings cards those two files also held are rules-cards.js and rules-cards.css, as they were).
   // Nothing loads them, and the files are not shipped.
-  const DROPPED=['home-dashboard.css','swing-board.js','picks-mobile.js','picks-mobile.css'];
+  const DROPPED=['home-dashboard.css','season-record.css','swing-board.js','picks-mobile.js','picks-mobile.css'];
   for(const path of DROPPED){assert.equal(existsSync(new URL(`./${path}`,import.meta.url)),false,`${path} is not shipped`);assert.equal(page.includes(path)||now.some(entry=>part(entry).path===path),false,`nothing names ${path}`)}
   const changed=[];
   for(const old of was.map(part)){
