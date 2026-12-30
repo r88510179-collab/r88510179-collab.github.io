@@ -15,6 +15,7 @@ const SHELL=[
   './field-board.css?v=3',
   './scene.js?v=1',
   './parts.js?v=1',
+  './motion.js?v=1',
   './shell.js?v=1',
   './screens.css?v=1',
   './screen-home.js?v=1',

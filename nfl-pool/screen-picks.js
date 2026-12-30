@@ -6,7 +6,7 @@
 // the grade the engine gave it, an entry's record and place are the projection's own rows, and a finished game's winner
 // is the one the engine verified. An entry outside your four is its field number and nothing else. Nothing is stored:
 // the switch and the chosen entry last for this visit, and a field number never outlives its week.
-import {el,set,show,cls,attr,keyed,plate,tag,rowFact,screen} from './parts.js?v=1'
+import {el,set,show,cls,attr,keyed,plate,tag,rowFact,screen,score} from './parts.js?v=1'
 import {listed,shortName,rowWords} from './scene.js?v=1'
 import {byWindow,wonSide,mostPicked,markOf,sideNow,gameFacts,engineGames,detailBox,fillDetail} from './screen-games.js?v=1'
 
@@ -227,7 +227,7 @@ function boot(){
           return
         }
         const g=r.r.g,button=tr.children[0].firstElementChild,[away,home,sub]=button.children,scored=g.awayScore!=null&&g.state!=='soon'
-        set(away.children[0],g.away);set(away.children[1],scored?g.awayScore:'');set(home.children[0],g.home);set(home.children[1],scored?g.homeScore:'');set(sub,r.r.sub)
+        set(away.children[0],g.away);score(away.children[1],scored?g.awayScore:'');set(home.children[0],g.home);score(home.children[1],scored?g.homeScore:'');set(sub,r.r.sub)
         attr(button,'data-lead',r.r.lead);attr(button,'aria-label',r.r.label);attr(button,'aria-expanded',String(state.open===g.index))
         const cells=[...r.r.cells.map((c,k)=>({key:'c'+k,c})),...(r.r.last?[{key:r.r.last.text!==undefined?'~pool':'~more',c:r.r.last}]:[])]
         // The row's own cells follow its header cell; they are kept by place.

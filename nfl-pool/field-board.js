@@ -4,6 +4,7 @@
 // Following an entry lasts for this visit and this week only: field numbers change every week, so none is ever stored.
 import {raceTrack,raceMotion,racePrint,tiesOf,entrySentence} from './field-track.js?v=2'
 import {rowWords} from './scene.js?v=1'
+import {changed,takeoff,play,welcome} from './motion.js?v=1'
 export const FIRST_ROWS=8
 const FILTERS=['All entries','Following','','In first place']
 const cap=s=>s?s[0].toUpperCase()+s.slice(1):s
@@ -50,7 +51,8 @@ export function fieldBoard({race:pane,list:box,home=null,group='Your four'}) {
     told=now;doc.dispatchEvent?.(new CustomEvent('poolcenter:following',{detail:{names}}))
   }
   doc.addEventListener?.('poolcenter:following-ask',event=>{if(event?.detail)event.detail.names=following()})
-  function draw() {
+  // scored: the draw follows a score check (not a search, a filter or a press), so rows that change place may travel.
+  function draw(scored=false) {
     if(!model) return
     const {rows}=model, ties=tiesOf(model)
     // The full race is handed the games and "what if", which its tour asks of the games being played, to say on each plate
@@ -69,6 +71,10 @@ export function fieldBoard({race:pane,list:box,home=null,group='Your four'}) {
     // under the finger. Wherever it is it keeps the focus, which moving a node drops.
     const focus=doc.activeElement, anchor=list.contains(focus)?focus:null, was=anchor?.getBoundingClientRect()
     const held=was&&anchor.contains(doc.elementFromPoint(was.left+was.width/2,was.top+was.height/2))
+    // Rows in sight travel to their new places when the scores move them, and the gold place is set down once when first
+    // place passes (motion.js). What a search or a filter changes is simply shown.
+    const reordered=changed(list,'order',shown.map(r=>r.id).join('|'),model.key),passed=changed(list,'first',model.leaders.map(r=>r.id).join('|'),model.key)
+    const land=scored&&reordered?takeoff(list.children):null
     let cursor=list.firstChild
     for(const r of shown){
       let node=nodes.get(r.id)
@@ -104,8 +110,10 @@ export function fieldBoard({race:pane,list:box,home=null,group='Your four'}) {
       const top=held?anchor.getBoundingClientRect().top-was.top:0
       if(top)doc.defaultView.scrollBy({top,behavior:'instant'})
     }
+    land?.()
+    if(scored&&passed&&welcome(list))play(nodes.get(model.leaders[0]?.id)?.children[0],'settle')
   }
-  input.oninput=filter.onchange=draw
+  input.oninput=filter.onchange=()=>draw()
   more.onclick=()=>{all=true;draw();list.children[FIRST_ROWS]?.focus?.({preventScroll:true})}
   // extra: what weekly-field.js knows beside the model: the games, its "what if" and the first kickoff in words (all optional).
   return (next,extra=null)=>{
@@ -122,6 +130,6 @@ export function fieldBoard({race:pane,list:box,home=null,group='Your four'}) {
     if(home)home.hidden=!next
     if(!next){track.draw(null);mini?.draw(null);tell();return}
     if(same){track.draw(model,{chosen,stars,print,kick:live?.kick||'',games:live?.games,whatIf:live?.whatIf?whatIf:null});mini?.draw(model,{print,kick:live?.kick||'',games:live?.games});return}
-    draw();tell()
+    draw(true);tell()
   }
 }

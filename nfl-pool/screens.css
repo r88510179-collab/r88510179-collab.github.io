@@ -41,7 +41,11 @@ body:has(dialog[open]){overflow:hidden}
 .sc-line-dates{margin-left:auto;flex:none;color:var(--pc-ink-3);white-space:nowrap}
 .sc-line[data-tone="warn"] .sc-line-says{color:var(--pc-ink)}
 .sc-line[data-tone="bad"] #statusLine{color:var(--pc-loss);font-weight:600}
-.view-panel{min-width:0}
+/* A screen that is opened comes in with one short fade, where motion is welcome and nowhere else. (The old sheet asked
+   for it everywhere; that is taken back first.) Everything else that moves on a screen is motion.js's. */
+.view-panel{min-width:0;animation:none}
+@media(prefers-reduced-motion:no-preference){.view-panel{animation:sc-open .18s ease}}
+@keyframes sc-open{from{opacity:.35;transform:translateY(4px)}}
 /* A screen under a tab: the way back, at the top. */
 .sc-back{display:inline-flex;align-items:center;gap:8px;min-height:44px;margin:-6px 0 2px;padding-right:12px;color:var(--pc-ink-2);font:400 17px/1 var(--pc-display);letter-spacing:.02em;text-decoration:none;text-transform:uppercase}
 .sc-back::before{content:"";width:7px;height:7px;margin-left:3px;border-left:1.6px solid currentColor;border-bottom:1.6px solid currentColor;transform:rotate(45deg)}
@@ -143,6 +147,10 @@ body:has(dialog[open]){overflow:hidden}
 .sc-score{min-width:1ch;font:400 40px/1 var(--pc-display)}
 .sc-score.is-behind{color:var(--pc-ink-2)}
 .sc-score:empty{min-width:0}
+/* A score that has just changed has a stroke under it for two seconds: motion.js draws it out and takes it away, and only
+   where motion is welcome. At rest it is not seen and takes no room. */
+.sc-score,.pk-side>span{position:relative}
+.sc-score::after,.pk-side>span::after{content:"";position:absolute;left:0;right:0;bottom:-3px;height:3px;background:var(--pc-accent);opacity:0;transform-origin:0 50%;pointer-events:none}
 .sc-game-mid{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0;align-self:center;text-align:center}
 .sc-game-mid small{color:var(--pc-ink-3);font-size:11px;font-weight:600;line-height:1.2}
 .sc-game-mid small:empty{display:none}

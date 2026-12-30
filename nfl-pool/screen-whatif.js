@@ -6,6 +6,7 @@
 // Pure functions first (what to offer, what to say, where the lanes stand); the part at the end writes them into the page in
 // place, and only while What if is on screen.
 import {el,set,show,attr,cls,keyed,plate,screen,gothicWidth,bootFailed} from './parts.js?v=1'
+import {hush,changed,takeoff,play,welcome} from './motion.js?v=1'
 import {rowWords,listed} from './scene.js?v=1'
 import {tiesOf,placeWords,racePrint} from './field-track.js?v=2'
 
@@ -209,8 +210,9 @@ function boot(){
     if(d?.view!=='whatif'||d.previous==='whatif')return
     const best=fromHome?made?.scene?.best?.():null
     chosen=best?{...best.chosen}:{};left='';fromHome=false;week=made?.scene?.key??week
-    // The scene may be one this screen has drawn before with other picks: it is drawn again for this visit.
-    made?.again()
+    // The scene may be one this screen has drawn before with other picks: it is drawn again for this visit, as it stands
+    // (opening a screen moves nothing).
+    hush(()=>made?.again())
   })
   const ask=scene=>{
     const key=raceKey(scene)
@@ -268,6 +270,11 @@ function boot(){
       css(lanes,'height',px(geo.height))
       keyed($('whatifCols'),geo.cols,(c,i)=>i,()=>el('i'),(node,c,i)=>{css(node,'left',px(Math.round(i*geo.cw*10)/10));css(node,'width',px(geo.cw));cls(node,'is-gold',i===geo.n-1)})
       keyed($('whatifAxis'),geo.cols,(c,i)=>i,()=>el('span'),(node,c,i)=>{set(node,c);cls(node,'is-gold',i===geo.n-1)})
+      // A tap that changes the ending: a plate glides to its new column, a lane or a row of the four that changes place
+      // travels there, and the gold mark is set down once when first place passes (motion.js). The same ending again moves nothing.
+      const rowsBox=$('whatifRows'),fourBox=$('whatifFour'),scope=scene.key+'|'+width
+      const spots=changed(rowsBox,'spots',geo.lanes.map(l=>l.id+':'+l.left).join('|'),scope),order=changed(fourBox,'order',end.four.map(e=>e.id).join('|'),scene.key),passed=changed(lanes,'first',end.lead?.gold?end.lead.text:'',scene.key)
+      const lands=[spots?takeoff(rowsBox.children):null,spots?takeoff([...rowsBox.children].map(row=>row.children[3]),'glide'):null,order?takeoff(fourBox.children):null]
       keyed($('whatifRows'),geo.lanes,l=>l.id,()=>{
         const row=el('div','wi-lane');row.append(el('i','wi-ghost'),el('i','wi-arrow'),el('span','wi-was'),plate(''));return row
       },(row,l)=>{
@@ -288,6 +295,8 @@ function boot(){
         set(place,e.place);set(record,e.record);set(gap,e.behind)
         set(sub.children[0],e.now+(e.now&&e.move?' · ':''));set(sub.children[1],e.move)
       })
+      for(const land of lands)land?.()
+      if(passed&&end.lead?.gold&&welcome(lanes))play($('whatifLeadTag'),'settle')
     }
     // Every ending, where there are few enough to show them all.
     const ends=offered?endingsPlan(scene,chosen,answer):null

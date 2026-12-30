@@ -3570,8 +3570,8 @@ function memoryIndexedDb(){
     assert.equal(sha(shipped(name)),V47_SHA[name],`${name} is byte for byte what c568e29 shipped`);
   for(const path of Object.keys(V47_SHA).filter(path=>/^(?:admin|push|migrations|ops|score-proxy|sql-tests)\/|^vercel\.json$/.test(path)))
     assert.equal(sha(shipped(path)),V47_SHA[path],`${path} is byte for byte what c568e29 shipped`);
-  // New in the shell: the scene and the parts, the head, one module for each screen and their stylesheet.
-  assert.deepEqual(now.filter(entry=>!was.some(old=>part(old).path===part(entry).path)),['./scene.js?v=1','./parts.js?v=1','./shell.js?v=1','./screens.css?v=1','./screen-home.js?v=1','./screen-standings.js?v=1','./screen-games.js?v=1','./screen-picks.js?v=1','./screen-whatif.js?v=1','./screen-season.js?v=1','./screen-more.js?v=1','./screen-info.js?v=1','./screen-how.js?v=1'].map(entry=>now.find(x=>part(x).path===part(entry).path)),'only these assets are added, whatever version each has reached');
+  // New in the shell: the scene and the parts, the small motions of the screens, the head, one module for each screen and their stylesheet.
+  assert.deepEqual(now.filter(entry=>!was.some(old=>part(old).path===part(entry).path)),['./scene.js?v=1','./parts.js?v=1','./motion.js?v=1','./shell.js?v=1','./screens.css?v=1','./screen-home.js?v=1','./screen-standings.js?v=1','./screen-games.js?v=1','./screen-picks.js?v=1','./screen-whatif.js?v=1','./screen-season.js?v=1','./screen-more.js?v=1','./screen-info.js?v=1','./screen-how.js?v=1'].map(entry=>now.find(x=>part(x).path===part(entry).path)),'only these assets are added, whatever version each has reached');
   for(const entry of now)if(part(entry).path)assert(existsSync(new URL(`./${part(entry).path}`,import.meta.url)),`${entry} is a file of the app`);
   // The page loads every stylesheet, script and preloaded typeface at exactly its precached version.
   const loaded=[...page.matchAll(/<script[^>]*\ssrc="([^"]+)"|<link rel="(?:stylesheet|preload)" href="([^"]+)"/g)].map(m=>m[1]||m[2]);
@@ -3587,7 +3587,7 @@ function memoryIndexedDb(){
   }
   assert(imports>=30,'the modules name their imports this way');
   for(const [name,versions] of Object.entries(importers))assert.equal(versions.size,1,`${name} is imported at one version: ${[...versions].join(', ')}`);
-  for(const shared of ['scene.js','parts.js','field-track.js','field-race.js'])assert(importers[shared],`${shared} is imported by name and version`);
+  for(const shared of ['scene.js','parts.js','motion.js','field-track.js','field-race.js'])assert(importers[shared],`${shared} is imported by name and version`);
   // The worker: beyond the cache name and the precache list it is byte for byte v47's, so every earlier push, route and
   // typeface assertion holds for it.
   const plain=text=>text.replace(/const CACHE='pool-center-shell-v4[78]';/,'CACHE').replace(/const SHELL=\[[\s\S]*?\n\];/,'SHELL');
@@ -3605,5 +3605,5 @@ function memoryIndexedDb(){
   assert.deepEqual([...store.keys()].sort(),now.map(entry=>new URL(entry,workerUrl).href).sort(),'install precaches exactly the v48 shell');
   listeners.activate({waitUntil:p=>{pending=p}});await pending;
   assert.deepEqual(deleted,['pool-center-shell-v44','pool-center-shell-v47'],'activation removes every earlier shell');
-  console.log(`Shell v48: version discipline against v47 (${changed.length} changed files, each at a new version; ${DROPPED.length} assets dropped; thirteen new assets), scoring, rulings and the projection byte for byte, the page and every import at the precached versions, a worker that differs only in its cache name and list, and install and activation in a VM.`);
+  console.log(`Shell v48: version discipline against v47 (${changed.length} changed files, each at a new version; ${DROPPED.length} assets dropped; fourteen new assets), scoring, rulings and the projection byte for byte, the page and every import at the precached versions, a worker that differs only in its cache name and list, and install and activation in a VM.`);
 }

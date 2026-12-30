@@ -340,7 +340,7 @@ await check('the colour contract: the accent fills only the nameplate mark, what
   assert.deepEqual(accentFills,[],'none is left in the design system: what is live is drawn by the screens');
   // The screens: the mark on the nameplate, a tag (LIVE, a clock), the season leader's plate, a game being played in the week's
   // row of squares, and on Picks the line over the games being played and a pick whose side is in front right now (with its key).
-  assert.deepEqual([...screens.matchAll(/([^{}]+)\{[^{}]*background:var\(--pc-accent\)[^{}]*\}/g)].map(m=>m[1].trim().split('\n').pop()).sort(),['.sc-name::before','.sc-plate.is-accent','.sc-squares i[data-state="live"]','.sc-tag','.pk-band.is-live td','.pk-pick[data-kind="ahead"],.pk-swatch[data-kind="ahead"]'].sort());
+  assert.deepEqual([...screens.matchAll(/([^{}]+)\{[^{}]*background:var\(--pc-accent\)[^{}]*\}/g)].map(m=>m[1].trim().split('\n').pop()).sort(),['.sc-name::before','.sc-plate.is-accent','.sc-squares i[data-state="live"]','.sc-tag','.pk-band.is-live td','.pk-pick[data-kind="ahead"],.pk-swatch[data-kind="ahead"]','.sc-score::after,.pk-side>span::after'].sort(),'the stroke under a score that just changed is the accent too: it is what is in progress');
   // Gold is first place in the pool and nothing else: a gold plate, a gold tag, a gold stem to the leader's guess, and gold ink.
   assert.deepEqual([...screens.matchAll(/([^{}]+)\{[^{}]*var\(--ff-gold\)[^{}]*\}/g)].map(m=>m[1].trim().split('\n').pop()).sort(),['.is-gold','.sc-four.is-gold :is(.sc-four-place,.sc-four-rec,.sc-four-name)','.sc-plate.is-gold','.sc-tag.is-gold','.sc-tb-stem.is-gold'].sort());
   assert.equal(/var\(--pc-(?:loss|warn|hold)\)/.test(screens.replace(/\.sc-line\[data-tone="bad"\] #statusLine\{[^}]*\}/,'').replace(/\n[^{}\n]*\[data-(?:mark|kind)="wrong"\]\{color:var\(--pc-loss\)[^{}]*\}/g,'').replace(/^\.sa-(?:grid td\[data-kind="lost"\]>span:first-child|out em)\{[^}]*\}$/gm,'')),false,'red is only the status line saying the week is on hold, a wrong pick (its cross and, on Picks, its struck-out team), and in the Survivor archive a pick that lost and the word out over it');
@@ -529,6 +529,59 @@ await check('the tour moves the scene by a transform inside the picture’s own 
   for(const file of ['field-track.js','field-board.js','field-board.css','field-race.test.mjs','README.md'])assert.doesNotMatch(readFileSync(new URL('./'+file,import.meta.url),'utf8').split('\n').filter(line=>/tour|rt-stop|rt-view|rt-pick|camera/i.test(line)).join('\n'),/\u2014/,file);
   assert.equal([...board.matchAll(/#[0-9a-fA-F]{3,8}\b/g)].length,6,'the board\'s two tokens in both themes, and no other colour');
 });
+await check('the screens move in four small ways and no other: a score rolls in with a stroke under it, rows travel to their new places, a plate glides to its new column, and the gold mark settles once; all by transform and opacity, once, only where motion is welcome and in sight, never when a screen is opened, and with no work when nothing changed',async()=>{
+  const {MOTIONS,EASE,welcome,hush,play,roll,changed,takeoff,inSight}=await import('./motion.js'),source=readFileSync(new URL('./motion.js',import.meta.url),'utf8'),read=name=>readFileSync(new URL('./'+name,import.meta.url),'utf8');
+  // Exactly these, each a short run of frames that names transform and opacity alone and ends where the page already is.
+  assert.deepEqual(Object.keys(MOTIONS),['roll','cue','travel','glide','settle']);assert.deepEqual(Object.values(MOTIONS).map(m=>[m.duration,m.easing,m.pseudo??null]),[[350,EASE,null],[2400,'linear','::after'],[500,EASE,null],[500,EASE,null],[600,EASE,null]]);assert.equal(EASE,'cubic-bezier(.2,.7,.2,1)');
+  for(const [name,m] of Object.entries(MOTIONS)){const frames=m.frames(12,-60);assert(frames.length>=2,name);for(const f of frames)assert.deepEqual(Object.keys(f).filter(k=>k!=='transform'&&k!=='opacity'&&k!=='offset'),[],name);assert.equal(frames.at(-1).transform,'none',`${name} ends on the page as it is`)}
+  assert.deepEqual(MOTIONS.travel.frames(0,-60),[{transform:'translate(0px,-60px)'},{transform:'none'}]);assert.deepEqual(MOTIONS.settle.frames(),[{transform:'scale(1.2)'},{transform:'none'}]);assert.deepEqual(MOTIONS.roll.frames(),[{opacity:0,transform:'translateY(45%)'},{opacity:1,transform:'none'}]);
+  // One place starts an animation, with a duration and an easing and nothing that would keep it: no fill, no repeat, no
+  // style written, no timer and no frame asked for. The race keeps its own one clock (field-track.js); no screen starts any.
+  assert.equal([...source.matchAll(/\.animate\(/g)].length,1);assert.match(source,/made=node\.animate\(motion\.frames\(dx,dy\),\{duration:motion\.duration,easing:motion\.easing,\.\.\.\(motion\.pseudo\?\{pseudoElement:motion\.pseudo\}:\{\}\)\}\)/);
+  assert.doesNotMatch(source.replace(/^\/\/.*$/gm,''),/\bfill\b|iterations|\.style\b|setTimeout|setInterval|requestAnimationFrame|classList|setAttribute|will-change/);
+  for(const file of ['parts.js','shell.js','scene.js','screen-home.js','screen-standings.js','screen-games.js','screen-picks.js','screen-whatif.js','screen-season.js','screen-more.js','screen-info.js','screen-how.js','field-board.js','weekly-field.js'])assert.doesNotMatch(read(file),/\.animate\(|\.style\.(?:transform|transition|animation|opacity)|style\.setProperty\('(?:transform|transition|animation)/,`${file} moves nothing by itself`);
+  // The sheet: the one short fade of a screen being opened, inside the wish for motion; the old sheet's own is taken back first.
+  assert.match(screens,/\n\.view-panel\{min-width:0;animation:none\}\n@media\(prefers-reduced-motion:no-preference\)\{\.view-panel\{animation:sc-open \.18s ease\}\}\n@keyframes sc-open\{from\{opacity:\.35;transform:translateY\(4px\)\}\}\n/);
+  assert.equal([...screens.matchAll(/animation/g)].length,2);assert.equal([...screens.matchAll(/@keyframes/g)].length,1);assert.equal(/transition/.test(screens),false);assert.equal(/animation|transition|@keyframes/.test(css),false,'the design system itself moves nothing');
+  // The stroke under a score is there at rest, unseen, out of the flow and out of reach.
+  assert.match(screens,/\n\.sc-score,\.pk-side>span\{position:relative\}\n\.sc-score::after,\.pk-side>span::after\{content:"";position:absolute;left:0;right:0;bottom:-3px;height:3px;background:var\(--pc-accent\);opacity:0;transform-origin:0 50%;pointer-events:none\}\n/);
+  // A page to try it on: elements that keep what was asked of them.
+  const made=[],world=({reduce=false,hidden=false,pseudo=true}={})=>{
+    const view={innerHeight:800,matchMedia:query=>({matches:/reduce\)/.test(query)?reduce:false})},doc={hidden,visibilityState:hidden?'hidden':'visible',defaultView:view};
+    const node=(top,{left=16,width=380,height=60,animate=true}={})=>{const n={ownerDocument:doc,isConnected:true,box:{left,top,width,height},measured:0,getBoundingClientRect(){n.measured++;return{left:n.box.left,top:n.box.top,width:n.box.width,height:n.box.height,bottom:n.box.top+n.box.height}}};
+      if(animate)n.animate=(frames,options)=>{const a={node:n,frames,options,over:false,effect:{pseudoElement:pseudo?options.pseudoElement??null:null},cancel(){a.over=true}};made.push(a);return a};return n};
+    return{node,doc}};
+  // Welcome: an element that can be animated, on a page in sight, on a device that does not ask for less, in a draw that opens no screen.
+  let w=world();const one=w.node(100);assert.equal(welcome(one),true);assert.equal(welcome(w.node(100,{animate:false})),false);assert.equal(welcome(null),false);assert.equal(hush(()=>welcome(one)),true===false);assert.equal(welcome(one),true,'and welcome again after it');
+  assert.equal(welcome(world({reduce:true}).node(100)),false);assert.equal(welcome(world({hidden:true}).node(100)),false);assert.equal(welcome({animate(){},ownerDocument:{defaultView:{}}}),false,'a page that cannot say what the device wishes moves nothing');
+  // A score: the number rolls in and the stroke is drawn under it; out of sight, or where less motion is wanted, nothing starts.
+  made.length=0;assert(roll(one));assert.deepEqual(made.map(a=>[a.options.duration,a.options.pseudoElement??null,Object.keys(a.options).sort().join()]),[[350,null,'duration,easing'],[2400,'::after','duration,easing,pseudoElement']]);
+  made.length=0;assert.equal(roll(w.node(900)),null);assert.equal(roll(w.node(100,{width:0})),null);assert.equal(roll(world({reduce:true}).node(100)),null);assert.equal(hush(()=>roll(one)),null);assert.equal(made.length,0);
+  // A browser that cannot draw on ::after would stretch the number itself: that animation is ended at once, and the number still rolls.
+  w=world({pseudo:false});made.length=0;assert(roll(w.node(100)));assert.deepEqual(made.map(a=>[a.options.duration,a.over]),[[350,false],[2400,true]]);
+  // The same motion asked again ends the one that was running.
+  w=world();made.length=0;const mark=w.node(100);play(mark,'settle');play(mark,'settle');assert.deepEqual(made.map(a=>a.over),[true,false]);assert.equal(play(mark,'spin'),null);
+  // changed: the first drawing and the first of another week have nothing to move from; the same again is no change.
+  const box={};assert.deepEqual([changed(box,'order','a|b','w13'),changed(box,'order','a|b','w13'),changed(box,'order','b|a','w13'),changed(box,'order','a|b','w14'),changed(box,'order','b|a','w14'),changed(box,'first','x','w14'),changed(box,'first','y','w14')],[false,false,true,false,true,false,true]);
+  // Rows: first, last, invert, play. Two rows change places and travel; the one that stays and the one that was never drawn do not.
+  w=world();made.length=0;const rows=[w.node(100),w.node(160),w.node(220),w.node(0,{width:0})];let land=takeoff(rows);assert.equal(typeof land,'function');rows[0].box.top=160;rows[1].box.top=100;rows[3].box={left:16,top:280,width:380,height:60};
+  assert.equal(land(),2);assert.deepEqual(made.map(a=>[rows.indexOf(a.node),a.frames,a.options.duration]),[[0,[{transform:'translate(0px,-60px)'},{transform:'none'}],500],[1,[{transform:'translate(0px,60px)'},{transform:'none'}],500]]);
+  // Only what is in sight before or after: a row that moves far below the window stays still, one that comes up into it travels, and a long list is not measured to its end.
+  made.length=0;const far=[w.node(100),w.node(1000),w.node(1700),w.node(1760)];land=takeoff(far);assert.deepEqual(far.map(n=>n.measured),[1,1,1,0],'measured to two screens down and no further');far[0].box.top=1000;far[1].box.top=700;far[2].box.top=2400;assert.equal(land(),2);assert.deepEqual(made.map(a=>far.indexOf(a.node)),[0,1]);
+  // A plate glides sideways only; a row that is gone is left alone.
+  made.length=0;const plates=[w.node(100,{left:40,width:50}),w.node(134,{left:90,width:40})];land=takeoff(plates,'glide');plates[0].box.left=230.5;plates[0].box.top=134;plates[1].isConnected=false;assert.equal(land(),1);assert.deepEqual(made[0].frames,[{transform:'translate(-190.5px,0px)'},{transform:'none'}]);
+  // Where motion is not welcome nothing is even measured, and nothing is started.
+  for(const quiet of [world({reduce:true}),world({hidden:true})]){made.length=0;const still=[quiet.node(100),quiet.node(160)];assert.equal(takeoff(still),null);assert.deepEqual(still.map(n=>n.measured),[0,0]);assert.equal(made.length,0)}
+  w=world();const hushedRows=[w.node(100)];assert.equal(hush(()=>takeoff(hushedRows)),null);assert.equal(hushedRows[0].measured,0);assert.equal(takeoff([]),null);assert.equal(inSight(w.node(-100)),false);assert.equal(inSight(w.node(799)),true);
+  // Where each is used, and that a list is measured only once a place in it changed: Your four (parts.js), Every entry after a
+  // score check and never after a search (field-board.js), What if's lanes, plates and rows after a tap (screen-whatif.js),
+  // and a score on Home, Games and Picks. A screen that is opened is drawn inside hush.
+  const parts=read('parts.js'),board=read('field-board.js'),whatif=read('screen-whatif.js');
+  assert.match(parts,/\n  const land=reordered\?takeoff\(box\.children\):null\n/);assert.match(parts,/\n  land\?\.\(\)\n  if\(passed&&welcome\(box\)\)play\(/);assert.match(parts,/\n  if\(was!==''&&next!==''\)roll\(node\)\n/);assert.match(parts,/addEventListener\('poolcenter:viewchange',\(\)=>hush\(run\)\)/);assert.match(parts,/\n  hush\(run\)\n/);
+  assert.match(board,/\n    const land=scored&&reordered\?takeoff\(list\.children\):null\n/);assert.match(board,/\n    if\(scored&&passed&&welcome\(list\)\)play\(nodes\.get\(model\.leaders\[0\]\?\.id\)\?\.children\[0\],'settle'\)\n/);assert.equal([...board.matchAll(/\bdraw\(true\)/g)].length,1,'only a new picture of the race');assert.match(board,/input\.oninput=filter\.onchange=\(\)=>draw\(\)\n/);
+  assert.match(whatif,/const lands=\[spots\?takeoff\(rowsBox\.children\):null,spots\?takeoff\(\[\.\.\.rowsBox\.children\]\.map\(row=>row\.children\[3\]\),'glide'\):null,order\?takeoff\(fourBox\.children\):null\]/);assert.match(whatif,/hush\(\(\)=>made\?\.again\(\)\)/);assert.match(whatif,/if\(passed&&end\.lead\?\.gold&&welcome\(lanes\)\)play\(\$\('whatifLeadTag'\),'settle'\)/);
+  assert.match(read('screen-picks.js'),/score\(away\.children\[1\],scored\?g\.awayScore:''\)/);
+});
 await check('focus is always visible, motion follows the device, the typefaces are served from this site, and controls keep a 44px target',()=>{
   assert.match(css,/:is\(a,button,summary,select,input,textarea,\[tabindex\]\):focus-visible\{outline:2px solid var\(--pc-focus\)!important;outline-offset:2px!important\}/);
   // The status line is one row at every width: the tag and the dates keep their width, the sentence takes the rest and wraps
@@ -536,7 +589,7 @@ await check('focus is always visible, motion follows the device, the typefaces a
   assert.match(screens,/\n\.sc-line\{display:flex;align-items:baseline;gap:8px;min-height:44px;/);assert.match(screens,/\n\.sc-line-says\{flex:1 1 0;min-width:0\}\n\.sc-line-dates\{margin-left:auto;flex:none;/);assert.match(screens,/\n\.sc-tag\{display:inline-flex;align-items:center;flex:none;/);
   // The tiebreak line is laid out in pixels. Its box is still hidden when it is first measured, so its section's width is asked.
   assert.match(readFileSync(new URL('./screen-standings.js',import.meta.url),'utf8'),/\n    width=line\.clientWidth\|\|line\.parentNode\?\.clientWidth\|\|width\|\|328\n/);
-  assert.match(css,/@media\(prefers-reduced-motion:reduce\)\{\.view-panel\{animation:none\}/);assert.equal(/animation|transition|@keyframes/.test(screens),false,'the screens themselves do not move: only the race does, by its own rules');
+  assert.match(css,/\n@media\(prefers-reduced-motion:reduce\)\{\*\{scroll-behavior:auto!important\}\}\n/);
   const faces=[...css.matchAll(/@font-face\{([^}]*)\}/g)].map(m=>m[1]);
   assert.equal(faces.length,3);for(const face of faces){assert.match(face,/src:url\("assets\/fonts\/[a-z0-9-]+\.woff2"\) format\("woff2"\)/);assert.match(face,/font-display:swap/)}
   assert.equal(/https?:\/\//.test(css.replace(/http:\/\/www\.w3\.org\/2000\/svg/g,'')),false,'the sheet asks no other site for anything');

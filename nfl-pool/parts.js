@@ -1,6 +1,7 @@
 // The shared pieces of the screens: small DOM helpers that write only what changed, the plates, tags and rows every screen
 // uses (screens.css, "Parts"), the list of the four, a game's block, and how a screen is told of the scene. Nothing here
 // grades, ranks or fetches: every word comes from the scene (scene.js) and is written as text, never as markup.
+import {hush,changed,takeoff,play,roll,welcome} from './motion.js?v=1'
 const doc=()=>document
 export function el(tag,cls,text){
   const node=doc().createElement(tag)
@@ -77,6 +78,10 @@ export function fourList(box,scene){
   const lead=scene.lead&&!(scene.lead.count===1&&scene.lead.mine===1)?scene.lead:null
   if(lead)rows.push({key:'~lead',lead})
   for(const e of scene.four)rows.push({key:'e'+e.id,e})
+  // When places change the rows travel to their new places, and when first place passes its gold mark is set down once
+  // (motion.js: only where motion is welcome, and never when nothing changed).
+  const reordered=changed(box,'order',rows.map(r=>r.key).join('|'),scene.key),passed=changed(box,'first',(scene.lead?.names||[]).join('|'),scene.key)
+  const land=reordered?takeoff(box.children):null
   keyed(box,rows,r=>r.key,r=>{
     const row=el('div','sc-four'+(r.lead?' is-lead is-gold':''))
     if(r.lead)row.append(tag('1st','gold'),el('span','sc-four-name'),el('span','sc-four-rec'))
@@ -93,6 +98,8 @@ export function fourList(box,scene){
     set(sub.children[0],before);set(sub.children[1],before?e.outlook.text:upper(e.outlook.text))
     cls(sub.children[1],'is-win',e.outlook.tone==='win')
   })
+  land?.()
+  if(passed&&welcome(box))play([...box.children].flatMap(row=>[...row.children]).find(node=>node.classList.contains('is-gold')&&(node.classList.contains('sc-tag')||node.classList.contains('sc-plate'))),'settle')
 }
 
 // ---- A game: the two teams and the score, what it is doing in a tag between them, and who of the four needs which side.
@@ -106,11 +113,19 @@ export function gameBlock(big=false){
   node.append(top,need,note)
   return node
 }
+// A score: written only when it changed, and a number that takes the place of another comes up into it once (motion.js).
+export function score(node,value){
+  const was=node.textContent,next=String(value??'')
+  if(was===next)return node
+  node.textContent=next
+  if(was!==''&&next!=='')roll(node)
+  return node
+}
 export function fillGame(node,g,{old=false}={}){
   const [top,need,note]=[node.querySelector('.sc-game-top'),node.querySelector('.sc-need'),node.querySelector('.sc-game-note')],[away,as,mid,hs,home]=top.children
   const live=g.state==='live'&&!old,scored=g.awayScore!=null&&g.state!=='soon'
   cls(node,'is-live',live);attr(node,'data-state',g.state)
-  set(away,g.away);set(home,g.home);set(as,scored?g.awayScore:'');set(hs,scored?g.homeScore:'')
+  set(away,g.away);set(home,g.home);score(as,scored?g.awayScore:'');score(hs,scored?g.homeScore:'')
   cls(as,'is-behind',scored&&g.awayScore<g.homeScore);cls(hs,'is-behind',scored&&g.homeScore<g.awayScore)
   const word=g.state==='live'?(old?'Last known':g.clock):g.state==='soon'?g.when||'To come':g.state==='final'?'Final':g.state==='tie'?'Final, tied':g.word
   set(mid.children[0],word);cls(mid.children[0],'is-quiet',!live)
@@ -139,10 +154,11 @@ export function screen(views,draw){
     try{draw(scene,view)}catch(error){console.warn('A screen could not be drawn:',error?.message??error)}
   }
   doc().addEventListener('poolcenter:scene',event=>{scene=event.detail??null;run()})
-  doc().addEventListener('poolcenter:viewchange',run)
+  // A screen that comes into sight is drawn as it stands: nothing travels or rolls on a tab change (motion.js, hush).
+  doc().addEventListener('poolcenter:viewchange',()=>hush(run))
   // While there is no week on screen the engine may still have news (it gave up loading): the waiting words are drawn again.
   doc().addEventListener('poolcenter:update',()=>{if(scene===null&&drawn===null){drawn=undefined;run()}})
-  run()
+  hush(run)
   // again(): draw once more with the same scene (a screen's own choice changed).
   return{get scene(){return scene},again(){drawn=undefined;run()}}
 }

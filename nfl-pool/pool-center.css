@@ -270,7 +270,7 @@ tbody tr:first-child td{border-top:0}
   .bottom-nav{position:absolute;top:9px;bottom:auto;left:calc(50% - 360px + var(--pc-gutter) + 150px);width:auto;height:44px;padding:0;gap:2px;border:0;background:none}
   .bottom-nav button{flex:0 0 auto}
 }
-@media(prefers-reduced-motion:reduce){.view-panel{animation:none}*{scroll-behavior:auto!important}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
 @media print{.bottom-nav,.share-btn{display:none!important}body{background:#fff;color:#000}}
 
 /* ==== Components added with the design system ==== */
