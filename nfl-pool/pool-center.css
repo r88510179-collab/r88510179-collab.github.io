@@ -1,6 +1,6 @@
 /* Pool Center design system, "Gameday Edition": the look of a printed sports section. Paper and ink, a condensed gothic
    for headlines and figures, heavy rules over sections, hairlines between rows, and no boxes, pills, gradients or glow.
-   This sheet loads LAST. The historical stylesheets (style, slate, weekly, survivor, share, home-dashboard, picks-mobile,
+   This sheet loads LAST. The historical stylesheets (style, slate, weekly, survivor, share, rules-cards,
    season-record, week-selector, pool-alerts) keep their bytes and still set the layout the test suites check; this one
    sets every colour, typeface, size, rule and radius on top of them, so a change of look is made here and nowhere else.
 
@@ -70,10 +70,10 @@ body:before{display:none}
 .share-close{border:1px solid var(--pc-hair);border-radius:2px;background:none;color:var(--pc-ink)}
 /* A head's Share control keeps its own width; the copy beside it wraps instead of running under the button. */
 .share-slot{flex:0 0 auto}
-input[type="checkbox"],input[type="radio"],.pm-dialog input[type="checkbox"],.pa-body input[type="checkbox"]{accent-color:var(--pc-ink)}
+input[type="checkbox"],input[type="radio"],.pa-body input[type="checkbox"]{accent-color:var(--pc-ink)}
 
 /* ---- Status stamps (never pills) */
-.status-pill,.pm-status,.pm-flag,.pm-slate-pill,.rules-incident-head .rules-status,.survivor-feed,.pa-tag,.pa-count{padding:3px 7px;border:1px solid var(--pc-hair);border-radius:2px;background:none;color:var(--pc-ink-2);font:700 11px/1.2 var(--pc-text);letter-spacing:.07em;text-transform:uppercase}
+.status-pill,.rules-incident-head .rules-status,.survivor-feed,.pa-tag,.pa-count{padding:3px 7px;border:1px solid var(--pc-hair);border-radius:2px;background:none;color:var(--pc-ink-2);font:700 11px/1.2 var(--pc-text);letter-spacing:.07em;text-transform:uppercase}
 .status-pill{min-width:0}
 .status-pill.alive,.status-pill.survivor-alive,.survivor-feed.ok{color:var(--pc-win);border-color:currentColor;background:none}
 .status-pill.out,.status-pill.final{color:var(--pc-ink-3);border-color:var(--pc-hair);background:none}
@@ -90,7 +90,7 @@ input[type="checkbox"],input[type="radio"],.pm-dialog input[type="checkbox"],.pa
 .card{background:none;border:0;border-radius:0;box-shadow:none;overflow:visible}
 .head{padding:12px 0 10px}
 .head.compact{padding-bottom:8px}
-.head h2,.survivor-hero h2,.share-head h2,.pm-sheet-head h2{font-family:var(--pc-display);font-weight:400;letter-spacing:.015em;text-transform:uppercase;line-height:1.02}
+.head h2,.survivor-hero h2,.share-head h2{font-family:var(--pc-display);font-weight:400;letter-spacing:.015em;text-transform:uppercase;line-height:1.02}
 .head h2{margin:0;font-size:24px}
 .head .section-kicker+h2{margin-top:2px}
 .meta{color:var(--pc-ink-3);font-size:12px;line-height:1.4}
@@ -100,20 +100,16 @@ input[type="checkbox"],input[type="radio"],.pm-dialog input[type="checkbox"],.pa
 .survivor-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;margin:0;padding:0;border:0;border-top:1px solid var(--pc-hair);border-bottom:1px solid var(--pc-hair);background:none;backdrop-filter:none}
 .survivor-metric{min-width:0;padding:9px 4px 8px 12px;border:0;border-left:1px solid var(--pc-hair);border-radius:0;background:none}
 .survivor-metric:first-child{padding-left:0;border-left:0}
-.survivor-metric span,.rules-label,.pm-compare-kicker{display:block;color:var(--pc-ink-3);font:600 11px/1.2 var(--pc-text);letter-spacing:.06em;text-transform:uppercase}
+.survivor-metric span,.rules-label{display:block;color:var(--pc-ink-3);font:600 11px/1.2 var(--pc-text);letter-spacing:.06em;text-transform:uppercase}
 .survivor-metric b{display:block;margin-top:3px;font:400 32px/1 var(--pc-display)}
-.season-notes .season-status,.season-flag,.pm-sheet-status{color:var(--pc-warn)}
+.season-notes .season-status,.season-flag{color:var(--pc-warn)}
 .group-survivor-complete{margin:0 0 10px;padding:2px 0 2px 12px;border:0;border-left:3px solid var(--pc-ink-3);border-radius:0;background:none;color:var(--pc-ink-2);font-size:13.5px;line-height:1.5}
 .group-survivor-complete strong{color:var(--pc-ink);font-size:14px}
 
 /* ---- Lists */
 .field-pct{color:var(--pc-ink-3);font-size:11px;font-weight:600}
 
-/* ---- Scoreboard rows */
-.pm-badge.mini .pm-badge-code{display:none}
-.pm-badge-code:only-child{opacity:1}
-/* A game the page reports as stopped (the feed halted it, or it has a feed problem or a hold on it) is not a game being
-   played: swing-board.js marks it, and it loses the live rule and colour. Its score stays, as it stood. */
+/* ---- Messages */
 .neutral{color:var(--pc-warn)}
 .error,.notice{margin:8px 0 0;padding:8px 0 8px 12px;border:0;border-left:3px solid var(--pc-loss);border-radius:0;background:none;color:var(--pc-ink);font-size:13px;line-height:1.45}
 .notice{border-left-color:var(--pc-warn)}
@@ -136,7 +132,6 @@ tbody tr:first-child td{border-top:0}
 .pending{color:var(--pc-ink-3)}
 .season-card>.head{flex-direction:column;gap:3px}
 .survivor-hero-head{padding-top:12px}
-.pm-slate-meta{font:500 12px/1.3 var(--pc-text);letter-spacing:0;text-transform:none}
 /* Wins and losses are told by their columns, not by colour; only the leader's wins are set in the accent ink. */
 .field-unavailable{color:var(--pc-ink-3)}
 .season-body{padding:0}
@@ -150,8 +145,7 @@ tbody tr:first-child td{border-top:0}
 .season-flag{font-size:11px;font-weight:700}
 .season-notes p{color:var(--pc-ink-2);font-size:12.5px}
 
-/* ---- Swing Games (the published list) and rules */
-.pm-ownership .contrarian{color:var(--pc-warn)}
+/* ---- Rules and rulings */
 .rules-card>.rules-status{padding:0 0 12px;border:0;border-radius:0}
 .rules-summary,.rules-confirm,.rules-meta,.rules-stale{color:var(--pc-ink-2);font-size:13px}
 .rules-stale,.rules-review{color:var(--pc-warn)!important}
@@ -173,99 +167,6 @@ tbody tr:first-child td{border-top:0}
 .rules-alert-line.tone-warn{border-left-color:var(--pc-warn);background:none;color:var(--pc-ink)}
 .rules-alert-line.tone-info{border-left-color:var(--pc-info);background:none;color:var(--pc-ink)}
 .rules-chevron{border-color:var(--pc-ink)}
-
-/* ---- Picks */
-.picks{padding-bottom:0}
-.picks th,.picks td{padding:9px 8px;font-size:13px}
-.picks table{min-width:760px}
-.name{background:var(--pc-bg)!important;box-shadow:1px 0 0 var(--pc-hair)}
-.matchup-slash{color:var(--pc-ink-3)}
-.matchup-ownership span{color:var(--pc-ink-3);font-size:11px;font-weight:600}
-.pick-team{font-weight:700}
-.pick-team.no-pick{color:var(--pc-ink-3);font-size:11px;letter-spacing:.05em}
-td.void,.void .pick-result{color:var(--pc-info)}
-td.hold,.hold .pick-result{color:var(--pc-hold)}
-td.void .pick-result,td.hold .pick-result{font-size:11px;font-weight:700}
-.picks.is-mobile-ready .picks-board{gap:14px;padding:0 0 12px}
-.pm-filters{gap:8px;padding:0 0 10px}
-.pm-compare{min-height:44px;padding:0 12px;border:1px solid var(--pc-rule);border-radius:2px;background:var(--pc-surface);color:var(--pc-ink);font-size:13px;font-weight:700;box-shadow:none}
-.pm-compare:hover{border-color:var(--pc-rule);background:var(--pc-sunken)}
-.pm-compare b{font-size:13px}
-.pm-caret,.pm-slate-chevron{border-color:var(--pc-ink)}
-.pm-segments{border:1px solid var(--pc-rule);border-radius:2px;background:var(--pc-surface)}
-.pm-segment{min-height:44px;border-left:1px solid var(--pc-hair);color:var(--pc-ink-2);font:700 11px/1 var(--pc-text);letter-spacing:.05em}
-.pm-segment b{color:var(--pc-ink);font-size:12px}
-.pm-segment[aria-pressed="true"]{background:var(--pc-ink);color:var(--pc-bg);box-shadow:none}
-.pm-segment[aria-pressed="true"] b{color:var(--pc-bg)}
-.pm-note,.pm-slate-meta,.pm-detail,.pm-at,.pm-ownership,.pm-ownership small{color:var(--pc-ink-3);font-size:12px}
-.pm-toggle{min-height:44px;padding:0 12px 0 10px;border:1px solid var(--pc-hair);border-radius:2px;background:none;color:var(--pc-ink-2);font:700 11px/1 var(--pc-text);letter-spacing:.06em}
-.pm-toggle:hover{border-color:var(--pc-ink-3)}
-.pm-toggle-track{width:28px;height:16px;border-radius:0;background:var(--pc-sunken);box-shadow:inset 0 0 0 1px var(--pc-ink-3)}
-.pm-toggle-track::after{width:12px;height:12px;border-radius:0;background:var(--pc-ink-3)}
-.pm-toggle[aria-pressed="true"]{border-color:var(--pc-ink);background:none;color:var(--pc-ink)}
-.pm-toggle[aria-pressed="true"] .pm-toggle-track{background:var(--pc-ink);box-shadow:none}
-.pm-toggle[aria-pressed="true"] .pm-toggle-track::after{background:var(--pc-bg)}
-.pm-group{gap:0}
-.pm-group-title{margin:0;color:var(--pc-ink);font:400 22px/1 var(--pc-display);letter-spacing:.02em;border-top:3px solid var(--pc-rule)}
-.pm-slate-toggle{min-height:48px;padding:6px 0;border-radius:0}
-.pm-slate-toggle:hover{background:none}
-.pm-slate-body{gap:0}
-.pm-slates-action{min-height:44px;color:var(--pc-ink-2);font:700 11px/1 var(--pc-text);letter-spacing:.06em}
-.pm-slates-action:hover{background:none;color:var(--pc-ink)}
-.pm-slate-pill-live,.pm-status-live{color:var(--pc-on-accent);border-color:var(--pc-accent);background:var(--pc-accent)}
-.pm-kind-live .pm-moment{padding:3px 6px 2px;border:0;background:var(--pc-accent);color:var(--pc-on-accent)}
-.pm-slate-pill-final,.pm-status-final,.pm-slate-pill-upcoming,.pm-status-upcoming{color:var(--pc-ink-3);border-color:var(--pc-hair)}
-.pm-slate-pill-void,.pm-status-void{color:var(--pc-info);border-color:currentColor}
-.pm-slate-pill-hold,.pm-status-hold,.pm-slate-pill-halted,.pm-status-halted{color:var(--pc-hold);border-color:currentColor}
-.pm-status-unverified{color:var(--pc-loss);border-color:currentColor}
-.pm-slate-pill-tie,.pm-slate-pill-review,.pm-status-tie,.pm-flag-review{color:var(--pc-warn);border-color:currentColor}
-.pm-slate-pill-issue,.pm-flag-issue{color:var(--pc-loss);border-color:currentColor}
-.pm-slate-pill-tiebreak,.pm-flag-tiebreak{color:var(--pc-ink);border-color:var(--pc-ink)}
-.pm-card,.pm-card.pm-kind-live,.pm-card.pm-kind-tie,.pm-card.pm-kind-void,.pm-card.pm-kind-hold,.pm-card.is-expanded{border:0;border-top:1px solid var(--pc-hair);border-radius:0;background:none;box-shadow:none;overflow:visible}
-.pm-card.pm-kind-live{border-top-color:transparent;box-shadow:inset 0 3px 0 var(--pc-accent)}
-/* A snapshot from a page that does not say which games are halted or stopped (haltedAs, stopped) still draws a game it reports
-   a problem on as live, with the page's own flag. Such a game is not being played: no live rule, no live chip, and no LIVE
-   beside the flag. The page now says it (picks-mobile.js effectiveKind): its card is HALTED or NOT VERIFIED and has no live look. */
-.pm-card.pm-kind-live:has(.pm-flag-issue){border-top-color:var(--pc-hair);box-shadow:none}
-.pm-card.pm-kind-live:has(.pm-flag-issue) .pm-moment{padding:0;background:none;color:var(--pc-hold)}
-.pm-card.pm-kind-live:has(.pm-flag-issue) .pm-status-live{display:none}
-.pm-card.is-expanded{background:var(--pc-surface)}
-.pm-summary{gap:8px;padding:10px 8px 10px 10px}
-.pm-summary:hover{background:none}
-.pm-moment{color:var(--pc-ink-2);font-size:12px;font-weight:600}
-.pm-chevron{border-color:var(--pc-ink-3)}
-.pm-code{font:400 22px/1 var(--pc-display);letter-spacing:.03em}
-.pm-score{font:400 30px/1 var(--pc-display)}
-.pm-winner .pm-code,.pm-winner .pm-score{color:var(--pc-ink)}
-.pm-kind-final .pm-side:not(.pm-winner) .pm-code,.pm-kind-final .pm-side:not(.pm-winner) .pm-score{color:var(--pc-ink-3)}
-.pm-badge{overflow:visible;border:0;border-radius:0;background:none;box-shadow:none;color:var(--pc-ink-2)}
-.pm-badge.mini{border-radius:0}
-.pm-badge-code{opacity:0;font:700 11px/1 var(--pc-text);letter-spacing:-.02em}
-.pm-badge:has(.pm-logo[hidden]) .pm-badge-code,.pm-badge:not(:has(.pm-logo)) .pm-badge-code{opacity:1}
-.pm-logo{inset:0;width:100%;height:100%;filter:none;mix-blend-mode:var(--pc-logo-blend)}
-.pm-token{min-height:24px;padding:0 7px;border-radius:2px;background:none;box-shadow:inset 0 0 0 1px var(--pc-hair);color:var(--pc-ink-2);font-size:12px;font-weight:600}
-.pm-token-pick{color:var(--pc-ink);font-weight:700}
-.pm-token.no-pick .pm-token-pick{color:var(--pc-ink-3)}
-.pm-token-mark{font-size:12px}
-.pm-token.ok{box-shadow:inset 0 0 0 1px var(--pc-hair)}
-.pm-token.ok .pm-token-mark,.pm-pick.ok .pm-result{color:var(--pc-win)}
-.pm-token.bad{box-shadow:inset 0 0 0 1px var(--pc-hair)}
-.pm-token.bad .pm-token-mark,.pm-pick.bad .pm-result{color:var(--pc-loss)}
-.pm-token.pending,.pm-pick.pending .pm-result{color:var(--pc-ink-3)}
-.pm-token.void,.pm-token.void .pm-token-pick,.pm-pick.void .pm-result{color:var(--pc-info)}
-.pm-token.hold,.pm-token.hold .pm-token-pick,.pm-pick.hold .pm-result{color:var(--pc-hold)}
-.pm-results.is-dense .pm-token{min-height:24px;padding:0 5px;font-size:11.5px}
-.pm-results.is-dense .pm-token-mark{font-size:11px}
-.pm-details{padding:0 10px 12px;border-top:1px solid var(--pc-hair)}
-.pm-picks{gap:0;padding-top:4px}
-.pm-pick{min-height:40px;padding:4px 0;border-radius:0;border-bottom:1px solid var(--pc-hair);background:none}
-.pm-name{font-size:14px;font-weight:700}
-.pm-pick-team{font-size:14px;font-weight:700}
-.pm-pick-team.no-pick{color:var(--pc-ink-3);font-size:12px}
-.pm-result{font-size:12px;font-weight:700}
-.pm-why{color:var(--pc-ink-2);font-size:12.5px}
-.pm-why b{color:var(--pc-ink);font-size:11px}
-.pm-why-void b{color:var(--pc-info)}.pm-why-review b{color:var(--pc-warn)}.pm-why-issue b{color:var(--pc-loss)}.pm-why-tiebreak b{color:var(--pc-ink)}
 
 /* ---- Survivor archive */
 .survivor-hero{margin-top:4px;padding:0}
@@ -319,28 +220,21 @@ td.void .pick-result,td.hold .pick-result{font-size:11px;font-weight:700}
 .pa-status.pa-warn{color:var(--pc-warn)}.pa-status.pa-bad{color:var(--pc-loss)}.pa-status.pa-good{color:var(--pc-win)}
 .pa-help ol,.pa-help ul{color:var(--pc-ink);font-size:13.5px}
 
-/* ---- Sheets: Customize, Share, entries and slates */
-.share-dialog,.pm-dialog{border:1px solid var(--pc-rule);border-top-width:3px;border-radius:0;background:var(--pc-bg);color:var(--pc-ink);box-shadow:var(--pc-shadow)}
-.share-dialog::backdrop,.pm-dialog::backdrop{background:var(--pc-scrim)}
-.share-sheet,.pm-sheet{gap:12px;padding:16px}
-.share-head h2,.pm-sheet-head h2{margin:2px 0 0;font-size:26px}
-.share-note,.pm-sheet-note{color:var(--pc-ink-2);font-size:13px;line-height:1.45;text-wrap:pretty}
-.pm-sheet-list{gap:0;border-top:1px solid var(--pc-hair)}
-.pm-entry{padding:8px 0;border:0;border-bottom:1px solid var(--pc-hair);border-radius:0;background:none}
-.pm-entry-name{font-size:15px;font-weight:700}
+/* ---- Sheets: Share */
+.share-dialog{border:1px solid var(--pc-rule);border-top-width:3px;border-radius:0;background:var(--pc-bg);color:var(--pc-ink);box-shadow:var(--pc-shadow)}
+.share-dialog::backdrop{background:var(--pc-scrim)}
+.share-sheet{gap:12px;padding:16px}
+.share-head h2{margin:2px 0 0;font-size:26px}
+.share-note{color:var(--pc-ink-2);font-size:13px;line-height:1.45;text-wrap:pretty}
 /* The name beside a section's show/hide box is what a thumb lands on: as tall as any control. */
-.pm-entry-meta,.pm-sheet-setting-meta{color:var(--pc-ink-3);font-size:12px}
-.pm-sheet-setting{padding:10px 0 0;border:0;border-top:1px solid var(--pc-hair);border-radius:0;background:none}
-.pm-sheet-setting-title{font-size:14px;font-weight:700}
-.pm-segments-2{background:var(--pc-surface)}
 .share-preview{border:1px solid var(--pc-hair);border-radius:0;background:var(--pc-sunken)}
 .share-placeholder{color:var(--pc-ink-2);font-size:14px}
 .share-action{flex:1 1 28%;min-height:46px;padding:0 10px;font-size:12px}
 .share-status{color:var(--pc-ink-2);font-size:13px}
 .share-status.error{color:var(--pc-loss)}
 @media(max-width:560px){
-  .share-dialog,.pm-dialog{width:100%;max-width:100%;margin:auto 0 0;border-width:3px 0 0;max-height:calc(100dvh - 24px)}
-  .share-sheet,.pm-sheet{padding:14px 16px calc(16px + env(safe-area-inset-bottom))}
+  .share-dialog{width:100%;max-width:100%;margin:auto 0 0;border-width:3px 0 0;max-height:calc(100dvh - 24px)}
+  .share-sheet{padding:14px 16px calc(16px + env(safe-area-inset-bottom))}
 }
 
 /* ---- Release notice: one ruled line at the top of Home, on the page only while the newest official release is unread.
@@ -367,13 +261,7 @@ td.void .pick-result,td.hold .pick-result{font-size:11px;font-weight:700}
 }
 @media(max-width:400px){
   .survivor-metric b{font-size:27px}
-  .pm-code{font-size:20px}.pm-score{font-size:26px}
-  .pm-segment{font-size:11px;letter-spacing:.01em}
-  .pm-token{font-size:11.5px;padding:0 6px}
-  .pm-results.is-dense .pm-token{font-size:11px;padding:0 4px}
 }
-
-/* ---- Phones: the old Games head gives its room to the scores */
 
 /* ---- Tablets and desktops: the same one column, with more air, and the tabs in the head */
 @media(min-width:761px){
@@ -463,10 +351,6 @@ td.fr-num{font:800 15px/1.3 var(--pc-text)}
 /* ---- The race on Home (field-board.js draws it; field-board.css styles it): only its place in the page is set here */
 .race-home{min-width:0;padding:2px 0 12px}
 
-/* ---- Swing Games board (swing-board.js); the published list steps aside once the board is drawn */
-/* An entry's mark: a reverse slug; hollow and struck through once the entry is out of the race */
-/* The rooting guide: games down the side, entries across, the side each is on in the cell */
-/* Who is on which side, under the two ends of the split */
 @media(min-width:900px){.fr-swings{grid-template-columns:1fr 1fr;column-gap:44px}}
 
 /* ---- Share Studio (share-ui.js): the card, then its format and look, then what to do with it */

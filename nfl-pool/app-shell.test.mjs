@@ -152,12 +152,11 @@ await check('a table that scrolls sideways can be reached and scrolled from a ke
   wide.clientWidth=700;markScrollRegions(doc);
   assert.deepEqual([...wide.attrs],[],'the tab stop, the role and the name all go, so nothing is left announcing a group that does not scroll');
   assert.doesNotThrow(()=>markScrollRegions({}),'a document without the method is not an error');
-  // The page's one scrolling table (the Picks table; Standings is a list now) is one the helper looks for, in a section with a heading.
+  // The page itself ships no table that scrolls sideways any more: Standings is a list, and the Picks table has fixed
+  // columns that share the width of the page (screens.css), so it fits a 320px phone without a box to scroll.
   assert.equal(page.includes('<div class="table-wrap">'),false,'the nine-column Standings table is gone');
-  for(const [cls,heading] of [['scroll','picks-title']]){
-    const at=page.indexOf(`<div class="${cls}">`);assert(at>0,cls);
-    assert.equal(page.lastIndexOf('aria-labelledby="',at)>0&&page.slice(page.lastIndexOf('aria-labelledby="',at)+17).startsWith(heading),true,`${cls} is inside the section named by #${heading}`);
-  }
+  assert.equal(page.includes('<div class="scroll">'),false,'and the wide Picks table with its scrolling box');
+  assert.match(screens,/\n\.pk\{width:100%;border-collapse:collapse;table-layout:fixed\}\n/,'the Picks table is as wide as the page and no wider');
   assert.match(css,/:is\(a,button,summary,select,input,textarea,\[tabindex\]\):focus-visible\{outline:2px solid var\(--pc-focus\)!important/,'and a focused region shows the focus ring');
 });
 
@@ -338,12 +337,13 @@ await check('the colour contract: the accent fills only the nameplate mark, what
   const rule=selector=>{const at=css.indexOf(`${selector}{`);assert(at>=0,selector);return css.slice(at+selector.length+1,css.indexOf('}',at))};
   const accentFills=[...css.matchAll(/([^{}]+)\{[^{}]*background:var\(--pc-accent\)[^{}]*\}/g)].map(m=>m[1].trim().split('\n').pop());
   // Everything filled with the accent: the mark on the nameplate, LIVE stamps and clocks, a live row's label, and the leader's record.
-  assert.deepEqual(accentFills.sort(),['.pm-kind-live .pm-moment','.pm-slate-pill-live,.pm-status-live'].sort());
-  // The screens: the mark on the nameplate, a tag (LIVE, a clock), the season leader's plate and a game being played in the week's row of squares.
-  assert.deepEqual([...screens.matchAll(/([^{}]+)\{[^{}]*background:var\(--pc-accent\)[^{}]*\}/g)].map(m=>m[1].trim().split('\n').pop()).sort(),['.sc-name::before','.sc-plate.is-accent','.sc-squares i[data-state="live"]','.sc-tag'].sort());
+  assert.deepEqual(accentFills,[],'none is left in the design system: what is live is drawn by the screens');
+  // The screens: the mark on the nameplate, a tag (LIVE, a clock), the season leader's plate, a game being played in the week's
+  // row of squares, and on Picks the line over the games being played and a pick whose side is in front right now (with its key).
+  assert.deepEqual([...screens.matchAll(/([^{}]+)\{[^{}]*background:var\(--pc-accent\)[^{}]*\}/g)].map(m=>m[1].trim().split('\n').pop()).sort(),['.sc-name::before','.sc-plate.is-accent','.sc-squares i[data-state="live"]','.sc-tag','.pk-band.is-live th','.pk-pick[data-kind="ahead"],.pk-swatch[data-kind="ahead"]'].sort());
   // Gold is first place in the pool and nothing else: a gold plate, a gold tag, a gold stem to the leader's guess, and gold ink.
   assert.deepEqual([...screens.matchAll(/([^{}]+)\{[^{}]*var\(--ff-gold\)[^{}]*\}/g)].map(m=>m[1].trim().split('\n').pop()).sort(),['.is-gold','.sc-four.is-gold :is(.sc-four-place,.sc-four-rec,.sc-four-name)','.sc-plate.is-gold','.sc-tag.is-gold','.sc-tb-stem.is-gold'].sort());
-  assert.equal(/var\(--pc-(?:loss|warn|hold)\)/.test(screens.replace(/\.sc-line\[data-tone="bad"\] #statusLine\{[^}]*\}/,'').replace(/\n[^{}\n]*\[data-mark="wrong"\][^{}]*\{color:var\(--pc-loss\)\}/g,'')),false,'red is only the status line saying the week is on hold, and a wrong pick (its cross and, on Picks, its struck-out team)');
+  assert.equal(/var\(--pc-(?:loss|warn|hold)\)/.test(screens.replace(/\.sc-line\[data-tone="bad"\] #statusLine\{[^}]*\}/,'').replace(/\n[^{}\n]*\[data-(?:mark|kind)="wrong"\]\{color:var\(--pc-loss\)[^{}]*\}/g,'')),false,'red is only the status line saying the week is on hold, and a wrong pick (its cross and, on Picks, its struck-out team)');
   assert.match(rule('.share-action.primary'),/^background:var\(--pc-ink\);border-color:var\(--pc-ink\);color:var\(--pc-bg\)$/,'the primary action is ink');
   assert.match(rule('.section-kicker'),/^color:var\(--pc-ink-2\);/,'labels are ink, not the accent');
   assert.equal(/var\(--tc/.test(css),false,'no team colour outside a logo');assert.equal(/\.team-logo|\.badge\b/.test(css+screens),false,'the old scoreboard’s logos went with it: Games sets a team as its code');
@@ -358,7 +358,7 @@ await check('the colour contract: the accent fills only the nameplate mark, what
   // The italic is only for the sentence that says the Field Report cannot be drawn; the screens do not use it.
   assert.equal(css.split('var(--pc-serif)').length-1,1);assert.equal(screens.includes('--pc-serif'),false);
   // On a phone the Share Studio is a full-width sheet like the other two: its fixed width applies only above the sheet rule's breakpoint.
-  assert.match(css,/@media\(max-width:560px\)\{\n  \.share-dialog,\.pm-dialog\{width:100%;max-width:100%;margin:auto 0 0;/);
+  assert.match(css,/@media\(max-width:560px\)\{\n  \.share-dialog\{width:100%;max-width:100%;margin:auto 0 0;/);
   assert.match(css,/\n@media\(min-width:561px\)\{\.share-dialog\{width:min\(460px,calc\(100vw - 24px\)\)\}\}\n/);assert.doesNotMatch(css,/\n\.share-dialog\{width:/,'no unscoped width may override the phone sheet');
   // The Survivor screen's week menu stays a control on the page, beside its heading.
   assert.match(page,/<div class="sc-sec-head sc-page-head survivor-title"><h1>Survivor<\/h1><select id="survivorWeekSelect" class="week-select" aria-label="Choose Survivor week">/);
@@ -528,10 +528,10 @@ await check('focus is always visible, motion follows the device, the typefaces a
   const faces=[...css.matchAll(/@font-face\{([^}]*)\}/g)].map(m=>m[1]);
   assert.equal(faces.length,3);for(const face of faces){assert.match(face,/src:url\("assets\/fonts\/[a-z0-9-]+\.woff2"\) format\("woff2"\)/);assert.match(face,/font-display:swap/)}
   assert.equal(/https?:\/\//.test(css.replace(/http:\/\/www\.w3\.org\/2000\/svg/g,'')),false,'the sheet asks no other site for anything');
-  for(const rule of [/\.share-btn,\.rules-toggle,\.share-action\{[^}]*min-height:44px/,/\.week-select\{min-height:44px/,/\.pm-segment\{min-height:44px/,/\.pm-toggle\{min-height:44px/,/\.studio-choice\{[^}]*min-height:44px/,/\.pc-status-action\{[^}]*min-height:44px/,/\.bottom-nav button\{[^}]*min-height:44px/])
+  for(const rule of [/\.share-btn,\.rules-toggle,\.share-action\{[^}]*min-height:44px/,/\.week-select\{min-height:44px/,/\.studio-choice\{[^}]*min-height:44px/,/\.pc-status-action\{[^}]*min-height:44px/,/\.bottom-nav button\{[^}]*min-height:44px/])
     assert.match(css,rule,String(rule));
   // Everything the screens let be pressed is 44px tall: the nameplate, the week menu, a back link, a row, a text link, a button, a choice, a label of Customize.
-  for(const selector of ['.sc-name','.sc-week','.sc-back','.sc-row','.sc-go','.sc-btn','.sc-seg button','.sc-custom-row label','.gm-refresh','.gm-toggle','.gm-row'])assert.match(screens,new RegExp('\\n'+selector.replace(/[.]/g,'\\.')+'\\{[^}]*min-height:4[48]px'),selector);
+  for(const selector of ['.sc-name','.sc-week','.sc-back','.sc-row','.sc-go','.sc-btn','.sc-seg button','.sc-custom-row label','.gm-refresh','.gm-toggle','.gm-row','.pk-game button','.cp-now','.cp-input','.cp-entry'])assert.match(screens,new RegExp('\\n'+selector.replace(/[.]/g,'\\.')+'\\{[^}]*min-height:4[48]px'),selector);
   assert.match(screens,/\n\.sc-x\{[^}]*width:44px;height:44px;/);assert.match(screens,/\n\.sc-week:focus-within\{outline:2px solid var\(--pc-focus\);outline-offset:2px\}/,'the week menu shows the focus its hidden select has');
   assert.match(screens,/\n\.sc-week-select\{position:absolute;inset:0;width:100%;height:100%;[^}]*opacity:0;font-size:16px;/,'the real select covers its label, so a tap opens the phone\'s own list (and 16px keeps a phone from zooming)');
   assert.match(css,/\.pc-skip:focus\{top:8px\}/);assert.match(css,/@media print\{/);

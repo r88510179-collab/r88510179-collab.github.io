@@ -19,7 +19,7 @@
 <link rel="stylesheet" href="weekly.css?v=premium-v4">
 <link rel="stylesheet" href="survivor.css?v=4">
 <link rel="stylesheet" href="share.css?v=2">
-<link rel="stylesheet" href="picks-mobile.css?v=5">
+<link rel="stylesheet" href="rules-cards.css?v=1">
 <link rel="stylesheet" href="season-record.css?v=1">
 <link rel="stylesheet" href="week-selector.css?v=1">
 <link rel="stylesheet" href="pool-alerts.css?v=1">
@@ -142,36 +142,16 @@ body[data-survivor-archived="true"] #svFeed{display:none!important}
     </section>
 
     <section class="view-panel" data-view-panel="picks" hidden>
-      <div class="sc-sec-head sc-page-head"><h1>Picks</h1></div>
-      <div class="sc-lede"><p><span class="pm-copy-table">Side-by-side picks for D.C., JC, DJS and Thaddeus. Matchup headers show full-field ownership when available.</span><span class="pm-copy-cards">Picks for D.C., JC, DJS and Thaddeus by kickoff slate. Tap a matchup for every pick, its grading and full-field ownership.</span></p></div>
-      <section class="card picks" aria-labelledby="picks-title">
-        <div class="head"><h2 id="picks-title">Pick Board</h2><div class="meta">✓ correct · ✕ incorrect · tie = 1 loss · VOID = removed by commissioner ruling</div></div>
-        <div class="picks-filters" id="picksFilters" hidden></div>
-        <div class="picks-board" id="picksBoard" hidden><div class="empty">Loading picks…</div></div>
-        <div class="scroll"><table><thead id="pickHead"></thead><tbody id="pickBody"></tbody></table></div>
+      <section class="sc-sec" aria-labelledby="picksTitle">
+        <div class="sc-sec-head"><h1 id="picksTitle">Picks</h1><span class="sc-fact" id="picksFact"></span></div>
+        <p class="sc-lede" id="picksWait">The picks of your four appear here once the week is on screen.</p>
+        <div id="picksGrid" hidden></div>
+        <p class="sc-note" id="picksFourNote" hidden></p>
       </section>
-      <dialog class="pm-dialog" id="picksEntrants" aria-labelledby="picksEntrantsTitle">
-        <div class="pm-sheet">
-          <div class="pm-sheet-head"><div><span class="section-kicker">Pick Board</span><h2 id="picksEntrantsTitle">Entries to compare</h2></div><button type="button" class="share-close" data-picks-close aria-label="Close entry selection">✕</button></div>
-          <p class="pm-sheet-note">Choose any combination of the tracked entries. At least one stays selected; the choice is remembered in this browser.</p>
-          <div class="pm-sheet-list" data-picks-entrants></div>
-          <div class="pm-sheet-setting" role="group" aria-labelledby="picksLabelsTitle">
-            <div class="pm-sheet-setting-copy"><span class="pm-sheet-setting-title" id="picksLabelsTitle">Card name labels</span><span class="pm-sheet-setting-meta">Compact shortens long names on the collapsed cards. Open matchups and this list always show full names.</span></div>
-            <div class="pm-segments pm-segments-2"><button type="button" class="pm-segment" data-picks-labels="compact" aria-pressed="false">Compact</button><button type="button" class="pm-segment" data-picks-labels="full" aria-pressed="false">Full labels</button></div>
-          </div>
-          <p class="pm-sheet-status" data-picks-dialog-note role="status" aria-live="polite"></p>
-          <div class="pm-sheet-actions"><button type="button" class="share-action" data-picks-entrant="*">Select all</button><button type="button" class="share-action primary" data-picks-close>Done</button></div>
-        </div>
-      </dialog>
-      <dialog class="pm-dialog" id="picksSlates" aria-labelledby="picksSlatesTitle">
-        <div class="pm-sheet">
-          <div class="pm-sheet-head"><div><span class="section-kicker">Pick Board</span><h2 id="picksSlatesTitle">Slates to show</h2></div><button type="button" class="share-close" data-picks-slates-close aria-label="Close slate selection">✕</button></div>
-          <p class="pm-sheet-note">Choose any combination of this week's kickoff slates, in Eastern time. At least one stays selected. Select all also shows slates new to a later week; the choice is remembered in this browser.</p>
-          <div class="pm-sheet-list" data-picks-slate-list></div>
-          <p class="pm-sheet-status" data-picks-slates-note role="status" aria-live="polite"></p>
-          <div class="pm-sheet-actions"><button type="button" class="share-action" data-picks-slate-choice="*">Select all</button><button type="button" class="share-action primary" data-picks-slates-close>Done</button></div>
-        </div>
-      </dialog>
+      <nav class="sc-rows" aria-label="Compare">
+        <a class="sc-row" data-row="picks-compare" href="./?view=compare" data-view-target="compare"><span class="sc-row-main"><b>Compare with another entry</b><small></small></span><span class="sc-row-fact"></span><i class="sc-chev" aria-hidden="true"></i></a>
+      </nav>
+      <p class="sc-note sc-foot">Tap a game for its details.</p>
     </section>
 
     <section class="view-panel" data-view-panel="more" hidden>
@@ -220,7 +200,24 @@ body[data-survivor-archived="true"] #svFeed{display:none!important}
       <a class="sc-back" href="./?view=picks" data-view-target="picks">Picks</a>
       <section class="sc-sec" aria-labelledby="compareTitle">
         <div class="sc-sec-head"><h1 id="compareTitle">Compare</h1><span class="sc-fact" id="compareFact"></span></div>
-        <div id="compareBody"><p class="sc-lede">Set any entry beside your four. This screen is being built.</p></div>
+        <div id="compareBody">
+          <p class="sc-lede" id="compareWait">Set any entry of the pool beside your four. It appears here once the week is on screen.</p>
+          <div class="cp-pick" id="comparePick" hidden>
+            <button type="button" class="cp-now" id="compareNow" aria-expanded="false" aria-controls="compareChooser"><span class="sc-tag is-gold" id="compareNowTag" hidden>1st</span><span class="cp-now-main"><b id="compareNowName">Choose an entry</b><small id="compareNowFact"></small></span><span class="cp-now-do" id="compareNowDo"></span></button>
+            <div class="cp-chooser" id="compareChooser" hidden>
+              <label class="cp-find" for="compareFind">Find an entry by its number</label>
+              <input class="cp-input" id="compareFind" type="search" inputmode="numeric" autocomplete="off" enterkeyhint="search" placeholder="147">
+              <p class="sc-note" id="compareFound" hidden></p>
+              <div class="cp-list" id="compareResults"></div>
+              <p class="cp-head" id="compareQuickHead" hidden>Quick choices</p>
+              <div class="cp-list" id="compareQuick"></div>
+            </div>
+          </div>
+          <div class="sc-says" id="compareSays"></div>
+          <p class="sc-lede" id="compareDiff" hidden></p>
+          <div id="compareGrid" hidden></div>
+          <p class="sc-note" id="compareNote" hidden>Entries other than your four are shown by number only.</p>
+        </div>
       </section>
     </section>
 
@@ -347,7 +344,7 @@ body[data-survivor-archived="true"] #svFeed{display:none!important}
 <script type="module" src="screen-how.js?v=1"></script>
 <script type="module" src="share-ui.js?v=6"></script>
 <script type="module" src="home-dashboard.js?v=6"></script>
-<script type="module" src="picks-mobile.js?v=6"></script>
+<script type="module" src="rules-cards.js?v=1"></script>
 <script type="module" src="season-record.js?v=2"></script>
 <script type="module" src="pool-alerts.mjs?v=3"></script>
 <script type="module" src="push-client.mjs?v=2"></script>

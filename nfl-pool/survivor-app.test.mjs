@@ -2050,7 +2050,7 @@ console.log('survivor share-card regressions passed: the share snapshot is the r
 
 console.log('survivor Home dashboard regressions passed: one bounded Survivor refresh a minute with Home active, none with another Pick’em view active, no doubled refresh on resume or view change, update announcements, and the snapshot’s refresh interval');
 
-// ---- V1.3 mobile UX (picks-mobile.js) regressions: the Rules & rulings model the Survivor view answers with (poolcenter:rules).
+// ---- V1.3 mobile UX (rules-cards.js) regressions: the Rules & rulings model the Survivor view answers with (poolcenter:rules).
 {
   const failures=[];
   const regression=async(name,check)=>{try{await check()}catch(error){failures.push(`${name}: [${error?.code||error?.name}] ${error?.message||error}`)}};

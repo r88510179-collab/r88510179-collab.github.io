@@ -2450,7 +2450,7 @@ console.log('weekly share-card regressions passed: the share snapshot is the ren
 
 console.log('weekly Home dashboard regressions passed: every view change announced, Pick’em refresh ownership unchanged, update announcements, and the race and spotlight in the snapshot');
 
-// ---- V1.3 mobile UX (picks-mobile.js) regressions: the Picks snapshot and the Rules & rulings model the page answers with
+// ---- V1.3 mobile UX regressions (the snapshots Picks, screen-picks.js, and the Rules & rulings cards, rules-cards.js, read): the Picks snapshot and the Rules & rulings model the page answers with
 // (poolcenter:picks and poolcenter:rules). Every grade, status, score and share in the snapshot is the comparison table's own.
 {
   const failures=[];
@@ -2854,7 +2854,7 @@ console.log('weekly V1.3 mobile UX regressions passed: the Picks snapshot is the
 // Game and week status words (the report's decisions 3 and 7), from the page's own answers and no stand-in data. The word LIVE
 // is said only of a game being played: not by the feed line (which says how fresh the feed is and nothing about the games), not
 // of a week before its first kickoff or after its last final, and not of a game the feed has halted or the page cannot verify.
-// Every surface (the page, the Pick Board, Home, the cards) says a game and a week in the same words. The group leader's
+// Every surface (the page, Picks, Home, the cards) says a game and a week in the same words. The group leader's
 // sentence says nothing of rank until a game is final, and then says two facts in one notation. Scoring is untouched.
 {
   const cfg={schemaVersion:1,season:2026,week:3,tiebreakGameIndex:0,fullFieldReady:true,competitionSize:6,fullFieldEntryCount:4,
@@ -2872,7 +2872,7 @@ console.log('weekly V1.3 mobile UX regressions passed: the Picks snapshot is the
   const D0='2026-09-27T17:00Z',D1='2026-09-27T20:25Z',D2='2026-09-28T20:05Z',final1=won('DEN','KC','24','17');
   const ask=(v,type,contest)=>{const detail={contest,snapshot:null};v.doc.dispatchEvent({type,detail});return detail.snapshot};
   const page=globalThis.document;delete globalThis.document;
-  const pm=await import('./picks-mobile.js'),sn=await import('./scene.js'),sr=await import('./share-render.js'),sc=await import('./share-card.js'),rc=await import('./results-card.js');
+  const pk=await import('./screen-picks.js'),sn=await import('./scene.js'),sr=await import('./share-render.js'),sc=await import('./share-card.js'),rc=await import('./results-card.js');
   globalThis.document=page;
   const OPT={now:Date.now(),href:'https://example.test/nfl-pool/?view=home',timeZone:'America/New_York'};
   const all=[final1,won('BUF','MIA','20','10'),won('SEA','SF','13','30')];
@@ -2945,52 +2945,53 @@ console.log('weekly V1.3 mobile UX regressions passed: the Picks snapshot is the
   assert.doesNotMatch(mid.note,/Top \d+%|at the field lead|1ST POSSIBLE|Best-case rank/,'first place is said once, not three ways');
   assert.equal((await sentence(all)).note,'Overall #1 of 6 · FIELD WINNER.','a finished week says its final place');
 
-  // ---- What the page tells the Pick Board, and what the board makes of it.
+  // ---- What the page tells Picks, and what the Picks table (screen-picks.js, by way of the scene) makes of it.
+  const tableOf=v=>{
+    const snap=ask(v,'poolcenter:picks','pickem'),scene=sn.buildScene({picks:snap,share:ask(v,'poolcenter:share','pickem'),now:Date.now()}),plan=pk.gridPlan(scene)
+    const where=i=>plan.groups.find(g=>g.rows.some(r=>r.g.index===i)),row=i=>where(i).rows.find(r=>r.g.index===i)
+    // Every word the table has for the week: each group's line, and each game's label, the words under it and its cells.
+    const words=JSON.stringify(plan.groups.map(g=>[g.label,g.rows.map(r=>[r.label,r.sub,r.cells.map(c=>[c.team,c.kind,c.says])])]))
+    return{snap,scene,plan,where,row,words,rows:key=>plan.groups.filter(g=>key==='soon'?g.key.startsWith('soon'):g.key===key).flatMap(g=>g.rows.map(r=>r.g.index))}
+  };
+  const clockTime=iso=>new Intl.DateTimeFormat('en-US',{hour:'numeric',minute:'2-digit'}).format(Date.parse(iso));
   const HALTS=[['Postponed',[final1,pre('BUF','MIA',D1),postponed('SEA','SF',D2)],'STATUS_POSTPONED'],['Canceled',[final1,pre('BUF','MIA',D1),canceled('SEA','SF',D2)],'STATUS_CANCELED'],
     ['Forfeit',[final1,pre('BUF','MIA',D1),forfeit('SEA','SF',D2)],'STATUS_FORFEIT'],['Suspended',[final1,live('BUF','MIA',D1),suspended('SEA','SF',D2)],'STATUS_SUSPENDED']];
   for(const [word,events,name] of HALTS){
-    const v=await view({weekConfig:cfg,initialScorePayload:{events}}),snap=ask(v,'poolcenter:picks','pickem'),halt=snap.games[2],ok=snap.games[1];
+    const v=await view({weekConfig:cfg,initialScorePayload:{events}}),t=tableOf(v),snap=t.snap,halt=snap.games[2],ok=snap.games[1];
     assert.deepEqual([halt.haltedAs,halt.stopped,ok.haltedAs,ok.stopped,snap.games[0].haltedAs],[word,true,null,false,null],`${word}: the page names the halt; no other game has one`);
     assert.match(halt.issue,new RegExp(`game halted \\(${name}\\)`),`${word}: and its own warning stays`);
-    assert.equal(pm.effectiveKind(halt),'halted',`${word}: the board says a halted game is halted`);
-    const card=pm.cardHtml(halt,['D.C.','DJS'],{time:'4:05 PM EDT'}),summary=pm.summaryHtml(halt,['D.C.','DJS'],{time:'4:05 PM EDT'});
-    assert(card.includes(`aria-label="SEA at SF, ${word.toUpperCase()}"`),`${word}: said aloud as ${word.toUpperCase()}, not as ${halt.kind.toUpperCase()}`);
-    assert(summary.includes(`<span class="pm-status pm-status-halted">${word.toUpperCase()}</span><span class="pm-flag pm-flag-issue">NOT GRADED</span>`),`${word}: drawn as ${word.toUpperCase()}, not graded`);
-    assert.equal(summary.includes('pm-moment'),false,`${word}: no kickoff time or clock is printed for a game that is halted`);
-    assert.equal(summary.includes('4:05 PM'),false,`${word}: the old kickoff is printed nowhere`);
-    assert.doesNotMatch(card,/\bLIVE\b|UPCOMING|pm-status-live|pm-status-upcoming/,`${word}: neither live nor upcoming`);
-    // The filters: a halted game is never listed as live or upcoming and never hides behind a filter; the counts follow.
-    const counts=pm.statusCounts(snap.games),live=events.some(e=>e.status.type.state==='in'&&e.status.type.name==='STATUS_IN_PROGRESS');
-    assert.deepEqual(counts,{all:3,final:1,live:live?1:0,upcoming:live?0:1,exceptions:1,halted:1},`${word}: counted apart`);
-    assert.deepEqual(pm.filterGames(snap.games,'live').map(g=>g.index),live?[1,2]:[2],`${word}: the Live filter lists the games being played, and the halted game rides along`);
-    assert.deepEqual(pm.filterGames(snap.games,'upcoming').map(g=>g.index),live?[2]:[1,2],`${word}: the Upcoming filter does not list a game that is not going to kick off`);
-    const listed=pm.filterGames(snap.games,'live').length;
-    assert.equal(pm.filterNote(['D.C.','DJS'],['D.C.','DJS'],'live',counts,listed),`All 2 entries · ${listed} of 3 games · Live · 1 HALTED shown in every status filter`,`${word}: the note names what is shown whatever the filter`);
-    const slate=pm.slateSummary({games:snap.games.map(game=>({game}))});
-    assert.deepEqual([slate.halted,slate.issue,slate.live,slate.upcoming],[1,0,live?1:0,live?0:1],`${word}: a slate counts it once, as halted (its word says what is wrong, so it is not also NOT VERIFIED)`);
-    assert.equal(pm.slateHasLive({games:[{game:halt}]}),false,`${word}: a halted game does not open its slate as a live one`);
+    const live=events.some(e=>e.status.type.state==='in'&&e.status.type.name==='STATUS_IN_PROGRESS'),scored=word==='Suspended';
+    assert.deepEqual([t.scene.games[2].state,t.scene.games[2].word],['stopped',word],`${word}: the table says a halted game is halted`);
+    assert.equal(t.row(2).label,`SEA at SF, ${scored?'7 to 13, ':''}${word.toLowerCase()}`,`${word}: said aloud as ${word.toLowerCase()}, not as ${halt.kind}`);
+    assert.deepEqual([t.where(2).key,t.where(2).label,t.where(2).live,t.row(2).sub],['waiting','Waiting',false,word.toLowerCase()],`${word}: it stands under Waiting with its own word`);
+    assert.deepEqual(t.row(2).cells.map(c=>[c.kind,c.says]),[['wait','not counted yet'],['wait','not counted yet']],`${word}: not graded, for either entry`);
+    assert.equal(t.words.includes(clockTime(D2)),false,`${word}: no kickoff time or clock is printed for a game that is halted`);
+    assert.doesNotMatch(JSON.stringify([t.row(2),t.where(2).label]),/\blive\b|being played|to come|ahead|behind/i,`${word}: neither live nor to come`);
+    // The groups: a halted game is never listed with the games being played or the games to come, and is never left out.
+    assert.deepEqual([t.rows('live'),t.rows('soon'),t.rows('waiting'),t.rows('final')],[live?[1]:[],live?[]:[1],[2],[0]],`${word}: listed apart`);
+    assert.deepEqual([t.plan.counts.all,t.scene.counts.live,t.scene.counts.waiting,t.scene.counts.soon],[3,live?1:0,1,live?0:1],`${word}: counted apart`);
+    assert.equal(pk.gridPlan(t.scene,{mode:'differ'}).groups.some(g=>g.rows.some(r=>r.g.index===2)),true,`${word}: the two entries differ on it, so "where they differ" keeps it too`);
+    if(live)assert.deepEqual([t.where(1).label,t.where(1).live,t.row(1).label],['On now · 3rd 7:41',true,'BUF at MIA, 14 to 10, being played, 3rd 7:41'],`${word}: only the game being played stands under On now`);
     // The scoring is exactly what it was: a halted game is never graded and changes nothing but its own words.
     assert.deepEqual([v.$('finals').textContent,v.$('left').textContent],['1/3','2'],`${word}: standings, finals and what is left are unchanged`);
   }
   // A game last seen in progress that the page cannot verify is not live either, and says so; a scheduled game the feed lost
-  // stays what it was, with the page's flag.
+  // is not promised a kickoff: both stand under Waiting as not checked.
   {
     const v=await view({weekConfig:cfg,initialScorePayload:{events:[final1,live('BUF','MIA',D1),live('SEA','SF',D2)]}});
     v.setPayload({events:[final1,live('BUF','MIA',D1),live('SEA','SF',D2),live('SEA','SF',D2)]});await v.refresh();
-    const snap=ask(v,'poolcenter:picks','pickem'),bad=snap.games[2];
+    const t=tableOf(v),bad=t.snap.games[2];
     assert.deepEqual([bad.kind,bad.haltedAs,bad.stopped],['live',null,true],'the snapshot keeps the grid’s fact and says the game is stopped');
-    assert.equal(pm.effectiveKind(bad),'unverified');
-    assert(pm.cardHtml(bad,['D.C.'],{}).includes('aria-label="SEA at SF, NOT VERIFIED"'),'said aloud as NOT VERIFIED, not LIVE');
-    assert.deepEqual(pm.statusCounts(snap.games),{all:3,final:1,live:1,upcoming:0,exceptions:1,unverified:1},'counted apart from the game being played');
+    assert.deepEqual([t.scene.games[2].state,t.row(2).label,t.where(2).key,t.row(2).cells.map(c=>c.kind)],['stopped','SEA at SF, 14 to 10, not checked','waiting',['wait','wait']],'said aloud as not checked, not as being played');
+    assert.deepEqual([t.rows('live'),t.rows('waiting'),t.scene.counts.live,t.scene.counts.waiting],[[1],[2],1,1],'counted apart from the game being played');
     assert.equal(v.$('liveCount').textContent,'1','as the Live figure counts it');
-    assert.match(pm.filterNote(['D.C.'],['D.C.'],'all',pm.statusCounts(snap.games),3),/1 NOT VERIFIED shown in every status filter$/);
   }
   {
-    const v=await view({weekConfig:cfg,initialScorePayload:{events:[final1,pre('BUF','MIA',D1)]}}),snap=ask(v,'poolcenter:picks','pickem'),lost=snap.games[2];
-    assert.deepEqual([pm.effectiveKind(lost),lost.stopped,lost.haltedAs],['upcoming',true,null],'a scheduled game missing from the feed is still scheduled');
-    assert(pm.summaryHtml(lost,['D.C.'],{time:'4:05 PM EDT'}).includes('UPCOMING</span><span class="pm-flag pm-flag-issue">NOT VERIFIED</span>'),'with the page’s flag, as it always was');
+    const v=await view({weekConfig:cfg,initialScorePayload:{events:[final1,pre('BUF','MIA',D1)]}}),t=tableOf(v),lost=t.snap.games[2];
+    assert.deepEqual([lost.kind,lost.stopped,lost.haltedAs],['upcoming',true,null],'a scheduled game missing from the feed: the page still calls it scheduled, and stopped');
+    assert.deepEqual([t.scene.games[2].state,t.row(2).label,t.where(2).key,t.rows('soon')],['stopped','SEA at SF, not checked','waiting',[1]],'the table says it cannot be checked, and lists only the verified game as to come');
   }
-  console.log('weekly status words: the feed line says only how fresh the feed is, a week is NOT STARTED, IN PROGRESS, FINAL or INCOMPLETE the same way on the page, Home, the Pick Board and the cards, a halted or unverified game is never live or upcoming (label, kickoff, filters, counts, accessible name), the Live figure counts games being played, and the leader sentence claims no rank before a game is final');
+  console.log('weekly status words: the feed line says only how fresh the feed is, a week is NOT STARTED, IN PROGRESS, FINAL or INCOMPLETE the same way on the page, Home and the cards, on Picks a halted or unverified game is never live or to come (label, kickoff, groups, counts, cells), the Live figure counts games being played, and the leader sentence claims no rank before a game is final');
 }
 {
   // What the page hands to the full-field board (weekly-field.js): each game's state, whether the pool and the feed are verified, why

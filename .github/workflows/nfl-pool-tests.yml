@@ -44,12 +44,12 @@ jobs:
         nfl-pool/home-dashboard.test.mjs
         nfl-pool/insights.test.mjs
         nfl-pool/ops/pool-alerts-monitor.test.mjs
-        nfl-pool/picks-mobile.test.mjs
         nfl-pool/pool-alerts.test.mjs
         nfl-pool/public-math.test.mjs
         nfl-pool/push/core.test.mjs
         nfl-pool/push/release.test.mjs
         nfl-pool/pwa.test.mjs
+        nfl-pool/rules-cards.test.mjs
         nfl-pool/score-channel.test.mjs
         nfl-pool/score-feed-proxy.test.mjs
         nfl-pool/scene.test.mjs

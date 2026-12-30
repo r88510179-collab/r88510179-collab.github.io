@@ -68,7 +68,7 @@ test('every element a screen writes to is on the page, and every element the eng
     for(const m of src.matchAll(/row\('([a-z-]+)'\)|\[data-row="([a-z-]+)"\]/g))assert(doc.querySelector(`[data-row="${m[1]||m[2]}"]`),`${file} fills the row ${m[1]||m[2]}`)
   }
   const wanted=[...new Set([...engine.matchAll(/\$\('([A-Za-z]+)'\)/g)].map(m=>m[1]))],there=wanted.filter(id=>doc.getElementById(id))
-  assert.deepEqual(there.sort(),['error','pickBody','pickHead','pickemRules','refresh','weekSelect'],'what the page still shows of the engine’s own drawing (the screens not yet rebuilt)')
+  assert.deepEqual(there.sort(),['error','pickemRules','refresh','weekSelect'],'what the page still shows of the engine’s own drawing: its warnings, the rules card, Refresh and the week menu')
   for(const must of ['weekSelect','refresh','error'])assert(there.includes(must),`${must} is a real control or message and must be on the page`)
   // Survivor writes by id with no spare, so each of its ids must be there.
   for(const m of read('survivor-app.js').matchAll(/\$\('([A-Za-z]+)'\)/g))assert(doc.getElementById(m[1]),`survivor-app.js writes to #${m[1]}`)

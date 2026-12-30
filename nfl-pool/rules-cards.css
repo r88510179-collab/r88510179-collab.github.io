@@ -1,0 +1,26 @@
+/* Collapsible Rules & rulings (Rules and rulings under More, and Survivor; rules-cards.js): one Expand/Collapse control,
+   the one-line summary while collapsed and the attention-worthy ruling states (ON HOLD, HOLD, UNDER REVIEW, RULINGS STALE,
+   applied incidents) outside the body. These rules stood in picks-mobile.css, which went with the Pick Board; they are as
+   they were. pool-center.css, the last sheet, sets their colours, type and corners. */
+.rules-toggle:focus-visible{outline:2px solid #ef5a61;outline-offset:2px}
+.rules-collapsible .rules-head{align-items:center}
+.rules-head-copy{min-width:0}
+.rules-toggle{display:inline-flex;align-items:center;gap:8px;min-height:44px;min-width:44px;padding:0 14px;border:1px solid var(--line2);border-radius:999px;background:#11151bf0;color:var(--text);font-size:10px;font-weight:950;letter-spacing:.08em;text-transform:uppercase;white-space:nowrap;cursor:pointer;flex:0 0 auto}
+.rules-toggle:hover{background:#1a2028}
+.rules-chevron{width:9px;height:9px;border-right:2px solid #c54b51;border-bottom:2px solid #c54b51;transform:rotate(45deg);transition:transform .15s ease;margin-bottom:3px}
+.rules-toggle[aria-expanded="true"] .rules-chevron{transform:rotate(-135deg);margin:3px 0 0}
+.rules-status{display:grid;gap:6px;padding:0 15px 12px}
+.rules-status:has(> .rules-summary:only-child:empty){display:none}
+.rules-collapsible:not(.is-collapsed) .rules-summary{display:none}
+.rules-summary{margin:0;color:var(--muted);font-size:10px;line-height:1.45}
+.rules-alerts{display:grid;gap:5px}
+.rules-alerts:empty{display:none}
+.rules-alert-line{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;padding:7px 9px;border:1px solid #ffffff14;border-radius:9px;background:#090c10;color:var(--muted);font-size:9px;line-height:1.45}
+.rules-alert-line b{font-size:8px;font-weight:950;letter-spacing:.08em;white-space:nowrap}
+.rules-alert-line.tone-bad{border-color:#d52d3459;background:#d52d3412;color:#ffb1b5}
+.rules-alert-line.tone-warn{border-color:#f3bd4259;background:#f3bd4212;color:#ffe2a3}
+.rules-alert-line.tone-info{border-color:#8f7bd655;background:#151324;color:#d9d0ff}
+@media(prefers-reduced-motion:reduce){.rules-chevron{transition:none}}
+@media(max-width:480px){
+  .rules-collapsible .rules-head{flex-wrap:wrap}.rules-toggle{width:100%;justify-content:center}
+}
