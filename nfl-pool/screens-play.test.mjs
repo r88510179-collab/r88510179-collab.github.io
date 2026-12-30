@@ -277,6 +277,7 @@ test('Picks with games on, as approved: one real table, the games on now first a
   // A table of facts: a caption, a column header for each of the four, a row header for each game.
   assert.deepEqual([table.tag,table.querySelector('caption').seen,table.querySelector('caption').className],['table','The picks of your four, game by game, with the side most of the pool took','pc-sr'])
   assert.deepEqual(headOf(p),['Game as it stands','D.C. 2–2','JC 2–2','DJS 2–2','Thad. Thaddeus 2–2','The pool most picked']);assert(table.querySelector('thead').children[0].children.every(th=>th.tag==='th'&&th.scope==='col'))
+  assert.equal(table.querySelector('thead').children[0].children[5].className,'pk-col pk-last is-pool')
   const thad=table.querySelector('thead').children[0].children[4];assert.deepEqual([thad.children[0].className,thad.children[0].getAttribute('aria-hidden'),thad.children[1].className],['sc-plate','true','pc-sr'],'a shortened name is read out whole')
   assert.deepEqual(bodyOf(p),[['On now · 3rd 9:12 (live)'],
     ['HOU at IND, 14 to 10, being played, 3rd 9:12','','IND:behind (behind now)','HOU:ahead (ahead now)','IND:behind (behind now)','IND:behind (behind now)','IND 60%'],

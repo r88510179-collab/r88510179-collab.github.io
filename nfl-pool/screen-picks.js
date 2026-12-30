@@ -187,7 +187,7 @@ function boot(){
       // The head: what the records are made of, then each of the four on a plate with its record, then the pool or the entry.
       const heads=[{key:'~game'},...plan.cols.map(c=>({key:'n'+c.name,c})),...(plan.last?[{key:'~'+plan.last.kind,last:plan.last}]:[])]
       keyed(head,heads,h=>h.key,h=>{
-        const th=el('th',h.c?'pk-col':h.last?'pk-col pk-last':'pk-corner');th.scope='col'
+        const th=el('th',h.c?'pk-col':h.last?'pk-col pk-last'+(h.last.kind==='pool'?' is-pool':''):'pk-corner');th.scope='col'
         if(h.c)th.append(plate(h.c.short),el('span','pc-sr'),el('small'))
         else if(h.last?.kind==='pool')th.append(el('b',null,'The pool'),el('small',null,'most picked'))
         else if(h.last)th.append(tag('1st','gold'),el('span','pc-sr'),el('b'),el('small'))

@@ -266,7 +266,7 @@
 .pk-corner small{color:var(--pc-ink-3);font-weight:500}
 .pk-col .sc-plate{height:22px;padding:0 6px;font-size:15px}
 .pk-col b{display:block;color:var(--pc-ink-3);font:700 11px/22px var(--pc-text);letter-spacing:.06em;text-transform:uppercase}
-.pk-col.pk-last small{font-size:11px;font-weight:500;color:var(--pc-ink-3)}
+.pk-col.is-pool small{color:var(--pc-ink-3);font-size:11px;font-weight:500}
 /* The chosen entry's column on Compare: its number; when it is first in the pool, the gold tag, a gold rule and gold figures. */
 .pk-col.is-gold{border-top:2px solid currentColor}
 .pk-col.is-gold :is(b,small){color:inherit;font-weight:700}
