@@ -2,7 +2,7 @@
 // of its screens, This week's sheet: what the organizer published and when. The other screens under More have modules of
 // their own. Pure functions first; the page part writes in place and only while its screen is on.
 import {el,set,show,keyed,rowFact,screen} from './parts.js?v=1'
-import {seasonLead,dayWords} from './scene.js?v=1'
+import {seasonLead,dayWords,listed} from './scene.js?v=1'
 import {whatIfSub} from './screen-standings.js?v=1'
 
 const NUMBERS=['no','one','two','three','four','five','six','seven','eight','nine']
@@ -28,6 +28,33 @@ export function sheetFacts(scene){
 // What a game is doing, in a word or two, for the sheet's list.
 export const gameWord=g=>g.state==='live'?'On now':g.state==='soon'?g.when||'To come':g.state==='final'?'Final':g.state==='tie'?'Final, tied':g.word
 
+// ---- What was corrected. The engine answers poolcenter:corrections with who, which games, the tiebreak guess and when
+// (weekly-app.js: nothing else of a record ever leaves it). These turn one answer into a sentence; they add no fact.
+// "The organizer corrected DJS on Dec 3, 9:40 AM: JAX is now TEN."
+const pickWord=team=>team||'no pick'
+export function correctionChanges(c){
+  const parts=(c?.changes||[]).map(x=>x.from&&x.to?x.from+' is now '+x.to:x.to?'no pick in '+x.away+' at '+x.home+' is now '+x.to:pickWord(x.from)+' in '+x.away+' at '+x.home+' is now no pick')
+  const t=c?.tiebreak
+  if(t)parts.push(t.from==null?'the tiebreak guess, blank before, is now '+t.to:t.to==null?'tiebreak guess '+t.from+' is now blank':'tiebreak guess '+t.from+' is now '+t.to)
+  return parts
+}
+export function correctionLine(c,{timeZone}={}){
+  const parts=correctionChanges(c),when=dayWords(c?.at,{time:true,timeZone})
+  if(!c||typeof c.who!=='string'||!parts.length||!when)return''
+  return'The organizer corrected '+c.who+' on '+when+': '+listed(parts)+'.'
+}
+// The one quiet line under Your four and under Picks: the newest correction of one of the four, and how many more there
+// are. '' when none of the four was corrected, which is nearly always.
+export function fourCorrection(snapshot,options){
+  const mine=snapshot?.ready===true&&Array.isArray(snapshot.corrections)?snapshot.corrections.filter(c=>c?.mine===true&&correctionLine(c,options)):[]
+  if(!mine.length)return''
+  const more=mine.length-1
+  return correctionLine(mine[0],options)+(more?' Your four have '+more+' more correction'+(more===1?'':'s')+' this week.':'')
+}
+// The ids of the slots that line goes into, on Home, Standings and Picks (Picks' is filled when its screen has one).
+export const CORRECTION_SLOTS=['homeFourNote','standFourNote','picksFourNote']
+export const askCorrections=()=>{const detail={contest:'pickem',snapshot:null};document.dispatchEvent(new CustomEvent('poolcenter:corrections',{detail}));return detail.snapshot}
+
 function boot(){
   const $=id=>document.getElementById(id),row=name=>document.querySelector('[data-row="'+name+'"]')
   if(!$('moreAbout'))return
@@ -51,6 +78,24 @@ function boot(){
       set(tr.children[0],g.index+1);set(tr.children[1],g.away+' at '+g.home+(g.tiebreak?' · tiebreak game':''));set(tr.children[2],gameWord(g))
     })
     show($('sheetTable'),!!scene)
+    // What was corrected: every correction of this week, newest first. Hidden until the engine can answer for the week.
+    const snap=scene?askCorrections():null,list=snap?.ready===true?snap.corrections.map(c=>({key:c.who+'|'+c.at,line:correctionLine(c)})).filter(x=>x.line):null,box=$('sheetCorrections')
+    if(box){
+      show(box,!!list)
+      set($('sheetCorrectionsFact'),list?.length?list.length+(list.length===1?' correction':' corrections'):'')
+      show($('sheetCorrectionsNone'),!!list&&!list.length)
+      keyed($('sheetCorrectionsList'),list||[],(x,i)=>i+'|'+x.key,()=>el('li'),(li,x)=>set(li,x.line))
+    }
+  })
+  // One quiet line where the four are listed, only when one of them was corrected, with the way to the sheet.
+  screen(['home','standings','picks'],scene=>{
+    const line=scene?fourCorrection(askCorrections()):''
+    for(const id of CORRECTION_SLOTS){
+      const slot=$(id);if(!slot)continue
+      if(line&&!slot.firstElementChild){const a=el('a',null,'This week\u2019s sheet');a.href='./?view=sheet';a.dataset.viewTarget='sheet';slot.append(el('span'),a)}
+      if(slot.firstElementChild)set(slot.firstElementChild,line?line+' ':'')
+      show(slot,!!line)
+    }
   })
 }
 if(typeof document!=='undefined'&&typeof document.getElementById==='function')boot()

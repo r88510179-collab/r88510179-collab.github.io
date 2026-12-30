@@ -3068,3 +3068,69 @@ console.log('weekly V1.3 mobile UX regressions passed: the Picks snapshot is the
   console.log('weekly full-field hand-over passed: states, holds, anonymous labels, a lost or failed feed, unverified rulings and a week without its field');
 }
 console.log('Week 9 full-field elimination, outage, tiebreak and field-insights snapshot regressions passed');
+
+// What was corrected (poolcenter:corrections): the engine reads six fields of a recorded correction and answers who (one of
+// the four by name, anybody else by the field number the page shows), which games went from which team to which, the
+// tiebreak guess before and after, and when. Nothing else of a record leaves the engine, a record that is not well formed is
+// never shown, and an entry whose records do not lead to the picks published now has none of them shown.
+{
+  const games=[{away:'DEN',home:'KC',awayNumber:1,homeNumber:2,date:'2026-09-27'},{away:'JAX',home:'TEN',awayNumber:3,homeNumber:4,date:'2026-09-27'}];
+  const base=(fieldEntries,organizerCorrections,participants=[{id:'dc',displayName:'D.C.',pickNumbers:[1,3],tiebreak:41},{id:'djs',displayName:'DJS',pickNumbers:[2,4],tiebreak:44}])=>({schemaVersion:1,season:2026,week:3,tiebreakGameIndex:1,games,participants,
+    fullFieldReady:true,fullFieldValidationVersion:3,fieldEntries,competitionSize:participants.length+fieldEntries.length,fullFieldEntryCount:fieldEntries.length,...(organizerCorrections===undefined?{}:{organizerCorrections})});
+  const field=[{id:'field-0001',pickNumbers:[1,4],tiebreak:44},{id:'field-0002',pickNumbers:[0,3],tiebreak:null},{id:'field-0003',pickNumbers:[2,3],tiebreak:30}];
+  const record=(o={})=>({version:1,entryId:'field-0001',sourceType:'organizer-email',noticeSubject:'Organizer email',sourceWeek:3,priorRevision:1,
+    priorPickNumbers:[1,3],correctedPickNumbers:[1,4],priorTiebreak:41,correctedTiebreak:44,recordedAt:'2026-09-24T13:40:00.000Z',...o});
+  const ask=async(corrections,o={})=>{const v=await view({weekConfig:base(o.field||field,corrections,o.participants),...(o.view||{})});await flush();const detail={contest:'pickem',snapshot:null};v.doc.dispatchEvent({type:'poolcenter:corrections',detail});return{v,snap:detail.snapshot}};
+
+  let {v,snap}=await ask(undefined);
+  assert.deepEqual(snap,{ready:true,contest:'pickem',season:2026,week:3,corrections:[]},'a week nobody corrected');
+  {const other={contest:'survivor',snapshot:null};v.doc.dispatchEvent({type:'poolcenter:corrections',detail:other});assert.equal(other.snapshot,null,'only Pick\u2019em is answered')}
+  ;({snap}=await ask([record()]));
+  assert.deepEqual(snap.corrections,[{who:'field-0001',mine:false,at:'2026-09-24T13:40:00.000Z',changes:[{index:1,away:'JAX',home:'TEN',from:'JAX',to:'TEN'}],tiebreak:{from:41,to:44}}],'one record: who, the game, the guess and the time, and no other key');
+
+  // Several corrections of one entry, a no-pick kept as 0, a guess that was blank: newest first, each step in its own words.
+  ;({snap}=await ask([record({entryId:'field-0002',priorPickNumbers:[0,4],correctedPickNumbers:[0,3],priorTiebreak:null,correctedTiebreak:20,recordedAt:'2026-09-24T12:00:00.000Z'}),
+    record(),record({entryId:'field-0002',priorPickNumbers:[0,3],correctedPickNumbers:[0,3],priorTiebreak:20,correctedTiebreak:null,recordedAt:'2026-09-25T09:00:00+00:00'})]));
+  assert.deepEqual(snap.corrections.map(c=>[c.who,c.at,c.changes.map(x=>x.from+'>'+x.to).join(),c.tiebreak&&c.tiebreak.from+'>'+c.tiebreak.to]),
+    [['field-0002','2026-09-25T09:00:00.000Z','','20>null'],['field-0001','2026-09-24T13:40:00.000Z','JAX>TEN','41>44'],['field-0002','2026-09-24T12:00:00.000Z','TEN>JAX','null>20']]);
+
+  // One of the four, by name; a pick that was missing reads as no pick (null), never as a number.
+  ;({snap}=await ask([record({entryId:'djs',priorPickNumbers:[null,4],correctedPickNumbers:[2,4],priorTiebreak:44,correctedTiebreak:44})]));
+  assert.deepEqual(snap.corrections,[{who:'DJS',mine:true,at:'2026-09-24T13:40:00.000Z',changes:[{index:0,away:'DEN',home:'KC',from:null,to:'KC'}],tiebreak:null}]);
+
+  // An entry outside the pattern the page shows is "Entry N", as on the board: its stored id never leaves.
+  ;({snap}=await ask([record({entryId:'Jordan P <jp@example.com>'})],{field:[{id:'Jordan P <jp@example.com>',pickNumbers:[1,4],tiebreak:44},...field.slice(1)]}));
+  assert.equal(snap.corrections[0].who,'Entry 1');assert(!JSON.stringify(snap).includes('Jordan'),'a stored id that is not a field number is never shown');
+
+  // Hostile and malformed records: nothing of their text reaches the answer, and nothing is shown raw.
+  const POISON='<img src=x onerror=alert(1)> Re: Jordan P picks jp@example.com week3-final.xlsx';
+  const hostile=[
+    record({noticeSubject:POISON,sourceType:POISON,sourceWeek:POISON,notice:POISON,note:POISON,filename:POISON,email:POISON,displayName:POISON}),
+    record({entryId:POISON}),record({entryId:'field-9999'}),record({entryId:17}),record({entryId:['field-0003']}),POISON,null,[record()],
+    record({entryId:'field-0003',priorPickNumbers:[1,POISON],correctedPickNumbers:[2,3],priorTiebreak:30,correctedTiebreak:30}),
+    record({entryId:'field-0003',priorPickNumbers:[1,3],correctedPickNumbers:[2,3],priorTiebreak:POISON,correctedTiebreak:30})];
+  ;({snap}=await ask(hostile));
+  assert.deepEqual(snap.corrections,[{who:'field-0001',mine:false,at:'2026-09-24T13:40:00.000Z',changes:[{index:1,away:'JAX',home:'TEN',from:'JAX',to:'TEN'}],tiebreak:{from:41,to:44}}],'only the well formed record, and only its six facts');
+  for(const word of ['onerror','Jordan','example.com','xlsx','organizer-email','Organizer email','9999'])assert(!JSON.stringify(snap).includes(word),`"${word}" never leaves the engine`);
+
+  // Each of these alone makes its entry's corrections unusable: none is shown, and never the record itself.
+  const bad={
+    'a pick number of another game':record({priorPickNumbers:[3,3]}),'an unknown pick number':record({priorPickNumbers:[1,9]}),'too few picks':record({priorPickNumbers:[1]}),'too many picks':record({correctedPickNumbers:[1,4,4]}),
+    'picks that are not a list':record({priorPickNumbers:'1,3'}),'a missing pick outside the four':record({priorPickNumbers:[null,3]}),'a guess below zero':record({priorTiebreak:-1}),'a guess that is not whole':record({priorTiebreak:41.5}),
+    'a guess as text':record({priorTiebreak:'41'}),'a guess over 999':record({priorTiebreak:1000}),'no prior guess at all':(()=>{const r=record();delete r.priorTiebreak;return r})(),
+    'a time that is not one':record({recordedAt:'yesterday'}),'a time as a number':record({recordedAt:1790000000000}),'a date without a time':record({recordedAt:'2026-09-24'}),'no time':record({recordedAt:null}),
+    'nothing changed':record({priorPickNumbers:[1,4],priorTiebreak:44}),'a result that is not what is published':record({correctedPickNumbers:[2,4]}),'a guess that is not what is published':record({correctedTiebreak:40})};
+  for(const [label,r] of Object.entries(bad)){({snap}=await ask([r]));assert.deepEqual(snap.corrections,[],label)}
+  // Records of one entry that do not follow from each other, or run backwards in time, or stand beside a broken one.
+  ;({snap}=await ask([record({priorPickNumbers:[2,3],correctedPickNumbers:[2,4],priorTiebreak:41,correctedTiebreak:41,recordedAt:'2026-09-24T10:00:00.000Z'}),record()]));
+  assert.deepEqual(snap.corrections,[],'a chain with a gap');
+  ;({snap}=await ask([record({priorPickNumbers:[2,3],correctedPickNumbers:[1,3],priorTiebreak:41,correctedTiebreak:41,recordedAt:'2026-09-26T10:00:00.000Z'}),record()]));
+  assert.deepEqual(snap.corrections,[],'a later record with an earlier time');
+  ;({snap}=await ask([record({recordedAt:POISON}),record()]));
+  assert.deepEqual(snap.corrections,[],'one broken record of an entry hides that entry\u2019s corrections');
+  ;({snap}=await ask('not a list'));assert.deepEqual(snap.corrections,[]);
+  // A week published without its field shows no field number anywhere, so a field entry's correction is not shown either.
+  {const small=base(field,[record()]);delete small.fieldEntries;delete small.competitionSize;delete small.fullFieldEntryCount;small.fullFieldReady=false;
+    const w=await view({weekConfig:small});await flush();const detail={contest:'pickem',snapshot:null};w.doc.dispatchEvent({type:'poolcenter:corrections',detail});assert.deepEqual(detail.snapshot.corrections,[])}
+  console.log('What was corrected passed: six fields in, who, games, guess and time out; hostile, malformed and unreconciled records never shown');
+}

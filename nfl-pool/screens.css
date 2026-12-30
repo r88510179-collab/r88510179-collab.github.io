@@ -211,6 +211,15 @@
 
 /* ==== This week's sheet ==== */
 /* Builder C: this screen's rules go here, under this line and above the next section. Keep the lines around it as they are. */
+/* A part of a screen with a heading of its own: the same heavy rule as a section, inside one. */
+.sc-part{margin:22px 0;border-top:3px solid var(--pc-rule)}
+.sc-part[hidden]{display:none}
+/* Sentences one under the other, a hairline between them: what was corrected, the rulings, the release list. */
+.sc-lines{margin:0 0 6px;padding:0;border-top:1px solid var(--pc-hair);list-style:none}
+.sc-lines>li{padding:11px 0;border-bottom:1px solid var(--pc-hair);font-size:14px;line-height:1.45;overflow-wrap:anywhere}
+.sc-lines:empty{display:none}
+/* The quiet line under Your four when the organizer corrected one of them: the sentence, then the way to the sheet. */
+.sc-note>a{display:inline-flex;align-items:center;min-height:44px;margin:-10px 0;color:var(--pc-ink);text-underline-offset:3px}
 
 /* ==== How it works, and the tour (screen-how.js) ==== */
 /* Builder C: this screen's rules go here, under this line and above the next section. Keep the lines around it as they are. */

@@ -256,7 +256,7 @@ body[data-survivor-archived="true"] #svFeed{display:none!important}
         <p class="sc-lede">What the organizer published for this week. Everybody outside your four is a number here, never a name.</p>
         <p class="sc-lede" id="sheetWait">The sheet appears here once the week is on screen.</p>
         <dl class="sc-facts" id="sheetFacts"></dl>
-        <div id="sheetCorrections"></div>
+        <section class="sc-part" id="sheetCorrections" aria-labelledby="sheetCorrectionsTitle" hidden><div class="sc-sec-head"><h2 id="sheetCorrectionsTitle">What was corrected</h2><span class="sc-fact" id="sheetCorrectionsFact"></span></div><p class="sc-lede" id="sheetCorrectionsNone" hidden>No corrections this week.</p><ul class="sc-lines" id="sheetCorrectionsList"></ul></section>
         <table class="sc-table" id="sheetTable" hidden><caption class="pc-sr">The games on this week’s sheet</caption><thead><tr><th scope="col" class="pc-sr">Number</th><th scope="col">Game</th><th scope="col">Now</th></tr></thead><tbody id="sheetGames"></tbody></table>
       </section>
     </section>

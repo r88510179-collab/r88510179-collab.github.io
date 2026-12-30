@@ -894,6 +894,48 @@ function rulesSnapshot(){
   if(switching)return{ready:false,reason:'Another week is loading. The rules and rulings follow once it is on screen.'};
   return{ready:true,contest:'pickem',week:PUB.week,model:LAST_RULES};
 }
+// What was corrected (screen-more.js): the organizer's recorded corrections of the week on screen, asked for with a
+// poolcenter:corrections event. Six fields of a record are read (entryId, priorPickNumbers, correctedPickNumbers,
+// priorTiebreak, correctedTiebreak, recordedAt) and nothing of them leaves as it came: who is one of the four's names or
+// the field number the page already shows, a pick is its team, the time is parsed and written again. No subject, source,
+// notice or other text of a record is ever read. An entry's records are answered only when every one of them is well formed
+// and they lead, one from the other, to the picks published now; otherwise none of that entry's are, and nothing is shown raw.
+// A presentation read: nothing is graded, ranked or fetched for it.
+const CORRECTION_TIME=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}:\d{2})$/;
+function correctionsSnapshot(){
+  if(!CFG||!PUB)return{ready:false,reason:"Pick'em picks have not loaded yet."};
+  if(switching)return{ready:false,reason:'Another week is loading. The corrections follow once it is on screen.'};
+  const base={ready:true,contest:'pickem',season:PUB.season,week:PUB.week},list=CFG.organizerCorrections;
+  if(!Array.isArray(list)||!list.length)return{...base,corrections:[]};
+  const known=new Map(),n=M.length,own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
+  P.forEach((p,i)=>{const id=CFG.participants[i]?.id;if(typeof id==='string'&&id&&!known.has(id))known.set(id,{who:p.name,mine:true,now:p})});
+  if(fieldAvailable())F.forEach((p,i)=>{if(!known.has(p.id))known.set(p.id,{who:/^field-[0-9]{3,6}$/.test(p.id)?p.id:'Entry '+(i+1),mine:false,now:p})});
+  const guess=x=>x===null||(Number.isSafeInteger(x)&&x>=0&&x<=999);
+  const picks=(x,mine)=>Array.isArray(x)&&x.length===n&&x.every((v,i)=>v===0||(mine&&v===null)||v===CFG.games[i].awayNumber||v===CFG.games[i].homeNumber);
+  const same=(a,b)=>a.length===b.length&&a.every((v,i)=>(v||null)===(b[i]||null));
+  const team=(v,i)=>v===CFG.games[i].awayNumber?M[i][0]:v===CFG.games[i].homeNumber?M[i][1]:null;
+  const chains=new Map();
+  list.forEach((r,order)=>{
+    if(!r||typeof r!=='object'||Array.isArray(r)||!own(r,'entryId')||typeof r.entryId!=='string')return;
+    const entry=known.get(r.entryId);if(!entry)return;
+    const chain=chains.get(entry)||{entry,records:[],bad:false};chains.set(entry,chain);
+    const ms=typeof r.recordedAt==='string'&&CORRECTION_TIME.test(r.recordedAt)?Date.parse(r.recordedAt):NaN;
+    if(!Number.isFinite(ms)||!picks(r.priorPickNumbers,entry.mine)||!picks(r.correctedPickNumbers,entry.mine)||!own(r,'priorTiebreak')||!own(r,'correctedTiebreak')||!guess(r.priorTiebreak)||!guess(r.correctedTiebreak)
+      ||(same(r.priorPickNumbers,r.correctedPickNumbers)&&r.priorTiebreak===r.correctedTiebreak)){chain.bad=true;return}
+    chain.records.push({order,ms,from:r.priorPickNumbers,to:r.correctedPickNumbers,tbFrom:r.priorTiebreak,tbTo:r.correctedTiebreak});
+  });
+  const out=[];
+  for(const {entry,records,bad} of chains.values()){
+    const last=records.at(-1);
+    if(bad||!last||!same(last.to,entry.now.pickNumbers)||last.tbTo!==entry.now.mnf||records.some((r,i)=>i&&(!same(r.from,records[i-1].to)||r.tbFrom!==records[i-1].tbTo||r.ms<records[i-1].ms)))continue;
+    for(const r of records)out.push({order:r.order,ms:r.ms,who:entry.who,mine:entry.mine,at:new Date(r.ms).toISOString(),
+      changes:r.from.map((v,i)=>(v||null)===(r.to[i]||null)?null:{index:i,away:M[i][0],home:M[i][1],from:team(v,i),to:team(r.to[i],i)}).filter(Boolean),
+      tiebreak:r.tbFrom===r.tbTo?null:{from:r.tbFrom,to:r.tbTo}});
+  }
+  out.sort((a,b)=>b.ms-a.ms||b.order-a.order);
+  return{...base,corrections:out.map(({order,ms,...x})=>x)};
+}
+document.addEventListener('poolcenter:corrections',event=>{if(event?.detail?.contest==='pickem')event.detail.snapshot=correctionsSnapshot()});
 document.addEventListener('poolcenter:picks',event=>{if(event?.detail?.contest==='pickem')event.detail.snapshot=picksSnapshot()});
 // The status line (scene.js) asks whether a chosen week could not be opened: its season and week, nothing else.
 document.addEventListener('poolcenter:page',event=>{if(event?.detail)event.detail.page={switchError:SWITCH_ERROR?{season:SWITCH_ERROR.season,week:SWITCH_ERROR.week}:null}});
