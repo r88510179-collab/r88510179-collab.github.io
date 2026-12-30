@@ -10,7 +10,7 @@ import {readFileSync} from 'node:fs';
 import {STORAGE_KEY,CHOICES,THEME_COLORS,normalizeChoice,readChoice,writeChoice,resolvedTheme,applyChoice,boot as bootTheme} from './theme.js';
 import {NO_WEEKS,pageStatus,boot as bootStatus,markScrollRegions} from './app-status.js';
 import {LOOKS} from './share-render.js';
-import {CROWD,FRAME,TOUR,STEPS,CHECK} from './field-track.js';
+import {CROWD,FRAME,TOUR,STEPS,CHECK,PLATE,SHORT,plateWidth} from './field-track.js';
 
 const failures=[];
 const check=async(name,fn)=>{try{await fn()}catch(error){failures.push(`${name}: [${error?.code||error?.name}] ${error?.message||error}`)}};
@@ -487,7 +487,27 @@ await check('the page keeps still while the week loads and when the first leader
   assert.equal(/999px|border-radius:\s*(?:[4-9]|[1-9]\d)px|border-radius:50%|blur\(|text-shadow|radial-gradient/.test(board),false);
   for(const selector of ['.rt-open,.rt-more','#overallLead button','#overallField .ff-row'])assert.match(rule(selector),/min-height:44px/,selector);assert.equal(px('.rt-lane','height'),44);
   // The track cuts what leaves a lane (a long place never widens the page), so the focus ring of a lane and of a pile is drawn inside it.
-  has('.rt-lanes{overflow:hidden}');has('#overallField :is(.rt-lane,.rt-col):focus-visible{outline-offset:-2px!important}');assert.equal([...board.matchAll(/overflow:hidden/g)].length,4,'the lanes, a long name on a plate, the axis line and a line of the score line: nothing else is cut');
+  has('.rt-lanes{overflow:hidden}');has('#overallField :is(.rt-lane,.rt-col):focus-visible{outline-offset:-2px!important}');assert.equal([...board.matchAll(/overflow:hidden/g)].length,5,'the lanes, a long name on a plate, the axis line, a line of the score line and a long name in a line of a game card: nothing else is cut');
+  // A plate: the sheet and the script hold the same size, padding and most width, for the full race and for Home. The most is
+  // eight of the widest letter of the face (W: .512 of the size, and .04 between letters) with the padding and 2px to spare,
+  // so a name of up to eight letters is never cut ("Thaddeus" lacked 2px of 76 and 4px of 64).
+  for(const [selector,p] of [['.rt-tag>b',PLATE[0]],['.rt-mini .rt-tag>b',PLATE[1]]]){
+    const m=/(?:^|;)max-width:(\d+)px;[^}]*padding:\d+px (\d+)px \d+px;(?:[^}]*font:400 (\d+)px\/1 |font-size:(\d+)px)/.exec(rule(selector));assert(m,selector);
+    assert.deepEqual({size:Number(m[3]??m[4]),pad:2*Number(m[2]),most:Number(m[1])},p,selector);assert(Math.ceil(p.pad+8*(512+40)*p.size/1000)+2<=p.most&&p.most<Math.ceil(p.pad+9*(512+40)*p.size/1000),selector+': eight of the widest letter, and not nine');
+  }
+  assert.match(rule('.rt-tag>b'),/letter-spacing:\.04em;text-transform:uppercase$/);assert.deepEqual([plateWidth('Thaddeus'),plateWidth('Thaddeus',true),plateWidth('WWWWWWWW'),plateWidth('WWWWWWWW',true)],[80,70,105,92]);
+  assert.doesNotMatch(track,/\bEDGE\b/,'no plate is held on the track by a width that is not its own');assert.match(track,/\n      r\.spot\.style\.left='clamp\('\+wide\/2\+'px,'\+share\(x\)\+',calc\(100% - '\+wide\/2\+'px\)\)'\n/);
+  // The head is one line at every width: the title is never broken or narrowed, the state is one or two words, and on the
+  // narrowest phones the parts stand closer. What may take a second line inside the same height is the count of entries or,
+  // on Home, the words of the control: two lines of either are lower than the head (32px, and 44px on Home).
+  has('.rt-head :is(h2,h3){flex:none;white-space:nowrap}');has('.rt-size{line-height:1.25;text-align:right}');has('.rt-mini .rt-open{line-height:1.25}');has('@media(max-width:374px){.rt-head{gap:6px}.rt-mini .rt-open{padding:0 10px}}');
+  assert(2*12*1.25<=px('.rt-head','min-height')&&2*12*1.25<=px('.rt-mini .rt-head','min-height'));assert.match(rule('.ff-state,.rt-state'),/^flex:none;[^}]*white-space:nowrap$/);
+  // When the scores were last checked is never cut: it may take two lines, which are lower than the score line.
+  has('.rt-check{white-space:normal}');assert(board.indexOf('\n.rt-check{white-space:normal}\n')>board.indexOf('\n.rt-check,.rt-play,.rt-play>span{'),'after the rule it changes');assert(2*12.5*1.3<=px('.rt-news','height'));assert.match(rule('.rt-told'),/;font-size:12\.5px;line-height:1\.3$/);
+  // A game card is as tall at every score of its game: a line of it is one line whatever it says, the two sides never
+  // narrower than their words, and only a name too long for the room between them is cut. A row's record is never broken.
+  assert.match(rule('.rt-if p'),/^position:relative;display:grid;grid-template-columns:minmax\(max-content,1fr\) minmax\(0,auto\) minmax\(max-content,1fr\);gap:8px;/);has('.rt-if p>:is(span,b):not(.pc-sr){white-space:nowrap}');has('.rt-if p>b{min-width:0;overflow:hidden;text-overflow:ellipsis}');
+  has('#overallField .ff-row>span{white-space:nowrap}');
 });
 await check('the tour moves the scene by a transform inside the picture’s own box and sets its words over the foot of that box: no height changes, a stop is sharp, nothing of it is seen where motion is not welcome, and the sheet keeps the sizes the script counts on',()=>{
   const board=readFileSync(new URL('./field-board.css',import.meta.url),'utf8'),track=readFileSync(new URL('./field-track.js',import.meta.url),'utf8'),has=text=>assert.ok(board.includes(`\n${text}\n`),text);
@@ -533,6 +553,13 @@ await check('the tour moves the scene by a transform inside the picture’s own 
   const wide='.rt-stop[data-kind="wide"]';assert.equal(tall('.rt-stop','.rt-stop>b','.rt-stop>strong','.rt-stop>span',2),154);assert(154<=FRAME[0].cap);assert.equal(tall(wide,wide+'>b',wide+'>strong',wide+'>span',2),117);assert(117<=FRAME[0].low);
   has('@media(max-width:400px){.rt-stop>strong{font-size:46px;line-height:46px}.rt-stop>span{font-size:15px;line-height:20px}}');assert(20+28+46+4+3*20<=FRAME[0].cap);
   assert.equal(tall('.rt-mini .rt-stop','.rt-mini .rt-stop>b','.rt-mini .rt-stop>strong','.rt-mini .rt-stop>span',2),99);assert(99<=FRAME[1].cap);assert.match(rule('.rt-mini .rt-stop'),/;background:var\(--pc-bg,Canvas\)$/,'Home\'s words stand on the page, as its picture does');
+  // Where the foot of the picture is out of sight the words stand that much higher, by a position inside the picture's box, and
+  // where the camera would have too little room they are set as small as on the whole race: three lines of the short line
+  // then fit the room the script gives them (SHORT), and on the whole race two lines fit the least it gives.
+  has('.rt-plot>.rt-stop{bottom:var(--rt-lift,0px)}');assert.match(track,/\['--rt-lift',\(shot\.lift\|\|0\)\+'px'\]/);
+  const snug='.rt-stop[data-kind="snug"]';assert.equal(tall(snug,snug+'>b',snug+'>strong',snug+'>span',3),137);assert(137<=SHORT[0].snug);assert.deepEqual(SHORT,[{snug:138,over:119},{snug:0,over:117}]);
+  for(const part of ['','>b','>strong','>span'])assert.equal(rule(snug+part),rule(wide+part),'snug'+part+' is set as a stop on the whole race is');
+  assert(117<=SHORT[0].over&&SHORT[0].over===FRAME[0].low);assert.equal(pads('.rt-mini .rt-stop')+line('.rt-mini .rt-stop>b')+line('.rt-mini '+wide+'>strong')+gap('.rt-mini .rt-stop>span')+2*line('.rt-mini '+wide+'>span'),117);
   // Large enough to read from across a table: the fact is set in the display face at 56px (46 on a narrow phone, 42 where the
   // camera stays on the whole race, 34 on Home), and nothing is under the sheet's floor of 11px.
   assert.match(rule('.rt-stop>strong'),/^display:block;font:400 56px\/56px var\(--pc-display,inherit\);/);assert.match(rule(wide+'>strong'),/^font-size:42px;/);assert.match(rule('.rt-mini .rt-stop>strong'),/^font-size:34px;/);

@@ -28,12 +28,25 @@ body[data-pool-state="loading"]:not([data-view="survivor"]) #overallLead[hidden]
 .rt-head{display:flex;align-items:center;gap:10px;min-height:32px}
 .rt-head :is(h2,h3){margin:0;font:400 28px/1 var(--pc-display,inherit);letter-spacing:.015em;text-transform:uppercase}
 .rt-size{margin-left:auto;color:var(--pc-ink-3,GrayText);font-size:12px}
+/* The head is one line at every width, in every state of the week. The title is never broken or narrowed; the state beside it
+   is one or two words (field-track.js), never the reason for a hold, which is a sentence and stands under the picture. On the
+   narrowest phones (under 375px) its parts stand closer and Home's control has less padding, so that with the widest state
+   that can be live there ("Delayed", "On hold") everything is on one line at 320px. With the two widest of all ("Not
+   started", "Provisional") the count of entries, or on Home the words of the control, take two lines inside the same height:
+   nothing is cut, nothing is taller and the page is never wider than the screen. */
+.rt-head :is(h2,h3){flex:none;white-space:nowrap}
+.rt-size{line-height:1.25;text-align:right}
+.rt-mini .rt-open{line-height:1.25}
+@media(max-width:374px){.rt-head{gap:6px}.rt-mini .rt-open{padding:0 10px}}
 /* The score line, over the picture: the game a score check changed (field-track.js), or when the scores were last checked; the
    control that pauses the motion; and along its foot the line that fills until the next check. It is 44px in every state of
    the week, so nothing under it ever moves. One game is its score over a few words; two are two lines. */
 .rt-news{position:relative;display:flex;align-items:center;gap:8px;height:44px;border-bottom:1px solid var(--pc-hair,GrayText)}
 .rt-told{flex:1 1 0;min-width:0;margin:0;color:var(--pc-ink-2,CanvasText);font-size:12.5px;line-height:1.3}
 .rt-check,.rt-play,.rt-play>span{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+/* When the scores were last checked is never cut. Where one line is too narrow for it (beside the control on a 320px phone)
+   it takes two, with "No change." whole on the second (field-track.js); two lines of it are 33px, inside the same 44px. */
+.rt-check{white-space:normal}
 .rt-line{color:var(--pc-ink-2,CanvasText);font:400 22px/22px var(--pc-display,inherit);letter-spacing:.03em;text-transform:uppercase}
 .rt-line>*{margin-right:.3em;font:inherit;text-decoration:none}
 .rt-line>:is(i,s){color:var(--pc-ink-3,GrayText)}
@@ -61,9 +74,12 @@ body[data-pool-state="loading"]:not([data-view="survivor"]) #overallLead[hidden]
 .rt-lanes,.rt-crowd{position:relative;background:linear-gradient(to right,var(--pc-hair,GrayText) 1px,transparent 1px) 0 0/calc(100%/var(--rt-n,6)) 100%}
 .rt-lane{position:relative;display:block;box-sizing:border-box;width:100%;height:44px;margin:0;padding:0;border:0;border-top:1px solid var(--pc-hair,GrayText);border-radius:0;background:none;color:inherit;font:inherit;letter-spacing:normal;text-transform:none;cursor:pointer}
 .rt-spot{position:absolute;top:0;bottom:0;width:0}
-/* The plate is an entry's name, centred on its column; where it stands in words sits beside it, on the side with room. */
+/* The plate is an entry's name, centred on its column; where it stands in words sits beside it, on the side with room.
+   A name of up to eight letters is shown whole, whatever the letters: 106px is eight of the widest (W) at this size with the
+   padding, and on Home 92px. A longer name ends in an ellipsis. field-track.js counts each plate's width from its letters
+   (plateWidth, which holds the same sizes) and holds the plate on the track by half of that, so its edge never cuts one. */
 .rt-tag{position:absolute;top:50%;left:0;transform:translate(-50%,-50%);white-space:nowrap}
-.rt-tag>b{display:block;max-width:76px;overflow:hidden;text-overflow:ellipsis;padding:3px 7px 4px;background:var(--pc-ink,CanvasText);color:var(--pc-surface,Canvas);font:400 20px/1 var(--pc-display,inherit);letter-spacing:.04em;text-transform:uppercase}
+.rt-tag>b{display:block;max-width:106px;overflow:hidden;text-overflow:ellipsis;padding:3px 7px 4px;background:var(--pc-ink,CanvasText);color:var(--pc-surface,Canvas);font:400 20px/1 var(--pc-display,inherit);letter-spacing:.04em;text-transform:uppercase}
 .rt-tag>span{position:absolute;top:50%;left:calc(100% + 7px);transform:translateY(-50%);color:var(--pc-ink-2,CanvasText);font-size:13px}
 .is-flip .rt-tag>span{left:auto;right:calc(100% + 7px)}
 /* Up or down since the last scores, in places: under the place, on its side of the plate, so no place is ever cut for it. */
@@ -160,6 +176,16 @@ body[data-pool-state="loading"]:not([data-view="survivor"]) #overallLead[hidden]
 .rt-where{position:absolute;left:0;right:0;top:5px;height:4px;background:var(--pc-hair,GrayText)}
 .rt-where::after{content:"";position:absolute;right:0;top:-2px;width:3px;height:8px;background:var(--ff-gold)}
 .rt-where>span{position:absolute;top:0;bottom:0;background:var(--pc-ink-2,CanvasText)}
+/* Where the foot of the picture is out of sight (under the page's menu on a short phone), the words stand that much higher
+   (--rt-lift, which field-track.js reads from the page once before each stop), at the foot of what is in sight, and the camera
+   has the room over them. Where that room would be less than the box of the dots, the words of a stop the camera goes close
+   for are set as small as where it stays on the whole race ("snug": 138px with three lines of the short line), which
+   leaves the camera the rest. Only where they stand changes, by a position inside the picture's own box: no height does. */
+.rt-plot>.rt-stop{bottom:var(--rt-lift,0px)}
+.rt-stop[data-kind="snug"]{padding:11px 0 4px}
+.rt-stop[data-kind="snug"]>b{font:700 13px/16px var(--pc-text,system-ui);letter-spacing:.06em}
+.rt-stop[data-kind="snug"]>strong{font-size:42px;line-height:42px}
+.rt-stop[data-kind="snug"]>span{margin-top:2px;font-size:15px;line-height:20px}
 .rt-stop::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--pc-ink-2,CanvasText);transform:scaleX(0);transform-origin:0 50%}
 @media(prefers-reduced-motion:no-preference){.rt:is([data-tour="go"],[data-tour="hold"]) .rt-stop{opacity:1;pointer-events:auto;animation:rt-in .45s cubic-bezier(.2,.7,.2,1) .4s both}}
 @media(prefers-reduced-motion:no-preference){.rt[data-tour="hold"] .rt-stop::after{animation:rt-fill-a var(--rt-t,2.4s) linear both}}
@@ -178,7 +204,7 @@ body[data-pool-state="loading"]:not([data-view="survivor"]) #overallLead[hidden]
 .rt-mini .rt-plot{margin-top:0}
 .rt-mini .rt-finish{top:0}
 .rt-mini .rt-lane{height:26px;cursor:inherit}
-.rt-mini .rt-tag>b{max-width:64px;padding:2px 5px 3px;font-size:18px}
+.rt-mini .rt-tag>b{max-width:92px;padding:2px 5px 3px;font-size:18px}
 .rt-mini .rt-tag>span{font-size:12px}
 .rt-mini .rt-tag em,.rt-mini .is-flip .rt-tag em{position:static;margin-left:6px;font-size:12px}
 .rt-mini .rt-lane::before{opacity:.55}
@@ -221,10 +247,16 @@ body[data-pool-state="loading"]:not([data-view="survivor"]) #overallLead[hidden]
 .rt-need span,.rt-if-head{color:var(--pc-ink-3,GrayText);font:700 11px/1.4 var(--pc-text,system-ui);letter-spacing:.06em;text-transform:uppercase}
 .rt-need b{font-weight:800}
 /* What each result leaves them: the entries in the middle, under each team what its win would mean. The side an entry needs
-   is the heavier one, and the line above says who needs which team in words. */
+   is the heavier one, and the line above says who needs which team in words.
+   There is one row for each tracked entry, always (field-track.js), and a row is one line whatever it says: the two sides are
+   as wide as each other and never narrower than their words ("level on wins" is the longest, 84px), and the name between
+   them has the rest; one too long for that ends in an ellipsis. So a card is as tall at every score of its game, and
+   nothing under it moves when the lead changes. */
 .rt-if{margin-top:8px;border-top:1px solid var(--pc-hair,GrayText)}
-.rt-if p{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr) minmax(0,1fr);gap:8px;align-items:baseline;margin:0;padding:5px 0;border-bottom:1px solid var(--pc-hair,GrayText);font-size:13.5px}
+.rt-if p{position:relative;display:grid;grid-template-columns:minmax(max-content,1fr) minmax(0,auto) minmax(max-content,1fr);gap:8px;align-items:baseline;margin:0;padding:5px 0;border-bottom:1px solid var(--pc-hair,GrayText);font-size:13.5px}
 .rt-if p>b{font-weight:700;text-align:center}
+.rt-if p>:is(span,b):not(.pc-sr){white-space:nowrap}
+.rt-if p>b{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .rt-if p>span:nth-child(3){text-align:right}
 .rt-on-away>span:first-child,.rt-on-home>span:nth-child(3){font-weight:800}
 .rt-game-note{margin-top:6px;font-size:12.5px}
@@ -241,6 +273,8 @@ body[data-pool-state="loading"]:not([data-view="survivor"]) #overallLead[hidden]
    the page. With the rows left out the list itself is the anchor: its top stays put when the rows change places, and still
    moves, and is followed, when the race, the games or the count line above it grows. field-board.js holds a focused row in sight. */
 #overallField .ff-row{overflow-anchor:none}
+/* A row's record and distance ("11–2 · 2 behind") stay on one line, so a record is never broken at its dash. */
+#overallField .ff-row>span{white-space:nowrap}
 #overallField small{grid-column:1/-1;color:var(--pc-ink-2,CanvasText);font-size:13px}
 #overallField .ff-row[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--ff-focus);padding-inline:8px}
 #overallField :focus-visible,#overallLead :focus-visible{outline:3px solid var(--ff-focus);outline-offset:1px}

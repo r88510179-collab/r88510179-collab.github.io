@@ -2,7 +2,7 @@
 // What it draws, top to bottom: the strip that stays in sight (who is first, in one line, with a word for live or final); the
 // race (field-track.js) and the games that can still change it; then every entry as a list to search, filter and follow.
 // Every word and place comes from the model; this file only decides where each is put.
-import {raceTrack,raceMotion,raceGames,racePrint,leadLine,stateWords,tiesOf,placeWords,behindWords,entrySentence,outlookShort,ordinal} from './field-track.js?v=1'
+import {raceTrack,raceMotion,raceGames,racePrint,leadLine,stateWords,tiesOf,placeWords,behindWords,entrySentence,outlookShort,ordinal,unbroken} from './field-track.js?v=1'
 export function fieldBoard(pane,strip,group='My entries',home=null) {
   const doc=pane.ownerDocument
   const el=(tag,text,cls)=>{
@@ -42,8 +42,11 @@ export function fieldBoard(pane,strip,group='My entries',home=null) {
     else if(step==='pass'){hold(false);strip.setAttribute('data-pass','on')}
     else if(!step){hold(false);strip.setAttribute('data-pass','off')}
   }
+  // What can stand over either picture: the strip, which stays at the top of the screen, and the page's menu, which on a phone
+  // stays at its foot. The tour asks before each stop, so that its words are never set under one of them (field-track.js).
+  const covers=()=>[strip,doc.querySelector?.('.bottom-nav')]
   // Pressing a lane or a pile explains it under the race; pressing it again, or another, lets it go.
-  const track=raceTrack(doc,{motion,onstep,focus:next=>{chosen=chosen&&chosen.id===next.id&&chosen.col===next.col?null:next;draw()}})
+  const track=raceTrack(doc,{motion,onstep,covers,focus:next=>{chosen=chosen&&chosen.id===next.id&&chosen.col===next.col?null:next;draw()}})
   const games=el('section',null,'rt-games'),gamesTitle=el('h2'),gamesNote=el('p',null,'rt-games-note'),cards=el('div'),more=el('button',null,'rt-more')
   more.type='button';more.onclick=()=>{all=true;draw()}
   games.append(gamesTitle,gamesNote,cards,more)
@@ -52,7 +55,7 @@ export function fieldBoard(pane,strip,group='My entries',home=null) {
   pane.append(heading,controls,count,list)
   // Home has the same picture, smaller and all of a piece: it explains nothing itself and opens the full one.
   const go=el('button','Open the race','rt-open');go.type='button';go.setAttribute('data-view-target','standings')
-  const mini=home?raceTrack(doc,{compact:true,action:go,motion,onstep}):null
+  const mini=home?raceTrack(doc,{compact:true,action:go,motion,onstep,covers}):null
   if(home)home.append(mini.root)
   const update=(n,s)=>{if(n.textContent!==s)n.textContent=s}
   // Asked once for each state of the race: the same model with one game ended one way (weekly-field.js).
@@ -81,7 +84,8 @@ export function fieldBoard(pane,strip,group='My entries',home=null) {
       card.append(top,need)
       if(g.unpicked.length)card.append(el('p','No pick: '+g.unpicked.join(' · '),'rt-game-note'))
       if(g.lines.length){
-        // Set out under the two teams for the eye, and each row said once as a sentence for a screen reader.
+        // Set out under the two teams for the eye, and each row said once as a sentence for a screen reader. There is one row
+        // for each tracked entry at every score (field-track.js), so the card keeps its height while its game is played.
         const table=el('div',null,'rt-if'),row=(a,who,h,cls,text)=>{
           const r=el('p',null,cls),cells=[el('span',a),el('b',who),el('span',h)]
           for(const cell of cells)cell.setAttribute('aria-hidden','true')
@@ -142,7 +146,7 @@ export function fieldBoard(pane,strip,group='My entries',home=null) {
       // An entry with no place yet (nothing has counted, or it has no picks) is its name alone: no mark stands in for a place.
       update(node.children[0],(r.rank?ordinal(r.rank)+'  ':'')+r.name+(r.mine?' · '+group:'')+(on?' ★':''))
       update(node.children[1],r.picks?r.w+'–'+r.l+(r.back!=null?' · '+behindWords(r):''):'No picks')
-      update(node.children[2],on?entrySentence(r,model,ties):outlookShort(r))
+      update(node.children[2],unbroken(on?entrySentence(r,model,ties):outlookShort(r)))
       if(node!==cursor)list.insertBefore(node,cursor)
       cursor=node.nextSibling
     }
