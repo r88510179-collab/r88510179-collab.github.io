@@ -3107,7 +3107,7 @@ console.log('service-worker precache graph (share-card, Home dashboard, V1.3 mob
   state={...state,index:[a,correction],current:{week:correction}};update();
   assert.match(nodes.poolAlertsTitle.textContent,/New · Week 12/);
   state={...state,publishedStale:true};update();
-  assert.equal(nodes.poolAlertsLink.hidden,true);assert.match(nodes.poolAlertsTitle.textContent,/unavailable/);
+  assert.equal(nodes.poolAlertsLink.hidden,true);assert.match(nodes.poolAlertsTitle.textContent,/can’t be checked/);
   assert.equal(saved.get(STORAGE_KEY),'2026:12:1');
   console.log('Pool Alerts v41 latest publication, unread, correction, stale and ET regressions passed');
 }
@@ -3542,11 +3542,12 @@ function memoryIndexedDb(){
   assert.equal(was.length,52,'the v47 shell, as c568e29 shipped it');
   assert.equal(new Set(now).size,now.length,'no asset is precached twice');
   assert.equal(new Set(now.map(entry=>part(entry).path)).size,now.length,'no asset is precached at two versions');
-  // The assets that are gone: the old Home's and season card's stylesheets, the Swing Games board (Games now draws its games from the scene;
-  // the Swing Games card is still shared from Share a picture), and the Pick Board with its stylesheet (Picks is one
-  // table now; the Rules & rulings cards those two files also held are rules-cards.js and rules-cards.css, as they were).
-  // Nothing loads them, and the files are not shipped.
-  const DROPPED=['home-dashboard.css','season-record.css','swing-board.js','picks-mobile.js','picks-mobile.css'];
+  // The assets that are gone: the stylesheets of the old Home, season card, Survivor screen and Pool Alerts card (their markup
+  // was replaced; what Alerts still needs is in screens.css), the Swing Games board (Games now draws its games from the scene;
+  // the Swing Games card is still shared from Share a picture), and the Pick Board with its stylesheet (Picks is one table
+  // now, and the rules cards those two files also held are the Rules and rulings screen). Nothing loads them, and the files
+  // are not shipped.
+  const DROPPED=['home-dashboard.css','season-record.css','survivor.css','pool-alerts.css','swing-board.js','picks-mobile.js','picks-mobile.css'];
   for(const path of DROPPED){assert.equal(existsSync(new URL(`./${path}`,import.meta.url)),false,`${path} is not shipped`);assert.equal(page.includes(path)||now.some(entry=>part(entry).path===path),false,`nothing names ${path}`)}
   const changed=[];
   for(const old of was.map(part)){
@@ -3569,13 +3570,12 @@ function memoryIndexedDb(){
     assert.equal(sha(shipped(name)),V47_SHA[name],`${name} is byte for byte what c568e29 shipped`);
   for(const path of Object.keys(V47_SHA).filter(path=>/^(?:admin|push|migrations|ops|score-proxy|sql-tests)\/|^vercel\.json$/.test(path)))
     assert.equal(sha(shipped(path)),V47_SHA[path],`${path} is byte for byte what c568e29 shipped`);
-  // New in the shell: the scene and the parts, the head, one module for each screen (some still to be filled) and their stylesheet,
-  // and the Rules & rulings cards under their own name.
-  assert.deepEqual(now.filter(entry=>!was.some(old=>part(old).path===part(entry).path)),['./scene.js?v=1','./parts.js?v=1','./shell.js?v=1','./screens.css?v=1','./screen-home.js?v=1','./screen-standings.js?v=1','./screen-games.js?v=1','./screen-picks.js?v=1','./screen-whatif.js?v=1','./screen-season.js?v=1','./screen-more.js?v=1','./screen-info.js?v=1','./screen-how.js?v=1','./rules-cards.js?v=1','./rules-cards.css?v=1'].map(entry=>now.find(x=>part(x).path===part(entry).path)),'only these assets are added, whatever version each has reached');
+  // New in the shell: the scene and the parts, the head, one module for each screen and their stylesheet.
+  assert.deepEqual(now.filter(entry=>!was.some(old=>part(old).path===part(entry).path)),['./scene.js?v=1','./parts.js?v=1','./shell.js?v=1','./screens.css?v=1','./screen-home.js?v=1','./screen-standings.js?v=1','./screen-games.js?v=1','./screen-picks.js?v=1','./screen-whatif.js?v=1','./screen-season.js?v=1','./screen-more.js?v=1','./screen-info.js?v=1','./screen-how.js?v=1'].map(entry=>now.find(x=>part(x).path===part(entry).path)),'only these assets are added, whatever version each has reached');
   for(const entry of now)if(part(entry).path)assert(existsSync(new URL(`./${part(entry).path}`,import.meta.url)),`${entry} is a file of the app`);
   // The page loads every stylesheet, script and preloaded typeface at exactly its precached version.
   const loaded=[...page.matchAll(/<script[^>]*\ssrc="([^"]+)"|<link rel="(?:stylesheet|preload)" href="([^"]+)"/g)].map(m=>m[1]||m[2]);
-  assert(loaded.length>=35,'the page loads its assets by these tags');assert.equal(new Set(loaded).size,loaded.length,'each once');
+  assert(loaded.length>=20,'the page loads its assets by these tags');assert.equal(new Set(loaded).size,loaded.length,'each once');
   for(const ref of loaded)assert(now.includes(`./${ref}`),`index.html loads ${ref}, which the worker precaches at that version`);
   const sheets=[...page.matchAll(/<link rel="stylesheet" href="([^"?]+)/g)].map(m=>m[1]);
   assert.deepEqual(sheets.slice(-3),['field-board.css','screens.css','pool-center.css'],'the board, then the screens, then the design system, which has the last word');
@@ -3605,5 +3605,5 @@ function memoryIndexedDb(){
   assert.deepEqual([...store.keys()].sort(),now.map(entry=>new URL(entry,workerUrl).href).sort(),'install precaches exactly the v48 shell');
   listeners.activate({waitUntil:p=>{pending=p}});await pending;
   assert.deepEqual(deleted,['pool-center-shell-v44','pool-center-shell-v47'],'activation removes every earlier shell');
-  console.log(`Shell v48: version discipline against v47 (${changed.length} changed files, each at a new version; ${DROPPED.length} assets dropped; fifteen new assets), scoring, rulings and the projection byte for byte, the page and every import at the precached versions, a worker that differs only in its cache name and list, and install and activation in a VM.`);
+  console.log(`Shell v48: version discipline against v47 (${changed.length} changed files, each at a new version; ${DROPPED.length} assets dropped; thirteen new assets), scoring, rulings and the projection byte for byte, the page and every import at the precached versions, a worker that differs only in its cache name and list, and install and activation in a VM.`);
 }

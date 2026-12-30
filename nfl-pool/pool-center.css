@@ -1,6 +1,6 @@
 /* Pool Center design system, "Gameday Edition": the look of a printed sports section. Paper and ink, a condensed gothic
    for headlines and figures, heavy rules over sections, hairlines between rows, and no boxes, pills, gradients or glow.
-   This sheet loads LAST. The historical stylesheets (style, slate, weekly, survivor, share, rules-cards,
+   This sheet loads LAST. The historical stylesheets (style, slate, weekly, survivor, share,
    week-selector, pool-alerts) keep their bytes and still set the layout the test suites check; this one
    sets every colour, typeface, size, rule and radius on top of them, so a change of look is made here and nowhere else.
 

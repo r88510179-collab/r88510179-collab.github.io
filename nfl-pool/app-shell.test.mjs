@@ -343,7 +343,7 @@ await check('the colour contract: the accent fills only the nameplate mark, what
   assert.deepEqual([...screens.matchAll(/([^{}]+)\{[^{}]*background:var\(--pc-accent\)[^{}]*\}/g)].map(m=>m[1].trim().split('\n').pop()).sort(),['.sc-name::before','.sc-plate.is-accent','.sc-squares i[data-state="live"]','.sc-tag','.pk-band.is-live td','.pk-pick[data-kind="ahead"],.pk-swatch[data-kind="ahead"]'].sort());
   // Gold is first place in the pool and nothing else: a gold plate, a gold tag, a gold stem to the leader's guess, and gold ink.
   assert.deepEqual([...screens.matchAll(/([^{}]+)\{[^{}]*var\(--ff-gold\)[^{}]*\}/g)].map(m=>m[1].trim().split('\n').pop()).sort(),['.is-gold','.sc-four.is-gold :is(.sc-four-place,.sc-four-rec,.sc-four-name)','.sc-plate.is-gold','.sc-tag.is-gold','.sc-tb-stem.is-gold'].sort());
-  assert.equal(/var\(--pc-(?:loss|warn|hold)\)/.test(screens.replace(/\.sc-line\[data-tone="bad"\] #statusLine\{[^}]*\}/,'').replace(/\n[^{}\n]*\[data-(?:mark|kind)="wrong"\]\{color:var\(--pc-loss\)[^{}]*\}/g,'')),false,'red is only the status line saying the week is on hold, and a wrong pick (its cross and, on Picks, its struck-out team)');
+  assert.equal(/var\(--pc-(?:loss|warn|hold)\)/.test(screens.replace(/\.sc-line\[data-tone="bad"\] #statusLine\{[^}]*\}/,'').replace(/\n[^{}\n]*\[data-(?:mark|kind)="wrong"\]\{color:var\(--pc-loss\)[^{}]*\}/g,'').replace(/^\.sa-(?:grid td\[data-kind="lost"\]>span:first-child|out em)\{[^}]*\}$/gm,'')),false,'red is only the status line saying the week is on hold, a wrong pick (its cross and, on Picks, its struck-out team), and in the Survivor archive a pick that lost and the word out over it');
   assert.match(rule('.share-action.primary'),/^background:var\(--pc-ink\);border-color:var\(--pc-ink\);color:var\(--pc-bg\)$/,'the primary action is ink');
   assert.match(rule('.section-kicker'),/^color:var\(--pc-ink-2\);/,'labels are ink, not the accent');
   assert.equal(/var\(--tc/.test(css),false,'no team colour outside a logo');assert.equal(/\.team-logo|\.badge\b/.test(css+screens),false,'the old scoreboard’s logos went with it: Games sets a team as its code');
@@ -361,7 +361,7 @@ await check('the colour contract: the accent fills only the nameplate mark, what
   assert.match(css,/@media\(max-width:560px\)\{\n  \.share-dialog\{width:100%;max-width:100%;margin:auto 0 0;/);
   assert.match(css,/\n@media\(min-width:561px\)\{\.share-dialog\{width:min\(460px,calc\(100vw - 24px\)\)\}\}\n/);assert.doesNotMatch(css,/\n\.share-dialog\{width:/,'no unscoped width may override the phone sheet');
   // The Survivor screen's week menu stays a control on the page, beside its heading.
-  assert.match(page,/<div class="sc-sec-head sc-page-head survivor-title"><h1>Survivor<\/h1><select id="survivorWeekSelect" class="week-select" aria-label="Choose Survivor week">/);
+  assert.match(page,/<div class="sc-setting sa-week"><b id="saWeekLabel">Show another week<\/b><select id="survivorWeekSelect" class="week-select" aria-labelledby="saWeekLabel">/);
   // A week that did not load shows its one line (app-status.js) and hides nothing: the week menu is the way out when only the
   // newest week is broken, and each screen keeps a plain sentence where its figures would be.
   assert.doesNotMatch(css+screens,/data-pool-state="failed"\][^{]*\{[^}]*display:none/);
