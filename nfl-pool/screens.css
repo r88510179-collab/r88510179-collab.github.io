@@ -223,6 +223,41 @@
 
 /* ==== How it works, and the tour (screen-how.js) ==== */
 /* Builder C: this screen's rules go here, under this line and above the next section. Keep the lines around it as they are. */
+/* How it works: a heading and a few sentences each, a hairline between them. */
+.sc-answers{border-top:1px solid var(--pc-hair)}
+.sc-answer{padding:12px 0 13px;border-bottom:1px solid var(--pc-hair)}
+.sc-answer h2{margin:0 0 4px;font:400 20px/1.15 var(--pc-display);letter-spacing:.015em;text-transform:uppercase}
+.sc-answer p{margin:0;max-width:62ch;color:var(--pc-ink);font-size:14px;line-height:1.5}
+/* The tour: one card at a time in the page's own sheet. Nothing in it moves, so there is nothing to switch off where less
+   motion is wanted; the drawing and the sentence have fixed heights, so Next never moves the buttons. */
+.sc-tour-top{display:flex;align-items:center;justify-content:space-between;min-height:44px}
+.sc-tour-top .sc-x{margin:0 -8px 0 0}
+.sc-tour-count{color:var(--pc-ink-3);font:700 11px/1 var(--pc-text);letter-spacing:.06em;text-transform:uppercase}
+.sc-tour-stage{display:flex;align-items:center;height:132px;margin-bottom:6px;overflow:hidden;border-top:1px solid var(--pc-hair);border-bottom:1px solid var(--pc-hair)}
+.sc-tour-pic{display:flex;flex-direction:column;gap:9px;width:100%;min-width:0}
+.sc-tour-pic .sc-plate{height:20px;padding:0 5px;font-size:14px}
+.sc-tour-lane{display:block;padding-bottom:3px;border-bottom:2px solid var(--pc-track)}
+.sc-tour-row{display:flex;align-items:center;gap:10px;padding-bottom:8px;border-bottom:1px solid var(--pc-hair)}
+.sc-tour-row .sc-plate{width:52px}
+.sc-tour-bar{display:block;flex:none;height:8px;background:var(--pc-track)}
+.sc-tour-bar.is-win{background:var(--pc-win)}
+.sc-tour-row .sc-tour-bar:last-child{margin-left:auto}
+.sc-tour-game{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.sc-tour-game .sc-team{font-size:22px;text-transform:uppercase}
+.sc-tour-game small{color:var(--pc-ink-3);font-size:12px}
+.sc-tour-need{display:flex;gap:4px}
+.sc-tour-seg{display:flex}
+.sc-tour-seg b{flex:1 1 0;padding:6px 0;border:1px solid var(--pc-ink);font:400 16px/1 var(--pc-display);letter-spacing:.03em;text-align:center;text-transform:uppercase}
+.sc-tour-seg b+b{margin-left:-1px}
+.sc-tour-seg b.is-on,.sc-tour-tabs b.is-on{background:var(--pc-ink);color:var(--pc-bg)}
+.sc-tour-grid{display:grid;grid-template-columns:52px repeat(4,14px);gap:7px 12px;align-items:center;justify-content:start}
+.sc-tour-grid .sc-plate{justify-self:stretch}
+.sc-tour-grid i{width:14px;height:14px;background:var(--pc-win)}
+.sc-tour-grid i.is-loss{background:none;border:2px solid var(--pc-ink-3)}
+.sc-tour-tabs{display:flex;align-items:center;justify-content:space-between;gap:4px;padding-top:7px;border-top:3px solid var(--pc-rule)}
+.sc-tour-tabs b{padding:3px 4px;color:var(--pc-ink-2);font:400 16px/1 var(--pc-display);letter-spacing:.03em;text-transform:uppercase}
+.sc-tour .sc-sec-head{min-height:0;padding:6px 0 2px}
+.sc-tour-text{min-height:63px;margin:0 0 2px;font-size:14px;line-height:1.5}
 
 /* ==== Share a picture (screen-info.js) ==== */
 /* Builder C: this screen's rules go here, under this line and above the next section. Keep the lines around it as they are. */
