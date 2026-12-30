@@ -127,12 +127,12 @@ body[data-survivor-archived="true"] #svFeed{display:none!important}
       </section>
       <section class="sc-sec" id="gamesSoon" aria-labelledby="gamesSoonTitle" hidden>
         <div class="sc-sec-head"><h2 id="gamesSoonTitle">Coming up</h2><span class="sc-fact" id="gamesSoonFact"></span></div>
-        <p class="sc-lede">How the pool picked, and who of your four needs which side.</p>
+        <p class="sc-lede">How the pool picked, and who of your four needs which side. Tap a game for its details.</p>
         <div class="gm-list" id="gamesSoonList"></div>
       </section>
       <section class="sc-sec" id="gamesFinal" aria-labelledby="gamesFinalTitle" hidden>
         <div class="sc-sec-head"><h2 id="gamesFinalTitle">Final</h2><span class="sc-fact" id="gamesFinalFact"></span></div>
-        <p class="sc-lede">The winner stands out. Right or wrong for each of your four.</p>
+        <p class="sc-lede">The winner stands out. Right or wrong for each of your four. Tap a game for its details.</p>
         <div class="gm-list" id="gamesFinalList"></div>
       </section>
       <nav class="sc-rows" aria-label="Rulings">
@@ -207,7 +207,7 @@ body[data-survivor-archived="true"] #svFeed{display:none!important}
             <div class="cp-chooser" id="compareChooser" hidden>
               <label class="cp-find" for="compareFind">Find an entry by its number</label>
               <input class="cp-input" id="compareFind" type="search" inputmode="numeric" autocomplete="off" enterkeyhint="search" placeholder="147">
-              <p class="sc-note" id="compareFound" hidden></p>
+              <p class="sc-note" id="compareFound" role="status" hidden></p>
               <div class="cp-list" id="compareResults"></div>
               <p class="cp-head" id="compareQuickHead" hidden>Quick choices</p>
               <div class="cp-list" id="compareQuick"></div>

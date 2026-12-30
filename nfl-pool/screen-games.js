@@ -180,7 +180,7 @@ function boot(){
     show(share,!!words)
     if(words){const fill=share.children[0].firstElementChild;if(fill.style.width!==words.at+'%')fill.style.width=words.at+'%';set(share.children[1],words.away);set(share.children[2],words.home)}
     const on=open===g.index
-    attr(more,'aria-expanded',String(on));show(detail,on)
+    attr(more,'aria-label','Details of '+g.away+' at '+g.home);attr(more,'aria-expanded',String(on));show(detail,on)
     if(on)fillDetail(detail,gameFacts(g,{extra:extra.get(g.index),old}))
   }
   // A list in windows: a line for each window, then its games as rows. One row is one button; its details open under it.

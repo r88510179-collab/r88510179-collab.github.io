@@ -20,8 +20,8 @@ const VIEWS=['games', 'picks', 'compare']
 const soon=g=>({away:g.away,home:g.home,state:'soon',kickoff:g.kickoff,tiebreak:g.tiebreak})
 const PRE=GAMES.map(soon),FINAL=GAMES.map(g=>g.state==='live'?{...g,state:'final',clock:undefined}:g),game=(i,change)=>GAMES.map((g,j)=>j===i?{...g,...change}:g)
 const chase={field:0,others:[{name:'field-0147',picks:['DET','NYG','HOU','TEN'],guess:47}]}
-// Words the brief rules out, on any screen: old shorthand, the old pills, and an em dash.
-const BANNED=/T-\d|\bTB\b|PENDING|ALIVE|tracked entries|swing|revision|\bfeed\b|slate|0 back|—/i
+// Words the brief rules out, on any screen: old shorthand, the old pills, and an em dash (written here by its number).
+const BANNED=/T-\d|\bTB\b|PENDING|ALIVE|tracked entries|swing|revision|\bfeed\b|slate|0 back|\u2014/i
 // A page on one view, told a week the way the engine and weekly-field.js would tell it: the scene, and the engine's own
 // answer about the games (poolcenter:picks), which a game's details ask for the counts.
 async function shown(view,w){
@@ -171,7 +171,7 @@ test('tapping a game shows its details in place: kickoff, what it is doing, the 
   const [hou,jax,det]=items()
   // Closed to begin with; the switch says so and names the box it opens.
   for(const item of items()){const sw=item.querySelector('[aria-controls]');assert.equal(sw.getAttribute('aria-expanded'),'false');assert.equal(p.$(sw.getAttribute('aria-controls')),detail(item));assert.equal(detail(item).hidden,true)}
-  assert.deepEqual([hou.children[1].tag,hou.children[1].seen],['button','Details'])
+  assert.deepEqual([hou.children[1].tag,hou.children[1].seen,hou.children[1].getAttribute('aria-label')],['button','Details','Details of HOU at IND'])
   jax.children[1].focus();jax.children[1].click()
   assert.deepEqual([detail(jax).hidden,jax.children[1].getAttribute('aria-expanded'),detail(hou).hidden],[false,'true',true])
   assert.deepEqual(facts(jax),[['Kickoff','Sun 8:20 PM'],['Now','Being played, 3rd 9:12.'],['The pool','3 of 5 entries have JAX (60%), 2 have TEN (40%).'],['Your four','D.C. has JAX (behind now), JC has JAX (behind now), DJS has JAX (behind now), Thaddeus has TEN (ahead now).'],['Tiebreak','This is the tiebreak game: level on wins, the closest guess at its total goes ahead.']])
@@ -286,7 +286,7 @@ test('Picks with games on, as approved: one real table, the games on now first a
     ['DAL at NYG, 17 to 24, final','','NYG:right (right)','DAL:wrong (wrong)','NYG:right (right)','NYG:right (right)','NYG 80%']])
   assert.deepEqual(footOf(p),[['Right so far','2','1','2','1','of 2'],['Tiebreak guess','66','51','45','41','44 so far']])
   const rows=table.querySelectorAll('.pk-row'),bands=table.querySelectorAll('.pk-band')
-  assert(rows.every(tr=>tr.children[0].tag==='th'&&tr.children[0].scope==='row'&&tr.children[0].children[0].tag==='button'&&tr.children.length===6));assert(bands.every(tr=>tr.children.length===1&&tr.children[0].getAttribute('colspan')==='6'&&tr.children[0].scope==='rowgroup'))
+  assert(rows.every(tr=>tr.children[0].tag==='th'&&tr.children[0].scope==='row'&&tr.children[0].children[0].tag==='button'&&tr.children.length===6));assert(bands.every(tr=>tr.children.length===1&&tr.children[0].tag==='td'&&tr.children[0].getAttribute('colspan')==='6'),'a group’s line is one cell across the table, not a header of any column')
   assert.deepEqual(rows.map(tr=>tr.children[0].children[0].getAttribute('data-lead')),['away','home','away','home'],'the side in front, or the winner, is the one in full ink')
   // A right or a wrong pick carries its drawn mark; the words beside it are for a screen reader, so nothing is told by colour alone.
   assert.deepEqual(rows[2].children.slice(1,5).map(td=>[td.children[1].className,td.children[1].getAttribute('data-mark'),td.children[1].hidden,td.children[1].getAttribute('aria-hidden'),td.children[2].className]),[['gm-mark','right',false,'true','pc-sr'],['gm-mark','right',false,'true','pc-sr'],['gm-mark','right',false,'true','pc-sr'],['gm-mark','wrong',false,'true','pc-sr']])
@@ -367,7 +367,7 @@ test('Picks through a week and when something cannot be verified: loading, befor
   // The pool's picks are not published: no last column at all, and the row to Compare says why it has nothing to offer.
   p.tell(week({published:false}))
   assert.deepEqual([headOf(p),bodyOf(p)[1],footOf(p),p.row('picks-compare')],[['Game final games only','D.C. 2–0','JC 1–1','DJS 2–0','Thad. Thaddeus 1–1'],['HOU at IND, 14 to 10, being played, 3rd 9:12','','IND:behind (behind now)','HOU:ahead (ahead now)','IND:behind (behind now)','IND:behind (behind now)'],[['Right so far','2','1','2','1']],'Compare with another entry The whole pool’s picks are not published for this week'])
-  assert(tableOf(p).querySelectorAll('.pk-band th').every(th=>th.getAttribute('colspan')==='5'));assert.equal(tableOf(p).querySelector('caption').seen,'The picks of your four, game by game')
+  assert(tableOf(p).querySelectorAll('.pk-band td').every(td=>td.getAttribute('colspan')==='5'));assert.equal(tableOf(p).querySelector('caption').seen,'The picks of your four, game by game')
   // One pick left out, and an entry that sent in nothing: a dash, said as no pick; in a final it is a wrong, with its cross.
   p.tell(week({...chase,four:{...FOUR,JC:['DET',null,null,'JAX',51],DJS:[null,null,null,null,null]}}))
   assert.deepEqual(headOf(p).slice(1,4),['D.C. 2–2','JC 1–3','DJS no picks'])
@@ -418,6 +418,14 @@ test('the pure parts of Picks: a pick’s cell in every state, the engine’s ow
   assert.equal(gridPlan(sceneOf(week({...chase,games:game(3,{clock:'2:00 - 4th'})}))).groups[0].label,'On now')
 })
 
+test('a week of eighteen games, more than the projection takes: the three screens still list every game and say plainly what they cannot',async()=>{
+  const many=Array.from({length:18},(_,i)=>({away:'A'+i,home:'H'+i,state:i<10?'final':i<12?'live':'soon',as:i<12?20+i:undefined,hs:i<12?17:undefined,clock:i>=10&&i<12?'9:12 - 3rd':undefined,kickoff:i<10?'2026-12-06T18:00:00Z':i<12?'2026-12-06T21:25:00Z':'2026-12-07T01:20:00Z',tiebreak:i===17}))
+  const w=week({games:many,field:6,four:{A:[...many.map(g=>g.away),40],B:[...many.map((g,i)=>i%2?g.home:g.away),44]}});assert.equal(sceneOf(w).model,null)
+  const g=await shown('games',w);assert.deepEqual([g.$('gamesNow').children.length,g.$('gamesSoonList').querySelectorAll('.gm-row').length,g.$('gamesFinalList').querySelectorAll('.gm-row').length,g.seen('gamesFinalFact'),g.$('gamesBest').hidden],[2,6,10,'10 of 18 games',true])
+  const p=await shown('picks',w);assert.deepEqual([segOf(p),tableOf(p).querySelectorAll('.pk-row').length,headOf(p).slice(0,3),footOf(p)],[[['All 18','true'],['Where they differ 9','false']],18,['Game final games only','A 10–0','B 5–5'],[['Right so far','10','5','of 10']]])
+  const c=await shown('compare',w);assert.deepEqual([c.seen('compareWait'),c.$('comparePick').hidden,c.$('compareGrid').hidden],['The places in the pool cannot be worked out for this week.',true,true])
+})
+
 // ---- Compare.
 const POOL={field:0,others:[{name:'field-0147',picks:['DET','NYG','HOU','TEN'],guess:47},{name:'field-0012',picks:['DET','NYG','IND','JAX'],guess:40},{name:'field-0203',picks:['CHI','DAL','HOU','TEN'],guess:52},{name:'field-1147',picks:['DET','DAL','IND','TEN'],guess:39}]}
 const says=p=>p.$('compareSays').children.map(n=>n.seen)
@@ -430,9 +438,9 @@ test('Compare, as approved: first place set beside your four in a fifth column, 
   assert.deepEqual(says(p),['First place has HOU and TEN in the games on now.','D.C. and DJS have the other side of both, so each of those games is a win gained or lost against first place.'])
   assert.equal(p.seen('compareDiff'),'Different picks from field-0147 this week: D.C. 2, JC 2, DJS 2, Thaddeus 2.')
   assert.equal(table.querySelector('caption').seen,'The picks of your four and of field-0147, game by game')
-  assert.deepEqual(headOf(p,'compareGrid'),['Game as it stands','D.C. 2–2','JC 2–2','DJS 2–2','Thad. Thaddeus 2–2','1st field-0147 0147 4–0'])
+  assert.deepEqual(headOf(p,'compareGrid'),['Game as it stands','D.C. 2–2','JC 2–2','DJS 2–2','Thad. Thaddeus 2–2','1st field-0147 4–0'])
   const last=table.querySelector('thead').children[0].children[5]
-  assert.deepEqual([last.className,last.children[0].className,last.children[1].className,last.children[2].seen,last.children[2].getAttribute('aria-hidden')],['pk-col pk-last is-gold','sc-tag is-gold','pc-sr','0147','true'],'the column shows the number alone and reads out the whole label; gold because this entry is first in the pool')
+  assert.deepEqual([last.className,last.children[0].className,last.children[1].className,last.children[1].seen,last.children[2].hidden],['pk-col pk-last is-gold','sc-tag is-gold','pc-sr','field-0147',true],'first in the pool: the gold tag stands for it, as approved, and its whole label is read out')
   assert.deepEqual(bodyOf(p,'compareGrid'),[['On now · 3rd 9:12 (live)'],
     ['HOU at IND, 14 to 10, being played, 3rd 9:12','','IND:behind (behind now)','HOU:ahead (ahead now)','IND:behind (behind now)','IND:behind (behind now)','HOU:ahead (ahead now)'],
     ['JAX at TEN, 20 to 24, being played, 3rd 9:12, the tiebreak game','tiebreak game','JAX:behind (behind now)','JAX:behind (behind now)','JAX:behind (behind now)','TEN:ahead (ahead now)','TEN:ahead (ahead now)'],
@@ -461,7 +469,7 @@ test('choosing an entry: a number finds it ("147" finds field-0147), first place
   assert.deepEqual([p.$('compareChooser').hidden,p.seen('compareNowName'),p.$('compareNowTag').hidden,p.seen('compareNowFact'),find.value,p.doc.activeElement===p.$('compareNow')],[true,'field-0012',true,'4th · 2–2','',true])
   assert.deepEqual(says(p),['field-0012 has IND and JAX in the games on now.','JC has the other side of HOU–IND.']);assert.equal(p.seen('compareDiff'),'Different picks from field-0012 this week: D.C. 0, JC 2, DJS 0, Thaddeus 2.')
   const head=tableOf(p,'compareGrid').querySelector('thead').children[0].children[5]
-  assert.deepEqual([head.seen,head.className,head.children[0].hidden],['field-0012 0012 2–2','pk-col pk-last',true],'not first, so nothing of it is gold')
+  assert.deepEqual([head.seen,head.className,head.children[0].hidden,head.children[2].hidden,head.children[2].getAttribute('aria-hidden'),head.children[2].seen],['field-0012 0012 2–2','pk-col pk-last',true,false,'true','0012'],'not first, so nothing of it is gold: the column shows its number alone and reads out the whole label')
   assert.deepEqual(footOf(p,'compareGrid'),[['Right so far','2','1','2','1','2'],['Tiebreak guess','66','51','45','41','40']])
   // It stays through score checks, and when first place changes hands.
   p.tell(week({...POOL,games:game(3,{as:27})}));assert.equal(p.seen('compareNowName'),'field-0012')

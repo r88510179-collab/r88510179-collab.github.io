@@ -196,9 +196,10 @@ function boot(){
       },(th,h)=>{
         if(h.c){set(th.children[1],h.c.short===h.c.name?'':' '+h.c.name);attr(th.children[0],'aria-hidden',h.c.short===h.c.name?null:'true');set(th.children[2],h.c.record||(h.c.none?'no picks':''))}
         else if(h.last?.kind==='more'){
-          // The entry by its number alone, to fit the column; a screen reader hears its whole name.
-          const cut=h.last.number!==h.last.name
-          show(th.children[0],h.last.lead);set(th.children[1],cut?h.last.name:'');set(th.children[2],h.last.number);attr(th.children[2],'aria-hidden',cut?'true':null);set(th.children[3],h.last.record);cls(th,'is-gold',h.last.lead)
+          // The entry by its number alone, to fit the column, or by the gold tag alone when it is first in the pool (the box
+          // over the table names it); a screen reader hears its whole name either way.
+          const cut=h.last.lead||h.last.number!==h.last.name
+          show(th.children[0],h.last.lead);set(th.children[1],cut?h.last.name:'');set(th.children[2],h.last.number);show(th.children[2],!h.last.lead);attr(th.children[2],'aria-hidden',cut?'true':null);set(th.children[3],h.last.record);cls(th,'is-gold',h.last.lead)
         }
         else if(!h.last)set(th.children[1],plan.standing)
       })
@@ -206,7 +207,8 @@ function boot(){
       const rows=plan.groups.flatMap(group=>[{key:'b'+group.key,group},...group.rows.flatMap(r=>[{key:'g'+r.g.index,r},{key:'d'+r.g.index,d:r}])])
       keyed(body,rows,r=>r.key,r=>{
         const tr=el('tr',r.group?'pk-band':r.d?'pk-more':'pk-row')
-        if(r.group){const th=el('th');th.scope='rowgroup';tr.append(th);return tr}
+        // A group's line is a plain cell across the table: it names what follows and heads no column.
+        if(r.group){tr.append(el('td'));return tr}
         if(r.d){const td=el('td');td.append(detailBox(id+'Detail'+r.d.g.index));td.firstElementChild.hidden=false;tr.append(td);tr.hidden=true;return tr}
         const th=el('th','pk-game'),button=el('button'),i=r.r.g.index;th.scope='row'
         button.type='button';button.setAttribute('aria-controls',id+'Detail'+i);button.addEventListener('click',()=>toggle(i))
