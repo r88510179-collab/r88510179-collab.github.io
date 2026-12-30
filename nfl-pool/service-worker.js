@@ -46,7 +46,6 @@ const SHELL=[
   './picks-mobile.js?v=6',
   './picks-mobile.css?v=5',
   './season-record.js?v=2',
-  './season-record.css?v=1',
   './week-date-range.js?v=3',
   './week-selector.css?v=1',
   './pool-center.css?v=4',

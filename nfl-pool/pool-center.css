@@ -1,7 +1,7 @@
 /* Pool Center design system, "Gameday Edition": the look of a printed sports section. Paper and ink, a condensed gothic
    for headlines and figures, heavy rules over sections, hairlines between rows, and no boxes, pills, gradients or glow.
-   This sheet loads LAST. The historical stylesheets (style, slate, weekly, survivor, share, home-dashboard, picks-mobile,
-   season-record, week-selector, pool-alerts) keep their bytes and still set the layout the test suites check; this one
+   This sheet loads LAST. The historical stylesheets (style, slate, weekly, survivor, share, picks-mobile,
+   week-selector, pool-alerts) keep their bytes and still set the layout the test suites check; this one
    sets every colour, typeface, size, rule and radius on top of them, so a change of look is made here and nowhere else.
 
    Tokens: --pc-* are the system. The old tokens (--bg, --text, --line, --green ...) are pointed at them so anything this
@@ -104,7 +104,7 @@ input[type="checkbox"],input[type="radio"],.pm-dialog input[type="checkbox"],.pa
 .survivor-metric:first-child{padding-left:0;border-left:0}
 .survivor-metric span,.rules-label,.pm-compare-kicker{display:block;color:var(--pc-ink-3);font:600 11px/1.2 var(--pc-text);letter-spacing:.06em;text-transform:uppercase}
 .survivor-metric b{display:block;margin-top:3px;font:400 32px/1 var(--pc-display)}
-.season-notes .season-status,.season-flag,.pm-sheet-status{color:var(--pc-warn)}
+.pm-sheet-status{color:var(--pc-warn)}
 .group-survivor-complete{margin:0 0 10px;padding:2px 0 2px 12px;border:0;border-left:3px solid var(--pc-ink-3);border-radius:0;background:none;color:var(--pc-ink-2);font-size:13.5px;line-height:1.5}
 .group-survivor-complete strong{color:var(--pc-ink);font-size:14px}
 
@@ -152,7 +152,7 @@ input[type="checkbox"],input[type="radio"],.pm-dialog input[type="checkbox"],.pa
 
 /* ---- Pages */
 .view-panel>.card,.survivor-grid>.card{border-top:3px solid var(--pc-rule)}
-.view-panel>.card+.card,.swings,.rules-card,.season-card{margin-top:14px}
+.view-panel>.card+.card,.swings,.rules-card{margin-top:14px}
 
 /* ---- Tables */
 .table-wrap,.scroll{background:linear-gradient(to left,var(--pc-bg),var(--pc-bg)) right/22px 100% no-repeat local,linear-gradient(to left,#0000002b,transparent) right/14px 100% no-repeat scroll}
@@ -164,21 +164,10 @@ tbody tr:first-child td{border-top:0}
 .w,.ok{color:var(--pc-win);font-weight:700}
 .l,.bad{color:var(--pc-loss)}
 .pending{color:var(--pc-ink-3)}
-.season-card>.head{flex-direction:column;gap:3px}
 .survivor-hero-head{padding-top:12px}
 .pm-slate-meta{font:500 12px/1.3 var(--pc-text);letter-spacing:0;text-transform:none}
 /* Wins and losses are told by their columns, not by colour; only the leader's wins are set in the accent ink. */
 .field-unavailable{color:var(--pc-ink-3)}
-.season-body{padding:0}
-.season-table{font-size:13px}
-.season-table th{padding:7px 4px;font-size:11px;letter-spacing:.04em}
-.season-table th[rowspan]{padding-left:0}
-.season-table td{padding:10px 4px}
-.season-table td.entry{padding-left:0;font-size:14px}
-.season-table .season-group{border-bottom:1px solid var(--pc-hair);color:var(--pc-ink-2)}
-.season-table .season-total{color:var(--pc-ink);font-weight:700}
-.season-flag{font-size:11px;font-weight:700}
-.season-notes p{color:var(--pc-ink-2);font-size:12.5px}
 
 /* ---- Swing Games (the published list) and rules */
 .swing-item{gap:8px;padding:12px 0;border-top:1px solid var(--pc-hair)}
