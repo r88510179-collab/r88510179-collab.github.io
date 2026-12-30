@@ -31,8 +31,17 @@ const panelOf=name=>{
   while((m=tags.exec(index))){depth+=m[0][1]==='/'?-1:1;if(!depth)return index.slice(start,m.index+m[0].length)}
   throw new Error(`the ${name} panel does not close`);
 };
-// The Pick'em Rules & rulings card now has a screen of its own under More.
-const PAGE=[panelOf('games'),panelOf('rules'),panelOf('survivor'),panelOf('picks')].join('\n');
+// The Rules and rulings screen under More is drawn by screen-info.js from the same poolcenter:rules answers, and the page no
+// longer has the two collapsible cards. picks-mobile.js still ships the code that drove them, so its tests keep the markup
+// that code expects here, as the page had it before the new screen, until that code goes with the module.
+const RULES_CARDS=String.raw`      <section class="card rules-card rules-collapsible is-collapsed" aria-labelledby="pickem-rules-title" data-rules-card="pickem">
+        <div class="head rules-head"><div class="rules-head-copy"><span class="section-kicker">Halted games</span><h2 id="pickem-rules-title">This week</h2><div class="meta">Contest policy and commissioner-confirmed rulings for this week</div></div><button type="button" class="rules-toggle" data-rules-toggle="pickem" aria-expanded="false" aria-controls="pickem-rules-body" aria-label="Expand Rules &amp; rulings"><span class="rules-chevron" aria-hidden="true"></span><span data-rules-toggle-label>Expand</span></button></div>
+        <div class="rules-status"><p class="rules-summary" data-rules-summary="pickem">Loading contest rules and rulings…</p><div class="rules-alerts" data-rules-alerts="pickem" role="status" aria-live="polite"></div></div>
+        <div class="rules-panel" id="pickem-rules-body" hidden><div class="rules-body" id="pickemRules"><div class="empty">Loading contest rules and rulings…</div></div></div>
+      </section>
+<section class="card rules-card rules-collapsible is-collapsed" style="margin-top:10px" aria-labelledby="survivor-rules-title" data-rules-card="survivor"><div class="head rules-head"><div class="rules-head-copy"><span class="section-kicker">Halted games</span><h2 id="survivor-rules-title">Rules &amp; rulings</h2><div class="meta">Contest policy and commissioner-confirmed rulings through this week</div></div><button type="button" class="rules-toggle" data-rules-toggle="survivor" aria-expanded="false" aria-controls="survivor-rules-body" aria-label="Expand Rules &amp; rulings"><span class="rules-chevron" aria-hidden="true"></span><span data-rules-toggle-label>Expand</span></button></div><div class="rules-status"><p class="rules-summary" data-rules-summary="survivor">Loading contest rules and rulings…</p><div class="rules-alerts" data-rules-alerts="survivor" role="status" aria-live="polite"></div></div><div class="rules-panel" id="survivor-rules-body" hidden><div class="rules-body" id="svRules"><div class="empty">Loading contest rules and rulings…</div></div></div></section>`;
+const PAGE=[panelOf('games'),RULES_CARDS,panelOf('picks')].join('\n');
+assert.equal(/data-rules-card|rules-collapsible/.test(index),false,'the page itself has no collapsible rules card any more');
 assert(PAGE.includes('data-rules-card="pickem"')&&PAGE.includes('data-rules-card="survivor"')&&PAGE.includes('id="picksBoard"')&&PAGE.includes('id="picksEntrants"'),'the panels of index.html hold the mobile UX markup');
 
 // ---- Fixtures, as weekly-app.js answers poolcenter:picks (weekly-app.test.mjs checks that it does).

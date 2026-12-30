@@ -3107,7 +3107,7 @@ console.log('service-worker precache graph (share-card, Home dashboard, V1.3 mob
   state={...state,index:[a,correction],current:{week:correction}};update();
   assert.match(nodes.poolAlertsTitle.textContent,/New · Week 12/);
   state={...state,publishedStale:true};update();
-  assert.equal(nodes.poolAlertsLink.hidden,true);assert.match(nodes.poolAlertsTitle.textContent,/unavailable/);
+  assert.equal(nodes.poolAlertsLink.hidden,true);assert.match(nodes.poolAlertsTitle.textContent,/can’t be checked/);
   assert.equal(saved.get(STORAGE_KEY),'2026:12:1');
   console.log('Pool Alerts v41 latest publication, unread, correction, stale and ET regressions passed');
 }
@@ -3542,8 +3542,9 @@ function memoryIndexedDb(){
   assert.equal(was.length,52,'the v47 shell, as c568e29 shipped it');
   assert.equal(new Set(now).size,now.length,'no asset is precached twice');
   assert.equal(new Set(now.map(entry=>part(entry).path)).size,now.length,'no asset is precached at two versions');
-  // The one asset that is gone: the old Home's stylesheet. Nothing loads it, and the file is not shipped.
-  const DROPPED=['home-dashboard.css'];
+  // The assets that are gone: the old Home's stylesheet, and the stylesheets of the old Survivor screen and the old Pool Alerts
+  // card (their markup was replaced; what Alerts still needs is in screens.css). Nothing loads them, and the files are not shipped.
+  const DROPPED=['home-dashboard.css','survivor.css','pool-alerts.css'];
   for(const path of DROPPED){assert.equal(existsSync(new URL(`./${path}`,import.meta.url)),false,`${path} is not shipped`);assert.equal(page.includes(path)||now.some(entry=>part(entry).path===path),false,`nothing names ${path}`)}
   const changed=[];
   for(const old of was.map(part)){

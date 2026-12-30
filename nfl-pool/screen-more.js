@@ -4,6 +4,7 @@
 import {el,set,show,keyed,rowFact,screen} from './parts.js?v=1'
 import {seasonLead,dayWords,listed} from './scene.js?v=1'
 import {whatIfSub} from './screen-standings.js?v=1'
+import {survivorRowSub} from './screen-info.js?v=1'
 
 const NUMBERS=['no','one','two','three','four','five','six','seven','eight','nine']
 // The line at the foot of More: what this app is, with the pool's own numbers when they are known.
@@ -65,7 +66,7 @@ function boot(){
   screen('more',scene=>{
     seasonRow()
     rowFact(row('more-whatif'),{sub:whatIfSub(scene,true)||'Pick winners and see where your four land'})
-    rowFact(row('more-survivor'),{sub:document.body.dataset.survivorArchived==='true'?'Over for your group':'This week and who is still in'})
+    rowFact(row('more-survivor'),{sub:survivorRowSub()})
     rowFact(row('more-alerts'),{sub:scene?.sheet.publishedAt?scene.sheet.news.replace(scene.sheet.day,scene.sheet.time):'When the organizer publishes or corrects picks'})
     rowFact(row('more-rules'),{right:scene?.rulings.text||''})
     rowFact(row('more-sheet'),{sub:sheetSub(scene)||'What the organizer published'})

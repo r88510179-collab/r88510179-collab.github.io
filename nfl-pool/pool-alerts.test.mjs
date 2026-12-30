@@ -36,14 +36,14 @@ await group('first run: only the newest release is new; viewed revisions are rea
 await group('release note and share text: Eastern time, revision, published vs updated, exact deep link', () => {
   assert.equal(publicationTime(w12), 'Nov 25, 2026, 9:00 AM EST');
   assert.equal(publicationTime({...w12, publishedAt: '2026-10-25T14:00:00Z'}), 'Oct 25, 2026, 10:00 AM EDT', 'daylight time is shown as EDT');
-  assert.equal(releaseNote(w12), '2026 season · Revision 1 · Published Nov 25, 2026, 9:00 AM EST');
-  assert.equal(releaseNote({...w12, revision: 2}), '2026 season · Revision 2 · Updated Nov 25, 2026, 9:00 AM EST');
-  assert.equal(releaseNote({...w12, publishedAt: null}), '2026 season · Revision 1 · Release time unavailable');
+  assert.equal(releaseNote(w12), '2026 season · Published Nov 25, 2026, 9:00 AM EST');
+  assert.equal(releaseNote({...w12, revision: 2}), '2026 season · Corrected Nov 25, 2026, 9:00 AM EST');
+  assert.equal(releaseNote({...w12, publishedAt: null}), '2026 season · The time it came out is not known');
   assert.equal(picksUrl(w12, 'https://picks.smokkeventures.com'), 'https://picks.smokkeventures.com/nfl-pool/?view=picks&season=2026&week=12');
   assert.deepEqual(shareDetails({...w12, revision: 2}, 'https://r88510179-collab.github.io'), {title: 'Week 12 official picks',
-    text: 'Week 12 official picks are updated in Pool Center (2026 season, revision 2, Nov 25, 2026, 9:00 AM EST).',
+    text: 'Week 12 official picks are updated in Pool Center (2026 season, Nov 25, 2026, 9:00 AM EST).',
     url: 'https://r88510179-collab.github.io/nfl-pool/?view=picks&season=2026&week=12'});
-  assert.equal(shareDetails({...w12, publishedAt: null}, 'https://x.example').text, 'Week 12 official picks are published in Pool Center (2026 season, revision 1).');
+  assert.equal(shareDetails({...w12, publishedAt: null}, 'https://x.example').text, 'Week 12 official picks are published in Pool Center (2026 season).');
 });
 
 await group('the release notice at the top of Home is there only while the newest release is unread; viewing the picks or Dismiss clears it', () => {
@@ -64,7 +64,7 @@ await group('the release notice at the top of Home is there only while the newes
   };
   // Week 12 has just been published and nobody has looked at it.
   const a = page();
-  assert.deepEqual(a.notice(), [false, 'New', 'pa-tag', 'Week 12 official picks published', 'Nov 25, 9:00 AM EST · revision 1', './?view=picks&season=2026&week=12']);
+  assert.deepEqual(a.notice(), [false, 'New', 'pa-tag', 'Week 12 official picks published', 'Nov 25, 9:00 AM EST', './?view=picks&season=2026&week=12']);
   assert.equal(a.saved.size, 0, 'showing the notice writes nothing');
   // The picks of that week are opened: the notice goes, as the unread mark does.
   a.view = 'picks'; a.current = {...state([w11, w12]), current: {week: w12}}; a.update();
@@ -73,7 +73,7 @@ await group('the release notice at the top of Home is there only while the newes
   assert.equal(a.nodes.releaseNotice.hidden, true, 'and it stays away once read');
   // A correction to the week that was read comes back as Updated.
   a.current = {...state([w11, {...w12, revision: 2, publishedAt: '2026-11-26T15:30:00Z'}]), current: {week: w11}}; a.update();
-  assert.deepEqual(a.notice(), [false, 'Updated', 'pa-tag pa-updated', 'Week 12 official picks updated', 'Nov 26, 10:30 AM EST · revision 2', './?view=picks&season=2026&week=12']);
+  assert.deepEqual(a.notice(), [false, 'Updated', 'pa-tag pa-updated', 'Week 12 official picks updated', 'Nov 26, 10:30 AM EST', './?view=picks&season=2026&week=12']);
   // Dismiss is the reader saying they have seen it: the notice goes, the release is read, and focus moves on to the page.
   const before = a.seenEvents.length;
   a.dismiss();
@@ -106,7 +106,7 @@ await group('reading Home writes nothing; viewing older and newest weeks records
   bootPoolAlerts(doc, {getItem: k => saved.get(k) ?? null, setItem: (k, v) => saved.set(k, v)}, {navigator: {}, location: {origin: 'https://x.example'}});
   const update = () => handlers.get('poolcenter:update')({detail: {contest: 'pickem'}});
   assert.equal(saved.size, 0, 'opening Home writes nothing');
-  assert.equal(nodes.poolAlertsNote.textContent, '2026 season · Revision 1 · Published Nov 25, 2026, 9:00 AM EST');
+  assert.equal(nodes.poolAlertsNote.textContent, '2026 season · Published Nov 25, 2026, 9:00 AM EST');
   doc.body.dataset.view = 'picks';
   current = {...current, index: [{...w11, revision: 3}, w12], current: {week: {...w11, revision: 3}}};
   update();

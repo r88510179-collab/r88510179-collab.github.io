@@ -32,7 +32,8 @@ export function picksUrl(x,origin){
 }
 export function releaseNote(x){
   const time=publicationTime(x);
-  return x.season+' season · Revision '+x.revision+' · '+(time==='Release time unavailable'?time:(x.revision>1?'Updated ':'Published ')+time);
+  // In plain words: the season, and when it came out or was last corrected. Which revision it is belongs to This week's sheet.
+  return x.season+' season · '+(time==='Release time unavailable'?'The time it came out is not known':(x.revision>1?'Corrected ':'Published ')+time);
 }
 
 // Per-week read state: the newest revision of each week this browser has viewed. On the first run every release but the
@@ -58,7 +59,7 @@ export function unreadCount(list,weeks){return list.filter(x=>readState(x,weeks)
 export function shareDetails(x,origin){
   const time=publicationTime(x),when=time==='Release time unavailable'?'':', '+time;
   return{title:'Week '+x.week+' official picks',
-    text:'Week '+x.week+' official picks are '+(x.revision>1?'updated':'published')+' in Pool Center ('+x.season+' season, revision '+x.revision+when+').',
+    text:'Week '+x.week+' official picks are '+(x.revision>1?'updated':'published')+' in Pool Center ('+x.season+' season'+when+').',
     url:picksUrl(x,origin)};
 }
 
@@ -89,7 +90,7 @@ export function bootPoolAlerts(doc=globalThis.document,storage,win=globalThis){
     if(noticeTag){noticeTag.textContent=updated?'Updated':'New';noticeTag.className='pa-tag'+(updated?' pa-updated':'')}
     if(noticeTitle)noticeTitle.textContent='Week '+release.week+' official picks '+(updated?'updated':'published');
     // One line on a phone: the release time without its year (the section below gives the full date) and the revision.
-    if(noticeMeta)noticeMeta.textContent=publicationTime(release).replace(/, \d{4},/,',')+' · revision '+release.revision;
+    if(noticeMeta)noticeMeta.textContent=publicationTime(release)==='Release time unavailable'?'':publicationTime(release).replace(/, \d{4},/,',');
     if(noticeLink)noticeLink.href='./?view=picks&season='+release.season+'&week='+release.week;
     notice.hidden=false;
   };
@@ -100,11 +101,11 @@ export function bootPoolAlerts(doc=globalThis.document,storage,win=globalThis){
   if(card){
     const body=ensureBody(card,doc);
     const section=doc.createElement('div');section.className='pa-row';section.dataset.paRelease='';
-    const share=doc.createElement('button');share.type='button';share.className='dash-tool';share.textContent='Share announcement';share.hidden=true;
+    const share=doc.createElement('button');share.type='button';share.className='sc-btn';share.textContent='Tell the group';share.hidden=true;
     const status=doc.createElement('p');status.className='pa-status';status.setAttribute('role','status');status.setAttribute('aria-live','polite');
     section.append(share);
     const history=doc.createElement('details');history.className='pa-section pa-details';history.dataset.paHistory='';history.hidden=true;
-    const summary=doc.createElement('summary');summary.textContent='Official release history';
+    const summary=doc.createElement('summary');summary.textContent='Earlier weeks';
     const list=doc.createElement('ul');list.className='pa-list';
     history.append(summary,list);
     body.prepend(section,status,history);
@@ -118,7 +119,7 @@ export function bootPoolAlerts(doc=globalThis.document,storage,win=globalThis){
         try{await nav.share(details);return}
         catch(error){if(error?.name==='AbortError')return}
       }
-      try{await nav.clipboard.writeText(details.text+' '+details.url);status.textContent='Announcement and link copied. Paste it into your group chat.';status.className='pa-status pa-good'}
+      try{await nav.clipboard.writeText(details.text+' '+details.url);status.textContent='Copied, with the link. Paste it into your group chat.';status.className='pa-status pa-good'}
       catch{status.textContent='Copy this link to share: '+details.url}
     });
   }
@@ -136,8 +137,8 @@ export function bootPoolAlerts(doc=globalThis.document,storage,win=globalThis){
     doc.dispatchEvent(new CustomEvent('poolcenter:season',{detail}));
     const state=detail.result,latest=latestPublication(state);
     if(!latest){
-      title.textContent=state?.ready||state?.failed?'Publication status unavailable':'Checking official picks…';
-      note.textContent='The latest release has not been verified. Try again when connected.';
+      title.textContent=state?.ready||state?.failed?'The newest picks can’t be checked right now':'Checking for new picks…';
+      note.textContent='The organizer’s newest sheet could not be checked. It is looked for again by itself.';
       link.hidden=true;link.removeAttribute('href');
       latestShown=null;showNotice(null);
       if(extras){extras.share.hidden=true;extras.history.hidden=true}
@@ -168,10 +169,10 @@ export function bootPoolAlerts(doc=globalThis.document,storage,win=globalThis){
     if(extras){
       extras.share.hidden=false;
       extras.history.hidden=false;
-      extras.summary.textContent='Official release history'+(unread?' · '+unread+' unread':'');
+      extras.summary.textContent='Earlier weeks'+(unread?' · '+unread+' not seen yet':'');
       extras.list.replaceChildren(...list.slice(0,HISTORY_LIMIT).map(x=>{
         const li=doc.createElement('li'),a=doc.createElement('a'),when=doc.createElement('small');
-        a.href='./?view=picks&season='+x.season+'&week='+x.week;a.textContent='Week '+x.week+(x.season!==latest.season?' ('+x.season+')':'')+' · revision '+x.revision;
+        a.href='./?view=picks&season='+x.season+'&week='+x.week;a.textContent='Week '+x.week+(x.season!==latest.season?' ('+x.season+')':'')+(x.revision>1?' · corrected':'');
         const state=x===latest?(seen===key?'read':readState(x,weeks)==='updated'?'updated':'new'):readState(x,weeks);
         if(state!=='read'){const tag=doc.createElement('span');tag.className='pa-tag'+(state==='updated'?' pa-updated':'');tag.textContent=state==='updated'?'Updated':'New';a.append(tag)}
         when.textContent=publicationTime(x);
