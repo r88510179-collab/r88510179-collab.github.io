@@ -171,7 +171,7 @@ await check('on a phone the status is said whole and Standings is a list of entr
   const board=readFileSync(new URL('./field-board.css',import.meta.url),'utf8'),rule=(sheet,selector)=>{const at=sheet.indexOf(`\n${selector}{`);assert(at>=0,selector);return sheet.slice(at+selector.length+2,sheet.indexOf('}',at))};
   // The status line has the width of the page under the double rule, wraps when it is long and is never cut with an ellipsis;
   // the dates keep to the right and move to a line of their own before they squeeze it.
-  assert.match(rule(screens,'.sc-line'),/^display:flex;flex-wrap:wrap;align-items:baseline;/);assert.doesNotMatch(rule(screens,'.sc-line')+rule(screens,'.sc-line-says'),/ellipsis|nowrap|overflow:hidden/);
+  assert.match(rule(screens,'.sc-line'),/^display:flex;align-items:baseline;/);assert.match(rule(screens,'.sc-line-says'),/^flex:1 1 0;min-width:0$/,'the sentence wraps inside its own room: the row itself never breaks');assert.doesNotMatch(rule(screens,'.sc-line')+rule(screens,'.sc-line-says'),/ellipsis|nowrap|overflow:hidden/);
   assert.match(rule(screens,'.sc-line-dates'),/^margin-left:auto;/);
   assert.match(page,/<div class="sc-line"><span class="sc-tag" id="liveMark" hidden>Live<\/span><span class="sc-line-says"><span id="statusLine" role="status" aria-live="polite">Loading the week…<\/span><span id="statusAge"><\/span><\/span><span class="sc-line-dates" id="weekDates"><\/span><\/div>/,
     'the LIVE mark is out of the page until the scene shows it; what the line says is the one live region, and its age is outside it so it is not read out every minute');
@@ -392,15 +392,17 @@ await check('the page keeps still while the week loads: the race and the small r
   assert.match(rule('.rt-lane'),/box-sizing:border-box;width:100%;height:44px;/);assert.match(rule('.rt-crowd'),/^box-sizing:border-box;height:101px;/);assert.match(rule('.rt-crowd canvas'),/^display:block;width:100%;height:78px;border-bottom:1px solid /);
   assert.equal(px('.rt-crowd','height'),1+px('.rt-crowd canvas','height')+1+21,'the dots, their rule and the labels fill the box');assert.match(rule('.rt-col'),/min-width:44px;/);assert.match(rule('.rt-col'),/font:700 12px\/21px /);
   assert.match(rule('.rt-first'),/height:26px;/);assert.match(rule('.rt-axis'),/^height:18px;/);assert.match(rule('.rt-say'),/^min-height:42px;/);assert.equal(px('.rt-finish','top'),px('.rt-first','height'));assert.equal(px('.rt-finish','bottom'),px('.rt-axis','height'));
+  // The race's own head is a section head like any other: the heavy rule over it is its section's, the heading is 24px in a 44px row.
+  assert.match(rule('.rt-head'),/box-sizing:border-box;min-height:44px;padding:9px 0 3px$/);assert.match(rule('.rt-head :is(h2,h3)'),/^margin:0;font:400 24px\/1\.1 /);assert.match(screens,/\n\.sc-sec-race\{margin-bottom:22px\}\n/);assert.match(screens,/\n\.sc-sec\{margin:0 0 26px;border-top:3px solid var\(--pc-rule\)\}\n/);
   // While the week loads the full race keeps its room: its head, the score line, the line over the finish, four lanes, the dots,
   // the axis, two lines of words and the note under them with their gaps (37px).
   const full=px('.rt-head','min-height')+px('.rt-news','height')+px('.rt-first','height')+4*px('.rt-lane','height')+px('.rt-crowd','height')+px('.rt-axis','height')+px('.rt-say','min-height')+37;
-  assert.equal(full,476);has(`body[data-pool-state="loading"] #standRace[hidden]{display:block!important;min-height:${full}px;visibility:hidden}`);
+  assert.equal(full,488);has(`body[data-pool-state="loading"] #standRace[hidden]{display:block!important;min-height:${full}px;visibility:hidden}`);
   assert.match(page,/<div id="standRace" hidden><\/div>/);
   // The small race on Home: its box is as tall while loading as the picture that fills it (its head, four lanes, the dots, the
   // axis, three lines of words and the box's own padding).
   const mini=selector=>px(`.rt-mini ${selector}`,/say/.test(selector)?'min-height':'height'),top=Number(/(?:^|;)margin-top:(\d+)px/.exec(rule('.rt-mini .rt-say'))[1]);
-  assert.match(rule('.rt-mini .rt-first,.rt-mini .rt-note,.rt-mini .rt-cols'),/^display:none$/);assert.equal(rule('.rt-mini .rt-plot'),'margin-top:0');assert.match(rule('.rt-mini .rt-head'),/^min-height:44px$/);
+  assert.match(rule('.rt-mini .rt-first,.rt-mini .rt-note,.rt-mini .rt-cols'),/^display:none$/);assert.equal(rule('.rt-mini .rt-plot'),'margin-top:0');assert.equal(/\.rt-mini \.rt-head/.test(board),false,'one head for both races');
   const room=44+4*mini('.rt-lane')+mini('.rt-crowd')+px('.rt-axis','height')+top+mini('.rt-say')+2+12;
   assert.equal(room,289);assert.match(css,new RegExp(`\\nbody\\[data-pool-state="loading"\\] \\.race-home\\[hidden\\]\\{display:block!important;height:${room}px;box-sizing:border-box;visibility:hidden\\}\\n`));
   assert.equal(mini('.rt-crowd'),1+px('.rt-mini .rt-crowd canvas','height')+1);
@@ -409,7 +411,7 @@ await check('the page keeps still while the week loads: the race and the small r
   has('.ff-row{overflow-anchor:none}');assert.equal([...`${css}\n${board}`.matchAll(/overflow-anchor/g)].length,1,'the rows alone are left out');
   assert.match(board,/\n\.ff-tools\{display:grid;grid-template-columns:minmax\(0,1\.5fr\) minmax\(0,1fr\);gap:8px;margin:0 0 2px\}\n/);assert.match(rule('.ff-row'),/min-height:54px;/);assert.match(rule('.ff-tools :is(input,select)'),/min-height:44px;/);assert.match(rule('.ff-more'),/min-height:44px;/);
   // Every rule of the placeholder names the loading state and the hidden pane, so the ready and the failed page are untouched.
-  assert.equal(board.split('\n').filter(line=>/visibility:hidden|100vh|476px/.test(line)&&!line.startsWith('/*')&&!line.startsWith(' ')).every(line=>line.includes('body[data-pool-state="loading"]')),true);
+  assert.equal(board.split('\n').filter(line=>/visibility:hidden|100vh|488px/.test(line)&&!line.startsWith('/*')&&!line.startsWith(' ')).every(line=>line.includes('body[data-pool-state="loading"]')),true);
   assert.equal([...`${css}\n${board}`.matchAll(/^[^\n{]*\[hidden\][^\n{]*\{display:block/gm)].length,2,'only the full race and the small race are ever shown while hidden');
   assert.match(page,/<div class="race-home" id="homeRace" hidden><\/div>/);
   // Motion: a plate glides only where motion is welcome, the dots under the same condition in the script, and neither on a hidden page.
@@ -524,6 +526,11 @@ await check('the tour moves the scene by a transform inside the picture’s own 
 });
 await check('focus is always visible, motion follows the device, the typefaces are served from this site, and controls keep a 44px target',()=>{
   assert.match(css,/:is\(a,button,summary,select,input,textarea,\[tabindex\]\):focus-visible\{outline:2px solid var\(--pc-focus\)!important;outline-offset:2px!important\}/);
+  // The status line is one row at every width: the tag and the dates keep their width, the sentence takes the rest and wraps
+  // inside it, so LIVE never stands alone and the dates never drop under it.
+  assert.match(screens,/\n\.sc-line\{display:flex;align-items:baseline;gap:8px;min-height:44px;/);assert.match(screens,/\n\.sc-line-says\{flex:1 1 0;min-width:0\}\n\.sc-line-dates\{margin-left:auto;flex:none;/);assert.match(screens,/\n\.sc-tag\{display:inline-flex;align-items:center;flex:none;/);
+  // The tiebreak line is laid out in pixels. Its box is still hidden when it is first measured, so its section's width is asked.
+  assert.match(readFileSync(new URL('./screen-standings.js',import.meta.url),'utf8'),/\n    width=line\.clientWidth\|\|line\.parentNode\?\.clientWidth\|\|width\|\|328\n/);
   assert.match(css,/@media\(prefers-reduced-motion:reduce\)\{\.view-panel\{animation:none\}/);assert.equal(/animation|transition|@keyframes/.test(screens),false,'the screens themselves do not move: only the race does, by its own rules');
   const faces=[...css.matchAll(/@font-face\{([^}]*)\}/g)].map(m=>m[1]);
   assert.equal(faces.length,3);for(const face of faces){assert.match(face,/src:url\("assets\/fonts\/[a-z0-9-]+\.woff2"\) format\("woff2"\)/);assert.match(face,/font-display:swap/)}

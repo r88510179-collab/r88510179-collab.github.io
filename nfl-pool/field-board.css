@@ -16,8 +16,8 @@
 /* ---- The race (field-track.js). Every part has its height before there is anything to show, so the picture arrives in place.
    Columns are equal shares of the width; a lane's plate and a pile of dots stand on the same share. */
 .rt{margin:0;min-width:0}
-.rt-head{display:flex;align-items:center;gap:10px;min-height:32px}
-.rt-head :is(h2,h3){margin:0;font:400 28px/1 var(--pc-display,inherit);letter-spacing:.015em;text-transform:uppercase}
+.rt-head{display:flex;align-items:center;gap:10px;box-sizing:border-box;min-height:44px;padding:9px 0 3px}
+.rt-head :is(h2,h3){margin:0;font:400 24px/1.1 var(--pc-display,inherit);letter-spacing:.015em;text-transform:uppercase}
 .rt-size{margin-left:auto;color:var(--pc-ink-3,GrayText);font-size:12px}
 /* The score line, over the picture: the game a score check changed (field-track.js), or when the scores were last checked; the
    control that pauses the motion; and along its foot the line that fills until the next check. It is 44px in every state of
@@ -161,8 +161,6 @@
 @keyframes rt-lock{from{opacity:0;transform:scale(1.25)}to{opacity:1}}
 @keyframes rt-out{from{opacity:1}to{opacity:0}}
 /* On Home the same picture is smaller and all of a piece: no pile to press, one way through to the full one. */
-.rt-mini .rt-head{min-height:44px}
-.rt-mini .rt-head :is(h2,h3){font-size:24px}
 .rt-mini .rt-first,.rt-mini .rt-note,.rt-mini .rt-cols{display:none}
 .rt-mini .rt-plot{margin-top:0}
 .rt-mini .rt-finish{top:0}
@@ -220,4 +218,4 @@
 
 /* ---- While the week loads the full race has its room: its title, the score line, its four lanes, the dots and the words
    under them, so what follows it on Standings arrives in place. Nothing in it can be used yet. */
-body[data-pool-state="loading"] #standRace[hidden]{display:block!important;min-height:476px;visibility:hidden}
+body[data-pool-state="loading"] #standRace[hidden]{display:block!important;min-height:488px;visibility:hidden}

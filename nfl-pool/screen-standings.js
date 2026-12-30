@@ -48,7 +48,7 @@ function boot(){
     const tb=scene?.tiebreak??null
     show($('standTiebreak'),!!tb)
     keyed($('tbSays'),tb?tb.says:[],(s,i)=>i,()=>el('span'),(node,s)=>set(node,s+' '))
-    width=line.clientWidth||width||328
+    width=line.clientWidth||line.parentNode?.clientWidth||width||328
     const geo=tiebreakLine(tb,{width,plateWidth:lineWidth})
     show(line,!!geo);set($('tbAlt'),tiebreakAlt(tb))
     if(!geo)return

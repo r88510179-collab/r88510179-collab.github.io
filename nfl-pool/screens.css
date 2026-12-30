@@ -21,10 +21,10 @@
 .sc-week::after{content:"";flex:none;border:4px solid transparent;border-top:6px solid var(--pc-ink);border-bottom:0}
 .sc-week-select{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;border:0;opacity:0;font-size:16px;cursor:pointer;appearance:none}
 .sc-week:focus-within{outline:2px solid var(--pc-focus);outline-offset:2px}
-.sc-line{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;min-height:44px;padding:13px 0 9px;border-top:1px solid var(--pc-rule);margin-top:3px;color:var(--pc-ink-2);font-size:13px;line-height:1.35}
+.sc-line{display:flex;align-items:baseline;gap:8px;min-height:44px;padding:13px 0 9px;border-top:1px solid var(--pc-rule);margin-top:3px;color:var(--pc-ink-2);font-size:13px;line-height:1.35}
 .sc-line>.sc-tag{align-self:center}
-.sc-line-says{flex:1 1 auto;min-width:0}
-.sc-line-dates{margin-left:auto;color:var(--pc-ink-3);white-space:nowrap}
+.sc-line-says{flex:1 1 0;min-width:0}
+.sc-line-dates{margin-left:auto;flex:none;color:var(--pc-ink-3);white-space:nowrap}
 .sc-line[data-tone="warn"] .sc-line-says{color:var(--pc-ink)}
 .sc-line[data-tone="bad"] #statusLine{color:var(--pc-loss);font-weight:600}
 .view-panel{min-width:0}
@@ -148,10 +148,9 @@
 /* ==== Home ==== */
 .sc-home{display:flex;flex-direction:column}
 [data-dash-off]{display:none!important}
-/* The race has its own head (field-track.js): no second rule over it. The first section of Home, whichever it is, has none
-   either, because the double rule of the head is already over it. */
-.sc-sec-race{border-top:0;margin-bottom:22px}
-.sc-sec-race .sc-note{min-height:18px;margin-top:0}
+/* The race has its own head (field-track.js), under the same heavy rule as every section. */
+.sc-sec-race{margin-bottom:22px}
+.sc-sec-race .sc-note{margin-top:0}
 .sc-home>.sc-rows{margin:-12px 0 0}
 .sc-best{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin:10px 0 0;font-size:15px;font-weight:700;line-height:1.4}
 .sc-best.is-quiet{color:var(--pc-ink-3);font-size:12px;font-weight:500}
