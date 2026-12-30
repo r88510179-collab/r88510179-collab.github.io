@@ -51,7 +51,7 @@ export function rootPlan(scene){
   if(best&&!best.first)says.push('Your best: '+listed(scene.four.filter(e=>!e.none&&e.place===best.place&&e.record===best.record).map(e=>e.name))+', '+best.place+(best.record?' at '+best.record:'')+'.')
   if(!official)says.push('This is not official yet.')
   if(!says.length)says.push('Every game is over.')
-  return{fact:g.length===1?'over':'all '+g.length+' over',headline:ours.length&&official?listed(ours)+' finished first':'',says,games:[],old:false}
+  return{fact:g.length===1?'over':'all '+g.length+' over',headline:ours.length&&official?listed(ours)+' finished first':'',says,games:[],old:false,over:true}
 }
 
 // What's next: the week as a row of squares (done, on now, waiting, to come), and in a sentence or two what is left and how a
@@ -89,7 +89,7 @@ function boot(){
     show($('homeFourWait'),!scene)
     // Who to root for.
     const root=rootPlan(scene)
-    set($('homeRootFact'),root.fact)
+    set($('homeRootTitle'),root.over?'How it ended':'Who to root for');set($('homeRootFact'),root.fact)
     set($('homeRootHead'),root.headline);show($('homeRootHead'),!!root.headline)
     keyed($('homeRoot'),root.games,g=>g.index,()=>gameBlock(),(node,g)=>fillGame(node,g,{old:root.old}))
     keyed($('homeRootSays'),root.says,(s,i)=>i,()=>el('p'),(p,s)=>set(p,s))

@@ -21,7 +21,7 @@ export function fieldBoard({race:pane,list:box,home=null,group='Your four'}) {
   input.type='search';input.placeholder='Find an entry';input.setAttribute('aria-label',input.placeholder);input.setAttribute('enterkeyhint','search')
   filter.setAttribute('aria-label','Show entries')
   for (const title of FILTERS) filter.append(el('option',title||group))
-  const controls=el('div',null,'ff-tools'), list=el('div',null,'ff-list'), count=el('p',null,'ff-count'), more=el('button',null,'ff-more'), note=el('p','Tap an entry to follow it or to set it beside your four.','sc-note')
+  const controls=el('div',null,'ff-tools'), list=el('div',null,'ff-list'), count=el('p',null,'ff-count'), more=el('button',null,'ff-more'), note=el('p','Tap an entry to follow it. Compare, under Picks, can then set it beside your four.','sc-note')
   more.type='button';count.setAttribute('role','status')
   controls.append(input,filter)
   box.append(controls,count,list,more,note)

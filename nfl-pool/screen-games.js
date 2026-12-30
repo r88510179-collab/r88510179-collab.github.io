@@ -146,7 +146,7 @@ export function gamesPlan(scene){
   }
   if(waiting.length)says.push(many(waiting.length,'game')+(waiting.length===1?' is':' are')+' waiting and '+(waiting.length===1?'counts':'count')+' for nobody yet.')
   const open=live.length+soon.length
-  return{title:live.length||!waiting.length?'On now':'Waiting',live:live.length>0&&!old,old,says,now:[...live,...waiting],
+  return{title:live.length?'On now':waiting.length?'Waiting':done.length===g.length?'Games':'On now',live:live.length>0&&!old,old,says,now:[...live,...waiting],
     note:open&&!old&&(kind==='ok'||kind==='partial')?'Scores check themselves every 10 seconds.':'',
     soon:soon.length?{fact:many(soon.length,'game'),groups:byWindow(soon)}:null,
     final:done.length?{fact:done.length+' of '+g.length+' games',groups:byWindow(done)}:null}

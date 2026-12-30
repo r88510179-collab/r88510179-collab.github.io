@@ -373,7 +373,7 @@ test('every entry is a row in plain words: place, who, record, whether first is 
  assert.deepEqual([b.list.children.length,b.more.hidden,b.more.textContent,b.count.hidden],[8,false,'Show all 30',true])
  b.find('field-002');assert.deepEqual([b.list.children.length,b.more.hidden,b.count.textContent],[10,true,'10 of 30 entries']);b.find('')
  assert.equal(b.list.children.length,8);b.more.onclick();assert.deepEqual([b.list.children.length,b.more.hidden],[30,true])
- assert.equal(b.note.textContent,'Tap an entry to follow it or to set it beside your four.')
+ assert.equal(b.note.textContent,'Tap an entry to follow it. Compare, under Picks, can then set it beside your four.')
 })
 test('the race is drawn first: lanes by name, piles to press, a sentence for what was pressed, and the same race small on Home',()=>{
  const b=board();b.draw(model(24))

@@ -256,7 +256,8 @@ function boot(){
       })
     })
     // Then it ends like this.
-    show($('whatifThen'),offered)
+    // With games left unpicked it is a picture of the week on the way, not of its end.
+    show($('whatifThen'),offered);set($('whatifThenTitle'),plan.picked<plan.open&&plan.picked?'Then it stands like this':'Then it ends like this')
     show($('whatifEmpty'),offered&&!end);show($('whatifResult'),!!end)
     if(offered&&!end)set($('whatifEmpty'),plan.picked?'That cannot be worked out right now. Reset, or try another side.'
       :(plan.open===1?'Tap a winner above':'Tap a winner for one game or more above')+' and where your four would land shows here.'+(scene.model.started?'':' Before kickoff nobody has a place yet.'))
