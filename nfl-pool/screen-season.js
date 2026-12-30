@@ -4,7 +4,7 @@
 // the four among themselves by those wins, says it in words, and draws it. A week that could not be graded is said by number
 // and left out for everybody; while weeks are still being read nothing is ranked.
 // Pure functions first; the part at the end writes them into the page in place, and only while Season is on screen.
-import {el,set,show,attr,cls,keyed,plate,screen,currentView,plateWidth} from './parts.js?v=1'
+import {el,set,show,attr,cls,keyed,plate,screen,currentView,gothicWidth} from './parts.js?v=1'
 import {listed,shortName} from './scene.js?v=1'
 import {ordinal} from './field-track.js?v=2'
 
@@ -83,7 +83,9 @@ export function seasonPlan(summary){
 // ---- How the gap grew: for each ranked entry, its wins behind the best of them after each week that counts.
 // Geometry: x in weeks, y in wins (the drawing stretches both); labels and plates are placed by the page in % and px.
 export const CHART={height:132,plate:20,gap:2}
-export function gapPlan(plan,{plateWidth:width=t=>plateWidth(t,13,5)}={}){
+// A plate at a line's end: its words at 13px with the plates' letter-spacing, and 5px each side.
+export const endWidth=text=>Math.ceil(gothicWidth(text,13,.01))+10
+export function gapPlan(plan){
   const ranked=plan.rows.filter(r=>r.rank!=null),weeks=plan.counted
   if(plan.state!=='ready'||ranked.length<2||weeks.length<2)return null
   const sums=ranked.map(()=>0),gaps=ranked.map(()=>[])
@@ -98,7 +100,7 @@ export function gapPlan(plan,{plateWidth:width=t=>plateWidth(t,13,5)}={}){
   for(const l of lines){const end=l.gaps.at(-1),e=ends.find(x=>x.gap===end);if(e)e.names.push(l.name);else ends.push({gap:end,names:[l.name],lead:l.lead})}
   ends.sort((a,b)=>a.gap-b.gap)
   const pitch=CHART.plate+CHART.gap,lo=-CHART.plate/2,hi=CHART.height+CHART.plate/2-CHART.plate
-  ends.forEach((e,i)=>{e.text=e.names.map(shortName).join(' · ');e.width=width(e.text);e.top=Math.max(Math.round(e.gap/max*CHART.height-CHART.plate/2),i?ends[i-1].top+pitch:lo)})
+  ends.forEach((e,i)=>{e.text=e.names.map(shortName).join(' · ');e.width=endWidth(e.text);e.top=Math.max(Math.round(e.gap/max*CHART.height-CHART.plate/2),i?ends[i-1].top+pitch:lo)})
   for(let i=ends.length-1;i>=0;i--)ends[i].top=Math.min(ends[i].top,i===ends.length-1?Math.max(hi,lo+i*pitch):ends[i+1].top-pitch)
   // Week labels under it: the first, the last and a few between, never two that would touch.
   const every=Math.max(1,Math.ceil((n-1)/4)),ticks=[]

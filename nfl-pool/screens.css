@@ -213,7 +213,7 @@
 /* The lanes: screen-whatif.js gives every plate, outline, arrow and word its place in pixels. Nothing here moves. */
 .wi-race{margin:6px 0 0}
 .wi-lead{display:flex;align-items:center;justify-content:flex-end;gap:8px;min-height:26px;margin:0;font-size:12px;font-weight:700;line-height:1.25;text-align:right}
-.wi-lead[hidden]{display:none}
+.wi-lead[hidden],.wi-lead .sc-tag[hidden]{display:none}
 .wi-lead:not(.is-gold){color:var(--pc-ink-2)}
 .wi-lanes{position:relative;overflow:hidden;border-bottom:2px solid var(--pc-rule)}
 .wi-cols i{position:absolute;top:0;bottom:0;box-sizing:border-box;border-left:1px solid var(--pc-hair)}
@@ -242,8 +242,9 @@
 .wi-ends tbody th{font-size:20px;text-align:left}
 .wi-ends tbody th b{display:block;font-weight:400}
 .wi-ends tbody th small{display:block;color:var(--pc-ink-3);font:500 11px/1.3 var(--pc-text);letter-spacing:0;text-transform:none}
-.wi-ends tbody td{border:1px solid var(--pc-hair);vertical-align:top}
-.wi-ends tbody td.is-on{border:2px solid var(--pc-ink);background:var(--pc-surface)}
+/* (The class twice: the design sheet takes the top edge off every table's first row, and these cells keep theirs.) */
+.wi-ends.wi-ends tbody td{border:1px solid var(--pc-hair);vertical-align:top}
+.wi-ends.wi-ends tbody td.is-on{border:2px solid var(--pc-ink);background:var(--pc-surface)}
 .wi-end{display:block;width:100%;min-height:94px;padding:9px 10px 10px;border:0;border-radius:0;background:none;color:var(--pc-ink-3);font:500 12px/1.4 var(--pc-text);letter-spacing:0;text-align:left;text-transform:none;cursor:pointer}
 .wi-end>*{display:block}
 .wi-end>b{margin-bottom:3px;font:400 18px/1.15 var(--pc-display);letter-spacing:.01em;text-transform:uppercase}
@@ -273,6 +274,7 @@
 .se-ends .sc-plate{position:absolute;right:0;height:20px;padding:0 5px;font-size:13px}
 /* Week by week: a table, one column a week. The best of a week is an ink box; the week being played has the accent under it. */
 .se-grid{width:100%;margin:0 0 6px;table-layout:fixed;border-collapse:collapse}
+.se-grid+.se-grid{margin-top:14px}
 .se-grid :is(th,td){height:36px;padding:0 1px;border:0;border-bottom:1px solid var(--pc-hair);background:none;color:var(--pc-ink);font:400 18px/1 var(--pc-display);letter-spacing:0;text-align:center;text-transform:none;white-space:nowrap;vertical-align:middle}
 .se-grid thead :is(th,td){height:20px;color:var(--pc-ink-3);font:700 11px/1 var(--pc-text)}
 .se-grid thead th.is-now{color:var(--pc-accent-ink)}

@@ -5,7 +5,7 @@
 // to the screen only: nothing is stored, and a new week starts empty.
 // Pure functions first (what to offer, what to say, where the lanes stand); the part at the end writes them into the page in
 // place, and only while What if is on screen.
-import {el,set,show,attr,cls,keyed,plate,screen,plateWidth} from './parts.js?v=1'
+import {el,set,show,attr,cls,keyed,plate,screen,gothicWidth} from './parts.js?v=1'
 import {rowWords,listed} from './scene.js?v=1'
 import {tiesOf,placeWords,racePrint} from './field-track.js?v=2'
 
@@ -156,13 +156,15 @@ export function endingsPlan(scene,chosen,ask){
 const SANS={0:630,1:418,2:618,3:649,4:644,5:659,6:643,7:614,8:660,9:643,t:404,i:258,e:572,d:603,s:518,n:586,r:402,h:585,' ':234}
 export const sansWidth=(text,size=12)=>[...String(text)].reduce((n,c)=>n+(SANS[c]??620),0)/1000*size
 export const LANE=34,MAX_COLS=8
+// A plate in a lane: its name at 17px with the plates' letter-spacing, and 6px each side.
+export const laneWidth=name=>Math.ceil(gothicWidth(name,17,.01))+12
 export function lanesPlan(scene,after,{width=328}={}){
   const byId=(a,b)=>a.id<b.id?-1:a.id>b.id?1:0,rows=mineOf(after).sort(byId),ties=tiesOf(after)
   const started=scene.model.started,now=new Map(mineOf(scene.model).map(r=>[r.id,r])),was=r=>{const w=now.get(r.id);return started&&w&&w.rank!=null?w:null}
   const far=rows.reduce((n,r)=>Math.max(n,r.back??0,was(r)?.back??0),0),n=Math.min(MAX_COLS,Math.max(3,far+1)),cw=width/n,plus=far+1>n
   const colOf=back=>Math.min(back,n-1),cx=back=>(n-1-colOf(back)+.5)*cw,clamp=(x,w)=>Math.max(0,Math.min(x,width-w)),tenth=x=>Math.round(x*10)/10
   const lanes=rows.map(r=>{
-    const pw=Math.min(plateWidth(r.name,17,6),width),placed=r.rank!=null,left=placed?clamp(cx(r.back)-pw/2,pw):0,w=was(r)
+    const pw=Math.min(laneWidth(r.name),width),placed=r.rank!=null,left=placed?clamp(cx(r.back)-pw/2,pw):0,w=was(r)
     const lane={id:r.id,name:r.name,gold:!!r.lead,none:!placed,left:tenth(left),width:pw,ghost:null,arrow:null,label:null}
     if(!placed)return lane
     const moved=!!w&&colOf(w.back)!==colOf(r.back),text=moved?placeWords(w,scene.ties):placeWords(r,ties),lw=Math.ceil(sansWidth(text))

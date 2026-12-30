@@ -25,7 +25,7 @@ test('each of these screens opens with its heading and words under it, before a 
 import {readFileSync} from 'node:fs'
 import {fieldRace} from './field-race.js'
 import {tiesOf,placeWords} from './field-track.js'
-import {FULL_MAX,openGames,whyNot,raceKey,chosenKey,kept,leftWords,switchPlan,ending,cellWords,endingsPlan,lanesPlan,lanesAlt,sansWidth,LANE,MAX_COLS} from './screen-whatif.js'
+import {FULL_MAX,openGames,whyNot,raceKey,chosenKey,kept,leftWords,switchPlan,ending,cellWords,endingsPlan,lanesPlan,lanesAlt,sansWidth,laneWidth,LANE,MAX_COLS} from './screen-whatif.js'
 import {FOUR,iso} from './test-support/scene-fixture.mjs'
 
 const read=path=>readFileSync(new URL('./'+path,import.meta.url),'utf8')
@@ -274,9 +274,9 @@ test('the lanes at 320, 360 and 412 px: every plate, outline, arrow and word sta
   assert(outlines>100&&arrows>60&&words>200&&backward>0,`the cases were really drawn (${outlines} outlines, ${arrows} arrows, ${backward} of them backward, ${words} words)`)
   // More than seven wins behind shares the last column, which says so.
   const behind=sceneOf(week({games:SIXTEEN.map((g,i)=>i<12?{...g,state:'final',as:20,hs:10}:g),four:{Top:[...SIXTEEN.map(g=>g.away),40],Z:[...SIXTEEN.map(g=>g.home),41]},field:3}))
-  const farOff=lanesPlan(behind,behind.ask({12:'away'}),{width:288});assert.deepEqual([farOff.n,farOff.cols,farOff.cw,farOff.lanes.map(l=>[l.name,l.left,!!l.ghost])],[8,['7+','6','5','4','3','2','1','0'],36,[['Top',255,false],['Z',9,false]]])
+  const farOff=lanesPlan(behind,behind.ask({12:'away'}),{width:288});assert.deepEqual([farOff.n,farOff.cols,farOff.cw,farOff.lanes.map(l=>[l.name,l.left,!!l.ghost])],[8,['7+','6','5','4','3','2','1','0'],36,[['Top',254.5,false],['Z',9,false]]])
   // The widest words and the widest plate, measured from the typefaces' own tables.
-  assert(sansWidth('tied 158th')<64&&sansWidth('tied 158th')>52);assert.equal(lanesPlan(scene,scene.ask({[open[0]]:'home'}),{width:288}).lanes[0].width,61)
+  assert(sansWidth('tied 158th')<64&&sansWidth('tied 158th')>52);assert.deepEqual([lanesPlan(scene,scene.ask({[open[0]]:'home'}),{width:288}).lanes[0].width,laneWidth('THADDEUS'),laneWidth('JC')],[63,63,23],'62.3px in League Gothic, by the typeface’s own table')
   // As approved: D.C. moves from two behind to first, an outline where it is now, an arrow to the plate, its place now beside the outline.
   const live=sceneOf(week(chase)),after=live.ask({2:'home',3:'away'}),geo=lanesPlan(live,after,{width:380})
   assert.deepEqual(geo.cols,['2','1','0']);assert.deepEqual(geo.lanes.map(l=>[l.name,l.gold,!!l.ghost,!!l.arrow,l.label?.text]),[['D.C.',true,true,true,'5th'],['JC',false,false,false,'tied 3rd'],['DJS',true,true,true,'2nd'],['Thaddeus',false,false,false,'tied 3rd']])
@@ -308,6 +308,7 @@ test('the What if and Season rules of the stylesheet keep to the design: its tok
   assert.match(rule('.wi-seg button'),/min-height:48px/);assert.match(rule('.wi-games.is-compact .wi-seg button'),/min-height:44px/);assert.match(rule('.wi-end'),/min-height:94px/);assert.match(rule('.sc-btn'),/min-height:44px/)
   assert.match(rule('.wi-bar.is-sticky'),/^position:sticky;top:0;z-index:2$/,'the line that stays in sight does so without script');assert.match(rule('.wi-bar'),/background:var\(--pc-bg\)/,'and is not see-through over what scrolls under it')
   assert.match(rule('.wi-lanes'),/overflow:hidden/);assert.match(rule('.wi-ends'),/table-layout:fixed/)
+  assert.match(rule('.wi-ends.wi-ends tbody td'),/^border:1px solid var\(--pc-hair\)/,'every ending keeps its four edges, the first row too');assert.match(css,/\n\.wi-lead\[hidden\],\.wi-lead \.sc-tag\[hidden\]\{display:none\}/,'the 1st tag really goes when nobody of the four is first')
   // Season: the lines stretch with the page and keep their weight; the words beside them do not stretch; the grid is a fixed table.
   assert.match(rule('.se-plot polyline'),/vector-effect:non-scaling-stroke/);assert.match(rule('.se-plot polyline.is-lead'),/^stroke:var\(--pc-accent\);stroke-width:3$/,'slate for the leader');assert.match(rule('.se-grid'),/table-layout:fixed/)
   assert.match(rule('.se-chart'),/height:176px/,'the picture has its room before it is drawn');assert.match(rule('.se-grid td.is-best span'),/^background:var\(--pc-ink\);color:var\(--pc-bg\)$/)
@@ -345,7 +346,7 @@ test('Season as approved: the four ranked by season wins, the leader in slate, o
   assert.deepEqual(chart.querySelector('.se-y').children.map(n=>[n.seen,n.style.top]),[['0','0%'],['4','25%'],['8','50%'],['12','75%'],['16','100%']])
   assert.deepEqual(chart.querySelector('.se-x').children.map(n=>[n.seen,n.style.left]),[['W1','0%'],['W4','25%'],['W7','50%'],['W10','75%'],['W13','100%']])
   assert.deepEqual(chart.querySelector('.se-ends').children.map(n=>[n.seen,n.className,n.style.top]),[['JC','sc-plate is-accent','-10px'],['DJS · Thad.','sc-plate','40px'],['D.C.','sc-plate','97px']],'equal lines share one plate at their end')
-  assert.deepEqual([chart.querySelector('.se-plot').style.right,chart.querySelector('.se-ends').style.width],['55px','55px'])
+  assert.deepEqual([chart.querySelector('.se-plot').style.right,chart.querySelector('.se-ends').style.width],['56px','56px'])
   assert.equal(p.seen('seasonChartNote'),'The top line is your four’s leader that week. JC has led or shared the lead since Week 2.')
   assert.equal(p.$('seasonChartAlt').textContent,'Wins behind the leader of your four after each week, from Week 1 to Week 13. JC: in front at the end, 1 behind at the most, after Week 1. DJS: 6 behind at the end, 12 behind at the most, after Week 7. Thaddeus: 6 behind at the end, 10 behind at the most, after Week 7. D.C.: 13 behind at the end, 15 behind at the most, after Week 12.')
   // Week by week: one table, thirteen weeks, the best of each week marked, the week being played marked.
