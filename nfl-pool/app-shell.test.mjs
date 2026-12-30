@@ -544,7 +544,7 @@ await check('focus is always visible, motion follows the device, the typefaces a
     assert.match(css,rule,String(rule));
   // Everything the screens let be pressed is 44px tall: the nameplate, the week menu, a back link, a row, a text link, a button, a choice, a label of Customize.
   for(const selector of ['.sc-name','.sc-week','.sc-back','.sc-row','.sc-go','.sc-btn','.sc-seg button','.sc-custom-row label','.gm-refresh','.gm-toggle','.gm-row','.pk-game button','.cp-now','.cp-input','.cp-entry'])assert.match(screens,new RegExp('\\n'+selector.replace(/[.]/g,'\\.')+'\\{[^}]*min-height:4[48]px'),selector);
-  assert.match(screens,/\n\.sc-x\{[^}]*width:44px;height:44px;/);assert.match(screens,/\n\.sc-week:focus-within\{outline:2px solid var\(--pc-focus\);outline-offset:2px\}/,'the week menu shows the focus its hidden select has');
+  assert.match(screens,/\n\.sc-x\{[^}]*width:44px;height:44px;/);assert.match(screens,/\n\.sc-week:has\(\.sc-week-select:focus-visible\)\{outline:2px solid var\(--pc-focus\);outline-offset:2px\}\n@supports not selector\(:has\(a\)\)\{\.sc-week:focus-within\{outline:2px solid var\(--pc-focus\);outline-offset:2px\}\}\n/,'the week menu shows the focus its hidden select has, for a keyboard and not after a touch; a browser without :has keeps the old ring');
   assert.match(screens,/\n\.sc-week-select\{position:absolute;inset:0;width:100%;height:100%;[^}]*opacity:0;font-size:16px;/,'the real select covers its label, so a tap opens the phone\'s own list (and 16px keeps a phone from zooming)');
   assert.match(css,/\.pc-skip:focus\{top:8px\}/);assert.match(css,/@media print\{/);
 });

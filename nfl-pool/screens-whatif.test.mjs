@@ -306,7 +306,7 @@ test('the What if and Season rules of the stylesheet keep to the design: its tok
   }
   const rule=sel=>{const at=css.indexOf('\n'+sel+'{');assert(at>0,sel);return css.slice(at+sel.length+2,css.indexOf('}',at))}
   assert.match(rule('.wi-seg button'),/min-height:48px/);assert.match(rule('.wi-games.is-compact .wi-seg button'),/min-height:44px/);assert.match(rule('.wi-end'),/min-height:94px/);assert.match(rule('.sc-btn'),/min-height:44px/)
-  assert.match(rule('.wi-bar.is-sticky'),/^position:sticky;top:0;z-index:2$/,'the line that stays in sight does so without script');assert.match(rule('.wi-bar'),/background:var\(--pc-bg\)/,'and is not see-through over what scrolls under it')
+  assert.match(rule('.wi-bar.is-sticky'),/^position:sticky;top:env\(safe-area-inset-top,0px\);z-index:2$/,'the line that stays in sight does so without script');assert.match(rule('.wi-bar'),/background:var\(--pc-bg\)/,'and is not see-through over what scrolls under it')
   assert.match(rule('.wi-lanes'),/overflow:hidden/);assert.match(rule('.wi-ends'),/table-layout:fixed/)
   assert.match(rule('.wi-ends.wi-ends tbody td'),/^border:1px solid var\(--pc-hair\)/,'every ending keeps its four edges, the first row too');assert.match(css,/\n\.wi-lead\[hidden\],\.wi-lead \.sc-tag\[hidden\]\{display:none\}/,'the 1st tag really goes when nobody of the four is first')
   // Season: the lines stretch with the page and keep their weight; the words beside them do not stretch; the grid is a fixed table.

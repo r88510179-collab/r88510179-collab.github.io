@@ -286,3 +286,25 @@ test('layout: a section head keeps its heading on one line, a game keeps its sco
   assert.equal(ruleOf(sheet,'body[data-pool-state="loading"] [data-dash-section="four"]'),'min-height:'+(3+44+44+4*60)+'px');assert.equal(ruleOf(sheet,'body[data-pool-state="loading"] #standFour:empty'),'display:block;min-height:'+(44+4*60)+'px')
   assert.match(ruleOf(sheet,'.sc-four'),/;min-height:60px;/);assert.match(ruleOf(sheet,'.sc-four.is-lead'),/^min-height:44px;/)
 })
+test('layout: the low findings: the base rules are the screens\' own, sheets come up from the foot, sixteen squares keep the count beside them, and a wide window keeps its parts together',()=>{
+  // The four rules of the old sheets the new look stands on are in screens.css itself.
+  for(const rule of ['[hidden]{display:none!important}','*{box-sizing:border-box}','button,select{font:inherit}','.bottom-nav{position:fixed;bottom:0;z-index:50}'])assert(sheet.includes('\n'+rule+'\n'),rule)
+  // Keyboard: nothing stops under the tabs, a tab's ring is inside it, the sticky line of What if clears the notch.
+  assert(sheet.includes('\nhtml{scroll-padding-bottom:calc(72px + env(safe-area-inset-bottom))}\n.bottom-nav button:focus-visible{outline-offset:-4px!important}\n'));assert.match(ruleOf(sheet,'.wi-game'),/;scroll-margin-top:64px$/)
+  // Every sheet over the page: from the foot on a phone, and the page behind it does not scroll.
+  assert(sheet.includes('\n@media(max-width:560px){\n  .sc-dialog{width:100%;max-width:100%;margin:auto 0 0;border-width:3px 0 0}\n  .sc-dialog-sheet{padding-bottom:calc(16px + env(safe-area-inset-bottom))}\n}\n'));assert(sheet.includes('\nbody:has(dialog[open]){overflow:hidden}\n'))
+  assert(sheet.includes('\n@media(max-width:340px){.sc-tour-text{min-height:105px}}\n'),'five lines of 21px on the narrowest phone');assert.equal(5*14*1.5,105)
+  // What's next: the squares shrink before the count leaves their side. Sixteen games at 360px: 328 - 10 - 88 for the squares.
+  assert.equal(ruleOf(sheet,'.sc-squares'),'flex:0 1 auto;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,15px);gap:4px;min-width:0');assert.match(ruleOf(sheet,'.sc-progress-count'),/^flex:none;/);assert.doesNotMatch(ruleOf(sheet,'.sc-progress'),/wrap/)
+  assert((328-10-88-15*4)/16>=10,'a square of 16 is still 10px on a 360px phone');assert.equal(14*15+13*4,262,'and fourteen are the 15px squares of the picture')
+  // Home, customized: the rows close a section only when one stands before them.
+  assert.equal(ruleOf(sheet,'.sc-home>.sc-sec+.sc-rows'),'margin-top:-12px');assert.equal(/\.sc-home>\.sc-rows\{/.test(sheet),false)
+  // Games: a game none of the four needs has no empty line. Survivor: the week menu in the new look, 16px so no phone zooms in.
+  assert(sheet.includes('\n.gm-need:not(:has(>span:not([hidden]))){display:none}\n'));assert.match(ruleOf(sheet,'.sa-week .week-select'),/;border-radius:0;background-color:transparent;font:500 16px\/1\.2 var\(--pc-text\)$/);assert.equal(ruleOf(sheet,'.sa-col:first-child .sa-w'),'font-weight:700;text-transform:uppercase')
+  // Wider than a phone: marks near their scores, the tabs under the column, and in the head level with the nameplate.
+  assert(sheet.includes('\n@media(min-width:761px){\n  .gm-list,.pk{max-width:560px}\n}\n'));assert(sheet.includes('\n@media(min-width:761px) and (max-width:1023px){\n  .bottom-nav{padding-inline:calc(50% - 360px + var(--pc-gutter))}\n}\n'))
+  assert.match(systemSheet,/\n  \.bottom-nav\{position:absolute;top:9px;bottom:auto;/);assert(systemSheet.includes('\n.release-notice .pa-tag{flex:0 0 auto;margin-left:0}\n'))
+  // The race beside the new parts: its LIVE is the size of the status line's, its plates the colour and tracking of every plate.
+  const board=read('field-board.css');assert.match(ruleOf(board,'.rt-state'),/^flex:none;padding:2\.5px 5px;border:1px solid currentColor;[^}]*letter-spacing:\.06em;/);assert.equal(2*2.5+11+2,18)
+  assert.match(ruleOf(board,'.rt-tag>b'),/;color:var\(--pc-bg,Canvas\);font:400 20px\/1 var\(--pc-display,inherit\);letter-spacing:\.01em;/)
+})

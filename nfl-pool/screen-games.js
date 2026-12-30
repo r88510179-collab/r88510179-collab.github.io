@@ -151,6 +151,13 @@ export function gamesPlan(scene){
     soon:soon.length?{fact:many(soon.length,'game'),groups:byWindow(soon)}:null,
     final:done.length?{fact:done.length+' of '+g.length+' games',groups:byWindow(done)}:null}
 }
+// Which windows of the finals carry the four names over the marks: the first, as drawn, and after that one only when a
+// screenful of games (NAMES_EVERY rows) has passed since the names were last in sight. Quiet, and never out of reach.
+export const NAMES_EVERY=8
+export function bandNames(groups){
+  let since=Infinity
+  return groups.map(group=>{const on=since>=NAMES_EVERY;if(on)since=0;since+=group.games.length;return on})
+}
 // The sentence about the last games and whether the way into What if is offered (as on Home).
 export function bestPlan(scene){
   if(!scene||!scene.open.length)return{text:'',link:false}
@@ -186,7 +193,7 @@ function boot(){
     if(on)fillDetail(detail,gameFacts(g,{extra:extra.get(g.index),old}))
   }
   // A list in windows: a line for each window, then its games as rows. One row is one button; its details open under it.
-  const rowsOf=(groups,kind)=>groups.flatMap(group=>[{key:'w'+kind+group.key,group},...group.games.map(g=>({key:'g'+g.index,g,group}))])
+  const rowsOf=(groups,kind)=>{const names=kind==='final'?bandNames(groups):[];return groups.flatMap((group,i)=>[{key:'w'+kind+group.key,group,names:!!names[i]},...group.games.map(g=>({key:'g'+g.index,g,group}))])}
   const makeRow=kind=>r=>{
     if(!r.g){
       const band=el('h3','gm-band');band.append(el('span','gm-band-label'),el('span',kind==='final'?'gm-band-names':'gm-band-when'))
@@ -206,11 +213,11 @@ function boot(){
     item.append(row,el('p','gm-row-note'),detailBox(id))
     return item
   }
-  // The names over the marks, short, in each window's line; the marks under them in the same order.
+  // The names over the marks, short, in the first window's line and again a screenful on (bandNames); the marks under them in the same order.
   const fillRow=(kind,extra)=>(node,r)=>{
     if(!r.g){
       set(node.children[0],r.group.label)
-      if(kind==='final')keyed(node.children[1],r.group.games[0].picks,p=>p.name,()=>el('span'),(span,p)=>set(span,shortName(p.name)))
+      if(kind==='final')keyed(node.children[1],r.names?r.group.games[0].picks:[],p=>p.name,()=>el('span'),(span,p)=>set(span,shortName(p.name)))
       else set(node.children[1],r.group.when)
       return
     }

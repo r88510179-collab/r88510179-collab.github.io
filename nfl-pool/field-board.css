@@ -8,7 +8,7 @@
 #standRace,#everyEntry,.race-home{min-width:0;color:var(--pc-ink,CanvasText);font:500 15px/1.4 var(--pc-text,system-ui);font-variant-numeric:tabular-nums}
 #standRace[hidden],#everyEntry[hidden],#standRace [hidden],#everyEntry [hidden]{display:none}
 /* The week's state, always as a word: outlined, and filled only while a projection is live. */
-.rt-state{flex:none;padding:5px 8px;border:1px solid currentColor;color:var(--pc-ink-2,CanvasText);font:700 11px/1 var(--pc-text,system-ui);letter-spacing:.08em;text-transform:uppercase;white-space:nowrap}
+.rt-state{flex:none;padding:2.5px 5px;border:1px solid currentColor;color:var(--pc-ink-2,CanvasText);font:700 11px/1 var(--pc-text,system-ui);letter-spacing:.06em;text-transform:uppercase;white-space:nowrap}
 .rt-state:empty{display:none}
 [data-state="live"] .rt-state{border-color:var(--pc-accent,currentColor);background:var(--pc-accent,transparent);color:var(--pc-on-accent,CanvasText)}
 [data-state="final"] .rt-state,[data-state="recorded"] .rt-state{color:var(--pc-ink,CanvasText)}
@@ -40,7 +40,7 @@
 .rt-plot{position:relative;margin-top:2px}
 /* First place: who holds it, and the one gold plate that marks the finish. */
 .rt-first{display:flex;justify-content:flex-end;align-items:center;gap:8px;height:26px;margin:0;color:var(--pc-ink-3,GrayText);font-size:13px;font-weight:800;white-space:nowrap}
-.rt-first b{display:none;padding:3px 6px 4px;background:var(--ff-gold);color:var(--pc-surface,Canvas);font:400 18px/1 var(--pc-display,inherit);letter-spacing:.04em;text-transform:uppercase}
+.rt-first b{display:none;padding:3px 6px 4px;background:var(--ff-gold);color:var(--pc-bg,Canvas);font:400 18px/1 var(--pc-display,inherit);letter-spacing:.04em;text-transform:uppercase}
 .rt-first.is-led{color:var(--ff-gold)}
 .rt-first.is-led b{display:block}
 /* While first place is about to pass, its last holder is what is seen and the new one is already what is read. */
@@ -54,7 +54,7 @@
 .rt-spot{position:absolute;top:0;bottom:0;width:0}
 /* The plate is an entry's name, centred on its column; where it stands in words sits beside it, on the side with room. */
 .rt-tag{position:absolute;top:50%;left:0;transform:translate(-50%,-50%);white-space:nowrap}
-.rt-tag>b{display:block;max-width:76px;overflow:hidden;text-overflow:ellipsis;padding:3px 7px 4px;background:var(--pc-ink,CanvasText);color:var(--pc-surface,Canvas);font:400 20px/1 var(--pc-display,inherit);letter-spacing:.04em;text-transform:uppercase}
+.rt-tag>b{display:block;max-width:76px;overflow:hidden;text-overflow:ellipsis;padding:3px 7px 4px;background:var(--pc-ink,CanvasText);color:var(--pc-bg,Canvas);font:400 20px/1 var(--pc-display,inherit);letter-spacing:.01em;text-transform:uppercase}
 .rt-tag>span{position:absolute;top:50%;left:calc(100% + 7px);transform:translateY(-50%);color:var(--pc-ink-2,CanvasText);font-size:13px}
 .is-flip .rt-tag>span{left:auto;right:calc(100% + 7px)}
 /* Up or down since the last scores, in places: under the place, on its side of the plate, so no place is ever cut for it. */

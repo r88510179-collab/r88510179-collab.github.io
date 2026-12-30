@@ -11,6 +11,18 @@
    Rules and rulings · Alerts · This week's sheet · How it works · Share a picture · Survivor ==== */
 
 /* ==== Shell: the nameplate and the week menu, the double rule, one line of status ==== */
+/* The four rules of the old sheets the new look stands on, said here too so that those sheets can go without a hunt:
+   what is hidden is out of the page (many parts here are shown and hidden by that one attribute), boxes are measured with
+   their borders, controls take the page's type, and the tabs stay at the foot of the screen. */
+[hidden]{display:none!important}
+*{box-sizing:border-box}
+button,select{font:inherit}
+.bottom-nav{position:fixed;bottom:0;z-index:50}
+/* A control reached with Tab never stops under the tabs, and a tab's own ring is drawn inside it, where it is whole. */
+html{scroll-padding-bottom:calc(72px + env(safe-area-inset-bottom))}
+.bottom-nav button:focus-visible{outline-offset:-4px!important}
+/* A sheet over the page holds the page still behind it. */
+body:has(dialog[open]){overflow:hidden}
 .sc-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;min-height:48px;padding:max(8px,env(safe-area-inset-top)) 0 7px;border-bottom:4px solid var(--pc-rule)}
 .sc-name{position:relative;display:flex;align-items:center;min-height:44px;margin:-6px 0 -8px;padding-left:11px;color:var(--pc-ink);font:400 27px/1 var(--pc-display);letter-spacing:.015em;text-decoration:none;text-transform:uppercase;white-space:nowrap}
 .sc-name::before{content:"";position:absolute;left:0;top:50%;width:5px;height:22px;margin-top:-12px;background:var(--pc-accent)}
@@ -20,7 +32,9 @@
 .sc-week-now{font:400 20px/1 var(--pc-display);letter-spacing:.02em;text-transform:uppercase;white-space:nowrap}
 .sc-week::after{content:"";flex:none;border:4px solid transparent;border-top:6px solid var(--pc-ink);border-bottom:0}
 .sc-week-select{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;border:0;opacity:0;font-size:16px;cursor:pointer;appearance:none}
-.sc-week:focus-within{outline:2px solid var(--pc-focus);outline-offset:2px}
+/* The ring is for a keyboard: a touch that opens the list leaves none behind. */
+.sc-week:has(.sc-week-select:focus-visible){outline:2px solid var(--pc-focus);outline-offset:2px}
+@supports not selector(:has(a)){.sc-week:focus-within{outline:2px solid var(--pc-focus);outline-offset:2px}}
 .sc-line{display:flex;align-items:baseline;gap:8px;min-height:44px;padding:13px 0 9px;border-top:1px solid var(--pc-rule);margin-top:3px;color:var(--pc-ink-2);font-size:13px;line-height:1.35}
 .sc-line>.sc-tag{align-self:center}
 .sc-line-says{flex:1 1 0;min-width:0}
@@ -142,6 +156,11 @@
 .sc-dialog{width:min(460px,calc(100vw - 24px));max-height:calc(100dvh - 24px);padding:0;border:1px solid var(--pc-rule);border-top-width:3px;border-radius:0;background:var(--pc-bg);color:var(--pc-ink)}
 .sc-dialog::backdrop{background:var(--pc-scrim)}
 .sc-dialog-sheet{padding:6px 16px 16px}
+/* On a phone every sheet comes up from the foot, as wide as the screen, like Share's. */
+@media(max-width:560px){
+  .sc-dialog{width:100%;max-width:100%;margin:auto 0 0;border-width:3px 0 0}
+  .sc-dialog-sheet{padding-bottom:calc(16px + env(safe-area-inset-bottom))}
+}
 .sc-custom{border-top:1px solid var(--pc-hair)}
 .sc-custom-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:8px;min-height:56px;border-bottom:1px solid var(--pc-hair)}
 .sc-custom-row input{width:22px;height:22px;margin:0 2px}
@@ -156,17 +175,19 @@ body[data-pool-state="loading"] [data-dash-section="four"]{min-height:331px}
 /* The race has its own head (field-track.js), under the same heavy rule as every section. */
 .sc-sec-race{margin-bottom:22px}
 .sc-sec-race .sc-note{margin-top:0}
-.sc-home>.sc-rows{margin:-12px 0 0}
+/* The rows close the section over them; ordered first (Customize Home) they stand clear of the status line. */
+.sc-home>.sc-sec+.sc-rows{margin-top:-12px}
 .sc-best{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin:10px 0 0;font-size:15px;font-weight:700;line-height:1.4}
 .sc-best.is-quiet{color:var(--pc-ink-3);font-size:12px;font-weight:500}
 .sc-best .sc-go{margin-top:-10px}
-.sc-progress{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin:2px 0 10px}
-.sc-squares{display:flex;flex-wrap:wrap;gap:4px}
-.sc-squares i{box-sizing:border-box;width:15px;height:15px;background:var(--pc-ink)}
+.sc-progress{display:flex;align-items:center;gap:10px;margin:2px 0 10px}
+/* One square a game, 15px as drawn; a week of sixteen on a narrow phone gets smaller squares, so the count stays beside them. */
+.sc-squares{flex:0 1 auto;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,15px);gap:4px;min-width:0}
+.sc-squares i{box-sizing:border-box;aspect-ratio:1;background:var(--pc-ink)}
 .sc-squares i[data-state="live"]{background:var(--pc-accent)}
 .sc-squares i[data-state="soon"]{border:1.5px solid var(--pc-ink-3);background:none}
 .sc-squares i[data-state="waiting"]{background:var(--pc-track)}
-.sc-progress-count{color:var(--pc-ink-2);font-size:13px;font-weight:600}
+.sc-progress-count{flex:none;color:var(--pc-ink-2);font-size:13px;font-weight:600;white-space:nowrap}
 
 /* ==== Standings ==== */
 #standRace{margin-bottom:10px}
@@ -208,10 +229,12 @@ body[data-pool-state="loading"] #standFour:empty{display:block;min-height:284px}
 .gm-bar b{position:relative;display:block;max-width:100%;height:100%;background:var(--pc-ink-2)}
 .gm-bar b::after{content:"";position:absolute;right:-1px;top:-3px;width:2px;height:12px;background:var(--pc-ink)}
 .gm-share span:last-child{text-align:right}
-/* Details open in place under a game: a quiet switch, then label and fact, a hairline under each. */
+/* Details open in place under a game: label and fact, a hairline under each. The whole game answers a tap, so the
+   switch under it is for a keyboard and a screen reader: it is on the page, takes no room, and is seen while it has the focus. */
 .gm-toggle{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:0;border:0;border-radius:0;background:none;color:var(--pc-ink-2);font:600 12px/1 var(--pc-text);text-align:left;cursor:pointer}
 .gm-toggle::after{content:"";width:6px;height:6px;margin-top:-4px;border-right:1.6px solid currentColor;border-bottom:1.6px solid currentColor;transform:rotate(45deg)}
 .gm-toggle[aria-expanded="true"]::after{margin-top:3px;transform:rotate(225deg)}
+.gm-toggle:not(:focus-visible){position:absolute;width:1px;min-height:0;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .gm-detail{padding:0 0 12px}
 .gm-facts{margin:0;border-top:1px solid var(--pc-hair)}
 .gm-facts>div{display:grid;grid-template-columns:72px minmax(0,1fr);gap:10px;padding:7px 0;border-bottom:1px solid var(--pc-hair)}
@@ -245,6 +268,8 @@ body[data-pool-state="loading"] #standFour:empty{display:block;min-height:284px}
 .gm-row-fact{color:var(--pc-ink-2);font-size:12px;font-weight:600;line-height:1.3;text-align:right}
 .gm-need{grid-column:1/-1;display:flex;flex-wrap:wrap;justify-content:space-between;gap:5px 12px}
 .gm-need>span{display:flex;flex-wrap:wrap;align-items:center;gap:5px;min-width:0}
+/* A game none of the four needs has no empty line under it. */
+.gm-need:not(:has(>span:not([hidden]))){display:none}
 .gm-need>span>span:first-child{color:var(--pc-ink-3);font:700 11px/1 var(--pc-text);letter-spacing:.06em}
 .gm-row-note{margin:0;padding:6px 0 8px 8px;border-bottom:1px solid var(--pc-hair);color:var(--pc-ink-3);font-size:12px;line-height:1.4}
 [data-view-panel="games"]>.sc-rows{margin-top:-14px;border-top:0}
@@ -347,7 +372,7 @@ body[data-pool-state="loading"] #standFour:empty{display:block;min-height:284px}
 /* The line over the switches: how many are picked and what that makes, and Reset. With many games it stays in sight. */
 .wi-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px;margin:0 0 12px;padding:5px 0;border-top:1px solid var(--pc-hair);border-bottom:1px solid var(--pc-hair);background:var(--pc-bg)}
 .wi-bar[hidden]{display:none}
-.wi-bar.is-sticky{position:sticky;top:0;z-index:2}
+.wi-bar.is-sticky{position:sticky;top:env(safe-area-inset-top,0px);z-index:2}
 /* With a few games the line stands after the switches, so the first switch follows the instruction as drawn; with many
    it stays where it is and in sight. It never changes place under a finger: a visit is one or the other. */
 #whatifBody{display:flex;flex-direction:column}
@@ -356,7 +381,7 @@ body[data-pool-state="loading"] #standFour:empty{display:block;min-height:284px}
 .wi-bar p:not(.is-gold){color:var(--pc-ink-2)}
 .wi-bar .sc-btn{flex:none}
 /* One game, one switch: what it is doing now, then the two sides. A chosen side is ink; tapped again it lets go. */
-.wi-game{min-width:0;margin:0 0 14px}
+.wi-game{min-width:0;margin:0 0 14px;scroll-margin-top:64px}
 .wi-now{margin:0 0 6px;color:var(--pc-ink-2);font-size:12px;font-weight:600;line-height:1.35}
 .wi-seg button{min-height:48px;font-size:21px}
 .wi-when{margin:12px 0 6px;color:var(--pc-ink-3);font:700 11px/1.2 var(--pc-text);letter-spacing:.06em;text-transform:uppercase}
@@ -566,6 +591,8 @@ body[data-pool-state="loading"] #standFour:empty{display:block;min-height:284px}
 .sc-tour-tabs b{padding:3px 4px;color:var(--pc-ink-2);font:400 16px/1 var(--pc-display);letter-spacing:.03em;text-transform:uppercase}
 .sc-tour .sc-sec-head{min-height:0;padding:6px 0 2px}
 .sc-tour-text{min-height:84px;margin:0 0 2px;font-size:14px;line-height:1.5}
+/* On the narrowest phone the longest sentence is five lines. */
+@media(max-width:340px){.sc-tour-text{min-height:105px}}
 .sc-tour .sc-actions{flex-wrap:nowrap;margin-top:8px}
 .sc-tour .sc-actions>*{flex:1 1 0;min-width:0}
 
@@ -610,9 +637,19 @@ body[data-pool-state="loading"] #standFour:empty{display:block;min-height:284px}
 .sa-grid td[data-kind="lost"]>span:first-child{color:var(--pc-loss);text-decoration:line-through;text-decoration-thickness:1.5px}
 .sa-out em{color:var(--pc-loss)}
 .sa-week{margin-top:6px;border-bottom:1px solid var(--pc-hair)}
-.sa-week .week-select{flex:0 1 auto;min-width:0;max-width:100%}
+.sa-week .week-select{flex:0 1 auto;min-width:0;max-width:100%;border-radius:0;background-color:transparent;font:500 16px/1.2 var(--pc-text)}
+.sa-col:first-child .sa-w{font-weight:700;text-transform:uppercase}
 
 /* ==== Wider than a phone: the same column; rows and sections keep their sizes ==== */
+/* In the wide column a final's marks stay near its score, and a pick near its game. */
+@media(min-width:761px){
+  .gm-list,.pk{max-width:560px}
+}
+/* Between a phone and a desktop the tabs are still at the foot: they stand under the column, not across the window. */
+@media(min-width:761px) and (max-width:1023px){
+  .bottom-nav{padding-inline:calc(50% - 360px + var(--pc-gutter))}
+}
 @media(min-width:1024px){
   .sc-head{min-height:56px}
+  html{scroll-padding-bottom:0}
 }

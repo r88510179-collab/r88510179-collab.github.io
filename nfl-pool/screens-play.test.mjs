@@ -11,7 +11,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {page} from './test-support/screen-page.mjs'
 import {week,sceneOf,NOW,GAMES,FOUR,iso} from './test-support/scene-fixture.mjs'
-import {windowOf,byWindow,wonSide,mostPicked,markOf,sideNow,stateWords,rowNote,finalLabel,soonLabel,shareWords,gameFacts,gamesPlan,bestPlan} from './screen-games.js'
+import {windowOf,byWindow,wonSide,mostPicked,markOf,sideNow,stateWords,rowNote,finalLabel,soonLabel,shareWords,gameFacts,gamesPlan,bestPlan,bandNames,NAMES_EVERY} from './screen-games.js'
 import {cellOf,gradeOf,differs,gameLabel,gameSub,standingWords,gridPlan,picksFact,compareSub,compareEntry,findEntries,entryLine,quickChoices,diffLine,compareSays,FIND_MAX} from './screen-picks.js'
 import {monograms,markMap} from './entry-marks.js'
 
@@ -60,13 +60,16 @@ test('Games with games on, as approved: On now with the LIVE tag and Refresh, ea
   assert.deepEqual(big.map(g=>g.querySelector('.sc-need').children.map(side=>[side.children[0].seen,side.children[1].children.map(pl=>pl.seen)])),[[['Need HOU',['JC']],['Need IND',['D.C.','DJS','Thaddeus']]],[['Need JAX',['D.C.','JC','DJS']],['Need TEN',['Thaddeus']]]])
   assert.deepEqual([p.seen('gamesBestText'),p.$('gamesBestLink').hidden,p.$('gamesBestLink').getAttribute('href'),p.$('gamesBest').className],['If IND and JAX both come back, D.C. and DJS are tied for 1st at 4–0.',false,'./?view=whatif','sc-best'])
   assert.equal(p.seen('gamesNote'),'Scores check themselves every 10 seconds.')
-  // Nothing is to come, so that list is out of the page. The finals: a line for each window with the four names, then the games.
+  // Nothing is to come, so that list is out of the page. The finals: a line for each window, the four names in the first as drawn, then the games.
   assert.equal(p.$('gamesSoon').hidden,true)
   assert.deepEqual([p.$('gamesFinal').hidden,p.seen('gamesFinalFact')],[false,'2 of 4 games'])
-  assert.deepEqual(listOf(p,'gamesFinalList'),[['window','Thursday early','D.C. JC DJS Thad.'],['game','DET 27, CHI 20. DET won. D.C. right, JC right, DJS right, Thaddeus wrong.',''],['window','Sunday early','D.C. JC DJS Thad.'],['game','DAL 17, NYG 24. NYG won. D.C. right, JC wrong, DJS right, Thaddeus right.','']])
+  assert.deepEqual(listOf(p,'gamesFinalList'),[['window','Thursday early','D.C. JC DJS Thad.'],['game','DET 27, CHI 20. DET won. D.C. right, JC right, DJS right, Thaddeus wrong.',''],['window','Sunday early',''],['game','DAL 17, NYG 24. NYG won. D.C. right, JC wrong, DJS right, Thaddeus right.','']])
   assert.deepEqual(marksOf(p,'gamesFinalList'),[['right','right','right','wrong'],['right','wrong','right','right']])
   const rows=p.$('gamesFinalList').children.filter(n=>n.tag!=='h3').map(n=>n.children[0])
   assert.deepEqual(rows.map(r=>[r.tag,r.type,r.getAttribute('data-won'),r.getAttribute('aria-expanded'),r.querySelector('.gm-line').children.map(c=>c.seen)]),[['button','button','away','false',['DET','27','CHI','20']],['button','button','home','false',['DAL','17','NYG','24']]],'the winner is marked on the row, so it is set in full ink and the loser quiet')
+  // In a full week the names come again only when a screenful of games has passed since they were last in sight.
+  const windows=sizes=>bandNames(sizes.map(n=>({games:Array(n)})));assert.equal(NAMES_EVERY,8)
+  assert.deepEqual([windows([1,8,4,1,1]),windows([1,1,1]),windows([9,3,2]),windows([3,3,3,3,3]),windows([])],[[true,false,true,false,false],[true,false,false],[true,true,false],[true,false,false,true,false],[]])
   for(const names of p.$('gamesFinalList').querySelectorAll('.gm-band-names'))assert.equal(names.getAttribute('aria-hidden'),'true','the names over the marks are for the eye: each row says its marks by name')
   assert.equal(p.row('games-rulings'),'Rulings None this week');assert.equal(panel.querySelector('[data-row="games-rulings"]').getAttribute('href'),'./?view=rules')
   assert.match(panel.seen,/Only final NFL results are official\. A tied NFL game is a loss for both sides\. Scores from ESPN\.$/)
@@ -150,7 +153,7 @@ test('Games says a tie, a game called off and a missing pick with a mark and wit
   // A tied NFL game and a game called off, among the finals.
   const p=await shown('games',week({...chase,games:[{...GAMES[0],hs:27},{...GAMES[1],state:'void'},GAMES[2],GAMES[3]]}))
   assert.deepEqual(listOf(p,'gamesFinalList'),[['window','Thursday early','D.C. JC DJS Thad.'],['game','DET 27, CHI 27. Tied, a loss for both sides. D.C. wrong, the game was tied, JC wrong, the game was tied, DJS wrong, the game was tied, Thaddeus wrong, the game was tied.','Tied: a loss for both sides.'],
-    ['window','Sunday early','D.C. JC DJS Thad.'],['game','DAL 17, NYG 24. Called off, it counts for nobody. D.C. not counted, JC not counted, DJS not counted, Thaddeus not counted.','Called off: it counts for nobody.']])
+    ['window','Sunday early',''],['game','DAL 17, NYG 24. Called off, it counts for nobody. D.C. not counted, JC not counted, DJS not counted, Thaddeus not counted.','Called off: it counts for nobody.']])
   assert.deepEqual(marksOf(p,'gamesFinalList'),[['wrong','wrong','wrong','wrong'],['off','off','off','off']])
   assert.deepEqual(p.$('gamesFinalList').children.filter(n=>n.tag!=='h3').map(n=>n.children[0].getAttribute('data-won')),['none','none'],'neither side is set as the winner')
   assert.equal(p.seen('gamesFinalFact'),'2 of 4 games')
@@ -175,6 +178,7 @@ test('tapping a game shows its details in place: kickoff, what it is doing, the 
   // Closed to begin with; the switch says so and names the box it opens.
   for(const item of items()){const sw=item.querySelector('[aria-controls]');assert.equal(sw.getAttribute('aria-expanded'),'false');assert.equal(p.$(sw.getAttribute('aria-controls')),detail(item));assert.equal(detail(item).hidden,true)}
   assert.deepEqual([hou.children[1].tag,hou.children[1].seen,hou.children[1].getAttribute('aria-label')],['button','Details','Details of HOU at IND'])
+  assert.match(read('screens.css'),/\n\.gm-toggle:not\(:focus-visible\)\{position:absolute;width:1px;min-height:0;height:1px;margin:-1px;overflow:hidden;clip:rect\(0 0 0 0\);white-space:nowrap\}\n/,'as approved the switch is not drawn: the game answers a tap, and a keyboard sees the switch when it reaches it')
   jax.children[1].focus();jax.children[1].click()
   assert.deepEqual([detail(jax).hidden,jax.children[1].getAttribute('aria-expanded'),detail(hou).hidden],[false,'true',true])
   assert.deepEqual(facts(jax),[['Kickoff','Sun 8:20 PM'],['Now','Being played, 3rd 9:12.'],['The pool','3 of 5 entries have JAX (60%), 2 have TEN (40%).'],['Your four','D.C. has JAX (behind now), JC has JAX (behind now), DJS has JAX (behind now), Thaddeus has TEN (ahead now).'],['Tiebreak','This is the tiebreak game: level on wins, the closest guess at its total goes ahead.']])
