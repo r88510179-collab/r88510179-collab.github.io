@@ -7,6 +7,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {pageFrom} from './test-support/mini-dom.mjs'
+import {page} from './test-support/screen-page.mjs'
 import {week,sceneOf,NOW,iso,GAMES,FOUR} from './test-support/scene-fixture.mjs'
 import {statusParts,weekLabel} from './shell.js'
 import {rootPlan,nextPlan,fourFact,raceNote} from './screen-home.js'
@@ -22,23 +23,7 @@ const soon=g=>({away:g.away,home:g.home,state:'soon',kickoff:g.kickoff,tiebreak:
 const PRE=GAMES.map(soon),FINAL=GAMES.map(g=>g.state==='live'?{...g,state:'final',clock:undefined}:g),game=(i,change)=>GAMES.map((g,j)=>j===i?{...g,...change}:g)
 const chase={field:0,others:[{name:'field-0147',picks:['DET','NYG','HOU','TEN'],guess:47}]}
 
-// ---- A page with the shell and the screens on it. tell(scene) is weekly-field.js's event; go(view) is the engine's setView
-// as far as a screen can tell (the panels, <body>'s mark and the announcement).
-let run=0
-async function page(view='home',{summary=null}={}){
-  const doc=pageFrom(html);globalThis.document=doc
-  let scene=null
-  doc.addEventListener('poolcenter:scene-ask',e=>{e.detail.scene=scene})
-  doc.addEventListener('poolcenter:seasonrecord-ask',e=>{e.detail.summary=summary})
-  const show=v=>{for(const p of doc.querySelectorAll('[data-view-panel]'))p.hidden=p.dataset.viewPanel!==v;doc.body.dataset.view=v}
-  show(view);run++
-  globalThis.setInterval=()=>0
-  for(const module of ['shell','screen-home','screen-standings','screen-games','screen-picks','screen-whatif','screen-season','screen-more','screen-info','screen-how'])await import(`./${module}.js?run=${run}`)
-  const $=id=>doc.getElementById(id),panel=v=>doc.querySelector(`[data-view-panel="${v}"]`)
-  return{doc,$,panel,seen:id=>$(id).seen,tell(next){scene=next;doc.dispatchEvent(new CustomEvent('poolcenter:scene',{detail:next}))},
-    go(v){const previous=doc.body.dataset.view;show(v);doc.dispatchEvent(new CustomEvent('poolcenter:viewchange',{detail:{view:v,previous}}))},
-    section:name=>doc.querySelector(`[data-dash-section="${name}"]`).seen,row:name=>doc.querySelector(`[data-row="${name}"]`).seen}
-}
+// page(view,{summary}) is a page with the shell and the screens on it: test-support/screen-page.mjs.
 
 test('every view the engine can open has one panel, with a heading; a screen under a tab starts with the way back to it; the tab bar is the five tabs',()=>{
   const doc=pageFrom(html)

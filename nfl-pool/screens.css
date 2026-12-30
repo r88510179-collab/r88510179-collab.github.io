@@ -183,34 +183,46 @@
 .sc-tb-total.is-final::before{border-bottom-color:var(--pc-ink)}
 
 /* ==== Games (screen-games.js) ==== */
+/* Builder A: this screen's rules go here, under this line and above the next section. Keep the lines around it as they are. */
 
 /* ==== Picks (screen-picks.js) ==== */
+/* Builder A: this screen's rules go here, under this line and above the next section. Keep the lines around it as they are. */
 
 /* ==== Compare (screen-picks.js) ==== */
+/* Builder A: this screen's rules go here, under this line and above the next section. Keep the lines around it as they are. */
 
 /* ==== What if (screen-whatif.js) ==== */
+/* Builder B: this screen's rules go here, under this line and above the next section. Keep the lines around it as they are. */
 
 /* ==== Season (screen-season.js) ==== */
+/* Builder B: this screen's rules go here, under this line and above the next section. Keep the lines around it as they are. */
 
 /* ==== More ==== */
 [data-view-panel="more"] .sc-sec-head{padding-bottom:6px}
 
 /* ==== Field Report (screen-info.js) ==== */
+/* Builder C: this screen's rules go here, under this line and above the next section. Keep the lines around it as they are. */
 
 /* ==== Rules and rulings (screen-info.js) ==== */
+/* Builder C: this screen's rules go here, under this line and above the next section. Keep the lines around it as they are. */
 
 /* ==== Alerts (screen-info.js) ==== */
+/* Builder C: this screen's rules go here, under this line and above the next section. Keep the lines around it as they are. */
 
 /* ==== This week's sheet ==== */
+/* Builder C: this screen's rules go here, under this line and above the next section. Keep the lines around it as they are. */
 
 /* ==== How it works, and the tour (screen-how.js) ==== */
+/* Builder C: this screen's rules go here, under this line and above the next section. Keep the lines around it as they are. */
 
 /* ==== Share a picture (screen-info.js) ==== */
+/* Builder C: this screen's rules go here, under this line and above the next section. Keep the lines around it as they are. */
 #shareBody>button{min-height:44px;padding:0 14px;border:1px solid var(--pc-ink);border-radius:0;background:none;color:var(--pc-ink);font:600 14px/1.2 var(--pc-text);text-align:left;cursor:pointer}
 #shareBody>button[hidden]{display:none}
 #shareBody>.share-status{flex-basis:100%;margin:0}
 
 /* ==== Survivor (screen-info.js) ==== */
+/* Builder C: this screen's rules go here, under this line and above the next section. Keep the lines around it as they are. */
 .survivor-title{align-items:center}
 
 /* ==== Wider than a phone: the same column; rows and sections keep their sizes ==== */
