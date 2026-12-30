@@ -255,6 +255,10 @@ tbody tr:first-child td{border-top:0}
 @media(min-width:761px){
   :root{--pc-gutter:24px}
 }
+/* Between a phone and a desktop the tabs are still at the foot: they stand under the column, not across the window. */
+@media(min-width:761px) and (max-width:1023px){
+  .bottom-nav{padding-inline:calc(50% - 360px + var(--pc-gutter))}
+}
 @media(min-width:900px){
   :root{--pc-gutter:32px}
   .survivor-grid{grid-template-columns:1fr 1fr}

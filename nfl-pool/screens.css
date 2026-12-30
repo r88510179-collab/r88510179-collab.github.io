@@ -645,10 +645,6 @@ body[data-pool-state="loading"] #standFour:empty{display:block;min-height:284px}
 @media(min-width:761px){
   .gm-list,.pk{max-width:560px}
 }
-/* Between a phone and a desktop the tabs are still at the foot: they stand under the column, not across the window. */
-@media(min-width:761px) and (max-width:1023px){
-  .bottom-nav{padding-inline:calc(50% - 360px + var(--pc-gutter))}
-}
 @media(min-width:1024px){
   .sc-head{min-height:56px}
   html{scroll-padding-bottom:0}
