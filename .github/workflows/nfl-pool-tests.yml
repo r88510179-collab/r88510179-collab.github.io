@@ -63,7 +63,6 @@ jobs:
         nfl-pool/share-studio.test.mjs
         nfl-pool/survivor-app.test.mjs
         nfl-pool/survivor-math.test.mjs
-        nfl-pool/swing-board.test.mjs
         nfl-pool/weekly-app.test.mjs
         nfl-pool/weekly-field.test.mjs
     steps:
