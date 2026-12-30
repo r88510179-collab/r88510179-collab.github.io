@@ -248,7 +248,7 @@ body[data-pool-state="loading"] #standFour:empty{display:block;min-height:284px}
 .gm-facts>div{display:grid;grid-template-columns:72px minmax(0,1fr);gap:10px;padding:7px 0;border-bottom:1px solid var(--pc-hair)}
 .gm-facts dt{color:var(--pc-ink-3);font-size:12px;line-height:1.45}
 .gm-facts dd{margin:0;font-size:13px;line-height:1.45}
-.gm-row+.gm-row-note+.gm-detail,.gm-row+.gm-detail{padding-left:8px}
+.gm-row+.gm-row-note+.gm-detail{padding-left:8px}
 /* The two lists. A window of kickoffs has one sunken line; over the finals it carries the four names their marks stand under. */
 .gm-band{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:26px;margin:0;padding:0 0 0 8px;background:var(--pc-sunken);color:var(--pc-ink-2);font:700 11px/1.2 var(--pc-text);letter-spacing:.08em;text-transform:uppercase}
 .gm-band-when{padding-right:8px;font-size:12px;font-weight:500;letter-spacing:0;text-transform:none;white-space:nowrap}

@@ -323,11 +323,12 @@ await check('a shared card is drawn in the page’s own colours: every ink of th
   }
 });
 await check('nothing is set under 11px, and the sheet has no pills, glows, blurs or gradients-as-decoration',()=>{
-  const sizes=[...css.matchAll(/font-size:([\d.]+)px|font:[^;{}]*?\s([\d.]+)px\//g)].map(m=>Number(m[1]??m[2]));
-  assert(sizes.length>80,'the sheet sets type throughout');assert.equal(Math.min(...sizes),11,'the smallest type is 11px');
+  // Since the rules of the old markup went, most type is set where the screens are (screens.css): both sheets are held to the floor.
+  const sizesOf=sheet=>[...sheet.matchAll(/font-size:([\d.]+)px|font:[^;{}]*?\s([\d.]+)px\//g)].map(m=>Number(m[1]??m[2])),sizes=sizesOf(css),shown=sizesOf(screens);
+  assert(sizes.length>20&&shown.length>100,'the sheets set type throughout');assert.equal(Math.min(...sizes),11,'the smallest type is 11px');assert.equal(Math.min(...shown),11,'on the screens too');
   assert.equal(/999px|border-radius:\s*(?:[7-9]|[1-9]\d)px|border-radius:50%/.test(css.replace(/\.dot\{[^}]*\}/,'')),false,'no pills or rounded cards: corners are square or 2px (the brand icon 6px)');
   assert.equal(/blur\(|backdrop-filter:(?!none)|text-shadow|radial-gradient/.test(css),false);
-  const gradients=[...css.matchAll(/linear-gradient\(/g)].length;assert.equal(gradients,4,'the only gradients draw the select arrow (two) and the table’s scroll edge (two)');
+  const gradients=[...css.matchAll(/linear-gradient\(/g)].length;assert.equal(gradients,2,'the only gradients draw the arrow of Survivor’s week menu (two); the scroll edge of the old table went with it');
   const shadows=[...css.matchAll(/box-shadow:([^;}]+)/g)].map(m=>m[1].trim()).filter(v=>v!=='none');
   // A shadow here is never soft: it is the one sheet shadow under a dialog, or flat marks (no blur) that draw a rule, an outline or a gap.
   const flat=/^(?:inset )?-?\d+(?:px)? -?\d+(?:px)? 0(?: -?\d+px)? var\(--pc-[a-z0-9-]+\)$/;
@@ -352,11 +353,11 @@ await check('the colour contract: the accent fills only the nameplate mark, what
   assert.match(screens,/\n\.sc-plate\{[^}]*background:var\(--pc-ink\);color:var\(--pc-bg\);font:400 17px\/1 var\(--pc-display\)/);
   // The gothic is for headlines, team codes and big figures: every size it is set at is 18px or more.
   const gothic=[...css.matchAll(/font:400 (?:clamp\((\d+)px[^)]*\)|(\d+(?:\.\d+)?)px)\/[\d.]+ var\(--pc-display\)/g)].map(m=>Number(m[1]??m[2]));
-  assert(gothic.length>5);assert(Math.min(...gothic)>=18,`the gothic is never set under 18px (smallest ${Math.min(...gothic)}px)`);
+  assert(gothic.length>=1,'the tab bar; the screens set their own gothic, held in their own tests');assert(Math.min(...gothic)>=18,`the gothic is never set under 18px (smallest ${Math.min(...gothic)}px)`);
   // The screens set it as the approved pictures do: plates and small labels down to 14px, never smaller.
   const plates=[...screens.matchAll(/font:400 (\d+(?:\.\d+)?)px\/[\d.]+ var\(--pc-display\)/g)].map(m=>Number(m[1]));assert(plates.length>10);assert(Math.min(...plates)>=16,`smallest ${Math.min(...plates)}px`);assert.deepEqual([...screens.matchAll(/\{[^{}]*font-size:(\d+)px[^{}]*\}/g)].map(m=>Number(m[1])).filter(n=>n<11),[],'and nothing is set under 11px');
-  // The italic is only for the sentence that says the Field Report cannot be drawn; the screens do not use it.
-  assert.equal(css.split('var(--pc-serif)').length-1,1);assert.equal(screens.includes('--pc-serif'),false);
+  // The italic went with the old Field Report: no sheet names a serif now.
+  assert.equal(/--pc-serif|serif\b(?!-condensed)/.test(css.replace(/sans-serif/g,'')+screens),false);
   // On a phone the Share Studio is a full-width sheet like the other two: its fixed width applies only above the sheet rule's breakpoint.
   assert.match(css,/@media\(max-width:560px\)\{\n  \.share-dialog\{width:100%;max-width:100%;margin:auto 0 0;/);
   assert.match(css,/\n@media\(min-width:561px\)\{\.share-dialog\{width:min\(460px,calc\(100vw - 24px\)\)\}\}\n/);assert.doesNotMatch(css,/\n\.share-dialog\{width:/,'no unscoped width may override the phone sheet');
@@ -376,7 +377,7 @@ await check('the colour contract: the accent fills only the nameplate mark, what
   assert.match(page,/<div class="sc-setting" role="group" aria-labelledby="pcThemeLabel"><b id="pcThemeLabel">Light or dark<\/b><div class="sc-seg"><button type="button" data-theme-choice="system" aria-pressed="true">System<\/button>/);
   assert.match(page,/<button type="button" class="sc-row" data-install-app hidden><span class="sc-row-main"><b>Install Pool Center<\/b>/);assert.match(screens,/\n\.sc-row\[hidden\]\{display:none\}\n/);
   // Every row of the win ladder shares its columns, so its bars share one scale.
-  assert.match(rule('.fr-rung'),/grid-template-columns:24px minmax\(60px,1fr\) 30px 92px/);
+  assert.match(screens,/\n\.sc-rung\{display:grid;grid-template-columns:30px minmax\(0,1fr\) 36px;/);assert.equal(/\.fr-|\.field-report|\.survivor-|\.rules-|\.status-pill|\.share-btn/.test(css+screens),false,'the rules of the old markup are gone from both sheets');
 });
 await check('the page keeps still while the week loads: the race and the small race on Home each have their room before they are drawn, and the loading line takes none',()=>{
   const board=readFileSync(new URL('./field-board.css',import.meta.url),'utf8'),has=text=>assert.ok(board.includes(`\n${text}\n`),text);
@@ -591,9 +592,9 @@ await check('focus is always visible, motion follows the device, the typefaces a
   assert.match(readFileSync(new URL('./screen-standings.js',import.meta.url),'utf8'),/\n    width=line\.clientWidth\|\|line\.parentNode\?\.clientWidth\|\|width\|\|328\n/);
   assert.match(css,/\n@media\(prefers-reduced-motion:reduce\)\{\*\{scroll-behavior:auto!important\}\}\n/);
   const faces=[...css.matchAll(/@font-face\{([^}]*)\}/g)].map(m=>m[1]);
-  assert.equal(faces.length,3);for(const face of faces){assert.match(face,/src:url\("assets\/fonts\/[a-z0-9-]+\.woff2"\) format\("woff2"\)/);assert.match(face,/font-display:swap/)}
+  assert.equal(faces.length,2,'the gothic and the text face; the italic went with the old Field Report');assert.equal(/Gelasio|--pc-serif/.test(css+screens+page),false);for(const face of faces){assert.match(face,/src:url\("assets\/fonts\/[a-z0-9-]+\.woff2"\) format\("woff2"\)/);assert.match(face,/font-display:swap/)}
   assert.equal(/https?:\/\//.test(css.replace(/http:\/\/www\.w3\.org\/2000\/svg/g,'')),false,'the sheet asks no other site for anything');
-  for(const rule of [/\.share-btn,\.rules-toggle,\.share-action\{[^}]*min-height:44px/,/\.week-select\{min-height:44px/,/\.studio-choice\{[^}]*min-height:44px/,/\.pc-status-action\{[^}]*min-height:44px/,/\.bottom-nav button\{[^}]*min-height:44px/])
+  for(const rule of [/\n\.share-action\{[^}]*min-height:44px/,/\.week-select\{min-height:44px/,/\.studio-choice\{[^}]*min-height:44px/,/\.pc-status-action\{[^}]*min-height:44px/,/\.bottom-nav button\{[^}]*min-height:44px/])
     assert.match(css,rule,String(rule));
   // Everything the screens let be pressed is 44px tall: the nameplate, the week menu, a back link, a row, a text link, a button, a choice, a label of Customize.
   for(const selector of ['.sc-name','.sc-week','.sc-back','.sc-row','.sc-go','.sc-btn','.sc-seg button','.sc-custom-row label','.gm-refresh','.gm-toggle','.gm-row','.pk-game button','.cp-now','.cp-input','.cp-entry'])assert.match(screens,new RegExp('\\n'+selector.replace(/[.]/g,'\\.')+'\\{[^}]*min-height:4[48]px'),selector);

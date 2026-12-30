@@ -5,7 +5,6 @@ const SHELL=[
   './index.html',
   './style.css?v=premium-v3',
   './slate.css?v=slate-v1',
-  './weekly.css?v=premium-v4',
   './weekly-app.js?v=weekly-v32',
   './weekly-field.js?v=3',
   './field-race.js?v=2',
@@ -40,11 +39,10 @@ const SHELL=[
   './share-ui.js?v=6',
   './share-render.js?v=3',
   './results-card.js?v=3',
-  './share.css?v=2',
+  './share.css?v=3',
   './home-dashboard.js?v=6',
   './season-record.js?v=2',
   './week-date-range.js?v=3',
-  './week-selector.css?v=1',
   './pool-center.css?v=4',
   './theme.js?v=1',
   './app-status.js?v=3',
@@ -58,8 +56,7 @@ const SHELL=[
   './assets/pool-alerts-badge-96.png',
   './assets/pool-center-touch-180.png',
   './assets/fonts/league-gothic.woff2',
-  './assets/fonts/public-sans.woff2',
-  './assets/fonts/gelasio-italic.woff2'
+  './assets/fonts/public-sans.woff2'
 ];
 const DOCUMENT_PATHS=['/nfl-pool/','/nfl-pool/index.html'];
 const ADMIN_PATH='/nfl-pool/admin';

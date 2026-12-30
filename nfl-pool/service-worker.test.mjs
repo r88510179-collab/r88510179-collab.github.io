@@ -3547,7 +3547,9 @@ function memoryIndexedDb(){
   // the Swing Games card is still shared from Share a picture), and the Pick Board with its stylesheet (Picks is one table
   // now, and the rules cards those two files also held are the Rules and rulings screen). Nothing loads them, and the files
   // are not shipped.
-  const DROPPED=['home-dashboard.css','season-record.css','survivor.css','pool-alerts.css','swing-board.js','picks-mobile.js','picks-mobile.css'];
+  // With the layout pass three more went: the old rules cards' sheet (weekly.css, every rule of it dead on this page), the two
+  // rules of week-selector.css for a strip the page no longer has, and the italic typeface only the old Field Report used.
+  const DROPPED=['home-dashboard.css','season-record.css','survivor.css','pool-alerts.css','swing-board.js','picks-mobile.js','picks-mobile.css','weekly.css','week-selector.css','assets/fonts/gelasio-italic.woff2'];
   for(const path of DROPPED){assert.equal(existsSync(new URL(`./${path}`,import.meta.url)),false,`${path} is not shipped`);assert.equal(page.includes(path)||now.some(entry=>part(entry).path===path),false,`nothing names ${path}`)}
   const changed=[];
   for(const old of was.map(part)){

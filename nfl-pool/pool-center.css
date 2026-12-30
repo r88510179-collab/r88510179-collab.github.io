@@ -1,8 +1,8 @@
 /* Pool Center design system, "Gameday Edition": the look of a printed sports section. Paper and ink, a condensed gothic
    for headlines and figures, heavy rules over sections, hairlines between rows, and no boxes, pills, gradients or glow.
-   This sheet loads LAST. The historical stylesheets (style, slate, weekly, survivor, share,
-   week-selector, pool-alerts) keep their bytes and still set the layout the test suites check; this one
-   sets every colour, typeface, size, rule and radius on top of them, so a change of look is made here and nowhere else.
+   This sheet loads LAST. Before it come the two oldest sheets the admin pages share (style, slate), the Share sheet's
+   layout (share), the race (field-board) and the screens (screens); this one sets the tokens and has the last word on
+   every colour, typeface, size, rule and radius it names.
 
    Tokens: --pc-* are the system. The old tokens (--bg, --text, --line, --green ...) are pointed at them so anything this
    sheet does not name still follows the theme. Themes: light by default, dark when the device asks for it, and
@@ -17,7 +17,6 @@
    field-board.css: gold for first place and the ring around a followed entry. */
 @font-face{font-family:"League Gothic";src:url("assets/fonts/league-gothic.woff2") format("woff2");font-weight:400;font-stretch:75% 100%;font-style:normal;font-display:swap}
 @font-face{font-family:"Public Sans";src:url("assets/fonts/public-sans.woff2") format("woff2");font-weight:100 900;font-style:normal;font-display:swap}
-@font-face{font-family:"Gelasio";src:url("assets/fonts/gelasio-italic.woff2") format("woff2");font-weight:400;font-style:italic;font-display:swap}
 :root{
   color-scheme:light;
   --pc-bg:#F3EFE6;--pc-surface:#FBF8F2;--pc-sunken:#E8E2D4;--pc-ink:#17140F;--pc-ink-2:#4A4338;--pc-ink-3:#645C4F;--pc-hair:#D8CFBD;--pc-rule:#17140F;
@@ -25,7 +24,6 @@
   --pc-shadow:0 18px 44px #17140F38;--pc-scrim:#17140F99;--pc-focus:#17140F;--pc-track:#D3C9B5;--pc-logo-blend:multiply;
   --pc-display:"League Gothic","Arial Narrow","Roboto Condensed",sans-serif-condensed,Impact,sans-serif;
   --pc-text:"Public Sans",system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
-  --pc-serif:"Gelasio",Georgia,"Times New Roman",serif;
   --pc-gutter:16px;--pc-row:9px;
   --bg:var(--pc-bg);--panel:var(--pc-surface);--panel2:var(--pc-surface);--panel3:var(--pc-sunken);--line:var(--pc-hair);--line2:var(--pc-ink-3);--text:var(--pc-ink);--muted:var(--pc-ink-2);--dim:var(--pc-ink-3);
   --red:var(--pc-loss);--red2:var(--pc-loss);--redGlow:transparent;--silver:var(--pc-ink);--green:var(--pc-win);--gold:var(--pc-warn);--orange:var(--pc-hold);--shadow:var(--pc-shadow);
@@ -54,148 +52,37 @@ body:before{display:none}
 .pc-skip:focus{top:8px}
 .pc-sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 
-/* ---- Small labels and the old week menu (Survivor's) */
+/* ---- The Share sheet's small label, and Survivor's week menu */
 .section-kicker{color:var(--pc-ink-2);font:700 11px/1.2 var(--pc-text);letter-spacing:.07em;text-transform:uppercase}
-.head .section-kicker{display:none}
 .week-select{min-height:44px;padding:0 34px 0 12px;border:1px solid var(--pc-rule);border-radius:2px;color:var(--pc-ink);font:700 14px/1 var(--pc-text);letter-spacing:.01em;background:
   linear-gradient(45deg,transparent 50%,var(--pc-ink) 50%) calc(100% - 18px) calc(50% + 1px)/6px 6px no-repeat,
   linear-gradient(135deg,var(--pc-ink) 50%,transparent 50%) calc(100% - 12px) calc(50% + 1px)/6px 6px no-repeat,var(--pc-surface)}
 
 /* ---- Controls: rectangles with a hard edge */
-.share-btn,.rules-toggle,.share-action{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;padding:0 14px;border:1px solid var(--pc-rule);border-radius:2px;background:var(--pc-surface);color:var(--pc-ink);font:700 12px/1 var(--pc-text);letter-spacing:.05em;text-transform:uppercase;text-decoration:none;box-shadow:none;cursor:pointer}
-.share-btn:hover,.rules-toggle:hover,.share-action:hover{background:var(--pc-sunken)}
+.share-action{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;padding:0 14px;border:1px solid var(--pc-rule);border-radius:2px;background:var(--pc-surface);color:var(--pc-ink);font:700 12px/1 var(--pc-text);letter-spacing:.05em;text-transform:uppercase;text-decoration:none;box-shadow:none;cursor:pointer}
+.share-action:hover{background:var(--pc-sunken)}
 .share-action.primary{background:var(--pc-ink);border-color:var(--pc-ink);color:var(--pc-bg)}
 .share-action.primary:hover{background:var(--pc-ink-2);border-color:var(--pc-ink-2)}
 .share-action:disabled{opacity:.45}
 .share-close{border:1px solid var(--pc-hair);border-radius:2px;background:none;color:var(--pc-ink)}
-/* A head's Share control keeps its own width; the copy beside it wraps instead of running under the button. */
-.share-slot{flex:0 0 auto}
-input[type="checkbox"],input[type="radio"],.pa-body input[type="checkbox"]{accent-color:var(--pc-ink)}
+input[type="checkbox"],.pa-body input[type="checkbox"]{accent-color:var(--pc-ink)}
 
 /* ---- Status stamps (never pills) */
-.status-pill,.rules-incident-head .rules-status,.survivor-feed,.pa-tag,.pa-count{padding:3px 7px;border:1px solid var(--pc-hair);border-radius:2px;background:none;color:var(--pc-ink-2);font:700 11px/1.2 var(--pc-text);letter-spacing:.07em;text-transform:uppercase}
-.status-pill{min-width:0}
-.status-pill.alive,.status-pill.survivor-alive,.survivor-feed.ok{color:var(--pc-win);border-color:currentColor;background:none}
-.status-pill.out,.status-pill.final{color:var(--pc-ink-3);border-color:var(--pc-hair);background:none}
-.status-pill.survivor-live,.status-pill.survivor-review,.survivor-feed.warn{color:var(--pc-warn);border-color:currentColor;background:none}
-.status-pill.survivor-out{color:var(--pc-loss);border-color:currentColor;background:none}
-.status-pill.survivor-pending{color:var(--pc-ink-3)}
-.status-pill.clinched,.status-pill.winner{color:var(--pc-bg);border-color:var(--pc-ink);background:var(--pc-ink)}
-.status-pill.survivor-hold{color:var(--pc-hold);border-color:currentColor;background:none}
-.pa-tag,.pa-count{border-color:var(--pc-ink);background:var(--pc-ink);color:var(--pc-bg)}
+.pa-tag{padding:3px 7px;border:1px solid var(--pc-ink);border-radius:2px;background:var(--pc-ink);color:var(--pc-bg);font:700 11px/1.2 var(--pc-text);letter-spacing:.07em;text-transform:uppercase}
 .pa-tag.pa-updated{border-color:var(--pc-warn);background:none;color:var(--pc-warn)}
-.pa-count{min-width:22px;height:22px;padding:0 6px}
 
-/* ---- Sections: a heavy rule, a gothic headline, no box */
-.card{background:none;border:0;border-radius:0;box-shadow:none;overflow:visible}
-.head{padding:12px 0 10px}
-.head.compact{padding-bottom:8px}
-.head h2,.survivor-hero h2,.share-head h2{font-family:var(--pc-display);font-weight:400;letter-spacing:.015em;text-transform:uppercase;line-height:1.02}
-.head h2{margin:0;font-size:24px}
-.head .section-kicker+h2{margin-top:2px}
-.meta{color:var(--pc-ink-3);font-size:12px;line-height:1.4}
-.share-btn svg{width:14px;height:14px}
+/* ---- The Share sheet's headline, in the gothic */
+.share-head h2{font-family:var(--pc-display);font-weight:400;letter-spacing:.015em;text-transform:uppercase;line-height:1.02}
 
-/* ---- Figure strips */
-.survivor-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;margin:0;padding:0;border:0;border-top:1px solid var(--pc-hair);border-bottom:1px solid var(--pc-hair);background:none;backdrop-filter:none}
-.survivor-metric{min-width:0;padding:9px 4px 8px 12px;border:0;border-left:1px solid var(--pc-hair);border-radius:0;background:none}
-.survivor-metric:first-child{padding-left:0;border-left:0}
-.survivor-metric span,.rules-label{display:block;color:var(--pc-ink-3);font:600 11px/1.2 var(--pc-text);letter-spacing:.06em;text-transform:uppercase}
-.survivor-metric b{display:block;margin-top:3px;font:400 32px/1 var(--pc-display)}
-.group-survivor-complete{margin:0 0 10px;padding:2px 0 2px 12px;border:0;border-left:3px solid var(--pc-ink-3);border-radius:0;background:none;color:var(--pc-ink-2);font-size:13.5px;line-height:1.5}
-.group-survivor-complete strong{color:var(--pc-ink);font-size:14px}
-
-/* ---- Lists */
-.field-pct{color:var(--pc-ink-3);font-size:11px;font-weight:600}
-
-/* ---- Messages */
-.neutral{color:var(--pc-warn)}
-.error,.notice{margin:8px 0 0;padding:8px 0 8px 12px;border:0;border-left:3px solid var(--pc-loss);border-radius:0;background:none;color:var(--pc-ink);font-size:13px;line-height:1.45}
-.notice{border-left-color:var(--pc-warn)}
-.empty{padding:16px 0;color:var(--pc-ink-3);font-size:13px;text-align:left}
-.config-error{color:var(--pc-loss)}
-
-/* ---- Pages */
-.view-panel>.card,.survivor-grid>.card{border-top:3px solid var(--pc-rule)}
-.view-panel>.card+.card,.rules-card{margin-top:14px}
-
-/* ---- Tables */
-.table-wrap,.scroll{background:linear-gradient(to left,var(--pc-bg),var(--pc-bg)) right/22px 100% no-repeat local,linear-gradient(to left,#0000002b,transparent) right/14px 100% no-repeat scroll}
+/* ---- Tables: what a table has before a screen dresses it (screens.css resets all of it for its own tables) */
 table{font-size:14px}
 th{padding:8px 10px;background:none;border-bottom:1px solid var(--pc-rule);color:var(--pc-ink-3);font:600 11px/1.2 var(--pc-text);letter-spacing:.07em;white-space:nowrap}
 td{padding:10px;border-top:1px solid var(--pc-hair)}
 tbody tr:first-child td{border-top:0}
-.entry{font-weight:700}
-.w,.ok{color:var(--pc-win);font-weight:700}
-.l,.bad{color:var(--pc-loss)}
-.pending{color:var(--pc-ink-3)}
-.survivor-hero-head{padding-top:12px}
-/* Wins and losses are told by their columns, not by colour; only the leader's wins are set in the accent ink. */
-.field-unavailable{color:var(--pc-ink-3)}
-
-/* ---- Rules and rulings */
-.rules-card>.rules-status{padding:0 0 12px;border:0;border-radius:0}
-.rules-summary,.rules-confirm,.rules-meta,.rules-stale{color:var(--pc-ink-2);font-size:13px}
-.rules-stale,.rules-review{color:var(--pc-warn)!important}
-.rules-body{padding:0 0 14px}
-.rules-block,.rules-incident{padding:10px 0 0;border:0;border-top:1px solid var(--pc-hair);border-radius:0;background:none}
-.rules-block b{font-size:15px}
-.rules-block small,.rules-incident small{color:var(--pc-ink-3);font-size:12px}
-.rules-block p,.rules-incident p,.rules-alert p{color:var(--pc-ink-2);font-size:13px}
-.rules-note{color:var(--pc-ink)!important}
-.rules-incident-head b{font-size:14px}
-.rules-applied .rules-status{color:var(--pc-info);border-color:currentColor}
-.rules-under-review .rules-status{color:var(--pc-warn);border-color:currentColor}
-.rules-hold .rules-status{color:var(--pc-hold);border-color:currentColor}
-.rules-history{color:var(--pc-ink-2);font-size:12.5px}
-.rules-alert,.rules-alert.rules-inactive,.rules-alert-line{padding:8px 0 8px 12px;border:0;border-left:3px solid var(--pc-loss);border-radius:0;background:none;color:var(--pc-ink);font-size:13px}
-.rules-alert.rules-inactive{border-left-color:var(--pc-ink-3);color:var(--pc-ink-2)}
-.rules-alert b,.rules-alert-line b{font-size:12px;letter-spacing:.06em}
-.rules-alert-line.tone-bad{border-left-color:var(--pc-loss);background:none;color:var(--pc-ink)}
-.rules-alert-line.tone-warn{border-left-color:var(--pc-warn);background:none;color:var(--pc-ink)}
-.rules-alert-line.tone-info{border-left-color:var(--pc-info);background:none;color:var(--pc-ink)}
-.rules-chevron{border-color:var(--pc-ink)}
-
-/* ---- Survivor archive */
-.survivor-hero{margin-top:4px;padding:0}
-.survivor-hero h2{margin:2px 0 0;font-size:30px}
-.survivor-metrics{margin-top:12px}
-.survivor-note{margin-top:10px;color:var(--pc-ink-2);font-size:14px}
-.survivor-grid{gap:14px 40px;margin-top:14px}
-.survivor-card-body{padding:0 0 12px}
-.survivor-tracked-row{padding:var(--pc-row) 0;border-top:1px solid var(--pc-hair)}
-.survivor-tracked-row>b{font-size:16px}
-.survivor-current small{color:var(--pc-ink-3);font-size:11.5px;line-height:1.35}
-.survivor-current .status-pill.survivor-out+small{color:var(--pc-loss)}
-.survivor-team b{font:400 18px/1 var(--pc-display);letter-spacing:.03em}
-.survivor-none{color:var(--pc-ink-3);font-size:11px}
-.survivor-history-chip{padding:3px 6px;border:1px solid var(--pc-hair);border-radius:2px;background:none;font-size:12px;font-weight:700}
-.survivor-history-chip small{color:var(--pc-ink-3);font-size:11px}
-.survivor-pick-row{grid-template-columns:76px minmax(80px,1fr) 34px 44px;gap:8px;padding:8px 0;border-top:1px solid var(--pc-hair)}
-.survivor-pick-row>b,.survivor-pick-row>span{font-size:13px}
-.survivor-pick-row>span{color:var(--pc-ink-3)}
-.survivor-bar{height:8px;border-radius:0;background:var(--pc-sunken)}
-.survivor-bar i{border-radius:0;background:var(--pc-ink)}
-.survivor-progress{gap:0;padding:0;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));border-top:1px solid var(--pc-hair)}
-.survivor-week-step{padding:9px 8px 9px 0;border:0;border-bottom:1px solid var(--pc-hair);border-radius:0;background:none}
-.survivor-week-step span,.survivor-week-step small{color:var(--pc-ink-3);font-size:11.5px}
-.survivor-week-step b{margin:2px 0;font:400 26px/1 var(--pc-display)}
-.survivor-decision-list{padding:0 0 12px}
-.survivor-decision-entry{padding:12px 0;border:0;border-top:1px solid var(--pc-hair);border-radius:0;background:none}
-.survivor-decision-head h3{font-size:17px}
-.survivor-burned>span:first-child{color:var(--pc-ink-3);font-size:11px}
-.survivor-burned-chip{padding:3px 6px;border:1px solid var(--pc-hair);border-radius:2px;background:none;color:var(--pc-ink-2);font-size:12px}
-.survivor-board-grid h4{font-size:12px}
-.survivor-board-grid>div>p,.survivor-decision-entry>p,.survivor-opponent{color:var(--pc-ink-2);font-size:12.5px}
-.survivor-option-row{border-top-color:var(--pc-hair)}
-.survivor-option-meta b{font-size:12px}
-.survivor-option-meta span,.survivor-decision-disclaimer{color:var(--pc-ink-3);font-size:11.5px}
-.survivor-decision-disclaimer{padding:0 0 12px}
 
 /* ---- Pool Alerts */
 .pa-body{gap:10px;padding:0 0 14px}
-.card[aria-label="Pool Alerts"] .head h2{font:700 17px/1.3 var(--pc-text);letter-spacing:0;text-transform:none}
-.pa-text,.pa-status{color:var(--pc-ink);font-size:14px}
+.pa-status{color:var(--pc-ink);font-size:14px}
 .pa-muted,.pa-help p,.pa-list li small{color:var(--pc-ink-2);font-size:12.5px}
 .pa-section{padding-top:10px;border-top-color:var(--pc-hair)}
 .pa-section>h3,.pa-details>summary,.pa-help h4{color:var(--pc-ink);font-size:14px;font-weight:700;letter-spacing:0}
@@ -243,14 +130,6 @@ tbody tr:first-child td{border-top:0}
 .bottom-nav button[aria-current="page"]{color:var(--pc-bg);background:none}
 .bottom-nav button[aria-current="page"] span{background:var(--pc-ink)}
 
-/* ---- Small phones */
-@media(max-width:480px){
-  .survivor-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}
-}
-@media(max-width:400px){
-  .survivor-metric b{font-size:27px}
-}
-
 /* ---- Tablets and desktops: the same one column, with more air, and the tabs in the head */
 @media(min-width:761px){
   :root{--pc-gutter:24px}
@@ -261,7 +140,6 @@ tbody tr:first-child td{border-top:0}
 }
 @media(min-width:900px){
   :root{--pc-gutter:32px}
-  .survivor-grid{grid-template-columns:1fr 1fr}
 }
 /* From 1024px the five tabs sit in the head between the nameplate and the week (the same buttons, moved by position alone,
    so the page keeps one navigation). */
@@ -271,79 +149,15 @@ tbody tr:first-child td{border-top:0}
   .bottom-nav button{flex:0 0 auto}
 }
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
-@media print{.bottom-nav,.share-btn{display:none!important}body{background:#fff;color:#000}}
+@media print{.bottom-nav{display:none!important}body{background:#fff;color:#000}}
 
 /* ==== Components added with the design system ==== */
 /* ---- Pool Alerts as a section: its headline stays above the fold */
 .pa-lede{padding:0 0 12px}
 .pa-lede h2{margin:0;font:700 17px/1.3 var(--pc-text);letter-spacing:0;text-transform:none}
-.pa-lede .meta{margin-top:3px;font-size:12.5px}
-
-/* ---- Field Report (insights.js) */
-.field-report{display:grid;gap:18px;min-width:0;padding-bottom:6px}
-.fr-context{margin:0;color:var(--pc-ink-3);font-size:12px}
-.fr-off p{margin:0;padding:4px 0 8px;color:var(--pc-ink-2);font:italic 400 15px/1.4 var(--pc-serif)}
-.fr-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid var(--pc-hair);border-bottom:1px solid var(--pc-hair)}
-.fr-fact{min-width:0;padding:9px 6px 9px 12px;border-left:1px solid var(--pc-hair)}
-.fr-fact:first-child{padding-left:0;border-left:0}
-.fr-fact span{display:block;color:var(--pc-ink-3);font:600 11px/1.2 var(--pc-text);letter-spacing:.06em;text-transform:uppercase}
-.fr-fact b{display:block;margin-top:3px;font:400 30px/1 var(--pc-display)}
-.fr-fact small{display:block;margin-top:3px;color:var(--pc-ink-2);font-size:12px;line-height:1.3}
-.fr-block{min-width:0}
-.fr-h{margin:0;font:400 20px/1.05 var(--pc-display);letter-spacing:.02em;text-transform:uppercase}
-.fr-dek{margin:3px 0 10px;color:var(--pc-ink-2);font:400 13px/1.45 var(--pc-text);text-wrap:pretty}
-.fr-paused{color:var(--pc-warn)}
-.fr-ladder-head{display:grid;grid-template-columns:auto 1fr;gap:10px;padding-bottom:5px;border-bottom:1px solid var(--pc-rule);color:var(--pc-ink-3);font:600 11px/1.2 var(--pc-text);letter-spacing:.07em;text-transform:uppercase}
-.fr-ladder{margin:0;padding:0;list-style:none}
-.fr-rung{display:grid;grid-template-columns:24px minmax(60px,1fr) 30px 92px;align-items:center;gap:10px;min-height:30px;border-bottom:1px solid var(--pc-hair)}
-.fr-wins{font:800 15px/1 var(--pc-text)}
-.fr-bar,.fr-own-bar{position:relative;display:block;height:10px;background:var(--pc-track)}
-.fr-bar i,.fr-own-bar i{display:block;height:100%;background:var(--pc-ink-3)}
-.fr-own-bar{background:var(--pc-ink-3)}
-.fr-own-bar i{background:var(--pc-ink);box-shadow:2px 0 0 var(--pc-bg)}
-.fr-own-bar::after{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;width:2px;margin-left:-1px;background:var(--pc-bg);box-shadow:0 0 0 1px var(--pc-ink-3)}
-.fr-count{color:var(--pc-ink-2);font-size:13px;font-weight:600;text-align:right}
-.fr-names{min-width:0;font-size:13px;font-weight:700;text-align:right;overflow-wrap:anywhere}
-.fr-rung.is-tracked .fr-bar i{background:var(--pc-ink)}
-.fr-rung:not(.is-tracked) .fr-wins{color:var(--pc-ink-3)}
-.fr-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
-.fr-table{width:100%;border-collapse:collapse;font-size:13.5px}
-.fr-table th{padding:7px 8px 7px 0;text-align:left;vertical-align:top}
-.fr-table thead th{border-bottom:1px solid var(--pc-rule)}
-.fr-table tbody th{border-top:1px solid var(--pc-hair);border-bottom:0;background:none;color:var(--pc-ink);font:700 14px/1.3 var(--pc-text);letter-spacing:0;text-transform:none;white-space:normal}
-.fr-table tbody th small{display:block;margin-top:2px;color:var(--pc-ink-3);font-size:11.5px;font-weight:500;letter-spacing:0}
-.fr-table td{padding:8px 8px 8px 0;vertical-align:top}
-.fr-num{text-align:right;white-space:nowrap}
-td.fr-num{font:800 15px/1.3 var(--pc-text)}
-.fr-none{color:var(--pc-ink-3)}
-.fr-picks{margin:5px 0 0;padding:0;list-style:none;display:grid;gap:3px}
-.fr-pick{color:var(--pc-ink-2);font-size:12.5px;line-height:1.35}
-.fr-pick b{color:var(--pc-ink)}
-.fr-pick span{color:var(--pc-ink-3)}
-.fr-pick i{font-style:normal;font-weight:700}
-.fr-pick.fr-correct i{color:var(--pc-win)}
-.fr-pick.fr-incorrect i,.fr-pick.fr-tie i{color:var(--pc-loss)}
-.fr-swings{display:grid;gap:14px}
-.fr-swing{padding-top:10px;border-top:1px solid var(--pc-hair)}
-.fr-swing.is-live{border-top-color:transparent;box-shadow:inset 0 3px 0 var(--pc-accent)}
-.fr-swing header{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
-.fr-swing h4{margin:0;font:400 22px/1 var(--pc-display);letter-spacing:.03em;text-transform:uppercase}
-.fr-swing header span{color:var(--pc-ink-3);font:600 11px/1.2 var(--pc-text);letter-spacing:.05em;text-transform:uppercase;text-align:right}
-.fr-own{display:grid;grid-template-columns:auto minmax(40px,1fr) auto;align-items:center;gap:8px;margin:8px 0 4px;color:var(--pc-ink-2);font-size:12.5px;font-weight:700}
-.fr-outcomes td{white-space:nowrap}
-.fr-move b{font-weight:700}
-.fr-move span[aria-hidden]{font-size:11.5px;font-weight:700}
-.fr-move.up span[aria-hidden],.fr-move.down span[aria-hidden]{color:var(--pc-ink)}
-.fr-move.flat span[aria-hidden]{color:var(--pc-ink-3)}
-.fr-more{margin-top:12px}
-.fr-more>summary{display:inline-flex;align-items:center;min-height:44px;color:var(--pc-accent-ink);font:700 12px/1 var(--pc-text);letter-spacing:.06em;text-transform:uppercase;text-decoration:underline;text-underline-offset:3px;cursor:pointer;list-style:none}
-.fr-more>summary::-webkit-details-marker{display:none}
-.fr-more[open]>summary{margin-bottom:12px}
 
 /* ---- The race on Home (field-board.js draws it; field-board.css styles it): only its place in the page is set here */
 .race-home{min-width:0;padding:2px 0 12px}
-
-@media(min-width:900px){.fr-swings{grid-template-columns:1fr 1fr;column-gap:44px}}
 
 /* ---- Share Studio (share-ui.js): the card, then its format and look, then what to do with it */
 @media(min-width:561px){.share-dialog{width:min(460px,calc(100vw - 24px))}}
@@ -357,7 +171,7 @@ td.fr-num{font:800 15px/1.3 var(--pc-text)}
 .studio-option{display:grid;grid-template-columns:64px minmax(0,1fr);align-items:center;gap:10px;min-width:0}
 .studio-kinds .studio-choice{padding:0 9px;font-size:11px}
 .studio-label{color:var(--pc-ink-3);font:600 11px/1.2 var(--pc-text);letter-spacing:.08em;text-transform:uppercase}
-.share-preview,.share-preview.swing-preview{width:min(100%,calc((100dvh - 500px)*.8));height:auto;min-width:180px;aspect-ratio:4/5;overflow:hidden}
+.share-preview{width:min(100%,calc((100dvh - 500px)*.8));height:auto;min-width:180px;aspect-ratio:4/5;overflow:hidden}
 .share-preview.is-story{width:min(100%,calc((100dvh - 500px)*.5625));aspect-ratio:9/16}
 .share-preview.is-square{width:min(100%,calc(100dvh - 500px));aspect-ratio:1}
 .share-preview .share-image{width:100%;height:100%;object-fit:contain}
