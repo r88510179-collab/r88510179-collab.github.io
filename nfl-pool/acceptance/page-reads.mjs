@@ -130,7 +130,7 @@ export const READS={
       strip:on(strip)?words(strip.querySelector('.fbf-run')):'',to:strip.getAttribute('data-view-target')??'',crawl:strip.dataset.crawl??'',foot:all('.fbf-foot>p').map(words),news:words(f.querySelector('p[aria-live]'))}},
   // Whether the field is laid out for the window it has now: it lays itself out again a frame after its width changes
   // (football-field.js, resize), and until then its picture has the width of before. True where there is no field in sight.
-  laid:()=>{const win=document.querySelector('#homeField .fbf:not([hidden]) .fbf-win'),wide=win?.clientWidth||0;return!wide||win.querySelector('.fbf-pic').style.width===Math.max(240,Math.min(Math.floor(wide),640))+'px'},
+  laid:()=>{const win=document.querySelector('#homeField .fbf:not([hidden]) .fbf-win'),wide=win?.clientWidth||0;return!wide||win.querySelector('.fbf-pic').style.width===Math.max(180,Math.min(Math.floor(wide),640))+'px'},
   // Your four on Standings: name, place, record, and what is said once over the rows it stands with ('' where nothing is).
   four:()=>{let over='';const out=[];for(const row of document.querySelectorAll('#standFour>*')){if(row.localName==='h3'){over=row.textContent.trim();continue}const ball=row.querySelector('.fb');if(ball)out.push([ball.lastElementChild.textContent.trim(),row.children[1].textContent.trim(),row.children[3].textContent.trim(),row.classList.contains('is-zone')?'':over])}return out},
   // The tiebreak guesses, side by side: whose, the guess, how far off.
@@ -300,6 +300,55 @@ export const fieldSeen=()=>{
   // What a mark became is what it was before its next change, and at last what it is now.
   const took=name=>{const mine=old.filter(o=>o[0]===name);return mine.map((o,i)=>(i+1<mine.length?mine[i+1][1]:f.getAttribute(name))??'')}
   return{tour:took('data-tour'),step:took('data-step'),glide:took('data-glide')}
+}
+// ---- The field watched while it moves: from the moment tourWatch is called, every frame the browser draws is looked at,
+// and what is wrong is kept in window.fieldTour.faults, once for each part and each kind of fault, with the moment it was
+// first seen. What a person would call wrong, whichever part of the script did it:
+//   a football, a name, a place, chalk or any other word is cut by the edge of the window while it can be seen
+//   the card lies over any of them, or is seen while the camera moves
+//   the words on the card name another ball than the one that is bright, or more than one ball is bright
+//   the window is not as wide as the screen, or the picture is not as wide as its window
+// stops: every time the card is wholly up, whom it names and what it says. widths: every width the picture was given.
+// A part counts as seen from an opacity of .06, and two pixels are no fault: a frame falls between two places.
+export const tourWatch=()=>{
+  const f=document.querySelector('#homeField .fbf'),win=f.querySelector('.fbf-win'),pic=f.querySelector('.fbf-pic'),card=f.querySelector('.fbf-card'),range=document.createRange(),told=new Set()
+  const log=window.fieldTour={faults:[],stops:[],widths:[],frames:0,stop:false},from=performance.now(),text=n=>n.textContent.replace(/[\s\u2060]+/g,' ').trim(),same=(a,b)=>a.toLowerCase()===b.toLowerCase()
+  const at=()=>`${Math.round((performance.now()-from)/100)/10} s, ${f.dataset.tour}${f.dataset.step?' '+f.dataset.step:''}`,fault=(key,words)=>{if(told.has(key)||log.faults.length>=60)return;told.add(key);log.faults.push(`${words} (${at()})`)}
+  const seen=n=>{let o=1;for(let e=n;e&&e!==win;e=e.parentElement)o*=parseFloat(getComputedStyle(e).opacity);return o}
+  const place=n=>{if(n.classList.contains('fbf-ball')||!text(n))return n.getBoundingClientRect();range.selectNodeContents(n);return range.getBoundingClientRect()}
+  const px=v=>Math.round(v*10)/10,on=r=>`${px(r.left)} to ${px(r.right)} across, ${px(r.top)} to ${px(r.bottom)} down`
+  let camera=null,up=false
+  const look=()=>{
+    if(log.stop)return
+    requestAnimationFrame(look)
+    if(document.body.dataset.view!=='home'||f.hidden||!(win.clientWidth>0))return
+    log.frames++
+    const w=win.getBoundingClientRect(),c=card.getBoundingClientRect(),shown=parseFloat(getComputedStyle(card).opacity),now=getComputedStyle(pic).transform,moves=camera!==null&&now!==camera,screen=document.documentElement.clientWidth
+    camera=now
+    if(log.widths[log.widths.length-1]!==pic.style.width)log.widths.push(pic.style.width)
+    if(screen<=640&&(Math.abs(w.left)>.6||Math.abs(w.right-screen)>.6))fault('window',`the window of the field stands ${px(w.left)} to ${px(w.right)} on a screen of ${screen}px`)
+    if(Math.abs(parseFloat(pic.style.width)-w.width)>1)fault('picture',`the picture is laid out for ${pic.style.width} in a window of ${px(w.width)}px`)
+    if(shown>.06&&moves)fault('moving',`the card is seen (${shown}) while the camera moves; it says "${text(card)}"`)
+    const parts=[...pic.querySelectorAll('[data-part]')].map(n=>({n,key:n.getAttribute('data-part'),o:n.hidden?0:seen(n)})).filter(p=>p.o>=.06)
+    for(const p of parts){
+      const r=place(p.n);if(!(r.width>0))continue
+      const what=text(p.n)?`"${text(p.n)}"`:p.key
+      if(r.left<w.left-2||r.right>w.right+2||r.top<w.top-2||r.bottom>w.bottom+2)fault('cut '+p.key,`${what} (${p.key}) is cut by the window: it stands ${on(r)}, the window ${on(w)}`)
+      if(shown>.06&&Math.min(r.right,c.right)-Math.max(r.left,c.left)>2&&Math.min(r.bottom,Math.min(c.bottom,w.bottom))-Math.max(r.top,c.top)>2)fault('under '+p.key,`the card ("${text(card)}") lies over ${what} (${p.key}): it stands ${on(r)}, the card ${on(c)}`)
+    }
+    // The words and the light. The card of a score names no ball.
+    const whole=shown>.97&&!moves,naming=whole&&!f.dataset.step&&(f.dataset.tour==='hold'||f.dataset.tour==='show')
+    if(naming){
+      const who=text(card.querySelector('.fbf-who')),balls=parts.filter(p=>p.key.startsWith('ball:')),bright=balls.filter(p=>p.o>.9).map(p=>text(p.n)),all=[...pic.querySelectorAll('.fbf-ball')].map(text),mine=all.find(name=>same(name,who))
+      const zone=[...pic.querySelectorAll('.fbf-ball.is-ez')].map(text)
+      if(mine&&!(bright.length===1&&same(bright[0],who)))fault('words '+who,`the card names ${who}, and what is bright is ${bright.join(' and ')||'no ball'}`)
+      // A card about nobody (the first kickoff, delayed scores) stands over the whole field, with no light on anything.
+      if(!mine&&f.dataset.mark!=='off'&&bright.some(name=>!zone.includes(name)))fault('words '+who,`the card is about first place (${who}), and ${bright.join(' and ')} is bright`)
+      if(!up)log.stops.push({who:mine??(f.dataset.mark==='off'?'the field':'first place'),says:[...card.children].map(text),at:at()})
+    }
+    up=naming
+  }
+  requestAnimationFrame(look)
 }
 // ---- A screenshot of one ball, looked at in Node: is its leather painted? Of the middle of the picture (the ball without
 // its ends and its rim), the share of pixels that are leather brown: red over green over blue, and neither the turf, the

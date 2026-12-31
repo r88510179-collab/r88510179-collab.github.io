@@ -8,7 +8,7 @@ import {readFileSync} from 'node:fs'
 import {open,VIEWS} from './test-support/whole-page.mjs'
 import {FEEDS,answerTo,weekConfig} from './acceptance/synthetic-week.mjs'
 import {deflateSync} from 'node:zlib'
-import {EDGES,FACTS,FILTERS,MOMENTS,PARTS,READS,SCREENS,SHARED,STATES,TABS,differences,edge,feedOf,fieldBoxes,fieldFaults,fieldFirst,fieldLetters,fieldLie,fieldMoving,fieldSeen,fieldWatch,headFaults,isLeather,leather,lettered,pixels,recount,rulingsOf,saysLive,week} from './acceptance/page-reads.mjs'
+import {EDGES,FACTS,FILTERS,MOMENTS,PARTS,READS,SCREENS,SHARED,STATES,TABS,differences,edge,feedOf,fieldBoxes,fieldFaults,fieldFirst,fieldLetters,fieldLie,fieldMoving,fieldSeen,fieldWatch,headFaults,isLeather,leather,lettered,pixels,recount,rulingsOf,saysLive,week,tourWatch} from './acceptance/page-reads.mjs'
 const LATER='2027-01-02T15:00:00Z',GAMEDAY='2026-12-07T03:00:00Z'
 
 for(const size of [264,512])test(`${size} entries: every row the page lists is the row counted from the picks and the scores, through ties, a suspended game, a void, scores that stop and the finals`,async()=>{
@@ -165,11 +165,12 @@ test('the field on Home in the four moments a browser looks at it in, and one sc
     await at(FACTS.at47);await page.press(H.strip);assert.equal(page.view,'games')
     // What fieldBoxes, fieldLetters and fieldMoving look for is on the page as it ships, on a Sunday that has all of it.
     await page.visit('home');await at(FACTS.sunday)
-    const sheet=readFileSync(new URL('./football-field.css',import.meta.url),'utf8'),looked=[fieldBoxes,fieldLetters,fieldMoving,fieldWatch,fieldSeen,READS.field,READS.laid].map(String).join('\n')
-    for(const part of ['fbf-win','fbf-pic','fbf-band','fbf-yd','fbf-ball','fbf-small','fbf-word','fbf-need','fbf-teams','fbf-chalk','fbf-stands','fbf-out','fbf-place','fbf-probe','fbf-clock','fbf-answer','fbf-pause','fbf-card','fbf-strip','fbf-run','fbf-foot']){
+    const sheet=readFileSync(new URL('./football-field.css',import.meta.url),'utf8'),looked=[fieldBoxes,fieldLetters,fieldMoving,fieldWatch,fieldSeen,tourWatch,READS.field,READS.laid].map(String).join('\n')
+    for(const part of ['fbf-win','fbf-pic','fbf-band','fbf-yd','fbf-ball','fbf-small','fbf-word','fbf-need','fbf-teams','fbf-chalk','fbf-stands','fbf-out','fbf-place','fbf-probe','fbf-clock','fbf-answer','fbf-pause','fbf-card','fbf-who','fbf-strip','fbf-run','fbf-foot']){
       assert(looked.includes(part),part+' is looked for');assert(sheet.includes('.'+part),part+' is in the sheet');assert(page.find('#homeField .'+part),part+' is on the page')}
     assert(looked.includes('.fbf-break>span')&&sheet.includes('.fbf-break>span'),'a break in the lines')
     for(const mark of ['data-tour','data-step','data-glide'])assert(looked.includes(mark)&&page.find(H.field).hasAttribute(mark),mark)
+    for(const kind of ['ball','place','number','zone','stands','bench','chalk'])assert(page.find(`#homeField [data-part^="${kind}"]`)||kind==='bench'||kind==='stands',kind+' has a name the watch of the tour can tell it by')
     // fieldSeen: what a mark became is what it was before its next change, and at last what it is now.
     window.fieldOld=[['data-tour','pick'],['data-step',''],['data-glide','off'],['data-step','game'],['data-glide','on'],['data-step','move']];window.fieldEye={takeRecords:()=>[['data-step','mid'],['data-step','land']].map(([attributeName,oldValue])=>({attributeName,oldValue}))}
     assert.deepEqual(fieldSeen(),{tour:['off'],step:['game','move','mid','land',''],glide:['on','off']})
@@ -217,4 +218,36 @@ test('a screenshot of a ball is read for its leather: the sheet\'s own browns co
   // A ball as it is drawn: leather with a name in cream across its middle, on turf. Its middle is mostly leather.
   const drawn=leather(png(72,42,(x,y)=>((x-36)/36)**2+((y-21)/21)**2>1?TURF:y>20&&y<30&&x>20&&x<52&&x%3?CREAM:BROWN,false));assert(drawn.share>.6&&drawn.share<1,String(drawn.share))
   assert.throws(()=>pixels(Buffer.from('not a picture at all, only words of some length')),/not a PNG/)
+})
+
+test('the watch of the tour tells what a person would: a cut ball, a card over a word, a card while the camera moves, words about another ball, a window that is not the screen; and a tour that is right is quiet',()=>{
+  const was=Object.fromEntries(['document','window','getComputedStyle','requestAnimationFrame'].map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)])),put=(k,value)=>Object.defineProperty(globalThis,k,{configurable:true,writable:true,value})
+  const box=(left,top,wide,tall)=>({left,top,width:wide,height:tall,right:left+wide,bottom:top+tall})
+  // A stage of plain things: the window, the picture, a card and the parts, each with its words, its box and how much of it is seen.
+  function stage(){
+    const node=(cls,words,rect,seen=1,part='')=>({classList:{contains:c=>cls.split(' ').includes(c)},textContent:words,rect,seen,hidden:false,style:{},dataset:{},parentElement:null,children:[],getBoundingClientRect(){return this.rect},getAttribute:()=>part})
+    const win=node('fbf-win','',box(0,100,412,350)),pic=node('fbf-pic','',box(0,100,412,350)),card=node('fbf-card','DJS tied 5th',box(0,350,412,100),0),who=node('fbf-who','DJS',box(16,360,30,13)),f=node('fbf','',box(0,0,412,500))
+    win.clientWidth=412;pic.style.width='412px';pic.move='none';f.dataset={tour:'rest',step:''};card.children=[who,node('fbf-fact','tied 5th',box(16,375,80,40))]
+    const djs=node('fbf-ball is-turf','DJS',box(120,250,83,48),1,'ball:djs'),dc=node('fbf-ball is-turf','D.C.',box(210,250,83,48),1,'ball:dc'),need=node('fbf-chalk','NEED IND',box(150,215,110,22),1,'chalk:djs'),stands=node('fbf-stands','AS IT STANDS NOW',box(6,365,70,12),1,'stands'),parts=[djs,dc,need,stands]
+    for(const n of [card,...parts])n.parentElement=n===card?win:pic;pic.parentElement=win
+    card.querySelector=()=>who;f.querySelector=q=>({'.fbf-win':win,'.fbf-pic':pic,'.fbf-card':card})[q];pic.querySelectorAll=q=>q==='[data-part]'?parts:q==='.fbf-ball'?[djs,dc]:[]
+    let next=null
+    put('document',{querySelector:()=>f,createRange:()=>({selectNodeContents(n){this.n=n},getBoundingClientRect(){return this.n.rect}}),body:{dataset:{view:'home'}},documentElement:{clientWidth:412}});put('window',globalThis);put('getComputedStyle',n=>({opacity:String(n.seen),transform:n.move??'none'}));put('requestAnimationFrame',run=>{next=run})
+    tourWatch();const frame=()=>{const run=next;next=null;run()}
+    return{f,win,pic,card,who,djs,dc,need,stands,frame,faults:()=>globalThis.fieldTour.faults,stops:()=>globalThis.fieldTour.stops,stop(){globalThis.fieldTour.stop=true}}
+  }
+  // One whole stop as it should be: light on DJS, what the card would cover goes, the camera moves, and then the card is up.
+  const good=s=>{s.frame();s.f.dataset.tour='pick';s.dc.seen=.34;s.frame();s.stands.seen=0;s.frame();s.f.dataset.tour='go';for(const m of ['a','b','c']){s.pic.move=m;s.frame()}s.f.dataset.tour='hold';s.frame();s.card.seen=1;s.frame();s.frame()}
+  try{
+    let s=stage();good(s);assert.deepEqual(s.faults(),[]);assert.deepEqual(s.stops().map(x=>x.who),['DJS']);assert.deepEqual(globalThis.fieldTour.widths,['412px']);s.stop()
+    const one=(change,pattern,before=()=>{})=>{const s=stage();before(s);good(s);change(s);s.frame();s.frame();assert(s.faults().length>0,String(pattern));assert.match(s.faults().join(' | '),pattern);s.stop()}
+    one(s=>{s.djs.rect=box(340,250,83,48)},/"DJS" \(ball:djs\) is cut by the window: it stands 340 to 423 across/)
+    one(s=>{s.stands.seen=1},/the card \("DJS tied 5th"\) lies over "AS IT STANDS NOW" \(stands\)/)
+    one(s=>{s.pic.move='d'},/the card is seen \(1\) while the camera moves/)
+    one(s=>{s.dc.seen=1},/the card names DJS, and what is bright is DJS and D\.C\./)
+    one(s=>{s.djs.seen=.34;s.dc.seen=1},/the card names DJS, and what is bright is D\.C\./)
+    one(()=>{},/the window of the field stands 47 to 365 on a screen of 412px/,s=>{s.win.rect=box(47,100,318,350)})
+    one(()=>{},/the picture is laid out for 557px in a window of 412px/,s=>{s.pic.style.width='557px'})
+    one(()=>{},/"DJS" \(ball:djs\) is cut by the window/,s=>{s.win.rect=box(47,100,150,350)})
+  }finally{for(const [k,d] of Object.entries(was))if(d)Object.defineProperty(globalThis,k,d);else delete globalThis[k];delete globalThis.fieldTour}
 })

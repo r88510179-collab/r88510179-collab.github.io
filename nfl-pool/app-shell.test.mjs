@@ -372,7 +372,7 @@ await check('the colour contract: the accent fills only the nameplate mark, what
   assert.match(screens,/\n\.sc-name::before\{[^}]*width:5px;height:22px;[^}]*background:var\(--pc-accent\)\}/);
   // The old field line is gone from the page and from the sheet, and so is the race after it: the field stands there on Home.
   assert.equal(/\.fl-|\.field-line/.test(css),false,'no rule is left for a line nothing draws');assert.equal(/data-field-line|class="field-line"/.test(page),false)
-  assert.match(css,/\n\.home-field\{min-width:0\}\n/);assert.equal(/race-home|homeRace/.test(css+screens+page),false)
+  assert.match(css,/\n\.field-home\{min-width:0\}\n/);assert.equal(/race-home|homeRace/.test(css+screens+page),false)
   // Light or dark is chosen in place on More; Install is a row there that is out of the page until the browser offers it.
   assert.match(page,/<div class="sc-setting" role="group" aria-labelledby="pcThemeLabel"><b id="pcThemeLabel">Light or dark<\/b><div class="sc-seg"><button type="button" data-theme-choice="system" aria-pressed="true">System<\/button>/);
   assert.match(page,/<button type="button" class="sc-row" data-install-app hidden><span class="sc-row-main"><b>Install Pool Center<\/b>/);assert.match(screens,/\n\.sc-row\[hidden\]\{display:none\}\n/);

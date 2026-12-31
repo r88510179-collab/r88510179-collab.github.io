@@ -9,7 +9,8 @@ import {makeDocument} from './test-support/mini-dom.mjs'
 import {sceneOf,week,GAMES,FOUR,NOW} from './test-support/scene-fixture.mjs'
 import {fieldView,newsOf} from './answer.js'
 import {lettering,nameUnits,LEAST,WIDE,BELLY,letters} from './football.js'
-import {fieldPlan,fieldShot,footballField,sansWidth,MOST,ZOOM,LINE} from './football-field.js'
+import {fieldPlan,fieldShot,footballField,sansWidth,MOST,ZOOM,LINE,PACE,RULE} from './football-field.js'
+import {gothicWidth} from './parts.js'
 import {TOUR,STEPS} from './field-track.js'
 import {face} from './test-support/font-width.mjs'
 
@@ -104,11 +105,23 @@ function hold(view,plan,why){
   }else assert(plan.lines.every(l=>!l.text),why+': nobody is back before anything counts')
   // The camera.
   for(const s of view.stops){
+    // What is about no ball and no place (the first kickoff, delayed scores) is said over the whole field, clear of every ball.
+    if(s.id==null&&s.key!=='first'){
+      const over=fieldShot(plan,null,{keep:plan.balls.map(b=>b.id)});if(!over)continue
+      assert(over.s===1&&!over.x&&!over.y&&over.bright===null&&!over.spot&&!over.cut.length&&!over.fade.some(k=>/^(ball|place)/.test(k)),`${why}: the card of ${s.key} stands over the whole field, clear of the balls`);continue
+    }
     const shot=fieldShot(plan,s.key==='first'?'first':s.id),room=H-plan.card.h
     assert(shot,why+': every stop can be shown: '+s.key)
+    // A closer look never costs a ball that a look from further away would still show.
+    const whole=(part,k)=>{const y=Math.min(0,Math.max(room-H*k,room/2-(shot.box.y+shot.box.h/2)*k));return part.y*k+y>=-.5&&(part.y+part.h)*k+y<=room+.5}
+    for(const b of plan.balls)if(shot.cut.includes(b.id)&&s.id!==b.id)assert(!whole({y:b.y,h:b.place?b.place.y+b.place.h-b.y:b.h},1),`${why}: at the stop of ${s.key} ${b.name} is lost to the zoom`)
     assert(shot.s>=1&&shot.s<=ZOOM&&shot.x<=0&&shot.x>=W-W*shot.s-.11&&shot.y<=0&&shot.y>=room-H*shot.s-.11,`${why}: the camera stays on the picture ${JSON.stringify(shot)}`)
     const b=shot.box;assert(b.x*shot.s+shot.x>=-.6&&(b.x+b.w)*shot.s+shot.x<=W+.6&&b.y*shot.s+shot.y>=-.6&&(b.y+b.h)*shot.s+shot.y<=room+.6,why+': what the stop is about is whole, over its card')
     if(s.id!=null){const me=plan.balls.find(x=>x.id===s.id);assert(!shot.cut.includes(s.id)&&me.x>=b.x&&me.y>=b.y&&me.x+me.w<=b.x+b.w+.01&&me.y+me.h<=b.y+b.h+.01,why+': the ball of the stop is in the frame')}
+    // What is not faded out for the stop is whole in the window, over the card; the ball of the stop and its place are never faded.
+    for(const part of plan.parts)if(!shot.fade.includes(part.key))assert(part.x*shot.s+shot.x>=-.6&&(part.x+part.w)*shot.s+shot.x<=W+.6&&part.y*shot.s+shot.y>=-.6&&(part.y+part.h)*shot.s+shot.y<=room+.6,`${why}: ${part.key} would be cut at the stop of ${s.key}`)
+    if(s.id!=null)assert(!shot.fade.includes('ball:'+s.id)&&!shot.fade.includes('place:'+s.id)&&shot.bright.join()===String(s.id),why+': the ball of the stop is there, and the only bright one')
+    else assert.deepEqual(shot.bright,plan.zone.ids,why+': at first place the balls that are first are the bright ones')
   }
 }
 
@@ -167,7 +180,7 @@ test('the rules the drawings left open',()=>{
   const two=at(made({first:{small:'First place',name:'D.C. and JC',record:'13–1',count:2,mine:2},balls:[['D.C.',0,'f'],['JC',0,'f'],['DJS',1],['Thaddeus',2]]}));assert.deepEqual([two.zone.ids,two.zone.words.map(w=>w.text)],[[1,2],['13–1']])
   const shared=at(made({first:{small:'First place',name:'5 tied',record:'13–1',count:5,mine:1},balls:[['D.C.',0,'f'],['JC',0],['DJS',1],['Thaddeus',2]]}));assert.deepEqual([shared.zone.ids,shared.zone.words.map(w=>w.text)],[[1],['5 TIED','13–1']])
   // 7. The height: what the window has, between the least that is not cramped and the most that is still a field.
-  const tall=fieldPlan(SUNDAY,{width:412,room:536});assert.equal(tall.H,536);assert.equal(fieldPlan(SUNDAY,{width:412,room:200}).H,tall.low);assert.equal(fieldPlan(SUNDAY,{width:412,room:2000}).H,tall.high)
+  const tall=fieldPlan(SUNDAY,{width:412,room:536});assert.equal(tall.H,536);{const low=fieldPlan(SUNDAY,{width:412,room:200});assert(low.H===low.low&&low.low<tall.low&&low.tight===.76,'as low as it can be, drawn smaller')};assert.equal(fieldPlan(SUNDAY,{width:412,room:2000}).H,tall.high)
   assert.equal(fieldPlan(SUNDAY,{width:2000}).W,MOST,'a field is never as wide as a computer')
   // While games are on the height is kept: it grows only when what must be shown no longer fits.
   assert.equal(fieldPlan(LEVEL,{width:412,room:478,height:live.H}).H,Math.max(live.H,fieldPlan(LEVEL,{width:412}).low))
@@ -190,35 +203,151 @@ test('the text face is never counted narrower than it is',()=>{
 
 // ---- The page part, on a stand-in for a page: a window that says what the device wishes, boxes with sizes, and the
 // browser's own animation clock as a list of animations a test ends by hand.
-function page({width=412,height=780,calm=false,clip=true,top=136}={}){
-  const doc=makeDocument(),proto=Object.getPrototypeOf(doc.createElement('i')),world={calm,width,height,clocks:[],listeners:{},observers:[],saw:[]}
+// ---- The page part, on a stand-in for a page: a window that says what the device wishes, boxes with sizes, letters
+// that are drawn as large as the stand-in's phone draws them, and the browser's own animation clock as a list of
+// animations which a test ends in the order of their times.
+//   width: how wide the field's own box is (the ruler). winWidth: what the window of the picture says of itself, where a
+//   test wants that to differ (it did, once, and the picture followed it). em: how large an em of 100 px is drawn.
+//   glyph: how large letters are drawn (.8 on a phone with small text). fonts: whether the page's own faces have loaded;
+//   until they have, a wider face is drawn.
+const GOTHIC=face('league-gothic'),SANS=face('public-sans'),FALLBACK=1.3
+function page({width=412,height=780,calm=false,clip=true,top=136,glyph=1,em=1,fonts=true}={}){
+  const doc=makeDocument(),proto=Object.getPrototypeOf(doc.createElement('i')),world={calm,width,height,clocks:[],listeners:{},observed:[],t:0,glyph,em,fonts,font:{}}
   if(!proto.animate){
-    proto.animate=function(frames,how){const w=this.ownerDocument.world,gone=()=>{const i=w.clocks.indexOf(a);if(i>=0)w.clocks.splice(i,1)},a={duration:how.duration,node:this,cancel(){gone()},finish(){gone();a.onfinish?.()}};w.clocks.push(a);return a}
-    proto.getBoundingClientRect=function(){const w=this.ownerDocument.world,c=this.className;return c==='fbf-probe'?{width:100*(w.letters||1)}:c==='fbf-win'?{top:w.top,left:0,width:w.width,height:parseFloat(this.style.height)||0,bottom:w.top+(parseFloat(this.style.height)||0)}:c==='bottom-nav'?{top:w.height-56,bottom:w.height,height:56}:{top:0,width:0,height:0,bottom:0}}
+    proto.animate=function(frames,how){const w=this.ownerDocument.world,gone=()=>{const i=w.clocks.indexOf(a);if(i>=0)w.clocks.splice(i,1)},a={duration:how.duration,end:w.t+how.duration,node:this,cancel(){gone()},finish(){gone();a.onfinish?.()}};w.clocks.push(a);return a}
+    proto.getBoundingClientRect=function(){
+      const w=this.ownerDocument.world,c=this.className
+      if(c==='fbf-probe')return{width:100*w.em}
+      if(c==='fbf-rule is-display')return{width:GOTHIC.width(this.text,100)*w.glyph*(w.fonts?1:FALLBACK)}
+      if(c==='fbf-rule is-small')return{width:GOTHIC.width(this.text,12)*w.glyph*(w.little||1)*(w.fonts?1:FALLBACK)}
+      if(c==='fbf-rule is-text')return{width:SANS.width(this.text,100,{weight:600})*w.glyph*(w.fonts?1:1.02)}
+      return c==='fbf-win'?{top:w.top,left:0,width:w.winWidth??w.width,height:parseFloat(this.style.height)||0,bottom:w.top+(parseFloat(this.style.height)||0)}:c==='bottom-nav'?{top:w.height-56,bottom:w.height,height:56}:{top:0,width:0,height:0,bottom:0}}
     Object.defineProperty(proto,'offsetHeight',{get(){return this.className==='fbf-strip'?(this.hidden?0:44):this.className==='fbf-foot'?(this.children.length?14+22*this.children.length:0):0}})
-    Object.defineProperty(proto,'clientWidth',{get(){return this.ownerDocument.world.width}})
+    Object.defineProperty(proto,'clientWidth',{get(){const w=this.ownerDocument.world;return this.className==='fbf-win'?w.winWidth??w.width:w.width}})
   }
   world.top=top;doc.world=world;doc.hidden=false;doc.documentElement.clientHeight=height
+  doc.fonts={ready:{then(f){world.font.ready=f;return{catch(){}}}},addEventListener(type,f){world.font[type]=f}}
   const nav=doc.createElement('nav');nav.className='bottom-nav'
-  doc.defaultView={innerHeight:height,scrollY:0,performance:{now:()=>world.t||0},CSS:{supports:(k,v)=>clip&&k==='overflow'&&v==='clip'},
+  doc.defaultView={innerHeight:height,scrollY:0,performance:{now:()=>world.t},CSS:{supports:(k,v)=>clip&&k==='overflow'&&v==='clip'},
     matchMedia:q=>({matches:/reduce/.test(q)?world.calm:false,addEventListener(type,f){(world.listeners[q]||=[]).push(f)}}),
-    addEventListener(type,f){(world.listeners[type]||=[]).push(f)},ResizeObserver:class{constructor(f){world.resize=f}observe(){}},IntersectionObserver:class{constructor(f){world.seen=f}observe(){}}}
+    addEventListener(type,f){(world.listeners[type]||=[]).push(f)},ResizeObserver:class{constructor(f){world.resize=f}observe(node){world.observed.push(node)}},IntersectionObserver:class{constructor(f){world.seen=f}observe(){}}}
   const field=footballField(doc,{covers:()=>[nav]});doc.documentElement.append(field.root)
   const one=sel=>field.root.querySelector(sel),all=sel=>field.root.querySelectorAll(sel)
-  // The one animation that is running for the tour or for a score: ended, as the browser would when its time is up.
-  const tick=()=>{const a=world.clocks.find(a=>a.duration!==TOUR.rest||field.phase==='rest'||field.phase==='show')||world.clocks[0];assert(a,'something is being timed');a.finish();return a.duration}
-  return{doc,world,field,root:field.root,one,all,tick,attr:k=>field.root.getAttribute(k)}
+  // Time passes until the next animation of nothing is over, and it ends, as the browser would end it.
+  const tick=()=>{const a=world.clocks.slice().sort((x,y)=>x.end-y.end)[0];assert(a,'something is being timed');world.t=Math.max(world.t,a.end);a.finish();return a.duration}
+  const attr=k=>field.root.getAttribute(k)
+  // Beats pass until the field says this of itself (data-tour, and whatever else is asked).
+  const api={doc,world,field,root:field.root,one,all,tick,attr,wait:ms=>{world.t+=ms}}
+  api.until=(tour,more={})=>{for(let i=0;i<80;i++){if(attr('data-tour')===tour&&Object.entries(more).every(([k,v])=>attr('data-'+k)===v))return;api.tick()}assert.fail('the field never came to '+tour+' '+JSON.stringify(more)+': it is at '+attr('data-tour'))}
+  return api
 }
-const ballAt=(p,id)=>p.all('.fbf-ball')[p.field.plan.balls.findIndex(b=>b.id===id)]
+const ballAt=(p,id)=>p.one('[data-part="ball:'+id+'"]')
+const {readFileSync}=await import('node:fs'),read=name=>readFileSync(new URL('./'+name,import.meta.url),'utf8')
+const SHEET=read('football-field.css'),BALL_SHEET=read('football.css')
+// How long the sheet's own fades take, read from the sheet: the card's, and that of everything that can be faded out.
+const seconds=rule=>Math.max(...[...rule.matchAll(/(?:^|[\s,:])(\.?\d+(?:\.\d+)?)s\b/g)].map(m=>1000*m[1]))
+const CARD_MS=seconds(/\n\.fbf-card\{transition:([^}]+)\}/.exec(SHEET)[1]),FADE_MS=seconds(/\.fbf :is\(\.fbf-ball,[^)]*\)\{transition:([^}]+)\}/.exec(SHEET)[1])
+
+// ---- The eye: it looks at the page after everything that happens and holds it to the rules of the tour, from what the
+// page really shows (the marks on the root, the classes on each part) and never from the plan's own word for it.
+//   the card is not seen while the camera moves, and its words change only while it is out of sight
+//   whatever is faded out was gone before the camera left or the card came up, and comes back only when the camera is
+//     home and the card is gone
+//   everything that is not faded out is whole in the window at both ends of a move and on the way, and clear of the card
+//   while a card of a stop is up, or light is on a ball, the words are that ball's and it is the only bright one
+function eye(p,view){
+  // Where less motion is asked for nothing fades: it is there or it is not.
+  const FADE=p.world.calm?0:FADE_MS,CARD=p.world.calm?0:CARD_MS
+  const log={move:{to:-1e9},cardGone:-1e9,since:new Map(),prev:null,shown:null,seen:{moves:0,cards:0,fades:0}}
+  const look=()=>{
+    const r=p.root,cut=new Set(),dim=new Set(),there=new Set()
+    for(const n of p.all('[data-part]')){const k=n.getAttribute('data-part');if(n.hidden)continue;there.add(k);if(/\bis-cut\b/.test(n.className))cut.add(k);if(/\bis-dim\b/.test(n.className))dim.add(k)}
+    const away=r.getAttribute('data-cam')==='away',num=k=>parseFloat(r.style[k])||0
+    return{t:p.world.t,tour:r.getAttribute('data-tour'),step:r.getAttribute('data-step'),cam:r.getAttribute('data-cam'),card:r.getAttribute('data-card'),cut,dim,there,words:p.one('.fbf-card').seen,
+      at:away?{x:num('--fbf-x'),y:num('--fbf-y'),s:num('--fbf-s')||1}:{x:0,y:0,s:1},lift:num('--fbf-lift'),T:num('--fbf-t')}
+  }
+  function see(why=''){
+    const now=look(),prev=log.prev,t=now.t
+    // The picture the page shows: the plan's, but for the time a score is being said, when it still stands as it was.
+    if(now.step!=='game'||!log.shown)log.shown=p.field.plan
+    const plan=log.shown;log.prev=now
+    if(!plan||now.tour==='off'){log.since.clear();log.move={to:-1e9};log.cardGone=-1e9;return now}
+    const {W,H}=plan,foot=Math.max(0,p.world.top+H-(p.world.height-56)),cardTop=H-now.lift-plan.card.h,say=`${why} at ${t} ms, ${now.tour}`
+    const visible=plan.parts.filter(q=>now.there.has(q.key)&&!now.cut.has(q.key))
+    for(const k of now.cut)if(!prev?.cut.has(k)){log.since.set(k,t);log.seen.fades++}
+    if(prev)for(const k of prev.cut)if(!now.cut.has(k)){
+      log.since.delete(k);if(p.world.calm)continue
+      assert(now.cam==='home'&&t>=log.move.to,`${say}: ${k} comes back while the camera is away or on its way`)
+      assert(now.card==='down'&&t>=log.cardGone,`${say}: ${k} comes back while the card is still seen`)
+    }
+    const gone=()=>{for(const k of now.cut)assert(t-log.since.get(k)>=FADE,`${say}: ${k} is still fading`)}
+    if(prev&&prev.card!==now.card){
+      if(now.card==='up'){assert(t>=log.move.to,`${say}: the card comes up while the camera moves`);gone();log.seen.cards++}
+      else log.cardGone=t+CARD
+    }
+    if(prev&&prev.words!==now.words)assert(now.card==='down'&&t>=log.cardGone||p.world.calm,`${say}: the card's words change in sight, from "${prev.words}" to "${now.words}"`)
+    if(prev&&(prev.cam!==now.cam||JSON.stringify(prev.at)!==JSON.stringify(now.at))){
+      assert(now.T>0&&prev.cam!==now.cam,`${say}: the camera has a time and one move`)
+      assert(now.card==='down'&&t>=log.cardGone,`${say}: the camera moves while the card is seen`)
+      assert(t>=log.move.to||JSON.stringify(now.at)===log.move.from,`${say}: the camera turns round only after it has arrived, or goes straight back the way it came`)
+      gone();log.seen.moves++
+      // Whole at both ends and on the way: inside the window's own edges, and at the far end over the card too.
+      for(const part of visible)for(const f of [0,.25,.5,.75,1]){
+        const x=prev.at.x+(now.at.x-prev.at.x)*f,y=prev.at.y+(now.at.y-prev.at.y)*f,s=prev.at.s+(now.at.s-prev.at.s)*f
+        assert(part.x*s+x>=-.6&&(part.x+part.w)*s+x<=W+.6&&part.y*s+y>=-.6&&(part.y+part.h)*s+y<=H+.6,`${say}: ${part.key} is cut by the window ${f} of the way`)
+      }
+      log.move={to:t+now.T,from:JSON.stringify(prev.at)}
+    }
+    if(now.cam==='away')for(const part of visible){
+      const {x,y,s}=now.at
+      assert(part.x*s+x>=-.6&&(part.x+part.w)*s+x<=W+.6&&part.y*s+y>=-.6&&(part.y+part.h)*s+y<=cardTop+.6,`${say}: ${part.key} is not whole over the card at the stop: ${JSON.stringify(part)} ${JSON.stringify(now.at)} card ${cardTop}`)
+    }
+    if(now.card==='up'){
+      assert(cardTop>=-.6&&cardTop+plan.card.h<=H-foot+.6,`${say}: the card is in the window`)
+      for(const part of visible){const y0=part.y*now.at.s+now.at.y,y1=(part.y+part.h)*now.at.s+now.at.y;assert(y1<=cardTop+.6||y0>=cardTop+plan.card.h-.6,`${say}: the card lies over ${part.key}`)}
+    }
+    // The words and the light. A card of a score names no ball, and dims none.
+    const lit=[...now.dim].some(k=>k.startsWith('ball:')),bright=plan.balls.filter(b=>!now.dim.has('ball:'+b.id)).map(b=>b.id).sort()
+    for(const b of plan.balls)assert.equal(now.dim.has('place:'+b.id)&&!!b.place,now.dim.has('ball:'+b.id)&&!!b.place,`${say}: a place is as bright as its ball`)
+    if(now.step==='game'){
+      if(now.card==='up'){
+        assert(!lit,`${say}: nobody is singled out while a score is said`)
+        // A ball that is about to move is there to be seen, clear of the card that says why.
+        for(const b of plan.balls){const to=p.field.plan.balls.find(x=>x.id===b.id);if(to&&(Math.abs(to.x-b.x)>=1||Math.abs(to.y-b.y)>=1))assert(!now.cut.has('ball:'+b.id)&&!now.cut.has('place:'+b.id),`${say}: the card of the score lies on ${b.name}, which is about to move`)}
+      }
+    }
+    else if(now.card==='up'||lit||now.cam==='away'){
+      const stop=view().stops.find(s=>[s.name,s.fact,s.line].join(' ').replaceAll('\u2060','').replace(/\s+/g,' ').trim()===now.words)
+      assert(stop,`${say}: the card holds a stop's own words: "${now.words}"`)
+      // Words about nobody and no place stand over the whole field, and every ball is as bright as ever.
+      const want=(stop.id!=null?[stop.id]:stop.key==='first'?plan.zone.ids.slice():plan.balls.map(b=>b.id)).sort()
+      assert.deepEqual(bright,want,`${say}: the words are ${stop.name}'s, and the bright balls are ${bright}`)
+      for(const id of want)assert(!now.cut.has('ball:'+id)&&!now.cut.has('place:'+id),`${say}: the ball the words name is there`)
+    }
+    return now
+  }
+  return{see,log}
+}
+// A page with an eye on it: every tick is looked at.
+function watched(view,options){
+  const p=page(options);let shown=view
+  const e=eye(p,()=>shown),tick=p.tick
+  p.see=e.see;p.log=e.log
+  p.tick=()=>{const d=tick();e.see('after a beat of '+d);return d}
+  p.draw=v=>{shown=v;p.field.draw(v);e.see('after a new view')}
+  p.does=(what,f)=>{f();return e.see('after '+what)}
+  p.draw(view)
+  return p
+}
 
 test('what Home is given: the answer with Pause, the field, the strip that leads to Games, the sentences',()=>{
   const p=page();assert.equal(p.root.hidden,true,'nothing to show until there is a view')
   p.field.draw(LIVE)
-  assert.deepEqual(p.root.children.map(n=>n.className),['fbf-top','fbf-win','fbf-strip','fbf-foot','pc-sr','fbf-probe']);assert.equal(p.root.tag,'section');assert.equal(p.root.hidden,false)
+  assert.deepEqual(p.root.children.map(n=>n.className),['fbf-ruler','fbf-top','fbf-win','fbf-strip','fbf-foot','pc-sr','fbf-probe']);assert.equal(p.root.tag,'section');assert.equal(p.root.hidden,false)
   assert.equal(p.one('.fbf-answer').tag,'h2');assert.equal(p.one('.fbf-answer').textContent,LIVE.answer);assert.equal(p.one('.fbf-top').children[1],p.one('.fbf-pause'))
   const strip=p.one('.fbf-strip');assert.deepEqual([strip.tag,strip.href,strip.getAttribute('data-view-target')],['a','./?view=games','games'])
   assert.equal(strip.seen,'HOU 14 IND 10 3rd 9:12 JAX 20 TEN 24 3rd 9:12');assert.match(strip.getAttribute('aria-label'),/^Games\. HOU 14, IND 10, 3rd 9:12\. JAX 20/)
-  assert.deepEqual(p.all('.fbf-game b').map(b=>b.className),['','is-on','is-on',''],'a team somebody still in it needs is bright')
+  assert.deepEqual(p.all('.fbf-game b').map(b=>b.className),['fbf-team','fbf-team is-on','fbf-team is-on','fbf-team'],'a team somebody still in it needs is bright')
   assert.deepEqual(p.all('.fbf-foot p').map(n=>n.textContent),LIVE.foot)
   // The picture: hidden from a screen reader but for the balls, which say their stop's own words.
   for(const n of p.one('.fbf-pic').children)if(n.className!=='fbf-balls')assert.equal(n.getAttribute('aria-hidden'),'true',n.className)
@@ -230,92 +359,138 @@ test('what Home is given: the answer with Pause, the field, the strip that leads
   assert.deepEqual(p.all('.fbf-place').map(n=>n.textContent),['tied 5th','15th','tied 34th','tied 58th']);assert.deepEqual(p.all('.fbf-yd').map(n=>n.textContent),['','1 BACK','2 BACK'])
   assert.equal(p.one('.fbf-chalk').seen,'NEED IND OR JAX');assert.equal(p.one('.fbf-out').textContent,'Can’t reach first this week');assert.deepEqual(p.all('.fbf-word').map(n=>n.textContent),['FIELD-0147','13–1'])
   assert.equal(ballAt(p,0).style.transform,`translate(${plan.balls[0].x}px,${plan.balls[0].y}px)`);assert.equal(p.attr('data-glide'),'off','the first picture is simply there')
+  // The first glance is the whole field, left alone: the camera is home, no card, nobody dimmed, nothing faded.
+  assert.deepEqual([p.attr('data-tour'),p.attr('data-cam'),p.attr('data-card'),p.attr('data-mark'),p.all('.is-dim').length,p.all('.is-cut').length],['rest','home','down','off',0,0])
+  // Every part the plan names is on the page under that name, and the probe's words are there only while they are measured.
+  for(const part of plan.parts)assert(p.one('[data-part="'+part.key+'"]'),part.key);assert.deepEqual(p.all('.fbf-rule').map(n=>n.textContent),['','',''])
 })
 test('the same view again touches nothing; no view hides it',()=>{
   const p=page();p.field.draw(LIVE);const work=p.doc.work
   p.field.draw(JSON.parse(JSON.stringify(LIVE)));assert.equal(p.doc.work,work)
   p.field.draw(null);assert.equal(p.root.hidden,true);assert.equal(p.attr('data-tour'),'off');assert.equal(p.world.clocks.length,0,'nothing is timed for a field that is not there')
-  p.field.draw(LIVE);assert.equal(p.root.hidden,false);assert.equal(p.attr('data-tour'),'pick')
+  p.field.draw(LIVE);assert.equal(p.root.hidden,false);assert.equal(p.attr('data-tour'),'rest')
 })
-test('the tour: first place, then the four, with the camera on one transform and the time on the browser’s own clock',()=>{
-  const p=page();p.field.draw(LIVE)
-  assert.equal(p.one('.fbf-pause').hidden,false);assert.equal(p.attr('data-tour'),'pick');assert.equal(p.one('.fbf-card').seen,'field-0147 1st, 13–1 Alone in first place. 7 of 264 can still finish first.')
-  const shot=fieldShot(p.field.plan,'first',{top:0,foot:0});assert.deepEqual([p.root.style['--fbf-x'],p.root.style['--fbf-y'],p.root.style['--fbf-s']],[shot.x+'px',shot.y+'px',String(shot.s)])
-  assert.deepEqual([p.tick(),p.attr('data-tour')],[TOUR.pick,'go']);assert.deepEqual([p.tick(),p.attr('data-tour')],[TOUR.go,'hold']);assert.equal(p.world.clocks.length,1,'while a stop is held one animation of nothing runs, and no script')
-  assert.deepEqual([p.tick(),p.attr('data-tour')],[TOUR.hold,'back']);assert.deepEqual([p.tick(),p.attr('data-tour')],[TOUR.back,'pick'])
-  assert.match(p.one('.fbf-card').seen,/^DJS tied 5th/);assert.equal(p.attr('data-mark'),'on')
-  for(let i=0;i<8;i++)p.tick()
-  assert.match(p.one('.fbf-card').seen,/^JC tied 34th/,'the bench is a stop like any other');assert.equal(p.attr('data-mark'),'bench')
-  // A ball the frame would cut fades while the camera is away, and is back with it.
-  const seen=[];for(let i=0;i<24;i++){p.tick();seen.push(p.all('.fbf-ball').filter(b=>/is-cut/.test(b.className)).length+':'+p.attr('data-tour'))}
-  assert(seen.every(s=>s.startsWith('0:')||/:(go|hold)$/.test(s)),seen.join())
-  // Pause stops all of it until Play; a touch brings the camera home and leaves the picture alone for fifteen seconds.
-  p.one('.fbf-pause').click();assert.equal(p.attr('data-tour'),'held');assert.equal(p.field.motion.paused,true);assert.equal(p.one('.fbf-pause').getAttribute('aria-label'),'Play the field’s motion');assert.equal(p.world.clocks.length,0)
-  p.one('.fbf-pause').click();assert.equal(p.attr('data-tour'),'pick');p.tick();p.tick();assert.equal(p.attr('data-tour'),'hold')
-  p.root.onpointerdown({target:p.one('.fbf-win')});assert.equal(p.attr('data-tour'),'home');assert.deepEqual([p.tick(),p.attr('data-tour')],[TOUR.home,'rest']);assert.deepEqual([p.tick(),p.attr('data-tour')],[TOUR.rest,'pick'])
+test('the tour: the whole field first, then first place and the four, gently, with the time on the browser’s own clock',()=>{
+  const p=watched(LIVE)
+  assert(ZOOM<=1.35,'the camera never goes close');assert(CARD_MS>0&&FADE_MS>0&&PACE.lower>=CARD_MS&&PACE.fade>=FADE_MS&&Math.min(PACE.light,PACE.go,PACE.back)>=FADE_MS,'every beat is longer than the fades it waits for')
+  assert.equal(p.one('.fbf-pause').hidden,false);assert.deepEqual([p.attr('data-tour'),p.world.clocks.length],['rest',1])
+  // A stop, beat by beat: what the root says of itself, and how long each lasts.
+  const beats=[];for(let i=0;i<12;i++)beats.push([p.tick(),p.attr('data-tour'),p.attr('data-cam'),p.attr('data-card'),p.attr('data-mark')].join(' '))
+  assert.deepEqual(beats,[// First place: the whole field is the right view of it, everybody on the turf in sight, so the camera stays where it is.
+    `${PACE.look} pick home down on`,`${PACE.light} pick home down on`,`${PACE.fade} hold home up on`,`${PACE.hold} back home down on`,`${PACE.lower} back home down off`,
+    // DJS: the camera goes there and comes back.
+    `${PACE.lower} pick home down on`,`${PACE.light} pick home down on`,`${PACE.fade} go away down on`,`${PACE.go} hold away up on`,`${PACE.hold} back away down on`,`${PACE.lower} back home down off`,`${PACE.back} pick home down on`])
+  assert.equal(p.one('.fbf-card').seen,'D.C. 15th 10–4, 2 wins behind first. Can still finish first.','the next stop is the next ball');assert.equal(p.world.clocks.length,1,'one animation of nothing runs, and no script')
+  // The camera is one transform, set before anything moves, and its time is the beat's.
+  p.until('go');const shot=fieldShot(p.field.plan,1,{top:0,foot:0});assert.deepEqual([p.root.style['--fbf-x'],p.root.style['--fbf-y'],p.root.style['--fbf-s'],p.root.style['--fbf-t']],[shot.x+'px',shot.y+'px',String(shot.s),PACE.go+'ms'])
+  assert(shot.s>1&&shot.s<=ZOOM)
+  // Only D.C. is bright: DJS beside it is dimmed with its place, and what the close-up would cut is gone.
+  assert.deepEqual(p.all('.fbf-ball').map(b=>b.className.split(' ').sort().join(' ')),['fbf-ball is-dim is-turf','fbf-ball is-turf','fbf-ball is-bench is-cut is-dim','fbf-ball is-bench is-cut is-dim'])
+  assert.deepEqual([...new Set(p.all('.is-cut').map(n=>n.getAttribute('data-part')))].sort(),shot.fade.slice().sort());assert(shot.fade.includes('bench')&&shot.fade.includes('number:1'))
+  p.until('hold');assert.equal(p.root.style['--fbf-hold'],PACE.hold+'ms')
+  // The bench is a stop like any other, at the bench.
+  p.until('hold',{mark:'bench'});assert.match(p.one('.fbf-card').seen,/^JC tied 34th/);assert.deepEqual(p.all('.fbf-ball').filter(b=>!/is-dim|is-cut/.test(b.className)).map(b=>b.getAttribute('data-part')),['ball:2'])
+  // After the last stop the whole field is left alone again, and then the first stop comes round.
+  p.until('hold',{mark:'bench'});p.tick();p.until('rest');assert.deepEqual([p.all('.is-cut').length,p.all('.is-dim').length,p.attr('data-cam'),p.attr('data-card')],[0,0,'home','down'])
+  assert.deepEqual([p.tick(),p.attr('data-tour')],[PACE.look,'pick']);assert.match(p.one('.fbf-card').seen,/^field-0147 1st/)
+  // Pause brings the camera home the way it always goes, and then everything stands until Play, which goes on with the next stop.
+  p.until('hold',{cam:'away'});p.does('Pause',()=>p.one('.fbf-pause').click());assert.deepEqual([p.attr('data-tour'),p.attr('data-card'),p.attr('data-cam')],['held','down','away']);assert.equal(p.field.motion.paused,true);assert.equal(p.one('.fbf-pause').getAttribute('aria-label'),'Play the field’s motion')
+  assert.deepEqual([p.tick(),p.attr('data-cam'),p.tick(),p.attr('data-tour'),p.world.clocks.length,p.all('.is-cut').length],[PACE.lower,'home',PACE.back,'held',0,0])
+  p.does('Play',()=>p.one('.fbf-pause').click());assert.equal(p.attr('data-tour'),'pick');assert.match(p.one('.fbf-card').seen,/^D\.C\./)
+  // A touch brings the camera home, its card down first, and leaves the picture alone for fifteen seconds.
+  p.until('hold');p.does('a touch',()=>p.root.onpointerdown({target:p.one('.fbf-win')}));assert.deepEqual([p.attr('data-tour'),p.attr('data-card'),p.attr('data-cam')],['home','down','away'])
+  assert.deepEqual([p.tick(),p.tick(),p.attr('data-tour'),p.tick(),p.attr('data-tour')],[PACE.lower,PACE.back,'rest',TOUR.rest,'pick'])
   // Scrolled out of sight, or on a page that is hidden, nothing runs.
-  p.world.seen([{isIntersecting:false}]);assert.equal(p.attr('data-tour'),'off');assert.equal(p.world.clocks.length,0);p.world.seen([{isIntersecting:true}]);assert.equal(p.attr('data-tour'),'pick')
+  p.does('scrolled away',()=>p.world.seen([{isIntersecting:false}]));assert.equal(p.attr('data-tour'),'off');assert.equal(p.world.clocks.length,0);p.does('back in sight',()=>p.world.seen([{isIntersecting:true}]));assert.equal(p.attr('data-tour'),'rest')
   p.doc.hidden=true;p.doc.dispatchEvent({type:'visibilitychange'});assert.equal(p.attr('data-tour'),'off')
+  assert(p.log.seen.moves>10&&p.log.seen.cards>5&&p.log.seen.fades>20,JSON.stringify(p.log.seen))
 })
-test('a ball is pressed: the camera goes to it and its words stay up; pressed elsewhere, they go',()=>{
-  const p=page();p.field.draw(LIVE)
-  ballAt(p,1).click();assert.equal(p.attr('data-tour'),'show');assert.match(p.one('.fbf-card').seen,/^D\.C\. 15th/);assert.equal(ballAt(p,1).getAttribute('aria-pressed'),'true')
+test('a ball is pressed: light on it, the camera goes to it, and then its words come up and stay; pressed elsewhere, they go',()=>{
+  const p=watched(LIVE)
+  p.does('a press',()=>ballAt(p,1).click());assert.deepEqual([p.attr('data-tour'),p.attr('data-card'),p.attr('data-cam')],['show','down','home']);assert.match(p.one('.fbf-card').seen,/^D\.C\. 15th/);assert.equal(ballAt(p,1).getAttribute('aria-pressed'),'true')
   assert.equal(p.root.style['--fbf-s'],String(fieldShot(p.field.plan,1).s))
-  p.root.onpointerdown({target:p.one('.fbf-win')});assert.equal(p.attr('data-tour'),'home');assert.equal(ballAt(p,1).getAttribute('aria-pressed'),'false')
+  assert.deepEqual([p.tick(),p.attr('data-cam'),p.attr('data-card'),p.tick(),p.attr('data-card'),p.attr('data-tour')],[PACE.lower,'away','down',PACE.back,'up','show'])
+  p.does('a touch',()=>p.root.onpointerdown({target:p.one('.fbf-win')}));assert.equal(p.attr('data-tour'),'home');assert.equal(ballAt(p,1).getAttribute('aria-pressed'),'false')
+  p.until('rest');assert.equal(p.all('.is-cut').length,0)
+  // Pressed while the camera is at another stop: home first, the card down before it, and then to the ball.
+  p.until('hold');p.does('a press at a stop',()=>ballAt(p,3).click());assert.deepEqual([p.attr('data-tour'),ballAt(p,3).getAttribute('aria-pressed')],['home','true']);assert.doesNotMatch(p.one('.fbf-card').seen,/^Thaddeus/,'the words wait until the card is out of sight')
+  p.until('show',{card:'up'});assert.match(p.one('.fbf-card').seen,/^Thaddeus tied 58th/);assert.equal(p.attr('data-mark'),'bench')
+  // The same ball again puts its words away; after fifteen seconds they go by themselves.
+  p.does('the same ball again',()=>ballAt(p,3).click());assert.equal(ballAt(p,3).getAttribute('aria-pressed'),'false');p.until('rest')
+  p.does('a press',()=>ballAt(p,0).click());p.until('show',{card:'up'});assert.equal(p.tick(),TOUR.rest);assert.equal(p.attr('data-tour'),'home');p.until('rest');assert.equal(ballAt(p,0).getAttribute('aria-pressed'),'false')
 })
 test('less motion: no tour, no camera, no Pause; a press brings the words alone; a score leaves chalk where the balls were',()=>{
-  const p=page({calm:true});p.field.draw(LIVE)
+  const p=watched(LIVE,{calm:true})
   assert.equal(p.attr('data-tour'),'off');assert.equal(p.one('.fbf-pause').hidden,true);assert.equal(p.world.clocks.length,0)
-  ballAt(p,0).click();assert.equal(p.attr('data-tour'),'show');assert.deepEqual([p.root.style['--fbf-x'],p.root.style['--fbf-s']],['0px','1']);assert.equal(p.world.clocks.length,0)
-  ballAt(p,0).click();assert.equal(p.attr('data-tour'),'off')
-  const before=p.field.plan;p.field.draw(LEVEL)
+  p.does('a press',()=>ballAt(p,0).click());assert.deepEqual([p.attr('data-tour'),p.attr('data-card'),p.attr('data-cam')],['show','up','home']);assert.deepEqual([p.root.style['--fbf-x'],p.root.style['--fbf-s']],['0px','1']);assert.equal(p.world.clocks.length,0)
+  p.does('the same ball',()=>ballAt(p,0).click());assert.deepEqual([p.attr('data-tour'),p.attr('data-card'),p.all('.is-cut').length],['off','down',0])
+  const before=p.field.plan;p.draw(LEVEL)
   assert.equal(p.attr('data-step'),'');assert.equal(ballAt(p,0).style.transform,`translate(${p.field.plan.balls.find(b=>b.id===0).x}px,${p.field.plan.balls.find(b=>b.id===0).y}px)`,'the balls are at their new places at once')
   assert.equal(p.all('.fbf-was path').filter(n=>n.getAttribute('transform')).length,2,'a dashed outline where each ball that moved was');assert.equal(p.all('.fbf-was path').length,4,'and the way they came: a line and its tip')
   assert.deepEqual(p.field.plan.seats,[2,3],'on the bench they keep their seats')
-  assert.deepEqual(p.all('.fbf-game b').map(b=>b.className),['','is-on is-hit','is-on',''],'the score’s cell stands inverted')
+  assert.deepEqual(p.all('.fbf-game b').map(b=>b.className),['fbf-team','fbf-team is-on is-hit','fbf-team is-on','fbf-team'],'the score’s cell stands inverted')
   assert.equal(p.root.querySelectorAll('.pc-sr')[1].textContent,'IND scores. DJS, tied 2nd. D.C., 10th. Thaddeus, tied 24th.')
   assert.deepEqual([p.tick(),p.all('.fbf-was path').length,p.all('.is-hit').length],[TOUR.rest,0,0],'for fifteen seconds')
   assert.equal(p.field.plan.H,Math.max(before.H,p.field.plan.low),'nothing around the field moved')
 })
-test('a score: the camera comes home, the score is said, the balls travel, and the tour goes on with whoever moved most',()=>{
-  const p=page();p.field.draw(LIVE);p.tick();p.tick()
+test('a score: the score is said on a card over the whole field, the card goes, the balls travel, and the tour goes on with whoever moved most',()=>{
+  const p=watched(LIVE);p.until('pick')
   const before=p.field.plan,was=ballAt(p,0).style.transform
-  p.field.draw(LEVEL)
-  assert.deepEqual([p.attr('data-tour'),p.attr('data-step'),p.field.step],['wait','game','game']);assert.equal(p.one('.fbf-card').seen,'3rd 6:48 IND scores HOU 14, IND 17')
+  p.draw(LEVEL)
+  assert.deepEqual([p.attr('data-tour'),p.attr('data-step'),p.field.step,p.attr('data-cam')],['wait','game','game','home']);assert.equal(p.one('.fbf-card').seen,'3rd 6:48 IND scores HOU 14, IND 17')
   assert.equal(ballAt(p,0).style.transform,was,'the picture stands as it was while the score is read');assert.equal(p.one('.fbf-answer').textContent,LEVEL.answer);assert.equal(p.all('.is-hit').length,1)
-  assert.equal(p.tick(),STEPS.game);assert.deepEqual([p.attr('data-step'),p.attr('data-glide')],['move','on'])
+  // What lies under the card goes first, then the card comes up, clear of the two balls that are about to move.
+  const told=fieldShot(before,null,{keep:[0,1]});assert.deepEqual([p.attr('data-card'),[...new Set(p.all('.is-cut').map(n=>n.getAttribute('data-part')))].sort()],['down',told.fade.slice().sort()]);assert(told.fade.length>0&&!told.fade.some(k=>/:(0|1)$/.test(k)&&/^(ball|place)/.test(k)))
+  assert.deepEqual([p.tick(),p.attr('data-card'),p.attr('data-step'),p.root.style['--fbf-lift']],[PACE.fade,'up','game',told.lift+'px'])
+  assert.deepEqual([p.tick(),p.attr('data-card'),p.attr('data-step')],[STEPS.game,'down','game'])
+  assert.deepEqual([p.tick(),p.attr('data-step'),p.attr('data-glide'),p.all('.is-cut').map(n=>n.getAttribute('data-part'))],[PACE.lower,'move','on',['place:0','place:1']],'the places of the balls that move are out of sight while they move')
   const now=p.field.plan.balls.find(b=>b.id===0);assert.equal(ballAt(p,0).style.transform,`translate(${now.x}px,${now.y}px)`);assert.deepEqual(p.all('.fbf-place').map(n=>n.textContent)[0],'tied 5th','places change midway')
   assert.equal(p.one('.fbf-chalk').seen,'NEED IND OR JAX');assert.notEqual(p.one('.fbf-chalk').style.transform,`translate(${p.field.plan.chalk[0].x}px,${p.field.plan.chalk[0].y}px)`,'the old chalk is not moved: it fades')
-  p.tick();assert.equal(p.attr('data-step'),'mid');assert.equal(p.all('.fbf-place')[0].textContent,'tied 2nd')
+  p.tick();assert.equal(p.attr('data-step'),'mid');assert.equal(p.all('.fbf-place')[0].textContent,'tied 2nd');assert.equal(p.all('.is-cut').length,0)
   p.tick();assert.equal(p.attr('data-step'),'land');assert.equal(p.one('.fbf-chalk').style.transform,`translate(${p.field.plan.chalk[0].x}px,${p.field.plan.chalk[0].y}px)`)
   p.tick();assert.deepEqual([p.attr('data-step'),p.attr('data-glide'),p.attr('data-tour')],['','off','pick']);assert.equal(p.all('.is-hit').length,0)
   assert.match(p.one('.fbf-card').seen,/^(DJS|D\.C\.)/,'whoever moved most lines comes first');assert.equal(p.field.plan.H,Math.max(before.H,p.field.plan.low))
   // Into the end zone: it opens, and lights up once.
-  p.field.draw(FIRST);for(let i=0;i<4;i++)p.tick()
-  assert.equal(p.attr('data-zone'),'open');assert.equal(p.attr('data-td'),'1');assert.equal(ballAt(p,0).className,'fbf-ball is-ez');assert.equal(p.all('.fbf-ball .fb')[p.field.plan.balls.findIndex(b=>b.id===0)].className,'fb is-gold')
+  // The answer over the picture and the sentences under it change as the balls arrive, never while the picture is the old one.
+  const told0=p.one('.fbf-answer').textContent;assert.notEqual(FIRST.answer,told0);p.draw(FIRST);const foot=()=>p.all('.fbf-says').map(n=>n.textContent.replace(/\u2060/g,''))
+  for(;p.attr('data-step')!=='mid';p.tick())assert.deepEqual([p.one('.fbf-answer').textContent,foot().length>0&&foot().join()===FIRST.foot.join()&&LEVEL.foot.join()!==FIRST.foot.join()],[told0,false],'the words wait for the picture, at '+p.attr('data-step'))
+  assert.deepEqual([p.one('.fbf-answer').textContent,foot()],[FIRST.answer,FIRST.foot]);p.until('pick')
+  assert.equal(p.attr('data-zone'),'open');assert.equal(p.attr('data-td'),'1');assert.equal(ballAt(p,0).className,'fbf-ball is-ez');assert.equal(ballAt(p,0).querySelector('.fb').className,'fb is-gold')
   assert.match(p.one('.fbf-card').seen,/^DJS 1st/)
-  // A touch ends a score being told where it stands, in the picture as it is.
+  // A touch ends a score being told where it stands, in the picture as it is: the card goes down, and then the picture is theirs.
   const more=JSON.parse(JSON.stringify(FIRST));more.strip[0].as=more.games[0].as=21
-  p.field.draw(more);assert.equal(p.attr('data-step'),'game');assert.equal(p.one('.fbf-card').seen,'3rd 5:20 HOU scores HOU 21, IND 17');p.root.onpointerdown({target:p.one('.fbf-win')});assert.equal(p.attr('data-step'),'');assert.equal(p.attr('data-tour'),'rest')
+  p.draw(more);assert.equal(p.attr('data-step'),'game');assert.equal(p.one('.fbf-card').seen,'3rd 5:20 HOU scores HOU 21, IND 17');p.tick();assert.equal(p.attr('data-card'),'up')
+  p.does('a touch',()=>p.root.onpointerdown({target:p.one('.fbf-win')}));assert.deepEqual([p.attr('data-step'),p.attr('data-tour'),p.attr('data-card')],['','home','down']);p.until('rest');assert.equal(p.all('.is-cut').length,0)
+  // On a phone where the card at the foot would lie on the place of a ball that is about to move, it stands over them.
+  let lifted=0
+  for(const options of [{height:655,glyph:.8},{height:600},{width:320,height:560},{width:360,height:640,glyph:1.3}]){
+    const q=watched(LIVE,options);q.until('hold');q.draw(LEVEL);q.until('wait',{card:'up'});const lift=parseFloat(q.root.style['--fbf-lift'])
+    if(lift>0&&!/is-low/.test(q.one('.fbf-card').className))lifted++
+    q.until('pick')
+  }
+  assert(lifted>0,'lifted, and not sliding over what stands under it')
   // A score that went down is a correction: the picture is put right, and nothing is told.
-  p.field.draw(LEVEL);assert.equal(p.attr('data-step'),'');assert.equal(ballAt(p,0).className,'fbf-ball is-turf')
+  p.draw(LEVEL);assert.equal(p.attr('data-step'),'');assert.equal(ballAt(p,0).className,'fbf-ball is-turf')
 })
 test('out of sight it is not laid out; when Home comes into sight it is simply there; the window decides its height, a score never',()=>{
   const p=page();p.world.width=0;p.field.draw(LIVE)
   assert.equal(p.field.plan,null);assert.equal(p.attr('data-tour'),'off');assert.equal(p.one('.fbf-answer').textContent,LIVE.answer,'its words are there for whoever reads the page')
   p.field.draw(LEVEL);assert.equal(p.attr('data-step'),'','a score nobody could see is not told')
-  p.world.width=412;p.world.resize();assert.equal(p.field.plan.W,412);assert.equal(p.attr('data-glide'),'off');assert.equal(p.attr('data-tour'),'pick');assert.equal(p.all('.fbf-ball').length,4)
+  p.world.width=412;p.world.resize();assert.equal(p.field.plan.W,412);assert.equal(p.attr('data-glide'),'off');assert.equal(p.attr('data-tour'),'rest');assert.equal(p.all('.fbf-ball').length,4)
   // A phone held the other way, and letters made larger: measured again, laid out again, no motion.
-  const H=p.field.plan.H;p.world.width=360;p.world.resize();assert.equal(p.field.plan.W,360);assert.equal(p.one('.fbf-win').style.height,p.field.plan.H+'px')
-  p.world.letters=2;p.world.resize();assert.equal(p.field.plan.k,2);assert(parseFloat(p.one('.fbf-out').style.fontSize)<=13,'letters the browser enlarges are asked for smaller, and are still at least their own size')
-  p.world.width=1080;p.world.letters=1;p.world.resize();assert.equal(p.field.plan.W,MOST)
+  p.world.width=360;p.world.resize();assert.equal(p.field.plan.W,360);assert.equal(p.one('.fbf-win').style.height,p.field.plan.H+'px')
+  p.world.em=p.world.glyph=2;p.world.resize();assert.equal(p.field.plan.k,2);assert(parseFloat(p.one('.fbf-out').style.fontSize)<=13,'letters the browser enlarges are asked for smaller, and are still at least their own size');assert.equal(p.root.style['--fbf-ls'],'1')
+  p.world.width=1080;p.world.em=p.world.glyph=1;p.world.resize();assert.equal(p.field.plan.W,MOST)
+  // The window changes while the camera is at a stop: the picture is whole at once, and the tour starts again from there.
+  p.until('hold');p.world.width=390;p.world.resize();assert.deepEqual([p.attr('data-tour'),p.attr('data-cam'),p.attr('data-card'),p.all('.is-cut').length,p.all('.is-dim').length],['rest','home','down',0,0])
   // A browser that cannot cut the picture to its window has no tour, and everything else.
   const old=page({clip:false});old.field.draw(LIVE);assert.equal(old.attr('data-tour'),'off');assert.equal(old.one('.fbf-pause').hidden,true);assert.equal(old.all('.fbf-ball').length,4)
-  ballAt(old,0).click();assert.equal(old.attr('data-tour'),'show')
+  ballAt(old,0).click();assert.equal(old.attr('data-tour'),'show');old.tick();assert.deepEqual([old.attr('data-card'),old.attr('data-cam'),old.world.clocks.length],['up','home',0])
 })
 test('the strip crawls when the games do not fit, and wraps where nothing may move',()=>{
   const p=page();p.field.draw(SUNDAY)
   assert.equal(p.one('.fbf-strip').getAttribute('data-crawl'),'on');assert.equal(p.all('.fbf-run').length,2);assert.equal(p.all('.fbf-run')[1].getAttribute('aria-hidden'),'true');assert.equal(p.all('.fbf-run')[1].seen,p.all('.fbf-run')[0].seen)
+  assert.deepEqual(p.all('.fbf-run')[1].querySelectorAll('b').map(n=>n.className.split(' ')[0]),p.all('.fbf-run')[0].querySelectorAll('b').map(()=>'fbf-team'),'the second copy has the same classes, so the same letters')
   p.one('.fbf-pause').click();assert.equal(p.one('.fbf-strip').getAttribute('data-crawl'),'held')
   const calm=page({calm:true});calm.field.draw(SUNDAY);assert.equal(calm.one('.fbf-strip').getAttribute('data-crawl'),'wrap');assert.equal(calm.all('.fbf-run').length,1)
   const two=page();two.field.draw(LIVE);assert.equal(two.one('.fbf-strip').getAttribute('data-crawl'),'off')
@@ -324,28 +499,223 @@ test('the strip crawls when the games do not fit, and wraps where nothing may mo
 })
 test('with a low battery or less data asked for nothing moves, no control offers to stop it, and every game on is there to read',()=>{
   const p=page();p.field.motion.saving=true;p.field.draw(SUNDAY);assert.deepEqual([p.attr('data-tour'),p.one('.fbf-pause').hidden,p.one('.fbf-strip').getAttribute('data-crawl'),p.all('.fbf-run').length],['off',true,'wrap',1])
-  p.field.motion.saving=false;p.field.flow();assert.deepEqual([p.attr('data-tour'),p.one('.fbf-pause').hidden,p.one('.fbf-strip').getAttribute('data-crawl')],['pick',false,'on'])
+  p.field.motion.saving=false;p.field.flow();assert.deepEqual([p.attr('data-tour'),p.one('.fbf-pause').hidden,p.one('.fbf-strip').getAttribute('data-crawl')],['rest',false,'on'])
 })
 test('two games that do not fit side by side on a small phone crawl too, and larger letters count',()=>{
-  for(const [width,letters,want] of [[320,1,'on'],[412,1,'off'],[412,2,'on']]){const p=page({width});p.world.letters=letters;p.field.draw(LIVE);assert.equal(p.one('.fbf-strip').getAttribute('data-crawl'),want,width+' x'+letters)}
+  for(const [width,letters,want] of [[320,1,'on'],[412,1,'off'],[412,2,'on']]){const p=page({width,em:letters,glyph:letters});p.field.draw(LIVE);assert.equal(p.one('.fbf-strip').getAttribute('data-crawl'),want,width+' x'+letters)}
 })
 test('the end zone lights up once for a score; the card stands clear of the tabs, and clear of the ball it is about where nothing moves',()=>{
-  const p=page();p.field.draw(LEVEL);p.tick();p.field.draw(FIRST);for(let i=0;i<4;i++)p.tick();assert.notEqual(p.attr('data-td'),null)
+  const p=page();p.field.draw(LEVEL);p.until('pick');p.field.draw(FIRST);p.until('pick');assert.notEqual(p.attr('data-td'),null)
   p.one('.fbf-zone').fire?.('animationend');p.one('.fbf-zone').dispatchEvent?.({type:'animationend'});assert.equal(p.attr('data-td'),null,'and not again when Home comes back into sight')
   // The foot of the picture under the tabs: the card of a score is lifted over them, as the tour's is.
   const low=page({top:420});low.field.draw(LIVE);low.field.draw(LEVEL);assert.equal(low.attr('data-step'),'game');assert(parseFloat(low.root.style.getPropertyValue('--fbf-lift'))>0)
-  const calm=page({calm:true});calm.field.draw(LIVE)
-  for(const b of calm.field.plan.balls){ballAt(calm,b.id).click();const lift=parseFloat(calm.root.style.getPropertyValue('--fbf-lift'))||0,{H,card}=calm.field.plan,top=H-lift-card.h,foot=H-lift;assert.equal(calm.attr('data-tour'),'show');assert(b.y+b.h<=top+.5||b.y>=foot-.5,`${b.name}: the ball at ${b.y} to ${b.y+b.h}, the card at ${top} to ${foot}`);assert(top>=0)}
+  const calm=watched(LIVE,{calm:true})
+  for(const b of calm.field.plan.balls){calm.does('a press',()=>ballAt(calm,b.id).click());const lift=parseFloat(calm.root.style.getPropertyValue('--fbf-lift'))||0,{H,card}=calm.field.plan,top=H-lift-card.h,foot=H-lift;assert.equal(calm.attr('data-tour'),'show');assert(b.y+b.h<=top+.5||b.y>=foot-.5,`${b.name}: the ball at ${b.y} to ${b.y+b.h}, the card at ${top} to ${foot}`);assert(top>=0)}
 })
 test('a ball says its words once, with one stop',()=>{
   const bare=page();bare.field.draw(made({started:true,state:'live',balls:[['D.C.',1,'',''],['JC',1,'','2nd']],answer:'No places yet.'}))
   for(const b of bare.all('.fbf-ball'))assert.doesNotMatch(b.getAttribute('aria-label'),/\.\.|Needs? .*Needs? /)
 })
-test('no long dash, and nothing animated but transform and opacity',async()=>{
-  const {readFileSync}=await import('node:fs'),read=name=>readFileSync(new URL('./'+name,import.meta.url),'utf8')
+
+// ---- The checks that would have caught what a phone showed on the last day of 2026: a card that named one ball while
+// two others passed, a picture laid out for 557 px in a window of 318, and letters drawn at four fifths of their size.
+const BROAD=[320,360,384,412,430,480,640],SIZES=[.7,.8,1,1.3,2],TALL=[560,640,655,780,900]
+// One round of the tour, every beat looked at: from the first look at the whole field to the next.
+function round(p){
+  for(let i=0;i<3&&p.attr('data-tour')==='rest';i++)p.tick()
+  // No stop has room in this window: the field rests, whole.
+  if(p.attr('data-tour')==='rest')return false
+  for(let i=0;i<90&&p.attr('data-tour')!=='rest';i++)p.tick()
+  assert.equal(p.attr('data-tour'),'rest','the round ends on the whole field')
+  return true
+}
+test('every stop at every width, letter size and window height: nothing is cut by the window or the card, the card is out while the camera moves, and the words are the bright ball’s',()=>{
+  let rounds=0,cards=0,bench=0,none=0
+  BROAD.forEach((width,wi)=>SIZES.forEach((k,ki)=>TALL.forEach((height,hi)=>{
+    // The weeks of the pictures in turn, and two made-up weeks, at each size of window.
+    const views=[NAMED[(wi+ki+hi)%NAMED.length],NAMED[(wi+2*ki+3*hi+1)%NAMED.length],randomView(width+7*ki+hi),randomView(3*width+ki+11*hi)]
+    for(const view of views){
+      const p=watched(view,{width,height,glyph:k});assert.equal(p.field.plan.k,k);assert.equal(p.field.plan.W,width)
+      const seen=p.log.seen.cards;round(p);rounds++;cards+=p.log.seen.cards-seen
+      // A stop that has no room in its window is left out, and never shown cut.
+      for(const s of view.stops){const shot=fieldShot(p.field.plan,s.key==='first'?'first':s.id,{foot:Math.max(0,p.world.top+p.field.plan.H-(height-56))});if(!shot)none++;else if(p.field.plan.balls.find(b=>b.id===s.id)?.where==='bench')bench++}
+    }
+  })))
+  assert(rounds===700&&cards>2500&&bench>300,[rounds,cards,bench,none].join())
+})
+test('the same holds when a score arrives, a ball is pressed, somebody takes over or Pause is pressed, at any beat and in the middle of one',()=>{
+  const press=id=>p=>ballAt(p,id).click(),touch=p=>p.root.onpointerdown({target:p.one('.fbf-win')}),key=p=>p.root.onkeydown({key:'Escape',target:p.one('.fbf-win')}),pause=p=>p.one('.fbf-pause').click()
+  let n=0
+  for(const [view,next] of [[LIVE,LEVEL],[LEVEL,FIRST],[SUNDAY,null]])for(let beats=0;beats<15;beats++)for(const into of view===LIVE?[0,130]:[beats%2?130:0]){
+    const acts={touch:[touch],key:[key],'a press':[press(view.balls[0].id)],'a press on the bench or the last':[press(view.balls.at(-1).id)],'a press and the same again':[press(view.balls[1].id),press(view.balls[1].id)],
+      'a press and another':[press(view.balls[0].id),press(view.balls[2].id)],'Pause and Play':[pause,pause],'Pause, a while, Play':[pause,null,pause],'a press and a touch':[press(view.balls[1].id),null,touch],
+      ...(next?{'a score':[p=>p.draw(next)],'a score and a touch':[p=>p.draw(next),null,touch],'a score and a press':[p=>p.draw(next),null,press(view.balls[0].id)],'a press and a score':[press(view.balls[0].id),null,null,p=>p.draw(next)]}:{})}
+    for(const [name,list] of Object.entries(acts)){
+      const p=watched(view);for(let i=0;i<beats;i++)p.tick()
+      const at=`${name} ${beats} beats in and ${into} ms, at ${p.attr('data-tour')}`
+      p.wait(into);for(const act of list){if(act)p.does(at,()=>act(p));else if(p.world.clocks.length){p.tick();p.wait(into)}}
+      // Whatever it was, the field comes back to itself: the whole picture, nothing dimmed, nothing faded, no card.
+      for(let i=0;i<14&&p.world.clocks.length;i++)p.tick()
+      if(p.field.motion.paused)assert.equal(p.attr('data-tour'),'held',at)
+      p.until('rest');assert.deepEqual([p.attr('data-cam'),p.attr('data-card'),p.attr('data-mark'),p.all('.is-cut').length,p.all('.is-dim').length,p.attr('data-step')],['home','down','off',0,0,''],at);n++
+    }
+  }
+  assert(n>600,String(n))
+})
+test('a whole tour on the clock: the card’s name is the ball the camera is on, and that ball is the only bright one',()=>{
+  for(const view of NAMED){
+    const p=watched(view),said=[]
+    p.until('pick');for(let i=0;i<60&&p.attr('data-tour')!=='rest';i++){
+      if(p.attr('data-tour')==='hold'){
+        const bright=p.all('.fbf-ball').filter(b=>!/is-dim|is-cut/.test(b.className)).map(b=>b.querySelector('.fb-name').textContent),name=p.one('.fbf-who').textContent
+        said.push(name);const stop=view.stops[said.length-1]
+        assert.equal(name,stop.name);assert.deepEqual(bright,stop.id==null?p.field.plan.zone.ids.map(id=>view.balls.find(b=>b.id===id).name):[stop.name],view.answer+': bright at '+name)
+      }
+      p.tick()
+    }
+    assert.deepEqual(said,view.stops.map(s=>s.name),view.answer+': every stop was shown, in order')
+  }
+})
+test('the width is the field’s own box, whatever the window of the picture or the strip says; one change is one layout; nothing that is sized in here is watched',()=>{
+  const p=page({width:412});p.world.winWidth=557;p.field.draw(SUNDAY)
+  assert.equal(p.field.plan.W,412,'the plan is asked for the width of the box, not for the width the strip gave the window');assert.equal(p.one('.fbf-pic').style.width,'412px')
+  // What is watched: the ruler alone. It is empty, and nothing is ever written on it or on the box around it.
+  assert.deepEqual(p.world.observed.map(n=>n.className),['fbf-ruler']);const ruler=p.world.observed[0]
+  const untouched=()=>{assert.deepEqual([ruler.children.length,ruler.text,Object.keys(ruler.style).length,ruler.fbfStyle],[0,'',0,undefined]);for(const k of ['width','height','minWidth','maxWidth','display','margin','padding'])assert.equal(p.root.style[k],undefined,'the field’s own box is not given a '+k)}
+  untouched()
+  // The strip changes (it crawls or not, one copy or two) and the window of the picture with it: the width asked of the plan does not.
+  for(const [view,wide] of [[LIVE,412],[SUNDAY,900],[FINAL,318],[SUNDAY,557]]){p.world.winWidth=wide;p.field.draw(view);p.world.resize();assert.equal(p.field.plan.W,412,view.answer);assert.equal(p.one('.fbf-pic').style.width,'412px')}
+  p.one('.fbf-pause').click();p.world.resize();assert.equal(p.field.plan.W,412);untouched()
+  // One change of the window is one layout, and the call that follows it finds nothing to do.
+  p.world.width=360;const plan=p.field.plan;p.world.resize();const laid=p.field.plan
+  assert.notEqual(laid,plan);assert.equal(laid.W,360);const styles=()=>JSON.stringify(p.all('.fbf-pic,.fbf-win,.fbf-ball,.fbf-band').map(n=>n.style));const was=styles();p.world.resize();p.world.resize();assert.equal(p.field.plan,laid,'the same plan stands');assert.equal(styles(),was,'and nothing of the picture was written again');untouched()
+  // At rest the whole field is in the window: every part of it, whole, at every width and letter size.
+  for(const width of BROAD)for(const k of SIZES)for(const view of NAMED){
+    const q=page({width,glyph:k,height:655});q.field.draw(view);const {W,H,parts}=q.field.plan
+    assert.equal(W,width);assert.deepEqual([q.attr('data-cam'),q.all('.is-cut').length],['home',0]);for(const part of parts)assert(part.x>=-.3&&part.x+part.w<=W+.3&&part.y>=-.3&&part.y+part.h<=H+.3,`${part.key} at ${width} x${k}`)
+  }
+})
+
+// How wide words really are on the stand-in's phone: letters at `glyph` of the size asked, an em of letter-spacing as it
+// was asked for (times what the field's own --fbf-ls makes of it).
+const drawnWidth=(p,text,asked,{face=GOTHIC,track=0,weight}={})=>{const ls=parseFloat(p.root.style['--fbf-ls'])||1,size=asked*p.world.glyph;return face.width(text,size,weight?{weight}:{})*(p.world.fonts?1:face===GOTHIC?FALLBACK:1.02)+[...text].length*track*asked*p.world.em*ls}
+const asked=n=>parseFloat(n.style.fontSize)
+function fits(p,why){
+  const plan=p.field.plan,part=key=>plan.parts.find(x=>x.key===key),node=key=>p.one('[data-part="'+key+'"]')
+  for(const c of plan.chalk){const box=p.one('.fbf-chalk[data-part="'+c.key+'"]');for(const line of box.children)assert(drawnWidth(p,line.seen,asked(box),{track:.05})<=c.w+.7,`${why}: the chalk "${line.seen}" fits its ${c.w} px`)}
+  for(const b of plan.balls){
+    if(b.place)for(const line of b.place.lines)assert(drawnWidth(p,line,asked(node('place:'+b.id)),{face:SANS,weight:600})<=b.place.w+.7,`${why}: ${line} fits`)
+    assert(nameSize(p,b.id)*nameUnits(b.name)<=WIDE*b.w+.7,`${why}: ${b.name} fits its ball`)
+  }
+  for(const l of plan.lines)if(l.text)assert(drawnWidth(p,l.text,asked(node('number:'+l.n)),{track:.04})<=l.w+.7,`${why}: ${l.text} fits`)
+  if(plan.stands)assert(drawnWidth(p,plan.stands.text,asked(node('stands')),{track:.1})<=plan.stands.w+.7,why+': as it stands fits')
+  if(plan.zone.small)assert(drawnWidth(p,plan.zone.small.text,asked(node('zone:small')),{track:.14})<=plan.zone.small.w+.7,why+': the end zone’s small words fit')
+  plan.zone.words.forEach((w,i)=>assert(drawnWidth(p,w.text,asked(p.all('.fbf-word')[i]),{track:w.track})<=w.w+.7,`${why}: ${w.text} fits`))
+  if(plan.bench)for(const line of plan.bench.label.lines)assert(drawnWidth(p,line,asked(node('bench')),{face:SANS,weight:500})<=plan.bench.label.w+.7,`${why}: ${line} fits`)
+  // The card: its name and its fact on one line each, in the card's width.
+  for(const [cls,track] of [['.fbf-who',.03],['.fbf-fact',.02]])assert(drawnWidth(p,p.one(cls).textContent.toUpperCase(),asked(p.one(cls)),{track})<=plan.W-32+.7,`${why}: ${p.one(cls).textContent} fits the card`)
+}
+
+// The size a name is seen at on its ball: the ball's own length times its share, made smaller with the ball, drawn at `glyph`.
+const nameSize=(p,id)=>{const b=p.field.plan.balls.find(x=>x.id===id),base=parseFloat(p.root.style['--fbf-b']);return base*parseFloat(ballAt(p,id).querySelector('.fb').style['--fb-l'])*(b.w/base)*p.world.glyph}
+test('letters: on a phone that draws them at four fifths the field knows it; names on the balls and the chalk keep their size, small words are the phone’s size, and every word fits its box',()=>{
+  const small=page({glyph:.8}),usual=page();small.field.draw(LIVE);usual.field.draw(LIVE)
+  assert.equal(small.field.plan.k,.8,'an em is still an em there, so only the width of a known word shows it');assert.equal(usual.field.plan.k,1);assert.equal(small.root.style['--fbf-ls'],'0.8')
+  for(const b of LIVE.balls)assert(Math.abs(nameSize(small,b.id)-nameSize(usual,b.id))<.15,`${b.name} is as large on the screen: ${nameSize(small,b.id)} and ${nameSize(usual,b.id)}`)
+  assert(Math.abs(asked(small.one('.fbf-chalk'))*.8-asked(usual.one('.fbf-chalk')))<.15,'the chalk is as large on the screen')
+  const place=p=>asked(p.one('.fbf-place'))*p.world.glyph;assert(Math.abs(place(small)-.8*place(usual))<.15,'a place is drawn as the phone draws everything, a little smaller')
+  const length=p=>p.field.plan.balls[0].w;assert(length(small)<length(usual)&&length(small)>=.88*length(usual),'the balls are a little smaller, so the picture keeps its proportions')
+  // Every word in its box: at every letter size and width, in every week of the pictures, with a card up.
+  for(const glyph of [.7,.8,.9,1,1.3,2,3])for(const width of BROAD)for(const view of NAMED){
+    const p=page({width,glyph});p.field.draw(view);assert.equal(p.field.plan.k,glyph);p.until('hold');fits(p,`${view.answer} at ${width} x${glyph}`)
+  }
+  // The larger-letters phone of before, where an em grows with the letters: nothing is changed for it.
+  const large=page({glyph:2,em:2});large.field.draw(LIVE);assert.deepEqual([large.field.plan.k,large.root.style['--fbf-ls']],[2,'1']);large.until('hold');fits(large,'letters and em doubled')
+})
+test('fonts that load late: the field measures what is really drawn, and again when the page’s own faces are there',()=>{
+  const p=page({fonts:false});p.field.draw(LIVE)
+  assert.equal(p.field.plan.k,FALLBACK,'with a wider face in their place, letters are that much wider than counted');p.until('hold');fits(p,'before the faces load')
+  assert.equal(typeof p.world.font.ready,'function');assert.equal(typeof p.world.font.loadingdone,'function')
+  p.world.fonts=true;p.world.font.loadingdone();assert.equal(p.field.plan.k,1);assert.equal(p.attr('data-tour'),'rest');p.until('hold');fits(p,'after')
+  const q=page({fonts:false});q.field.draw(LIVE);q.world.fonts=true;q.world.font.ready();assert.equal(q.field.plan.k,1,'and when the browser says they are ready')
+  // The two words it measures by are counted as wide as the page's own faces draw them, so on most phones the answer is 1.
+  assert(Math.abs(GOTHIC.width(RULE.display,100)/gothicWidth(RULE.display,100,0)-1)<.005);assert(Math.abs(SANS.width(RULE.text,100,{weight:600})/(sansWidth(RULE.text,100)*RULE.true)-1)<.005)
+})
+test('the card: its words at the reader’s letter size never need more height than it has',()=>{
+  // Words broken as a browser breaks them, with the widths of the face itself.
+  const lines=(text,size,room)=>{let n=1,w=0;const gap=SANS.width(' ',size,{weight:500});for(const word of text.split(' ')){const ww=SANS.width(word,size,{weight:500});if(w&&w+gap+ww>room){n++;w=ww}else w+=(w?gap:0)+ww}return n}
+  const CODES=['DET','CHI','DAL','NYG','HOU','IND','JAX','TEN'],real=[]
+  for(let seed=1;seed<=12;seed++){const r=rng(seed),games=Array.from({length:4},(_,i)=>({away:CODES[2*i],home:CODES[2*i+1],state:i<2?'final':'live',as:7*i,hs:3+10*Math.floor(r()*3),clock:'9:12 - 3rd',kickoff:'2026-12-07T01:20:00Z',tiebreak:i===3}));const view=fieldView(sceneOf(week({games,field:3+Math.floor(r()*30)}),{now:NOW}));if(view)real.push(view)}
+  let n=0,most=0
+  for(const k of [.7,.8,1,1.3,2,2.5,3])for(let width=320;width<=640;width+=20)for(const view of [...NAMED,...real,randomView(width+k*10)]){
+    const {card}=fieldPlan(view,{width,letters:k}),needed=Math.max(...view.stops.map(s=>lines(s.line,card.line,width-32)))
+    assert(needed<=card.lines,`${width} x${k}: a line of ${needed} lines in a card for ${card.lines}`)
+    assert(13+card.name+2+card.fact+3+needed*card.line*1.38+11<=card.h+.01,`${width} x${k}: the card is tall enough`);n++;most=Math.max(most,needed)
+  }
+  assert(n>800&&most>=3,[n,most].join())
+})
+test('the sheet: the field is as wide as its box, and every piece that holds words has its letters from this sheet alone',()=>{
+  const rules=[...(SHEET+BALL_SHEET).replace(/\/\*[\s\S]*?\*\//g,'').matchAll(/([^{}@;]+)\{([^{}]*)\}/g)].map(m=>({sel:m[1].trim(),body:m[2]})).filter(r=>!/^(from|to|\d+%)$/.test(r.sel))
+  // No rule gives a piece of text its letters, colour or margins by its tag alone: such a rule loses to any page's rule
+  // for the same tag in a box.
+  let tagged=0
+  for(const r of rules)if(/(^|[\s>+~(,])(b|i|strong|span|p|a|em|small|h[1-6]|div|button)(?=$|[\s>+~.:\[),])/.test(r.sel)){tagged++;assert.doesNotMatch(r.body,/(^|;)(font|font-[a-z]+|color|margin|letter-spacing|text-transform|text-align|line-height)[a-z-]*:/,r.sel+' gives letters by a tag')}
+  assert(tagged<=1,'and a tag is hardly used at all')
+  const own=rules.find(r=>r.sel==='.fbf'&&/width:100%/.test(r.body));assert(own&&/max-width:640px/.test(own.body)&&/text-align:left/.test(own.body)&&/box-sizing:border-box/.test(own.body),'.fbf is exactly as wide as its box, and aligns its own words')
+  assert.match(rules.find(r=>r.sel==='.fbf-ruler').body,/height:0/);assert.match(rules.find(r=>r.sel==='.fbf-strip').body,/contain:inline-size/,'the strip’s crawl is as long as it likes and makes nothing wider')
+  // Every piece that holds words, in every week of the pictures, with a card up and a score told.
+  const held=new Map()
+  const gather=p=>{const walk=n=>{if(n.className==='pc-sr')return;if(n.text&&n.text.trim()&&!n.children.length)held.set(n.className.split(' ')[0],n.tag);for(const c of n.children)walk(c)};walk(p.root)}
+  for(const view of NAMED){const p=page();p.field.draw(view);p.until('hold');gather(p)}
+  const p=page();p.field.draw({...PRE,stripLabel:'Next',strip:[{index:0,away:'DEN',home:'KC',as:null,hs:null,clock:'Thu 8:15 PM',bright:{away:true,home:true}}]});gather(p);const q=page();q.field.draw(LIVE);q.field.draw(LEVEL);q.tick();gather(q)
+  assert(held.size>=17,[...held.keys()].join());for(const cls of ['fb-name','fbf-who','fbf-fact','fbf-line','fbf-chalk-need','fbf-chalk-teams','fbf-teams-line','fbf-team','fbf-when','fbf-next','fbf-says','fbf-place','fbf-yd','fbf-out','fbf-answer'])assert(held.has(cls),cls+' is one of them')
+  for(const [cls,tag] of held){
+    const mine=rules.filter(r=>r.sel.split(',').some(s=>new RegExp('^\\.(fbf|fb) \\.'+cls+'$').test(s.trim())))
+    assert(mine.some(r=>/(^|;)font:/.test(r.body)),`.${cls} (${tag}) has its own size, weight and style, under two classes`)
+    assert(mine.some(r=>/(^|;)color:/.test(r.body))&&mine.some(r=>/(^|;)margin:/.test(r.body)),`.${cls} (${tag}) has its own colour and margins`)
+  }
+})
+test('no long dash, and nothing animated but transform and opacity',()=>{
   for(const name of ['football-field.js','football-field.css','football.js','football.css','football-field.test.mjs'])assert.equal(read(name).includes(String.fromCharCode(8212)),false,name)
-  const css=read('football-field.css')+read('football.css')
+  const css=SHEET+BALL_SHEET
   for(const m of css.matchAll(/transition:([^;}]+)/g))for(const part of m[1].split(/,(?![^(]*\))/))assert.match(part.trim(),/^(transform|opacity|none)\b/,m[0])
   for(const m of css.matchAll(/@keyframes [\w-]+\{((?:[^{}]*\{[^{}]*\})*)\}/g))for(const rule of m[1].matchAll(/\{([^}]*)\}/g))for(const decl of rule[1].split(';').filter(Boolean))assert.match(decl.trim(),/^(transform|opacity):/,m[0])
-  assert.equal(/setTimeout|setInterval/.test(read('football-field.js')),false,'no timers: the browser keeps the time')
+  assert.equal(/setTimeout|setInterval|requestAnimationFrame\(\s*function|requestAnimationFrame\(\s*\(\)\s*=>\s*\{/.test(read('football-field.js')),false,'no timers and no loop of frames: the browser keeps the time')
+})
+
+test('a busy week on a low screen is drawn smaller, no further than needed, so that the whole field is on the screen at once; it stays so while games are on',()=>{
+  // The owner's phone, the test page open on it: 412 px, letters at four fifths, and the room their screen leaves the field.
+  for(const [name,view,room] of [['full Sunday',SUNDAY,431],['two games left',LIVE,373],['before kickoff',PRE,431],['week over',FINAL,475]]){const plan=fieldPlan(view,{width:412,room,letters:.8});assert(plan.H<=room,`${name}: ${plan.H} of ${room}`)}
+  const steps=[1,.92,.84,.76];let used=new Set()
+  for(let i=0;i<200;i++){
+    const view=randomView(i),width=[320,360,412,430][i%4],letters=[.8,1,1.3][i%3],room=260+(i*37)%340,plan=fieldPlan(view,{width,room,letters}),loose=fieldPlan(view,{width,letters})
+    assert.equal(loose.tight,1,'with all the room it likes nothing is smaller');used.add(plan.tight)
+    if(plan.tight<1){const before=fieldPlan(view,{width,room:0,letters,tight:1});assert(before.low>room,`${i}: smaller only where it did not fit`)}
+    if(loose.low<=room)assert.equal(plan.tight,1,`${i}: what fits keeps its size`)
+    assert(plan.low<=loose.low,`${i}: and it is never taller for it`)
+    for(const b of plan.balls)assert(lettering(b.name,b.w,plan.k).size>=LEAST-.01,`${i}: ${b.name} keeps its 13 px`)
+    // While games are on it does not grow back and shrink again with every score; and the box of a ball, which its size is a share of, is the same.
+    const later=fieldPlan(view,{width,room:2000,letters,tight:plan.tight});assert.equal(later.tight,plan.tight);assert.equal(plan.base>=Math.max(...plan.balls.map(b=>b.w)),true)
+  }
+  // Where nothing may move and the field is too low for a card clear of the ball, a pressed ball's words come all the same.
+  for(const [width,room,letters] of [[360,370,1.3],[320,280,1],[320,240,.8]]){const plan=fieldPlan(LIVE,{width,room,letters});for(const b of plan.balls)assert(fieldShot(plan,b.id,{still:true}),`${b.name} at ${width}`)}
+  assert(steps.every(z=>used.has(z)),'each step is used: '+[...used]);assert.match(read('football-field.js'),/tight:keep\.tight/)
+})
+test('a ball that is tapped while the camera is close opens its words; what has faded cannot be tapped',()=>{
+  for(const at of ['go','hold']){
+    const p=watched(LIVE);p.until('hold');p.tick();p.until(at);const id=0,node=ballAt(p,id)
+    p.does('a tap',()=>{p.root.onpointerdown({target:node});node.click()});p.until('show',{card:'up'});assert.match(p.one('.fbf-who').textContent,/^DJS$/,at)
+  }
+  assert.match(SHEET,/\n\.fbf \.is-cut\{opacity:0;pointer-events:none\}/);assert.doesNotMatch(/\[data-cam="away"\] \.fbf-pic\{([^}]*)\}/.exec(SHEET)[1],/pointer-events/)
+})
+test('letters that are small on the page are measured too: a browser may make those larger and leave the large ones alone',()=>{
+  const p=page();p.world.little=1.3;p.draw?.(LIVE)??p.field.draw(LIVE);assert.equal(p.field.plan.k,1.3)
+  const q=page({glyph:.8});q.field.draw(LIVE);assert.equal(q.field.plan.k,.8)
+})
+
+test('before kickoff the first words are about the kickoff, over the whole field: no camera, no light, every ball there',()=>{
+  const view={...PRE,stops:[{key:'start',id:null,name:'DET at CHI',fact:'Mon 8:20 PM',line:'First kickoff. All 264 entries stand level.'},...PRE.stops.filter(s=>s.id!=null)]},p=watched(view)
+  p.until('hold');assert.deepEqual([p.one('.fbf-who').textContent,p.attr('data-mark'),p.all('.is-dim').length,p.all('.is-cut').filter(n=>/^(ball|place)/.test(n.getAttribute('data-part'))).length],['DET at CHI','off',0,0]);assert.deepEqual([p.root.style['--fbf-s'],p.root.style['--fbf-x'],p.root.style['--fbf-y']],['1','0px','0px'])
+  p.tick();p.until('hold');assert.notEqual(p.one('.fbf-who').textContent,'DET at CHI');assert.equal(p.attr('data-mark'),'on')
+  const real=fieldView(sceneOf(week({games:[{away:'DET',home:'CHI',state:'soon',kickoff:'2026-12-07T01:20:00Z',tiebreak:true}],field:9}),{now:NOW}));assert.deepEqual(real.stops.map(s=>s.key).filter(k=>!/^entry/.test(k)),['start'],'answer.js never calls it first place')
 })

@@ -509,3 +509,56 @@ test('a pool of 600 entries: the same screens, and a refresh with nothing new dr
   }finally{page.close()}
   assert.deepEqual(defects,[])
 })
+
+// ---- The page's sheets against each other: a class that a screen of today shares with a rule of an old one lets that rule in
+// without a word (the field on Home stood in a box called home-field, which a row of the first pool page is also called: that
+// rule made the field as narrow as its own words, pushed it to the right and shrank the teams it names).
+const everyRule=async page=>{
+  const {readFileSync}=await import('node:fs'),{styles}=await import('./test-support/page-css.mjs'),file=n=>n.getAttribute('href').replace(/\?.*/,'')
+  return styles(page.doc.querySelectorAll('link[rel="stylesheet"]').map(n=>[file(n),readFileSync(new URL(file(n),import.meta.url),'utf8')]),{every:true})
+}
+const inside=(node,visit)=>{visit(node);for(const c of node.children)inside(c,visit)}
+test('no rule of another sheet reaches into the field on Home, in any moment, and no class rule of the oldest sheets reaches any screen',async()=>{
+  // What every element of the page is given on purpose: boxes, the letters of buttons, links in the colour round them, what is hidden, what is only read aloud.
+  const GIVEN=new Set(['* box-sizing','button font-size','button font-family','button color','a color','[hidden] display',...['position','width','height','margin','padding','overflow','clip','white-space','border'].map(p=>'.pc-sr '+p)])
+  const strange=new Set()
+  for(const moment of ['pre','sunday','auto','final']){
+    const page=await open({moment,view:'home',motion:true});await page.advance(11000)
+    const sheets=await everyRule(page)
+    for(const width of [320,412,900])for(const dark of [false,true]){
+      const css=sheets.reader({width,motion:true,dark})
+      let looked=0
+      inside(page.$('homeField'),n=>{looked++;for(const r of css.reach(n))if(!/^football(-field)?\.css$/.test(r.origin)&&!GIVEN.has(r.sel+' '+r.prop)&&!(n.id==='homeField'&&/#homeField|\.field-home/.test(r.sel)))strange.add(`${moment}, ${width}px: ${r.origin} says ${r.sel} {${r.prop}: ${r.value}} of ${n.localName}.${n.className}`)})
+      assert(looked>60,'the field is on the page: '+looked)
+    }
+    page.close()
+  }
+  assert.deepEqual([...strange],[],'a rule written for something else')
+  const page=await open({moment:'auto',view:'home',search:'',storage:ALL}),old=new Set(),sheets=await everyRule(page)
+  for(const view of VIEWS){await page.visit(view);const css=sheets.reader({width:412,motion:false,dark:false});inside(page.panel(view),n=>{for(const r of css.reach(n))if(/^(style|slate)\.css$/.test(r.origin)&&/\./.test(r.sel)&&!['.view-panel','.week-select'].includes(r.sel))old.add(`${view}: ${r.origin} says ${r.sel} {${r.prop}} of ${n.localName}.${n.className}`)})}
+  page.close();assert.deepEqual([...old],[],'only the panels and Survivor’s week menu are drawn by the oldest sheets')
+})
+test('the field is as wide as the screen on every phone, whatever stands in it',async()=>{
+  // The width each box on the way down to the picture has, by the rules that reach it: every box fills the one it stands in, and
+  // nothing on the way is as wide as its contents. The two forms of a width the page uses are read: a share of the box, and min().
+  for(const moment of ['pre','sunday','auto','final'])for(const width of [320,360,384,412,430]){
+    const page=await open({moment,view:'home',width,motion:true}),css=(await everyRule(page)).reader({width,motion:true,dark:false}),root=page.doc.documentElement
+    const lengths=v=>v.replace(/var\((--[\w-]+)(?:,([^)]*))?\)/g,(_,name,or)=>{for(let n=win;n&&n.nodeType===1;n=n.parentNode){const has=css.own(n,name);if(has)return lengths(has)}return css.own(root,name)||or||'0'})
+    const px=(v,box)=>{v=lengths(v).trim();const calc=/^calc\((-?[\d.]+)px\*(-?[\d.]+)\)$/.exec(v);if(calc)return calc[1]*calc[2];const least=/^min\((.*)\)$/.exec(v);if(least)return Math.min(...least[1].split(',').map(x=>px(x,box)));if(/%$/.test(v))return parseFloat(v)/100*box;if(/^-?[\d.]+(px)?$/.test(v))return parseFloat(v);throw new Error('a length this check cannot read: '+v)}
+    const sides=(v,box)=>{const p=lengths(v||'0').match(/calc\([^)]*\)|[^\s]+/g);const right=p[1]??p[0];return[p[3]??right,right].map(x=>x==='auto'?0:px(x,box))}
+    const win=page.find('#homeField .fbf-win'),way=[];for(let n=win;n!==page.doc.body;n=n.parentNode)way.unshift(n)
+    let box=width
+    for(const n of way){
+      const at=`${moment}, ${width}px, ${n.localName}.${n.className||n.id}`,own=p=>css.own(n,p),parent=n.parentNode
+      assert.match(own('display')||'block',/^(block|flex|grid)$/,at)
+      if(/flex/.test(css.own(parent,'display'))){assert.equal(css.own(parent,'flex-direction'),'column',at);assert.match(css.own(parent,'align-items')||'normal',/^(normal|stretch)$/,at+': its box is as wide as its contents')}
+      assert.equal(own('float')+own('justify-self')+own('align-self'),'',at)
+      const [l,r]=sides(own('margin'),box),wide=own('width')&&own('width')!=='auto'?px(own('width'),box):box-l-r
+      assert(!/auto/.test(own('margin'))||own('width'),at+': with free margins a box needs a width of its own')
+      const most=own('max-width')?px(own('max-width'),box):Infinity,[pl,pr]=sides(own('padding'),box)
+      box=Math.min(wide,most)-(n===win?0:pl+pr)
+    }
+    assert.equal(box,width,`${moment}: the picture's window on a screen of ${width}px`)
+    page.close()
+  }
+})

@@ -166,8 +166,10 @@ export function fieldView(scene){
   // The words of the tour's stops are the race's own (field-track.js): first place, then the four, best first. How many can still
   // finish first is said with first place.
   const said=tourStops(m,scene.race?.games||[]),find=key=>said.find(s=>s.key===key),reach=find('reach'),stops=[]
-  const top=find('first')||find('start'),state=find('state')
+  const top=find('first'),start=find('start'),state=find('state')
   if(state)stops.push({key:'state',id:null,name:state.name,fact:state.fact,line:state.line})
+  // Before anything counts nobody is first: when it starts, or that all are level, is said over the whole field.
+  if(!top&&start)stops.push({key:'start',id:null,name:start.name,fact:start.fact,line:bare(start.line)+(reach?' '+reach.fact+' can still finish first.':'')})
   if(top)stops.push({key:'first',id:null,name:top.name,fact:top.fact,line:bare(top.line)+(reach?' '+reach.fact+' can still finish first.':'')})
   for(const b of balls){
     const s=find('entry:'+b.id)

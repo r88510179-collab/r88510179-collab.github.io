@@ -7,8 +7,8 @@
 // SIMULATED, stated plainly: a phone is a viewport, a tab out of sight is the page told so (document.hidden), and larger letters are
 // the letters made larger by this script, as page-reads.mjs says at fieldLetters. No device.
 // The page's own clock is this script's (scores are asked for by moving it on), but the field keeps its time on the browser's
-// animation clock, which nobody can move: a stop of its tour is five seconds and a score is told in under three, so the part
-// about the field waits for those in real time, some eight minutes for its sixteen pages in one engine. Its faults do not stop
+// animation clock, which nobody can move: it stands still for four seconds, a stop of its tour is six and a score is told in
+// under four, so the part about the field waits for those in real time, some ten minutes for its sixteen pages in one engine. Its faults do not stop
 // the run: they are listed where that part ends, and the script then ends with a failure.
 // The page is first checked as it ships: it follows the protected score feed and opens no other connection. With --commercial, a copy
 // that differs only by an address for the shared score channel is then fed by the real score hub of that checkout (live-scores/).
@@ -45,7 +45,8 @@ const live=(total,why='')=>({note:whole(NOW),total:` total so far: ${total}$`,wh
 const tourOf=field=>field&&{tour:field.tour,step:field.step,glide:field.glide,paused:field.paused,answer:field.answer,news:field.news}
 const fielded=(page,want,words='the field')=>page.waitForFunction(`(want=>{const field=(${READS.field})();return!!field&&Object.keys(want).every(part=>field[part]===want[part])})(${JSON.stringify(want)})`,null,{timeout:8000,polling:50})
   .catch(async()=>assert.fail(`${words}: ${JSON.stringify(want)} was awaited; the field says ${JSON.stringify(tourOf(await page.evaluate(READS.field)))}`))
-// A part of the tour. One stop is five seconds, and after a touch the field rests for fifteen before it goes on.
+// A part of the tour. The whole field stands for four seconds first, one stop is six, and after a touch the field rests for
+// fifteen before it goes on.
 const touring=(page,part,words='the field')=>page.waitForFunction(([field,part])=>document.querySelector(field)?.dataset.tour===part,[H.field,part],{timeout:25000,polling:50})
   .catch(async()=>assert.fail(`${words}: the tour was awaited at "${part}"; the field says ${JSON.stringify(tourOf(await page.evaluate(READS.field)))}`))
 // While the camera of the tour is close it draws the picture larger than it is, on purpose and inside its own window: what the
@@ -201,7 +202,10 @@ try{
         if(moment.next)await part(`${moment.scorer} scores`,moment.facts,async words=>{
           await moving(page,words);await page.evaluate(fieldWatch);await score(moment.next)
           const steps=part=>page.waitForFunction(`(${fieldSeen})().step.join(' ')${part}`,null,{timeout:12000,polling:50}).catch(async()=>assert.fail(`${words}: the telling of the score was awaited; the field took the steps ${JSON.stringify((await page.evaluate(fieldSeen)).step)} and says ${JSON.stringify(tourOf(await page.evaluate(READS.field)))}`))
-          await steps(".startsWith('game')");same((await page.evaluate(READS.field)).card[1],moment.scorer+' scores',`${words}: the large line of the card while the score is told`)
+          await steps(".startsWith('game')")
+          // The camera comes home first, and then the card of the score comes up.
+          await page.waitForFunction(field=>{const f=document.querySelector(field);return f.dataset.step==='game'&&f.dataset.card==='up'},H.field,{timeout:8000,polling:30}).catch(()=>assert.fail(`${words}: the card of the score never came up`))
+          same((await page.evaluate(READS.field)).card[1],moment.scorer+' scores',`${words}: the large line of the card while the score is told`)
           await steps(".endsWith('land ')");const marks=await page.evaluate(fieldSeen)
           same([marks.step,marks.glide,marks.tour.includes('wait')],[['game','move','mid','land',''],['on','off'],true],`${words}: the steps of the telling, the balls let travel and held again, and the tour waiting meanwhile (it went ${JSON.stringify(marks.tour)})`)
           await calm(page,'light',words);const landed=fieldLie(await look(page,words+', after'))

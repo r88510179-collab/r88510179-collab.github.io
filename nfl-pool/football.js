@@ -11,12 +11,16 @@ export const RATIO=.58,LETTER=.172,BELLY=.6,WIDE=.74,LEAST=13
 const TRACK=.02,HOME=92
 // How wide a name is, in letters' sizes.
 export const nameUnits=name=>gothicWidth(name,1,TRACK)
-// The letters on a ball of this length (px). scale: how much larger than asked the reader's browser draws letters (1 on most
-// phones), so that what is counted here is what is seen. share: the letters' size as a share of the length, as the sheet
+// Where the reader's phone draws letters smaller than asked (scale under 1), a ball is made a little smaller with them, by
+// half as much, so the picture keeps its proportions; the name on it is the message and stays as large as it was designed.
+export const lean=scale=>scale<1?(1+Math.max(scale,.5))/2:1
+// The letters on a ball of this length (px). scale: how large the reader's browser draws letters against what it is asked
+// for (1 on most phones), so that what is counted here is what is seen. share: the letters' size as a share of the length, as the sheet
 // wants it. plain: the name needs the stripes' room. Never larger than the ball's own letters by more than a third, and on
-// a small ball never under LEAST while the name has room.
+// a small ball never under LEAST while the name has room. On a ball made smaller for small letters the name is as large
+// as on the ball it was designed for, while it has room.
 export function lettering(name,length=HOME,scale=1){
-  const units=nameUnits(name)||1,most=Math.max(LEAST,LETTER*length*Math.min(Math.max(scale,1),4/3)),striped=Math.min(most,BELLY*length/units),plain=striped<LEAST
+  const units=nameUnits(name)||1,most=Math.max(LEAST,LETTER*length*(scale<1?1/lean(scale):Math.min(scale,4/3))),striped=Math.min(most,BELLY*length/units),plain=striped<LEAST
   const size=plain?Math.min(most,WIDE*length/units):striped
   return{size,plain,share:Math.round(size/(length*scale)*1e4)/1e4}
 }
@@ -54,7 +58,7 @@ function art(doc){
 export function ball(name,tone='',doc=document){
   sheet(doc)
   const node=doc.createElement('b'),word=doc.createElement('span')
-  node.className='fb'+(tone?' is-'+tone:'')
+  node.className='fb'+(tone?' is-'+tone:'');word.className='fb-name'
   node.append(art(doc),word);nameBall(node,name)
   return node
 }

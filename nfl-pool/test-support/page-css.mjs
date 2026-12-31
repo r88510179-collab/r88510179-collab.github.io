@@ -10,7 +10,7 @@ address,article,aside,blockquote,body,dd,details,dialog,div,dl,dt,fieldset,figca
 li{display:list-item}table{display:table}caption{display:table-caption}thead{display:table-header-group}tbody{display:table-row-group}tfoot{display:table-footer-group}tr{display:table-row}td,th{display:table-cell}col,colgroup{display:none}
 button,input,select,textarea,img,svg,canvas,meter,progress{display:inline-block}`
 // One sheet's rules, with the @media each stands in. Comments and strings are respected; @keyframes and @font-face hold no rules of ours.
-function readSheet(text,origin,out,warn){
+function readSheet(text,origin,out,warn,every){
   text=text.replace(/\/\*[\s\S]*?\*\//g,'')
   const block=(from,media)=>{
     let i=from
@@ -29,7 +29,7 @@ function readSheet(text,origin,out,warn){
       }
       let k=j+1,q='';for(;k<text.length;k++){const c=text[k];if(q){if(c==='\\')k++;else if(c===q)q='';continue}if(c==='"'||c==="'")q=c;else if(c==='}')break}
       const decls=[]
-      for(const part of splitTop(text.slice(j+1,k),';')){const at=part.indexOf(':');if(at<0)continue;const prop=part.slice(0,at).trim().toLowerCase();let value=part.slice(at+1).trim();const important=/!important$/i.test(value);if(important)value=value.replace(/\s*!important$/i,'');if(prop==='font'){const m=SIZE.exec(value);decls.push({prop:'font-size',value:m?m[1]:'inherit',important},{prop:'font-family',value:m?m[2]:'inherit',important})}else if(WATCHED.has(prop))decls.push({prop,value,important})}
+      for(const part of splitTop(text.slice(j+1,k),';')){const at=part.indexOf(':');if(at<0)continue;const prop=part.slice(0,at).trim().toLowerCase();let value=part.slice(at+1).trim();const important=/!important$/i.test(value);if(important)value=value.replace(/\s*!important$/i,'');if(prop==='font'){const m=SIZE.exec(value);decls.push({prop:'font-size',value:m?m[1]:'inherit',important},{prop:'font-family',value:m?m[2]:'inherit',important})}else if(every||WATCHED.has(prop))decls.push({prop,value,important})}
       if(decls.length)for(const one of splitTop(head,',')){
         const pseudo=/::?(before|after)$/.exec(one)?.[1]||null,sel=pseudo?one.replace(/::?(before|after)$/,'')||'*':one
         if(/::/.test(sel))continue
@@ -52,10 +52,11 @@ function mediaFits(cond,{width,motion,dark}){
     return k==='max-width'?width<=px:k==='min-width'?width>=px:k==='prefers-reduced-motion'?(v.trim()==='reduce')!==motion:k==='prefers-color-scheme'?(v.trim()==='dark')===dark:k==='display-mode'?v.trim()==='browser':false
   }))
 }
-export function styles(sheets){
+// every: read every property, not only the ones a visitor's reading needs: for whoever asks which rules reach an element.
+export function styles(sheets,{every=false}={}){
   const rules=[],unread=[]
-  readSheet(UA,'browser',rules,unread);const ua=rules.length
-  for(const [name,text] of sheets)readSheet(text,name,rules,unread)
+  readSheet(UA,'browser',rules,unread,every);const ua=rules.length
+  for(const [name,text] of sheets)readSheet(text,name,rules,unread,every)
   rules.forEach((r,i)=>{r.author=i>=ua})
   const index=new Map();for(const r of rules){const list=index.get(r.key)||[];index.set(r.key,list);list.push(r)}
   // view: {width, motion (true: motion is wanted), dark}. The answers are kept for one reading of the page (a WeakMap by element).
@@ -76,6 +77,8 @@ export function styles(sheets){
     }
     const inherited=(el,prop,start)=>{for(let n=el;n&&n.nodeType===1;n=n.parentNode){const v=own(n)[prop];if(v&&v!=='inherit')return v}return start}
     return{
+      // Every rule of the page's own sheets that reaches this element at this width, with the sheet it stands in.
+      reach:el=>{const out=new Set();for(const key of[el.localName,'*',...(el.id?['#'+el.id]:[]),...el._classes().map(c=>'.'+c)])for(const r of index.get(key)||[])if(r.author&&ok(r)&&matchLists(el,r.lists))out.add(r);return[...out]},
       // What the winning rule says of one property of this element itself, or '' (nothing is inherited, nothing worked out).
       own:(el,prop)=>own(el)[prop]||'',
       display:el=>own(el).display||'inline',
