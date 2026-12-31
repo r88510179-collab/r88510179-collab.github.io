@@ -1,7 +1,7 @@
 // Standings: the race and every entry are field-board.js's (drawn into #standRace and #everyEntry). This screen draws what
 // stands between them: the way into What if, your four, and the tiebreak as a line of guesses. Pure functions first; the part
 // at the end writes them into the page, in place, and only while Standings is on screen.
-import {el,set,show,attr,cls,keyed,fourList,rowFact,screen,plateWidth,bootFailed} from './parts.js?v=1'
+import {el,set,show,attr,cls,keyed,fourList,rowFact,screen,plateWidth,bootFailed,inEm} from './parts.js?v=1'
 import {tiebreakLine} from './scene.js?v=1'
 import {fourFact} from './screen-home.js?v=1'
 
@@ -23,6 +23,11 @@ export function entriesFact(scene){
 }
 // A plate on the line is set at 15px with 6px each side (.sc-tb-plate).
 const lineWidth=text=>plateWidth(text,15,6)
+// Where a plate or the leader's tag is told to stand: at its place in pixels, and never further right than leaves it its own
+// width, which is said in the size of its letters. As drawn that is the place itself; with only the letters made larger the
+// label grows, stays whole and stays on the page. size: the label's letters (15px on a plate, 12px on the gold tag).
+export const LEAD_WIDE=110
+export const heldLeft=(left,wide,size)=>'min('+left+'px,calc(100% - '+inEm(wide,size)+'))'
 // The line read as a sentence, for a screen reader and for a browser that cannot place the plates.
 export function tiebreakAlt(tb){
   if(!tb||!tb.mine.length)return''
@@ -57,14 +62,14 @@ function boot(){
     const top=(geo.lead?LEAD_ROOM:0)+geo.rows*ROW+6
     line.style.height=top+46+'px'
     const marks=[]
-    for(const p of geo.plates)marks.push({key:'p'+p.guess,kind:'plate',left:p.left,bottom:46+6+p.row*ROW,text:p.text,stem:p.x,stemHeight:6+p.row*ROW})
-    if(geo.lead)marks.push({key:'lead',kind:'lead',left:Math.max(0,Math.min(geo.lead.x-14,geo.width-110)),bottom:46+6+geo.rows*ROW,text:'1st guessed '+geo.lead.guess,stem:geo.lead.x,stemHeight:6+geo.rows*ROW})
+    for(const p of geo.plates)marks.push({key:'p'+p.guess,kind:'plate',left:p.left,held:heldLeft(p.left,p.width,15),bottom:46+6+p.row*ROW,text:p.text,stem:p.x,stemHeight:6+p.row*ROW})
+    if(geo.lead){const left=Math.max(0,Math.min(geo.lead.x-14,geo.width-LEAD_WIDE));marks.push({key:'lead',kind:'lead',left,held:heldLeft(left,LEAD_WIDE,12),bottom:46+6+geo.rows*ROW,text:'1st guessed '+geo.lead.guess,stem:geo.lead.x,stemHeight:6+geo.rows*ROW})}
     for(const t of geo.ticks)marks.push({key:'t'+t.value,kind:'tick',left:t.x,text:String(t.value)})
     if(geo.total)marks.push({key:'total',kind:'total',left:geo.total.x,text:geo.total.final?'Final '+geo.total.value:geo.total.value+' so far'})
     keyed($('tbMarks'),marks,m=>m.key,m=>{
 return el(m.kind==='plate'?'b':'span','sc-tb-'+m.kind+(m.kind==='plate'?' sc-plate':m.kind==='lead'?' sc-tag is-gold':m.kind==='total'?' sc-tag':''))
     },(node,m)=>{
-      set(node,m.text);node.style.left=m.left+'px'
+      set(node,m.text);node.style.left=m.held||m.left+'px'
       if(m.bottom!==undefined)node.style.bottom=m.bottom+'px'
       cls(node,'is-final',m.kind==='total'&&geo.total.final)
     })

@@ -124,7 +124,11 @@ body:has(dialog[open]){overflow:hidden}
    how far first is. First place in the pool has a gold line of its own above them. */
 .sc-fours:empty{display:none}
 .sc-four{display:grid;grid-template-columns:92px minmax(0,1fr) auto;column-gap:0;row-gap:1px;align-items:center;min-height:60px;padding:9px 0 8px;border-bottom:1px solid var(--pc-hair)}
-.sc-four>.sc-plate{justify-self:start;max-width:84px;height:26px;font-size:18px;grid-row:1/3;align-self:start;margin-top:1px}
+/* The name's column is 92px as drawn. A list whose names need more says how much (parts.js, nameRoom, in the size of the
+   row's letters), and every row of it then has that, so a long name is whole and the places still stand under each other.
+   The plate may fill its column but for the 8px that part it from the place. */
+.sc-fours>.sc-four{grid-template-columns:max(92px,var(--sc-name,0px)) minmax(0,1fr) auto;font-size:15px}
+.sc-four>.sc-plate{justify-self:start;max-width:calc(100% - 8px);height:26px;font-size:18px;grid-row:1/3;align-self:start;margin-top:1px}
 .sc-four-place,.sc-four-rec{font:400 25px/1.1 var(--pc-display);letter-spacing:.01em;text-transform:uppercase}
 .sc-four-rec{padding-left:10px;text-align:right;white-space:nowrap}
 .sc-four-sub,.sc-four-gap{color:var(--pc-ink-3);font-size:12px;line-height:1.35}
@@ -135,8 +139,9 @@ body:has(dialog[open]){overflow:hidden}
 .sc-four.is-lead>.sc-tag{justify-self:start}
 .sc-four-name{min-width:0;overflow:hidden;font-size:15px;font-weight:700;text-overflow:ellipsis;white-space:nowrap}
 .sc-four.is-gold :is(.sc-four-place,.sc-four-rec,.sc-four-name){color:var(--ff-gold)}
-/* A small phone gives the name less room (the longest plate is 66px), so the line under the place stays one line. */
-@media(max-width:399px){.sc-four{grid-template-columns:76px minmax(0,1fr) auto}.sc-four>.sc-plate{max-width:70px}}
+/* A small phone gives the name less room (the longest plate of the four is 66px), so the line under the place stays one
+   line. A longer name still has the room it needs. */
+@media(max-width:399px){.sc-four,.sc-fours>.sc-four{grid-template-columns:max(76px,var(--sc-name,0px)) minmax(0,1fr) auto}.sc-four>.sc-plate{max-width:calc(100% - 6px)}}
 /* A game: the two teams at the edges, each in a column as wide as the widest code so that the scores of one game stand
    under those of the last, with the score beside each, what it is doing in a tag between them, and under them who
    of the four needs which side. A game being played has the accent rule over it; any other has a hairline. */
@@ -412,7 +417,8 @@ body[data-pool-state="loading"] #standFour:empty{display:block;min-height:284px}
 .wi-games.is-compact .wi-game{display:flex;flex-direction:column-reverse;justify-content:flex-end;margin:0}
 .wi-games.is-compact .wi-now{margin:3px 0 0;color:var(--pc-ink-3);font-size:11px;font-weight:500}
 .wi-games.is-compact .wi-seg button{min-height:44px;padding:0 4px;font-size:18px}
-/* The lanes: screen-whatif.js gives every plate, outline, arrow and word its place in pixels. Nothing here moves. */
+/* The lanes: screen-whatif.js gives every plate, outline, arrow and word its place in pixels, and a plate its width in its
+   own letters, so a name is whole whatever their size. Nothing here moves. */
 .wi-race{margin:6px 0 0}
 .wi-lead{display:flex;align-items:center;justify-content:flex-end;gap:8px;min-height:26px;margin:0;font-size:12px;font-weight:700;line-height:1.25;text-align:right}
 .wi-lead[hidden],.wi-lead .sc-tag[hidden]{display:none}
@@ -463,6 +469,9 @@ body[data-pool-state="loading"] #standFour:empty{display:block;min-height:284px}
 .se-chart{position:relative;height:176px;margin:4px 0 0}
 .se-chart.is-empty{display:flex;align-items:center;justify-content:center;border-top:1px solid var(--pc-hair);border-bottom:1px solid var(--pc-hair)}
 .se-wait{margin:0;color:var(--pc-ink-3);font-size:13px;line-height:1.4;text-align:center}
+/* The drawing and the box of the plates at its right have the plates' letters, so the room between them, which the page
+   says in those letters (screen-season.js), is one length for both and grows with the names. */
+.se-plot,.se-ends{font-size:13px}
 .se-plot{position:absolute;top:12px;left:24px;height:132px}
 .se-rules i{position:absolute;left:0;right:0;border-top:1px solid var(--pc-hair)}
 .se-plot svg{position:absolute;top:0;left:0;width:100%;height:100%;overflow:visible}
@@ -593,7 +602,8 @@ body[data-pool-state="loading"] #standFour:empty{display:block;min-height:284px}
 .sc-tour-pic .sc-plate{height:20px;padding:0 5px;font-size:14px}
 .sc-tour-lane{display:block;padding-bottom:3px;border-bottom:2px solid var(--pc-track)}
 .sc-tour-row{display:flex;align-items:center;gap:10px;padding-bottom:8px;border-bottom:1px solid var(--pc-hair)}
-.sc-tour-row .sc-plate{width:52px}
+/* A plate here is as wide as THADDEUS (52px) or as its own name where that is wider, so no name of eight letters is cut. */
+.sc-tour-row .sc-plate{min-width:52px}
 .sc-tour-bar{display:block;flex:none;height:8px;background:var(--pc-track)}
 .sc-tour-bar.is-win{background:var(--pc-win)}
 .sc-tour-row .sc-tour-bar:last-child{margin-left:auto}
@@ -605,7 +615,7 @@ body[data-pool-state="loading"] #standFour:empty{display:block;min-height:284px}
 .sc-tour-seg b{flex:1 1 0;padding:6px 0;border:1px solid var(--pc-ink);font:400 16px/1 var(--pc-display);letter-spacing:.03em;text-align:center;text-transform:uppercase}
 .sc-tour-seg b+b{margin-left:-1px}
 .sc-tour-seg b.is-on,.sc-tour-tabs b.is-on{background:var(--pc-ink);color:var(--pc-bg)}
-.sc-tour-grid{display:grid;grid-template-columns:52px repeat(4,14px);gap:7px 12px;align-items:center;justify-content:start}
+.sc-tour-grid{display:grid;grid-template-columns:minmax(52px,max-content) repeat(4,14px);gap:7px 12px;align-items:center;justify-content:start}
 .sc-tour-grid .sc-plate{justify-self:stretch}
 .sc-tour-grid i{width:14px;height:14px;background:var(--pc-win)}
 .sc-tour-grid i.is-loss{background:none;border:2px solid var(--pc-ink-3)}

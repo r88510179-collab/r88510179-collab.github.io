@@ -220,7 +220,17 @@ test('Standings: the way into What if, your four, the tiebreak as a line with it
   assert.deepEqual([p.$('standTiebreak').hidden,p.seen('tbSays')],[false,'Level on wins? The closest guess at the JAX–TEN total goes ahead. DJS is 1 point off and Thaddeus is 3, so DJS is 2nd and Thaddeus 3rd on the same record.'])
   const marks=Object.fromEntries(p.$('tbMarks').children.map(n=>[n.dataset.key,n]))
   assert.deepEqual(Object.keys(marks).filter(k=>k[0]!=='t'||k==='total').sort(),['lead','p41','p45','p51','p66','total']);assert.deepEqual([marks.p41.textContent,marks.p66.textContent,marks.lead.textContent,marks.total.textContent],['Thaddeus 41','D.C. 66','1st guessed 47','44 so far'])
-  assert.deepEqual([marks.p41.className,marks.lead.className,marks.total.className],['sc-tb-plate sc-plate','sc-tb-lead sc-tag is-gold','sc-tb-total sc-tag']);assert(Object.values(marks).every(n=>/^\d+(\.\d+)?px$/.test(n.style.left)))
+  assert.deepEqual([marks.p41.className,marks.lead.className,marks.total.className],['sc-tb-plate sc-plate','sc-tb-lead sc-tag is-gold','sc-tb-total sc-tag']);assert(Object.entries(marks).filter(([k])=>k[0]==='t').every(([,n])=>/^\d+(\.\d+)?px$/.test(n.style.left)))
+  // A plate and the leader's tag stand at their place and never further right than leaves them their own width, which is said in
+  // their letters (15px and 12px). As drawn that is the place itself. With only the letters doubled each is twice as wide and
+  // still ends on the line, where in pixels the last plate ended 57px past it, off a 320px screen.
+  const {gothicWidth}=await import('./parts.js'),line=p.doc.width,last=marks.p66,held=n=>/^min\(([\d.]+)px,calc\(100% - ([\d.]+)em\)\)$/.exec(n.style.left)
+  for(const [n,letters,pad] of [[marks.p41,15,12],[marks.p45,15,12],[marks.p51,15,12],[marks.p66,15,12],[marks.lead,12,0]]){
+    const m=held(n);assert(m,n.style.left)
+    for(const times of [1,2]){const wide=m[2]*letters*times,left=Math.min(Number(m[1]),line-wide);assert(left+wide<=line+.01,`${n.textContent} at ${times}x`);if(times===1)assert.equal(left,Number(m[1]),'as drawn it stands at its place')
+      if(pad)assert(gothicWidth(n.textContent,letters*times,.01)+pad<=wide+2*times,`${n.textContent}: its words in the width kept for it`)}
+  }
+  assert(Number(held(last)[1])+gothicWidth(last.textContent,30,.01)+12>line+16,'in pixels the last plate, twice as large, left the page')
   assert.deepEqual([p.$('tbLine').hidden,p.$('tbLine').getAttribute('aria-hidden'),/^\d+px$/.test(p.$('tbLine').style.height)],[false,'true',true],'the drawing is for the eye and has its height before anything stands on it')
   assert.equal(p.$('tbAlt').textContent,'Tiebreak guesses: DJS 45, Thaddeus 41, JC 51, D.C. 66. First place guessed 47. The total so far is 44.')
   assert.deepEqual([p.$('standEntries').hidden,p.seen('standEntriesFact'),p.$('standWait').hidden],[false,'5 entries',true])
@@ -284,6 +294,43 @@ test('a record or a score in a sentence is never broken at its dash; one that st
   assert(texts.some(t=>/\d–\u2060\d/.test(t))&&alone.length>=4,'the week on screen has both');assert.deepEqual(broken,[],'a record in a sentence without the joiner')
 })
 
+test('a long first name is whole on its plate in Your four, on Home, Standings, What if and Season, at every width, and the places still stand under each other',async()=>{
+  const {gothicWidth,nameNeeds,inEm}=await import('./parts.js'),LONG=['Bartholomew','Christopher','Wilhelmina','Maximilian']
+  // The rules: the name's column is 92px as drawn, 76px under 400px, or what the list says its names need where that is more.
+  // The plate may fill it but for what parts it from the place. The room is said in the row's own letters, 15px.
+  assert.equal(ruleOf(sheet,'.sc-fours>.sc-four'),'grid-template-columns:max(92px,var(--sc-name,0px)) minmax(0,1fr) auto;font-size:15px');assert.match(ruleOf(sheet,'.sc-four>.sc-plate'),/^justify-self:start;max-width:calc\(100% - 8px\);height:26px;font-size:18px;/)
+  assert.match(ruleOf(sheet,'.sc-plate'),/;overflow:hidden;[^}]*font:400 17px\/1 var\(--pc-display\);letter-spacing:\.01em;/,'a plate that is too narrow cuts its name, so none may be')
+  const column=(narrow,said)=>Math.max(narrow?76:92,parseFloat(said||0)*15),most=(narrow,said)=>column(narrow,said)-(narrow?6:8),plate=(name,letters=18)=>gothicWidth(name,letters,.01)+12
+  // As it was: 84px, and 70px on a small phone. BARTHOLOMEW needs 88.8px, so it was cut at every width; the other three under 400px.
+  assert.deepEqual(LONG.map(n=>[n,Math.round(plate(n)*10)/10,plate(n)>84,plate(n)>70]),[['Bartholomew',88.8,true,true],['Christopher',81.1,false,true],['Wilhelmina',76,false,true],['Maximilian',74.5,false,true]])
+  // The four's own names say less than the column as drawn, so their rows stand exactly as they did.
+  const p=await page('home');p.tell(sceneOf(week(chase)));const own=p.$('homeFour').style.getPropertyValue('--sc-name')
+  assert.equal(own,'4.9334em');assert.deepEqual([column(false,own),column(true,own),most(false,own),most(true,own)],[92,76,84,70])
+  // Four long names: every list of the four says the same room, each plate is whole in it at both sizes of phone, and the
+  // place beside it keeps its line at 320px (NO PLACE YET, the longest, is 98px; the widest thing at the right, "13 games left", 90px).
+  const four=Object.fromEntries(LONG.map((n,i)=>[n,Object.values(FOUR)[i]])),scene=sceneOf(week({...chase,four})),needs=nameNeeds(LONG)
+  assert.equal(needs,97);assert.equal(inEm(needs,15),'6.4667em')
+  const lists=[],home=await page('home');home.tell(scene);lists.push(home.$('homeFour'))
+  const st=await page('standings');st.tell(scene);lists.push(st.$('standFour'))
+  const wi=await page('whatif');wi.tell(scene);wi.$('whatifGames').querySelectorAll('button')[0].click();assert.equal(wi.$('whatifResult').hidden,false);lists.push(wi.$('whatifFour'))
+  const season=await import('./test-support/season-fixture.mjs')
+  const se=await page('season',{summary:season.summaryOf(season.BY,{names:LONG})});se.tell(scene);lists.push(se.$('seasonFour'))
+  for(const box of lists){
+    const said=box.style.getPropertyValue('--sc-name'),names=box.children.filter(r=>!r.className.includes('is-lead')).map(r=>r.children[0].textContent)
+    assert.equal(said,'6.4667em',box.id);assert.deepEqual([...names].sort(),[...LONG].sort(),box.id+' writes the names whole')
+    for(const narrow of [true,false])for(const name of names)assert(plate(name)<=most(narrow,said),`${box.id}: ${name} needs ${plate(name).toFixed(1)}px and has ${most(narrow,said)}px`)
+    assert(288-column(true,said)-90>=98,'the place keeps its line on the narrowest phone')
+    // With only the letters doubled the room doubles with them, and the name, twice as large with the same 12px, is whole.
+    for(const name of names)assert(plate(name,36)<=parseFloat(said)*30-8,`${name} at twice the letters`)
+  }
+  // In pixels the column did not grow: THADDEUS at twice the letters needs 118px and had 84px.
+  assert(plate('Thaddeus',36)>84&&plate('Thaddeus',36)<=parseFloat(own)*30-8)
+  // The tour's small plates: as wide as THADDEUS, or as their own name where that is wider (MARGARET is 53.1px).
+  assert.equal(ruleOf(sheet,'.sc-tour-row .sc-plate'),'min-width:52px');assert.match(ruleOf(sheet,'.sc-tour-grid'),/^display:grid;grid-template-columns:minmax\(52px,max-content\) repeat\(4,14px\);/)
+  const small=name=>gothicWidth(name,14,.01)+10;assert(small('Thaddeus')<=52&&small('Margaret')>52&&small('Mohammed')>52)
+  assert.doesNotMatch(sheet,/\.sc-plate\{[^}]*(?<![-\w])(?:max-)?width:\d+px/,'no plate has a width in pixels that its name could be wider than')
+})
+
 test('layout: a section head keeps its heading on one line, a game keeps its scores in a column, Your four keeps its line, and text has the weight of the pictures',async()=>{
   const {gothicWidth,plateWidth}=await import('./parts.js')
   // Running text is 500, as every sentence of the approved pictures is drawn.
@@ -296,7 +343,7 @@ test('layout: a section head keeps its heading on one line, a game keeps its sco
   assert.match(ruleOf(sheet,'.sc-team'),/^min-width:44px;font:400 30px\/1 /);assert(widest(30)<=44,String(widest(30)));assert.match(sheet,/\n  \.sc-game\.is-big \.sc-team\{min-width:52px;font-size:34px\}\n/);assert(widest(34)<=52)
   assert.equal(ruleOf(sheet,'.sc-game-top>.sc-team:last-child'),'text-align:right')
   // Your four on a small phone: the longest plate (THADDEUS at 18px) fits the narrower name column.
-  assert.match(sheet,/\n@media\(max-width:399px\)\{\.sc-four\{grid-template-columns:76px minmax\(0,1fr\) auto\}\.sc-four>\.sc-plate\{max-width:70px\}\}\n/);assert(plateWidth('Thaddeus',18,6)<=70)
+  assert.match(sheet,/\n@media\(max-width:399px\)\{\.sc-four,\.sc-fours>\.sc-four\{grid-template-columns:max\(76px,var\(--sc-name,0px\)\) minmax\(0,1fr\) auto\}\.sc-four>\.sc-plate\{max-width:calc\(100% - 6px\)\}\}\n/);assert(plateWidth('Thaddeus',18,6)<=76-6)
   // The tiebreak line cuts nothing: a label at an end may reach into the gutter.
   assert.doesNotMatch(ruleOf(sheet,'.sc-tb'),/overflow/)
   // Field Report: a column's heading stands over its numbers. Season: every plate starts 6px after its line.

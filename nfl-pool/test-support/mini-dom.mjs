@@ -6,6 +6,8 @@ const VOID=new Set(['meta','link','br','img','input','hr','source','path'])
 class El{
   constructor(doc,tag){Object.assign(this,{ownerDocument:doc,tagName:tag.toUpperCase(),tag,children:[],parentNode:null,attrs:new Map(),text:'',style:{},listeners:{},value:'',selectedIndex:0})
     const self=this
+    // A style keeps what is written to it by name; a custom property is written and read by these two, as on a page.
+    Object.defineProperties(this.style,{setProperty:{value(k,v){if(v==null||v==='')delete this[k];else this[k]=String(v);self.ownerDocument.work++}},getPropertyValue:{value(k){return this[k]??''}}})
     this.classList={contains:n=>self.className.split(/\s+/).includes(n),toggle(n,on){const has=this.contains(n),want=on===undefined?!has:!!on;if(has!==want)self.className=want?(self.className+' '+n).trim():self.className.split(/\s+/).filter(x=>x!==n).join(' ');return want},add(n){this.toggle(n,true)},remove(n){this.toggle(n,false)}}
     this.dataset=new Proxy({},{get:(_,k)=>typeof k==='string'?self.attrs.get('data-'+k.replace(/[A-Z]/g,c=>'-'+c.toLowerCase())):undefined,set:(_,k,v)=>{self.setAttribute('data-'+k.replace(/[A-Z]/g,c=>'-'+c.toLowerCase()),v);return true},has:(_,k)=>self.attrs.has('data-'+String(k).replace(/[A-Z]/g,c=>'-'+c.toLowerCase()))})}
   get id(){return this.attrs.get('id')||''} get className(){return this.attrs.get('class')||''} set className(v){this.setAttribute('class',v)}

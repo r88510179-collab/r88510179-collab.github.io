@@ -25,7 +25,8 @@ test('each of these screens opens with its heading and words under it, before a 
 import {readFileSync} from 'node:fs'
 import {fieldRace} from './field-race.js'
 import {tiesOf,placeWords} from './field-track.js'
-import {FULL_MAX,openGames,whyNot,raceKey,chosenKey,kept,leftWords,switchPlan,ending,cellWords,endingsPlan,lanesPlan,lanesAlt,sansWidth,laneWidth,LANE,MAX_COLS} from './screen-whatif.js'
+import {FULL_MAX,openGames,whyNot,raceKey,chosenKey,kept,leftWords,switchPlan,ending,cellWords,endingsPlan,lanesPlan,lanesAlt,sansWidth,laneWidth,lanePlace,LANE,MAX_COLS} from './screen-whatif.js'
+import {gothicWidth} from './parts.js'
 import {FOUR,iso} from './test-support/scene-fixture.mjs'
 
 const read=path=>readFileSync(new URL('./'+path,import.meta.url),'utf8')
@@ -291,12 +292,26 @@ test('the lanes at 320, 360 and 412 px: every plate, outline, arrow and word sta
     for(const l of geo.lanes){
       const inside=(b,what)=>assert(b.left>=-.05&&b.left+b.width<=width+.05,`${what} of ${l.name} at ${width}: ${JSON.stringify(b)}`)
       inside(l,'the plate')
+      // As the page is told it: the plate's width in its own letters and its place centred on its column, held inside the picture.
+      // At the size it is drawn in (17px) that is the plan's own place and width. With only the letters doubled the plate is
+      // twice as wide, still inside the picture, and its name, which needs twice its letters and the same 12px, is whole.
+      const told=lanePlace(l),em=parseFloat(told.width),held=/^clamp\(0px,calc\(([\d.]+)px - ([\d.]+)em\),calc\(100% - ([\d.]+)em\)\)$/.exec(told.left)
+      assert(held||l.none&&told.left==='0px',told.left);if(held)assert.equal(held[3]+'em',told.width)
+      for(const letters of [17,34]){
+        const wide=em*letters,left=held?Math.max(0,Math.min(held[1]-held[2]*letters,width-wide)):0,needs=gothicWidth(l.name,letters,.01)+12
+        assert(needs<=wide+.01,`${l.name} at ${letters}px letters needs ${needs.toFixed(1)}px and has ${wide.toFixed(1)}px`)
+        if(wide<=width)inside({left,width:wide},`the plate at ${letters}px letters`)
+        if(letters===17){assert(Math.abs(wide-l.width)<.01);assert(Math.abs(left-l.left)<.06,`${l.name} at ${width}: ${left} against ${l.left}`)}
+      }
       if(l.ghost){outlines++;inside(l.ghost,'the outline');assert(l.ghost.width>=14);assert(apart(l.ghost,l),`the outline of ${l.name} is beside its plate, never under it (${width})`)}
       if(l.arrow){arrows++;backward+=l.arrow.back;assert(l.ghost);inside(l.arrow,'the arrow');assert(l.arrow.width>=8);assert(apart(l.arrow,l)&&apart(l.arrow,l.ghost),'the arrow runs between the two')}
       if(l.label){words++;const w=sansWidth(l.label.text),box={left:l.label.left??width-l.label.right-w,width:w};inside(box,'the words');assert(apart(box,l),'the words are beside the plate');if(l.ghost)assert(apart(box,l.ghost))}
     }
   }
   assert(outlines>100&&arrows>60&&words>200&&backward>0,`the cases were really drawn (${outlines} outlines, ${arrows} arrows, ${backward} of them backward, ${words} words)`)
+  // The longest first names, each on its own plate and whole: none is shortened here, and none is wider than a small phone.
+  for(const name of ['Bartholomew','Christopher','Wilhelmina','Maximilian']){const wide=laneWidth(name);assert(gothicWidth(name,17,.01)+12<=wide&&wide<=288,name);assert.equal(lanePlace({width:wide,at:100,none:false}).width,(Math.ceil(wide/17*1e4)/1e4)+'em')}
+  assert.deepEqual(lanePlace({width:63,at:254.5,none:false}),{width:'3.7059em',left:'clamp(0px,calc(254.5px - 1.853em),calc(100% - 3.7059em))'});assert.deepEqual(lanePlace({width:23,at:0,none:true}),{width:'1.353em',left:'0px'})
   // More than seven wins behind shares the last column, which says so.
   const behind=sceneOf(week({games:SIXTEEN.map((g,i)=>i<12?{...g,state:'final',as:20,hs:10}:g),four:{Top:[...SIXTEEN.map(g=>g.away),40],Z:[...SIXTEEN.map(g=>g.home),41]},field:3}))
   const farOff=lanesPlan(behind,behind.ask({12:'away'}),{width:288});assert.deepEqual([farOff.n,farOff.cols,farOff.cw,farOff.lanes.map(l=>[l.name,l.left,!!l.ghost])],[8,['7+','6','5','4','3','2','1','0'],36,[['Top',254.5,false],['Z',9,false]]])
@@ -371,7 +386,13 @@ test('Season as approved: the four ranked by season wins, the leader in slate, o
   assert.deepEqual(chart.querySelector('.se-y').children.map(n=>[n.seen,n.style.top]),[['0','0%'],['4','25%'],['8','50%'],['12','75%'],['16','100%']])
   assert.deepEqual(chart.querySelector('.se-x').children.map(n=>[n.seen,n.style.left]),[['W1','0%'],['W4','25%'],['W7','50%'],['W10','75%'],['W13','100%']])
   assert.deepEqual(chart.querySelector('.se-ends').children.map(n=>[n.seen,n.className,n.style.top]),[['JC','sc-plate is-accent','-10px'],['DJS · Thaddeus','sc-plate','40px'],['D.C.','sc-plate','97px']],'equal lines share one plate at their end')
-  assert.deepEqual([chart.querySelector('.se-plot').style.right,chart.querySelector('.se-ends').style.width],['73px','73px'])
+  // The room for the plates at the right is the widest of them and 6px: 73px, said in the plates' own letters (13px), which the
+  // drawing and the plates' box both have. With only the letters doubled the room is 146px and the widest plate, 129px with
+  // the 6px before it, is whole (it was cut at 73px).
+  const room=chart.querySelector('.se-ends').style.width,widest=Math.max(...chart.querySelector('.se-ends').children.map(n=>gothicWidth(n.seen,13,.01)))
+  assert.deepEqual([chart.querySelector('.se-plot').style.right,room],['5.6154em','5.6154em']);assert.equal(read('screens.css').match(/\n\.se-plot,\.se-ends\{font-size:13px\}\n/g)?.length,1)
+  for(const letters of [13,26]){const has=parseFloat(room)*letters,needs=6+widest*letters/13+10;assert(needs<=has&&(letters>13||has-needs<1),`${letters}px letters: ${needs.toFixed(1)}px in ${has.toFixed(1)}px`)}
+  assert(6+widest*2+10>73,'which is why 73px in pixels cut it')
   assert.equal(p.seen('seasonChartNote'),'The top line is your four’s leader that week. JC has led or shared the lead since Week 2.')
   assert.equal(p.$('seasonChartAlt').textContent,'Wins behind the leader of your four after each week, from Week 1 to Week 13. JC: in front at the end, 1 behind at the most, after Week 1. DJS: 6 behind at the end, 12 behind at the most, after Week 7. Thaddeus: 6 behind at the end, 10 behind at the most, after Week 7. D.C.: 13 behind at the end, 15 behind at the most, after Week 12.')
   // Week by week: one table, thirteen weeks, the best of each week marked, the week being played marked.

@@ -52,6 +52,20 @@ export function gothicWidth(text,size=17,letterSpacing=0){
 }
 // A plate's width: its word and the padding each side (6px, as .sc-plate; the small ones 5px).
 export const plateWidth=(text,size=17,pad=6)=>Math.ceil(gothicWidth(text,size)+2*pad)
+// A length the page was given in pixels, said in the size of the letters it was counted for, so that it grows with them
+// when somebody makes only the letters larger. Rounded up, so it is never less than was counted.
+export const inEm=(px,size)=>Math.ceil(px/size*1e4)/1e4+'em'
+// The room the names have in a list of the four (.sc-fours: Home, Standings, What if, Season): the widest plate of the
+// list at 18px with the plates' letter-spacing and 6px each side, and the 8px that part it from the place. It is said in the
+// row's own letters (15px), and the stylesheet gives every row of the list that much where it is more than the column as
+// drawn. So the four's own names stand as they were drawn, a long one (BARTHOLOMEW is 89px, in a column of 76px on a
+// small phone) is whole, and the places still stand under each other.
+export const FOUR_TEXT=15,FOUR_NAME=18
+export const nameNeeds=names=>Math.max(0,...names.map(name=>Math.ceil(gothicWidth(name,FOUR_NAME,.01))+12+8))
+export function nameRoom(box,names){
+  const needs=nameNeeds(names),value=needs?inEm(needs,FOUR_TEXT):''
+  if(box.style.getPropertyValue('--sc-name')!==value)box.style.setProperty('--sc-name',value)
+}
 
 // ---- Parts.
 // A name on a plate. tone: '' (ink), 'gold' (first place in the pool), 'accent' (the season's leader), 'hollow' (a place it left).
@@ -89,6 +103,7 @@ export function fourList(box,scene){
   for(const e of scene.four)rows.push({key:'e'+e.id,e})
   // When places change the rows travel to their new places, and when first place passes its gold mark is set down once
   // (motion.js: only where motion is welcome, and never when nothing changed).
+  nameRoom(box,scene.four.map(e=>e.name))
   const reordered=changed(box,'order',rows.map(r=>r.key).join('|'),scene.key),passed=changed(box,'first',(scene.lead?.names||[]).join('|'),scene.key)
   const land=reordered?takeoff(box.children):null
   keyed(box,rows,r=>r.key,r=>{

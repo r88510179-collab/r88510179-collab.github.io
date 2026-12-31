@@ -5,7 +5,7 @@
 // to the screen only: nothing is stored, and a new week starts empty.
 // Pure functions first (what to offer, what to say, where the lanes stand); the part at the end writes them into the page in
 // place, and only while What if is on screen.
-import {el,set,show,attr,cls,keyed,plate,screen,gothicWidth,bootFailed,currentView} from './parts.js?v=1'
+import {el,set,show,attr,cls,keyed,plate,screen,gothicWidth,bootFailed,currentView,inEm,nameRoom} from './parts.js?v=1'
 import {hush,changed,takeoff,play,welcome} from './motion.js?v=1'
 import {rowWords,listed} from './scene.js?v=1'
 import {tiesOf,placeWords,racePrint} from './field-track.js?v=2'
@@ -160,7 +160,15 @@ const SANS={0:630,1:418,2:618,3:649,4:644,5:659,6:643,7:614,8:660,9:643,t:404,i:
 export const sansWidth=(text,size=12)=>[...String(text)].reduce((n,c)=>n+(SANS[c]??620),0)/1000*size
 export const LANE=34,MAX_COLS=8
 // A plate in a lane: its name at 17px with the plates' letter-spacing, and 6px each side.
-export const laneWidth=name=>Math.ceil(gothicWidth(name,17,.01))+12
+export const LANE_TEXT=17
+export const laneWidth=name=>Math.ceil(gothicWidth(name,LANE_TEXT,.01))+12
+// How the page is told where a plate stands and how wide it is. Its width is said in the size of its own letters, and it is
+// centred on its column and held inside the picture by that width, so the name is whole when somebody makes only the letters
+// larger. As drawn, that is the place and the width the plan gives in pixels.
+export const lanePlace=lane=>{
+  const wide=inEm(lane.width,LANE_TEXT)
+  return{width:wide,left:lane.none?'0px':'clamp(0px,calc('+lane.at+'px - '+inEm(lane.width/2,LANE_TEXT)+'),calc(100% - '+wide+'))'}
+}
 export function lanesPlan(scene,after,{width=328}={}){
   const byId=(a,b)=>a.id<b.id?-1:a.id>b.id?1:0,rows=mineOf(after).sort(byId),ties=tiesOf(after)
   const started=scene.model.started,now=new Map(mineOf(scene.model).map(r=>[r.id,r])),was=r=>{const w=now.get(r.id);return started&&w&&w.rank!=null?w:null}
@@ -168,7 +176,8 @@ export function lanesPlan(scene,after,{width=328}={}){
   const colOf=back=>Math.min(back,n-1),cx=back=>(n-1-colOf(back)+.5)*cw,clamp=(x,w)=>Math.max(0,Math.min(x,width-w)),tenth=x=>Math.round(x*10)/10
   const lanes=rows.map(r=>{
     const pw=Math.min(laneWidth(r.name),width),placed=r.rank!=null,left=placed?clamp(cx(r.back)-pw/2,pw):0,w=was(r)
-    const lane={id:r.id,name:r.name,gold:!!r.lead,none:!placed,left:tenth(left),width:pw,ghost:null,arrow:null,label:null}
+    // at: the middle of its column, where the plate is centred for as long as that keeps it inside the picture.
+    const lane={id:r.id,name:r.name,gold:!!r.lead,none:!placed,left:tenth(left),width:pw,at:placed?tenth(cx(r.back)):0,ghost:null,arrow:null,label:null}
     if(!placed)return lane
     const moved=!!w&&colOf(w.back)!==colOf(r.back),text=moved?placeWords(w,scene.ties):placeWords(r,ties),lw=Math.ceil(sansWidth(text))
     if(moved){
@@ -299,10 +308,12 @@ function boot(){
         show(ghost,!!l.ghost);if(l.ghost){css(ghost,'left',px(l.ghost.left));css(ghost,'width',px(l.ghost.width))}
         show(arrow,!!l.arrow);if(l.arrow){css(arrow,'left',px(l.arrow.left));css(arrow,'width',px(l.arrow.width));cls(arrow,'is-back',l.arrow.back)}
         show(label,!!l.label);if(l.label){set(label,l.label.text);css(label,'left',l.label.left!=null?px(l.label.left):'auto');css(label,'right',l.label.right!=null?px(l.label.right):'auto')}
-        set(name,l.name);css(name,'left',px(l.left));css(name,'width',px(l.width));cls(name,'is-gold',l.gold);cls(name,'is-hollow',l.none)
+        const place=lanePlace(l)
+        set(name,l.name);css(name,'left',place.left);css(name,'width',place.width);cls(name,'is-gold',l.gold);cls(name,'is-hollow',l.none)
       })
       set($('whatifAlt'),lanesAlt(end))
       // The four, in the order the answer places them.
+      nameRoom($('whatifFour'),end.four.map(e=>e.name))
       keyed($('whatifFour'),end.four,e=>e.id,e=>{
         const row=el('div','sc-four'),sub=el('span','sc-four-sub');sub.append(el('span'),el('span','wi-move'))
         row.append(plate(e.name),el('span','sc-four-place'),el('span','sc-four-rec'),sub,el('span','sc-four-gap'));return row

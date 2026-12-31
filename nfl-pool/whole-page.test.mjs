@@ -215,7 +215,9 @@ test('two games being played: every screen, every control a person would press, 
 // same box must not reach it: that is how THADDEUS once stood cut off, in grey text letters, over Picks.
 test('the names of the four are whole, in the display face, and fit their place on every screen from 320px to 430px',async()=>{
   const px=(value,width)=>value==='0'?0:Function('clamp',`return ${value.replaceAll('calc','').replace(/([\d.]+)vw/g,(_,n)=>n*width/100).replace(/([\d.]+)px/g,'$1')}`)((a,b,c)=>Math.max(a,Math.min(b,c)))
-  const NAMES=['D.C.','JC','DJS','Thaddeus'],WIDTHS=[320,344,360,370,375,384,390,393,400,411,412,430],defects=new Set(),seen=new Map()
+  // A length the sheet gives with max(), a room the page itself said (var) and letters (em), for a row of Your four.
+  const len=(value,width,{em=15,of=0,vars={}}={})=>Function('max','min','clamp',`return ${value.replace(/var\((--[\w-]+),([^()]*)\)/g,(_,name,or)=>vars[name]||or).replaceAll('calc','').replace(/([\d.]+)em/g,(_,n)=>n*em).replace(/([\d.]+)%/g,(_,n)=>n*of/100).replace(/([\d.]+)vw/g,(_,n)=>n*width/100).replace(/([\d.]+)px/g,'$1')}`)(Math.max,Math.min,(a,b,c)=>Math.max(a,Math.min(b,c)))
+  const NAMES=['D.C.','JC','DJS','Thaddeus'],WIDTHS=[320,344,360,370,375,384,390,393,400,411,412,430],defects=new Set(),seen=new Map(),fours=new Map()
   for(const moment of ['live','final']){
    const page=await open({moment})
    try{
@@ -237,6 +239,16 @@ test('the names of the four are whole, in the display face, and fit their place 
     for(const view of VIEWS){
       await page.visit(view)
       for(const el of page.visible('.sc-plate')){const cell=el.parentNode;look(view,el,cell.matches('.pk-col')||cell.localName==='th'&&cell.closest('.se-grid')?cell:null,cell.matches('.pk-col')?.5:0)}
+      // A plate in a list of the four: no wider than its column lets it be, and the column is the one drawn (92px, 76px under 400px).
+      for(const el of page.visible('.sc-fours>.sc-four>.sc-plate')){
+        const row=el.parentNode,word=flat(el.textContent),vars={'--sc-name':row.parentNode.style.getPropertyValue('--sc-name')};fours.set(view,(fours.get(view)||0)+1)
+        if(!vars['--sc-name'])defects.add(`${view}: the list of ${word} does not say what room its names need`)
+        for(const [w,at] of css){
+          const column=len(at.own(row,'grid-template-columns').split(' minmax')[0],w,{em:px(at.own(row,'font-size'),w),vars}),most=len(at.own(el,'max-width'),w,{of:column}),need=gothicWidth(word,px(at.own(el,'font-size'),w),parseFloat(at.own(el,'letter-spacing'))||.01)+12
+          if(column!==(w<400?76:92))defects.add(`${view} at ${w}px: the column of ${word} is ${column}px`)
+          if(!(need<=most))defects.add(`${view} at ${w}px: ${word}: ${need.toFixed(1)}px in ${most.toFixed(1)}px`)
+        }
+      }
       for(const el of page.visible('.gm-band-names span'))look(view,el,el,0)
       if(/Thad(?!deus)/i.test(page.text()))defects.add(`${view}: a name is cut short`)
     }
@@ -244,6 +256,7 @@ test('the names of the four are whole, in the display face, and fit their place 
   }
   assert.deepEqual([...defects],[])
   for(const view of['home','standings','games','picks','compare','season','report'])assert(seen.get(view)>=4,`${view} names the four`)
+  for(const view of['home','standings','season'])assert(fours.get(view)>=4,`${view} lists the four`)
 })
 
 test('all final: every screen, the screens against each other, and addresses that open a screen directly',async()=>{

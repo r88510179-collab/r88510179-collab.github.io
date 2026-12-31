@@ -4,7 +4,7 @@
 // the four among themselves by those wins, says it in words, and draws it. A week that could not be graded is said by number
 // and left out for everybody; while weeks are still being read nothing is ranked.
 // Pure functions first; the part at the end writes them into the page in place, and only while Season is on screen.
-import {el,set,show,attr,cls,keyed,plate,screen,currentView,gothicWidth} from './parts.js?v=1'
+import {el,set,show,attr,cls,keyed,plate,screen,currentView,gothicWidth,inEm,nameRoom} from './parts.js?v=1'
 import {listed,shortName} from './scene.js?v=1'
 import {ordinal} from './field-track.js?v=2'
 
@@ -88,7 +88,8 @@ export function seasonPlan(summary){
 // Geometry: x in weeks, y in wins (the drawing stretches both); labels and plates are placed by the page in % and px.
 export const CHART={height:132,plate:20,gap:2}
 // A plate at a line's end: its words at 13px with the plates' letter-spacing, and 5px each side.
-export const endWidth=text=>Math.ceil(gothicWidth(text,13,.01))+10
+export const END_TEXT=13
+export const endWidth=text=>Math.ceil(gothicWidth(text,END_TEXT,.01))+10
 export function gapPlan(plan){
   const ranked=plan.rows.filter(r=>r.rank!=null),weeks=plan.counted
   if(plan.state!=='ready'||ranked.length<2||weeks.length<2)return null
@@ -171,6 +172,7 @@ function boot(){
     if(drawn!==summary||!plan){plan=seasonPlan(summary);gap=gapPlan(plan);grid=gridPlan(plan);drawn=summary}
     set($('seasonFact'),plan.fact);set($('seasonHead'),plan.headline)
     keyed($('seasonSays'),plan.says,(s,i)=>i,()=>el('span'),(node,s)=>set(node,s+' '))
+    nameRoom($('seasonFour'),plan.rows.map(r=>r.name))
     keyed($('seasonFour'),plan.rows,r=>r.id,r=>{
       const row=el('div','sc-four');row.append(plate(r.name),el('span','sc-four-place'),el('span','sc-four-rec'),el('span','sc-four-sub'),el('span','sc-four-gap'));return row
     },(row,r)=>{
@@ -186,7 +188,10 @@ function boot(){
     for(const node of [yAxis,plot,ends])show(node,!!gap)
     if(gap){
       attr(lines,'viewBox','0 0 '+(gap.n-1)+' '+gap.max)
-      css(plot,'right',gap.gutter+'px');css(ends,'width',gap.gutter+'px')
+      // The room at the right for the plates at the lines' ends, said in the size of their letters (the drawing and the
+      // plates' box both have it, screens.css), so the room grows with the names and none is cut.
+      const room=inEm(gap.gutter,END_TEXT)
+      css(plot,'right',room);css(ends,'width',room)
       keyed(rules,gap.yTicks,v=>v,()=>el('i'),(node,v)=>css(node,'top',pct(v/gap.max)))
       keyed(yAxis,gap.yTicks,v=>v,()=>el('span'),(node,v)=>{set(node,v);css(node,'top',pct(v/gap.max))})
       keyed(xAxis,gap.xTicks,t=>t.label,()=>el('span'),(node,t)=>{set(node,t.label);css(node,'left',pct(t.at))})
