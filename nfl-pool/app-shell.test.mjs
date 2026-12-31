@@ -630,9 +630,10 @@ await check('focus is always visible, motion follows the device, the typefaces a
   assert.match(css,/\.pc-skip:focus\{top:8px\}/);assert.match(css,/@media print\{/);
 });
 await check('what the keyboard brings into sight stops above the tabs at the foot of the screen, and only where the tabs are there',()=>{
-  // The tabs' own height (58px with their rule, and the safe area) with a focus ring to spare; from 1024px they are part of the head.
+  // The tabs' own height (58px with their rule, and the safe area) and, over it, a field's own edge (Safari brings the words of a
+  // search into sight, and its box is 14px more) and a focus ring (4px); from 1024px they are part of the head.
   const padding=[...screens.matchAll(/^html\{scroll-padding-bottom:calc\((\d+)px \+ env\(safe-area-inset-bottom\)\)\}$/gm)],tabs=/\.bottom-nav\{left:0;[^}]*height:calc\((\d+)px \+ env\(safe-area-inset-bottom\)\)/.exec(css);
-  assert.equal(padding.length,1);assert(tabs&&Number(padding[0][1])>=Number(tabs[1])+2+3,'the tabs and a focus ring');
+  assert.equal(padding.length,1);assert(tabs&&Number(padding[0][1])>=Number(tabs[1])+14+4,'the tabs, the edge of a field and a focus ring');
   assert.match(screens,/@media\(min-width:1024px\)\{[^@]*\n  html\{scroll-padding-bottom:0\}/);assert.equal([...(css+screens).matchAll(/scroll-padding/g)].length,2,'and nowhere else');assert.match(css,/@media\(min-width:1024px\)\{[\s\S]*?\.bottom-nav\{position:absolute;top:9px;bottom:auto/);
 });
 await check('the page’s own words say LIVE only of a game being played: the feed is about scores, the Standings title starts plain and the status line never calls the feed live',()=>{
