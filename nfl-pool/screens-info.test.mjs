@@ -488,3 +488,35 @@ test('none of these screens uses a card, a pill or an old word, and each keeps i
   assert.equal(/box-shadow|gradient|blur\(|border-radius:(?!0)|!important|transition|animation/.test(mine),false);for(const m of mine.matchAll(/font(?:-size)?:[^;}]*?(\d+(?:\.\d+)?)px/g))assert(Number(m[1])>=11,`nothing under 11px: ${m[0]}`)
   assert.equal(/#[0-9a-f]{3,8}\b|rgba?\(/i.test(mine),false,'every colour is a token')
 })
+test('the first visit: each of the four drawings is whole in its stage with air over and under it, the stage is as tall on every card, and the whole card with its buttons fits a 320 x 568 phone',async()=>{
+  const sheet=src('screens.css'),rule=sel=>{const at=sheet.indexOf('\n'+sel+'{');assert(at>=0,sel);return sheet.slice(at+sel.length+2,sheet.indexOf('}',at))}
+  const px=(sel,prop)=>{const m=new RegExp('(?:^|;)'+prop+':([^;]*)').exec(rule(sel));assert(m,sel+' '+prop);return m[1].split(' ').map(v=>parseFloat(v))}
+  // The stage: 132px with its two hairlines, so 130px of room, on every card. Nothing sets it by card, so Next never moves the buttons.
+  const stage=px('.sc-tour-stage','height')[0]-2;assert.equal(stage,130);assert.match(rule('.sc-tour-stage'),/^display:flex;align-items:center;height:132px;margin-bottom:6px;overflow:hidden;border-top:1px solid var\(--pc-hair\);border-bottom:1px solid var\(--pc-hair\)$/)
+  assert.equal([...sheet.matchAll(/\.sc-tour-stage[^{,]*\{/g)].length,1)
+  const plate=px('.sc-tour-pic .sc-plate','height')[0],gap=px('.sc-tour-pic','gap')[0];assert.deepEqual([plate,gap],[20,9])
+  // The race: four lanes. A lane lays its plate out as a box, so it is the plate, 3px and its 2px line, 25px; as a word in a
+  // line of text the plate made the lane a line of the page's text high (15px at 1.45: 21.75) and the drawing 134px.
+  assert.match(rule('.sc-tour-lane'),/^display:flex;/);const lane=plate+px('.sc-tour-lane','padding-bottom')[0]+px('.sc-tour-lane','border-bottom')[0],apart=px('.sc-tour-pic.is-race','gap')[0]
+  assert.deepEqual([lane,apart,4*(15*1.45+5)+3*9],[25,7,134]);const race=4*lane+3*apart
+  // Your four: three rows of a plate, 8px and a hairline. Root for: the two sides (22px letters, in a line of the 12px "at":
+  // 24px at most), the two plates and the switch (16px letters, 6px over and under, its border). Picks: three rows of plates
+  // 7px apart, and the tabs (16px letters, 3px over and under) under a 3px rule and 7px.
+  const four=3*(plate+px('.sc-tour-row','padding-bottom')[0]+px('.sc-tour-row','border-bottom')[0])+2*gap
+  const root=24+gap+plate+gap+(16+2*px('.sc-tour-seg b','padding')[0]+2*px('.sc-tour-seg b','border')[0])
+  const picks=3*plate+2*px('.sc-tour-grid','gap')[0]+gap+(px('.sc-tour-tabs','padding-top')[0]+px('.sc-tour-tabs','border-top')[0]+16+2*px('.sc-tour-tabs b','padding')[0])
+  assert.deepEqual({race,four,root,picks},{race:121,four:105,root:92,picks:115})
+  for(const [name,high] of Object.entries({race,four,root,picks}))assert(stage-high>=8,name+': '+high+'px in '+stage+', at least 4px of air over and under')
+  // The page draws exactly these: the race's four plates in four lanes, and the class the race's own spacing hangs on.
+  withStorage(store());const p=await page('home');p.tell(sceneOf(week({games:GAMES}),{now:NOW}));const tour=p.$('tour'),pic=()=>tour.querySelector('.sc-tour-pic')
+  assert.deepEqual([pic().className,pic().querySelectorAll('.sc-tour-lane').length,pic().parentNode.className],['sc-tour-pic is-race',4,'sc-tour-stage'])
+  const kinds=[];for(let i=0;i<TOUR.length;i++){kinds.push(pic().className.replace('sc-tour-pic is-',''));assert.equal(pic().parentNode,tour.querySelector('.sc-tour-stage'));tour.querySelectorAll('button').find(b=>/^(Next|Done)$/.test(b.textContent)).click()}
+  assert.deepEqual(kinds,TOUR.map(c=>c.picture))
+  // The whole card on a 320 x 568 phone, where it comes up from the foot, counted by hand: the sheet's rule (3) and padding (6),
+  // the count and the cross (44), the stage and the 6px under it (138), the title on one line (6+26.4+2: the longest is
+  // under the 288px there are), the sentence in its five lines (105+2), the buttons (8+44) and the padding under them (16).
+  const {gothicWidth}=await import('./parts.js');for(const c of TOUR)assert(gothicWidth(c.title,24,.015)<=320-32,c.title)
+  assert.equal(rule('.sc-tour .sc-sec-head'),'min-height:0;padding:6px 0 2px');assert(sheet.includes('\n@media(max-width:340px){.sc-tour-text{min-height:105px}}\n'));assert.match(rule('.sc-tour-text'),/^min-height:84px;margin:0 0 2px;/)
+  assert.equal(rule('.sc-tour .sc-actions'),'flex-wrap:nowrap;margin-top:8px');assert.equal(rule('.sc-dialog-sheet'),'padding:6px 16px 16px');assert.match(rule('.sc-tour-top'),/;min-height:44px$/)
+  const card=3+6+44+(132+6)+(6+24*1.1+2)+(105+2)+(8+44)+16;assert.equal(Math.round(card*10)/10,400.4);assert(card<=568-24,'inside the most a sheet may be high there (100dvh - 24px)')
+})

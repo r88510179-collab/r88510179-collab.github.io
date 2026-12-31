@@ -615,7 +615,11 @@ body[data-pool-state="loading"] #standFour:empty{display:block;min-height:284px}
 .sc-tour-stage{display:flex;align-items:center;height:132px;margin-bottom:6px;overflow:hidden;border-top:1px solid var(--pc-hair);border-bottom:1px solid var(--pc-hair)}
 .sc-tour-pic{display:flex;flex-direction:column;gap:9px;width:100%;min-width:0}
 .sc-tour-pic .sc-plate{height:20px;padding:0 5px;font-size:14px}
-.sc-tour-lane{display:block;padding-bottom:3px;border-bottom:2px solid var(--pc-track)}
+/* A lane is its plate (20px), 3px and its line: 25px. It lays the plate out as a box, not as a word in a line of text, which
+   would make the lane as tall as a line of the page's text (21.75px) and the four of them 134px in the 130 there are. The four
+   lanes stand 7px apart, so the drawing is 121px and has air over JC's plate and under the lowest line. */
+.sc-tour-lane{display:flex;padding-bottom:3px;border-bottom:2px solid var(--pc-track)}
+.sc-tour-pic.is-race{gap:7px}
 .sc-tour-row{display:flex;align-items:center;gap:10px;padding-bottom:8px;border-bottom:1px solid var(--pc-hair)}
 /* A plate here is as wide as THADDEUS (52px) or as its own name where that is wider, so no name of eight letters is cut. */
 .sc-tour-row .sc-plate{min-width:52px}
