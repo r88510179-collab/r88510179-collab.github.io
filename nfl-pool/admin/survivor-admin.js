@@ -216,8 +216,10 @@ $('publishBtn').onclick=async()=>{
     const digest=await sha256(publishFile);assertPublishContext();
     if(digest!==publishCandidate.digest){publishCandidate.verified=false;throw new Error('The selected file content changed since it was validated. Nothing was written. Select the file again and Read & validate it.')}
     const ts=new Date().toISOString(),revision=(existing?.revision||0)+1;
-    cfg.source={kind:'survivor-upload',filename:publishFile.name,sha256:digest};
-    const row={season:cfg.season,week:cfg.week,status:'locked',config:cfg,source_filename:publishFile.name,source_sha256:digest,revision,published_at:ts,locked_at:ts,updated_at:ts};
+    // The file's own name can hold a participant's name, and the row is public: only its kind and week are stored.
+    const filename=`survivor-${cfg.season}-${cfg.week}.pdf`;
+    cfg.source={kind:'survivor-upload',filename,sha256:digest};
+    const row={season:cfg.season,week:cfg.week,status:'locked',config:cfg,source_filename:filename,source_sha256:digest,revision,published_at:ts,locked_at:ts,updated_at:ts};
     assertPublishContext();attempt={season:cfg.season,week:cfg.week,revision,digest,ts,candidate:publishCandidate};lastAttempt=attempt;
     const write=existing?await neon.from('nfl_survivor_weeks').update(row).eq('season',cfg.season).eq('week',cfg.week).eq('revision',existing.revision).select('season,week,revision'):await neon.from('nfl_survivor_weeks').insert(row).select('season,week,revision');
     if(write.error)throw write.error;

@@ -1,6 +1,6 @@
 // Pool Alerts browser acceptance (Chromium, synthetic data, no network). The real Pool Center files are served at the
 // production origin through request interception, so the site-to-alert-service mapping, the service worker, IndexedDB
-// and the Home card run exactly as shipped. Neon (anonymous token, Data API), the score feed and the alert service are
+// and the Alerts screen run exactly as shipped. Neon (anonymous token, Data API), the score feed and the alert service are
 // answered in memory. SIMULATED, stated plainly: headless Chromium has no push service, so PushManager.subscribe is
 // replaced by a stub subscription; pushes reach the REAL service worker through the DevTools protocol
 // (ServiceWorker.deliverPushMessage). Physical Android/iPhone acceptance is a separate, manual checklist.
@@ -101,7 +101,8 @@ async function until(page, check, arg, timeout = 15000) {
 }
 const step = async (name, fn) => { await fn(); results.push(name); console.log(`ok - ${name}`); };
 const card = page => page.locator('section[aria-label="Pool Alerts"]');
-async function open(context, path = '/nfl-pool/?view=home') {
+// Pool Alerts is a screen of its own under More. The links already sent out open Home and go on to it by themselves.
+async function open(context, path = '/nfl-pool/?view=alerts') {
   const page = await context.newPage();
   page.on('pageerror', error => { throw error; });
   await page.goto(ORIGIN + path);
@@ -120,16 +121,16 @@ async function shot(page, name) {
 const browser = await chromium.launch({channel: process.env.POOL_ALERTS_BROWSER_CHANNEL || 'chromium',
   args: ['--host-resolver-rules=MAP * ~NOTFOUND']});
 try {
-  await step('latest official release: Eastern time, revision, unread marker, direct link and history baseline', async () => {
+  await step('latest official release: Eastern time, unread marker, direct link and history baseline', async () => {
     const {context} = await newContext(browser);
     const page = await open(context);
     await assert.doesNotReject(page.waitForFunction(() => document.querySelector('[data-pa-device] .pa-status')?.textContent.includes('No account needed')));
     assert.equal(await page.locator('#poolAlertsTitle').textContent(), 'New · Week 12 official picks published');
-    assert.equal(await page.locator('#poolAlertsNote').textContent(), '2026 season · Revision 1 · Published Nov 25, 2026, 9:00 AM EST');
+    assert.equal(await page.locator('#poolAlertsNote').textContent(), '2026 season · Published Nov 25, 2026, 9:00 AM EST');
     assert.equal(await page.locator('#poolAlertsLink').getAttribute('href'), './?view=picks&season=2026&week=12');
     const history = page.locator('[data-pa-history] li');
     assert.equal(await history.count(), 2);
-    assert.match(await history.nth(0).textContent(), /Week 12 · revision 1New/);
+    assert.match(await history.nth(0).textContent(), /Week 12New/);
     assert.doesNotMatch(await history.nth(1).textContent(), /New|Updated/, 'a week published before this browser first opened Pool Center is not new');
     for (const width of [375, 390, 430]) {
       await page.setViewportSize({width, height: 900});
@@ -141,7 +142,7 @@ try {
       await page.locator('[data-pa-help] summary').evaluate(e => e.parentElement.open = false);
       await shot(page, `release-and-off-${width}`);
     }
-    // Viewing the week's picks marks it read; Home then shows no "New".
+    // Viewing the week's picks marks it read; Alerts then shows no "New".
     await page.goto(`${ORIGIN}/nfl-pool/?view=picks&season=2026&week=12`);
     await page.waitForFunction(() => document.getElementById('poolAlertsTitle')?.textContent === 'Week 12 official picks published');
     assert.equal(await page.evaluate(() => localStorage.getItem('poolcenter.alerts.seen.v1')), '2026:12:1');
@@ -152,14 +153,14 @@ try {
     const {context} = await newContext(browser);
     const page = await open(context);
     await page.evaluate(() => { navigator.share = async data => { window.__shared.push(data); }; });
-    await page.getByRole('button', {name: 'Share announcement'}).click();
+    await page.getByRole('button', {name: 'Tell the group'}).click();
     const shared = await page.evaluate(() => window.__shared);
-    assert.deepEqual(shared, [{title: 'Week 12 official picks', text: 'Week 12 official picks are published in Pool Center (2026 season, revision 1, Nov 25, 2026, 9:00 AM EST).',
+    assert.deepEqual(shared, [{title: 'Week 12 official picks', text: 'Week 12 official picks are published in Pool Center (2026 season, Nov 25, 2026, 9:00 AM EST).',
       url: `${ORIGIN}/nfl-pool/?view=picks&season=2026&week=12`}]);
     await context.grantPermissions(['notifications', 'clipboard-read', 'clipboard-write'], {origin: ORIGIN});
     await page.evaluate(() => { delete navigator.share; Navigator.prototype.share = undefined; });
-    await page.getByRole('button', {name: 'Share announcement'}).click();
-    await page.waitForFunction(() => document.querySelector('[data-pa-release] + .pa-status')?.textContent.includes('copied'));
+    await page.getByRole('button', {name: 'Tell the group'}).click();
+    await page.waitForFunction(() => document.querySelector('[data-pa-release] + .pa-status')?.textContent.startsWith('Copied'));
     assert.match(await page.evaluate(() => navigator.clipboard.readText()), /^Week 12 official picks are published in Pool Center .* https:\/\/r88510179-collab\.github\.io\/nfl-pool\/\?view=picks&season=2026&week=12$/);
     await context.close();
   });
@@ -241,7 +242,7 @@ try {
     await cdp.send('ServiceWorker.deliverPushMessage', {origin: ORIGIN, registrationId, data: 'not json'});
     await until(page, async () => (await (await navigator.serviceWorker.ready).getNotifications()).some(n => n.title === 'Pool Center update'));
     await page.reload();
-    await page.waitForFunction(() => document.querySelector('[data-pa-device-log] li')?.textContent.includes('Week 12 · revision 1Unread'));
+    await page.waitForFunction(() => document.querySelector('[data-pa-device-log] li')?.textContent.includes('Week 12Unread'));
     await page.locator('[data-pa-device-log] summary').click();
     await shot(page, 'device-log-390');
     await page.goto(`${ORIGIN}/nfl-pool/?view=picks&season=2026&week=12`);

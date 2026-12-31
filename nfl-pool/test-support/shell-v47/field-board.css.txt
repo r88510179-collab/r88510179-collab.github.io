@@ -1,0 +1,297 @@
+/* The full-field board's own two tokens: gold for first place and the ring around a followed entry, both on the board's
+   surface. Every other colour is the design system's (--pc-*), which pool-center.css sets and no other sheet may:
+   app-shell.test.mjs fails if a --pc-* token is declared here. */
+:root{--ff-gold:#775000;--ff-focus:#1656a0}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--ff-gold:#ffd371;--ff-focus:#96caff}}
+:root[data-theme="dark"]{--ff-gold:#ffd371;--ff-focus:#96caff}
+#overallLead,#overallField{box-sizing:border-box;background:var(--pc-surface,Canvas);color:var(--pc-ink,CanvasText);font:500 15px/1.4 var(--pc-text,system-ui);font-variant-numeric:tabular-nums;overflow-wrap:anywhere;padding:10px 14px;min-width:0}
+#overallLead{position:sticky;top:0;z-index:12;border-bottom:1px solid currentColor;font-size:13px;max-height:36dvh;overflow:auto;padding-block:6px}
+#overallLead[hidden],#overallField[hidden],#overallField [hidden],body[data-view="survivor"] #overallLead{display:none}
+/* The strip is one line in every state of the week: who is first, or that nobody is yet, with the week's state in a word.
+   It is as tall before the first score as after, and while the week loads its room is kept, so nothing under it ever moves. */
+body[data-pool-state="loading"]:not([data-view="survivor"]) #overallLead[hidden]{display:block!important;min-height:57px;visibility:hidden}
+#overallLead button{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:44px;padding:0;border:0;border-radius:0;background:none;color:inherit;font:800 15px/1.25 var(--pc-text,system-ui);letter-spacing:normal;text-transform:none;text-align:left;white-space:normal;cursor:pointer}
+#overallLead button.first>:is(span:first-child,.ff-was),#overallField button.first{color:var(--ff-gold);font-weight:800}
+/* While first place is about to pass in the race, the strip too shows its last holder and reads the new one (field-board.js). */
+#overallLead button.is-held>span:first-child{position:absolute;width:1px;height:1px;clip-path:inset(50%)}
+#overallLead div{font-weight:700}
+#overallLead div:empty{display:none}
+/* The week's state, always as a word: outlined, and filled only while a projection is live. */
+.ff-state,.rt-state{flex:none;padding:5px 8px;border:1px solid currentColor;color:var(--pc-ink-2,CanvasText);font:700 11px/1 var(--pc-text,system-ui);letter-spacing:.08em;text-transform:uppercase;white-space:nowrap}
+.ff-state:empty,.rt-state:empty{display:none}
+[data-state="live"]>button .ff-state,[data-state="live"] .rt-state{border-color:var(--pc-accent,currentColor);background:var(--pc-accent,transparent);color:var(--pc-on-accent,CanvasText)}
+[data-state="final"]>button .ff-state,[data-state="final"] .rt-state,[data-state="recorded"]>button .ff-state,[data-state="recorded"] .rt-state{color:var(--pc-ink,CanvasText)}
+
+/* ---- The race (field-track.js). Every part has its height before there is anything to show, so the picture arrives in place.
+   Columns are equal shares of the width; a lane's plate and a pile of dots stand on the same share. */
+.rt{margin:0;min-width:0}
+.rt-head{display:flex;align-items:center;gap:10px;min-height:32px}
+.rt-head :is(h2,h3){margin:0;font:400 28px/1 var(--pc-display,inherit);letter-spacing:.015em;text-transform:uppercase}
+.rt-size{margin-left:auto;color:var(--pc-ink-3,GrayText);font-size:12px}
+/* The head is one line at every width, in every state of the week. The title is never broken or narrowed; the state beside it
+   is one or two words (field-track.js), never the reason for a hold, which is a sentence and stands under the picture. On the
+   narrowest phones (under 375px) its parts stand closer and Home's control has less padding, so that with the widest state
+   that can be live there ("Delayed", "On hold") everything is on one line at 320px. With the two widest of all ("Not
+   started", "Provisional") the count of entries, or on Home the words of the control, take two lines inside the same height:
+   nothing is cut, nothing is taller and the page is never wider than the screen. */
+.rt-head :is(h2,h3){flex:none;white-space:nowrap}
+.rt-size{line-height:1.25;text-align:right}
+.rt-mini .rt-open{line-height:1.25}
+@media(max-width:374px){.rt-head{gap:6px}.rt-mini .rt-open{padding:0 10px}}
+/* The score line, over the picture: the game a score check changed (field-track.js), or when the scores were last checked; the
+   control that pauses the motion; and along its foot the line that fills until the next check. It is 44px in every state of
+   the week, so nothing under it ever moves. One game is its score over a few words; two are two lines. */
+.rt-news{position:relative;display:flex;align-items:center;gap:8px;height:44px;border-bottom:1px solid var(--pc-hair,GrayText)}
+.rt-told{flex:1 1 0;min-width:0;margin:0;color:var(--pc-ink-2,CanvasText);font-size:12.5px;line-height:1.3}
+.rt-check,.rt-play,.rt-play>span{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+/* When the scores were last checked is never cut. Where one line is too narrow for it (beside the control on a 320px phone)
+   it takes two, with "No change." whole on the second (field-track.js); two lines of it are 33px, inside the same 44px. */
+.rt-check{white-space:normal}
+.rt-line{color:var(--pc-ink-2,CanvasText);font:400 22px/22px var(--pc-display,inherit);letter-spacing:.03em;text-transform:uppercase}
+.rt-line>*{margin-right:.3em;font:inherit;text-decoration:none}
+.rt-line>:is(i,s){color:var(--pc-ink-3,GrayText)}
+.rt-line>:is(.is-up,em){color:var(--pc-ink,CanvasText)}
+/* The number a side had, an arrow, the number it has now. */
+.rt-line>s::after{content:"";display:inline-block;margin-left:.3em;border:solid transparent;border-width:.2em 0 .2em .26em;border-left-color:currentColor;vertical-align:.12em}
+.rt-cap{margin-top:2px;font:700 11px/1.2 var(--pc-text,system-ui);letter-spacing:.06em;text-transform:uppercase}
+.rt-pause{flex:none;display:flex;align-items:center;justify-content:flex-end;gap:6px;min-width:44px;min-height:44px;margin:0;padding:0 0 0 8px;border:0;border-radius:0;background:none;color:var(--pc-ink-2,CanvasText);font:700 11px/1 var(--pc-text,system-ui);letter-spacing:.08em;text-transform:uppercase;cursor:pointer}
+.rt-pause::before{content:"";box-sizing:border-box;width:9px;height:11px;border-inline:3px solid currentColor}
+.rt[data-flow="held"] .rt-pause::before{width:0;height:0;border:solid transparent;border-width:6px 0 6px 10px;border-left-color:currentColor}
+.rt[data-tour="held"] .rt-pause::before{width:0;height:0;border:solid transparent;border-width:6px 0 6px 10px;border-left-color:currentColor}
+.rt-meter{position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--pc-accent,currentColor);transform:scaleX(0);transform-origin:0 50%;pointer-events:none}
+.rt-plot{position:relative;margin-top:2px}
+/* First place: who holds it, and the one gold plate that marks the finish. */
+.rt-first{display:flex;justify-content:flex-end;align-items:center;gap:8px;height:26px;margin:0;color:var(--pc-ink-3,GrayText);font-size:13px;font-weight:800;white-space:nowrap}
+.rt-first b{display:none;padding:3px 6px 4px;background:var(--ff-gold);color:var(--pc-surface,Canvas);font:400 18px/1 var(--pc-display,inherit);letter-spacing:.04em;text-transform:uppercase}
+.rt-first.is-led{color:var(--ff-gold)}
+.rt-first.is-led b{display:block}
+/* While first place is about to pass, its last holder is what is seen and the new one is already what is read. */
+.rt-first.is-held>span:not(.rt-was){position:absolute;width:1px;height:1px;clip-path:inset(50%)}
+.rt-finish{position:absolute;top:26px;bottom:18px;border-left:2px solid var(--ff-gold);pointer-events:none}
+.rt-finish::before{content:"";position:absolute;inset:0;background:var(--pc-sunken,transparent);opacity:.55}
+/* Nothing in a lane reaches past the track: a place that is longer than its side of the plate is cut there, never the page widened. */
+.rt-lanes{overflow:hidden}
+.rt-lanes,.rt-crowd{position:relative;background:linear-gradient(to right,var(--pc-hair,GrayText) 1px,transparent 1px) 0 0/calc(100%/var(--rt-n,6)) 100%}
+.rt-lane{position:relative;display:block;box-sizing:border-box;width:100%;height:44px;margin:0;padding:0;border:0;border-top:1px solid var(--pc-hair,GrayText);border-radius:0;background:none;color:inherit;font:inherit;letter-spacing:normal;text-transform:none;cursor:pointer}
+.rt-spot{position:absolute;top:0;bottom:0;width:0;font-size:20px}
+/* The plate is an entry's name, centred on its column; where it stands in words sits beside it, on the side with room.
+   A name of up to eight letters is shown whole, whatever the letters: 108px is more than eight of the widest (W) at this size
+   with the padding, and so is 96px on Home. That is also an ordinary name of eleven letters. A longer name ends in an ellipsis. field-track.js counts each plate's width from its
+   letters (plateWidth, which holds the same sizes) and holds the plate on the track by half of that, so its edge never cuts
+   one. It says both in the size of the plate's letters, which .rt-spot has too. */
+.rt-tag{position:absolute;top:50%;left:0;transform:translate(-50%,-50%);white-space:nowrap}
+.rt-tag>b{display:block;max-width:108px;overflow:hidden;text-overflow:ellipsis;padding:3px 7px 4px;background:var(--pc-ink,CanvasText);color:var(--pc-surface,Canvas);font:400 20px/1 var(--pc-display,inherit);letter-spacing:.04em;text-transform:uppercase}
+.rt-tag>span{position:absolute;top:50%;left:calc(100% + 7px);transform:translateY(-50%);color:var(--pc-ink-2,CanvasText);font-size:13px}
+.is-flip .rt-tag>span{left:auto;right:calc(100% + 7px)}
+/* Up or down since the last scores, in places: under the place, on its side of the plate, so no place is ever cut for it. */
+.rt-tag em{position:absolute;top:100%;left:0;color:var(--pc-ink,CanvasText);font:700 11px/12px var(--pc-text,system-ui)}
+.is-flip .rt-tag em{left:auto;right:0}
+.rt-tag em:empty{display:none}
+.is-first .rt-tag>b{background:var(--ff-gold)}
+.is-first .rt-tag>span{color:var(--ff-gold);font-weight:700}
+.is-none .rt-tag>b{background:none;color:var(--pc-ink-2,CanvasText);box-shadow:inset 0 0 0 1px var(--pc-ink-2,CanvasText)}
+/* The crowd: the dots on a canvas, and over each pile a button as wide as its column that says who is in it. */
+.rt-crowd{box-sizing:border-box;height:101px;border-top:1px solid var(--pc-hair,GrayText)}
+.rt-crowd canvas{display:block;width:100%;height:78px;border-bottom:1px solid var(--pc-ink-2,CanvasText);box-sizing:content-box}
+.rt-cols{position:absolute;inset:0}
+.rt-cols:empty::after{content:"Start";position:absolute;left:4px;bottom:0;color:var(--pc-ink-2,CanvasText);font:700 12px/21px var(--pc-text,system-ui)}
+.rt-col{position:absolute;top:0;bottom:0;display:flex;align-items:flex-end;justify-content:center;min-width:44px;margin:0;padding:0;border:0;border-radius:0;background:none;color:var(--pc-ink-2,CanvasText);font:700 12px/21px var(--pc-text,system-ui);letter-spacing:normal;cursor:pointer}
+.rt-col:last-child{color:var(--ff-gold)}
+.rt-axis{height:18px;margin:0;color:var(--pc-ink-3,GrayText);font-size:12px;line-height:18px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rt-lane[aria-pressed=true],.rt-col[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--ff-focus)}
+/* What was pressed, or who is first and where the best tracked entry stands; then what kind of picture this is, in words. */
+.rt-say{min-height:42px;margin:10px 0 0;font-size:15px;font-weight:600;line-height:1.4;position:relative}
+/* On a narrow phone the sentence is as often three lines as two. It keeps three, so a score that changes it moves nothing under it. */
+@media(max-width:400px){.rt-say{min-height:63px}}
+.rt-note{margin:6px 0 0;color:var(--pc-ink-3,GrayText);font-size:12.5px;line-height:1.4}
+/* A plate glides to its new column when the scores move it (field-track.js says when: data-glide), and only where motion is
+   welcome. The dots follow on the canvas, under the same conditions. */
+@media(prefers-reduced-motion:no-preference){.rt[data-glide="on"] .rt-spot{transition:left .6s cubic-bezier(.2,.7,.2,1)}}
+/* ---- What moves, and when (field-track.js sets each mark; nothing here runs on its own account).
+   While a game is being played the lanes are marked like a track and the marks run back under the plates, which keep their
+   places: every lane at one speed, so nothing is said that the scores do not say. A lane with no picks is not marked. Paused,
+   the marks stand still (data-flow="held"); in any other state of the week there are none. Only a transform moves, on five thin
+   strips, and only where motion is welcome and the screen can keep up. On Home the track runs on for four seconds at each
+   score check and then rests, so nothing there moves for longer than that and no control is needed to stop it. */
+.rt:is([data-flow="on"],[data-flow="held"]) .rt-lane:not(.is-none)::before{content:"";position:absolute;top:-1px;left:0;width:calc(100% + 28px);height:2px;background:repeating-linear-gradient(to right,var(--pc-ink-3,GrayText) 0 12px,transparent 12px 28px);pointer-events:none}
+@media(prefers-reduced-motion:no-preference){.rt[data-flow="on"] .rt-lane::before{animation:rt-flow 2s linear infinite;will-change:transform}}
+@media(prefers-reduced-motion:no-preference){.rt-mini[data-flow="on"] .rt-lane::before{animation:rt-roll-a 4s cubic-bezier(.45,0,.2,1) 1}}
+@media(prefers-reduced-motion:no-preference){.rt-mini[data-flow="on"][data-beat="1"] .rt-lane::before{animation-name:rt-roll-b}}
+/* The line that fills until the next score check is due, 10 seconds after the last one: each check starts it again (data-beat
+   names the same fill twice over, so a new check is a new animation) from however long ago that check was (--rt-age). */
+@media(prefers-reduced-motion:no-preference){.rt[data-flow="on"] .rt-meter{animation:rt-fill-a 10s linear calc(var(--rt-age,0ms)*-1) 1 both}}
+@media(prefers-reduced-motion:no-preference){.rt[data-flow="on"][data-beat="1"] .rt-meter{animation-name:rt-fill-b}}
+@media(update:slow){.rt[data-flow] .rt-lane::before,.rt[data-flow] .rt-meter{animation:none}}
+/* A play, told in order (data-step): the game comes in and its new number after it; the plates take 1.2s to their places; the
+   gold is set down once where first place now is; one stroke beside the sentence says it has been brought up to date. Each
+   happens once. The strip over the page stays one line and is underlined in gold once when first place passes. */
+@media(prefers-reduced-motion:no-preference){.rt[data-step="game"] .rt-play{animation:rt-in .4s cubic-bezier(.2,.7,.2,1) both}}
+@media(prefers-reduced-motion:no-preference){.rt[data-step="game"] .rt-line>em{animation:rt-in .4s cubic-bezier(.2,.7,.2,1) .35s both}}
+@media(prefers-reduced-motion:no-preference){.rt[data-step="move"] .rt-spot{transition-duration:1.2s}}
+@media(prefers-reduced-motion:no-preference){.rt[data-step="pass"] .rt-first>span{animation:rt-in .5s cubic-bezier(.2,.7,.2,1) both}}
+@media(prefers-reduced-motion:no-preference){.rt[data-step="pass"] :is(.rt-first>b,.is-first .rt-tag>b){animation:rt-set .6s cubic-bezier(.2,.7,.2,1) both}}
+@media(prefers-reduced-motion:no-preference){.rt[data-step="say"] .rt-say::before{content:"";position:absolute;left:-8px;top:.2em;width:3px;height:1em;background:var(--pc-ink,CanvasText);transform-origin:50% 0;animation:rt-stroke .6s ease-out both}}
+@media(prefers-reduced-motion:no-preference){#overallLead[data-pass="on"]::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--ff-gold);transform-origin:0 50%;pointer-events:none;animation:rt-under 1.4s ease-out both}}
+@keyframes rt-flow{to{transform:translateX(-28px)}}
+@keyframes rt-roll-a{to{transform:translateX(-56px)}}
+@keyframes rt-roll-b{to{transform:translateX(-56px)}}
+@keyframes rt-fill-a{from{transform:scaleX(0)}to{transform:none}}
+@keyframes rt-fill-b{from{transform:scaleX(0)}to{transform:none}}
+@keyframes rt-in{from{opacity:0;transform:translateY(5px)}}
+@keyframes rt-set{from{transform:scale(1.2)}}
+@keyframes rt-stroke{from{transform:scaleY(0)}}
+@keyframes rt-under{from{transform:scaleX(0)}55%{transform:none;opacity:1}to{opacity:0}}
+/* ---- The tour (field-track.js sets each mark: data-tour for the part of a stop, and the camera's place as --rt-x, --rt-y and
+   --rt-s). Left to itself the race shows itself round. 'pick': the whole race, and a frame set on what comes next. 'go': the
+   scene, which is everything drawn, is moved and enlarged as one until that thing fills the room over the words, and the words
+   come up: a name, one large fact, a short line. 'hold': it stands. 'back': the whole race again. The scene is cut to the
+   picture's own box, the words stand inside that box, and only a transform and an opacity ever change: no height moves, here
+   or under it. At a stop the scene is simply drawn at its size, with no animation left on it, so its letters are sharp. While
+   the camera is away the scene takes no press; a touch brings the whole race back first (field-track.js).
+   Where motion is not welcome none of this is ever seen: every rule that shows or moves it is inside the wish for motion. */
+.rt[data-tour] .rt-plot{overflow:clip}
+.rt-view{position:relative;transform-origin:0 0}
+.rt:is([data-tour="go"],[data-tour="hold"],[data-tour="back"],[data-tour="home"]) .rt-view{pointer-events:none}
+@media(prefers-reduced-motion:no-preference){.rt[data-tour] .rt-view{transition:transform var(--rt-t,.4s) cubic-bezier(.45,0,.2,1)}}
+@media(prefers-reduced-motion:no-preference){.rt:is([data-tour="go"],[data-tour="hold"]) .rt-view{transform:translate(var(--rt-x,0px),var(--rt-y,0px)) scale(var(--rt-s,1))}}
+.rt-clock{position:absolute;width:0;height:0;opacity:0;pointer-events:none}
+/* The frame on what the camera picks next: set down once on the whole race, and gone as the camera leaves. */
+.rt-pick{position:absolute;box-sizing:border-box;border:2px solid var(--pc-ink,CanvasText);opacity:0;pointer-events:none}
+@media(prefers-reduced-motion:no-preference){.rt[data-tour="pick"] .rt-pick{animation:rt-lock .5s cubic-bezier(.2,.7,.2,1) .15s both}}
+@media(prefers-reduced-motion:no-preference){.rt[data-tour="go"] .rt-pick{animation:rt-out .4s ease-in both}}
+/* The words of a stop, over the foot of the picture, as tall as field-track.js says (--rt-cap): 160px at least where the
+   camera goes close, more where a plate needs less room than that leaves, and the box of the dots (119px) where the camera
+   stays on the whole race, so that every lane is in sight over them; there they are set smaller. Along its top a line is the
+   whole track, first place at its gold end, and the dark part of it is what is in sight; along its foot a line fills while the
+   stop is held. Gold is for first place alone: the fact of a stop that is first place. */
+.rt-stop{position:absolute;left:0;right:0;bottom:0;display:flex;flex-direction:column;justify-content:center;box-sizing:border-box;height:var(--rt-cap,160px);padding:14px 0 4px;border-top:2px solid var(--pc-ink,CanvasText);background:var(--pc-surface,Canvas);opacity:0;pointer-events:none}
+.rt-stop>b{display:block;color:var(--pc-ink-2,CanvasText);font:400 26px/28px var(--pc-display,inherit);letter-spacing:.03em;text-transform:uppercase;white-space:nowrap}
+.rt-stop>strong{display:block;font:400 56px/56px var(--pc-display,inherit);letter-spacing:.02em;text-transform:uppercase;white-space:nowrap}
+.rt-stop>span{display:block;margin-top:4px;font-size:17px;font-weight:600;line-height:23px}
+.rt-stop.is-first>strong{color:var(--ff-gold)}
+.rt-stop[data-kind="wide"]{padding:11px 0 4px}
+.rt-stop[data-kind="wide"]>b{font:700 13px/16px var(--pc-text,system-ui);letter-spacing:.06em}
+.rt-stop[data-kind="wide"]>strong{font-size:42px;line-height:42px}
+.rt-stop[data-kind="wide"]>span{margin-top:2px;font-size:15px;line-height:20px}
+@media(max-width:400px){.rt-stop>strong{font-size:46px;line-height:46px}.rt-stop>span{font-size:15px;line-height:20px}}
+.rt-where{position:absolute;left:0;right:0;top:5px;height:4px;background:var(--pc-hair,GrayText)}
+.rt-where::after{content:"";position:absolute;right:0;top:-2px;width:3px;height:8px;background:var(--ff-gold)}
+.rt-where>span{position:absolute;top:0;bottom:0;background:var(--pc-ink-2,CanvasText)}
+/* Where the foot of the picture is out of sight (under the page's menu on a short phone), the words stand that much higher
+   (--rt-lift, which field-track.js reads from the page once before each stop), at the foot of what is in sight, and the camera
+   has the room over them. Where that room would be less than the box of the dots, the words of a stop the camera goes close
+   for are set as small as where it stays on the whole race ("snug": 138px with three lines of the short line), which
+   leaves the camera the rest. Only where they stand changes, by a position inside the picture's own box: no height does. */
+.rt-plot>.rt-stop{bottom:var(--rt-lift,0px)}
+.rt-stop[data-kind="snug"]{padding:11px 0 4px}
+.rt-stop[data-kind="snug"]>b{font:700 13px/16px var(--pc-text,system-ui);letter-spacing:.06em}
+.rt-stop[data-kind="snug"]>strong{font-size:42px;line-height:42px}
+.rt-stop[data-kind="snug"]>span{margin-top:2px;font-size:15px;line-height:20px}
+.rt-stop::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--pc-ink-2,CanvasText);transform:scaleX(0);transform-origin:0 50%}
+@media(prefers-reduced-motion:no-preference){.rt:is([data-tour="go"],[data-tour="hold"]) .rt-stop{opacity:1;pointer-events:auto;animation:rt-in .45s cubic-bezier(.2,.7,.2,1) .4s both}}
+@media(prefers-reduced-motion:no-preference){.rt[data-tour="hold"] .rt-stop::after{animation:rt-fill-a var(--rt-t,2.4s) linear both}}
+@media(prefers-reduced-motion:no-preference){.rt[data-tour="back"] .rt-stop{animation:rt-out .3s ease-in both}}
+/* A game is no place on the track. It is shown on the plates it matters to: beside each, in place of its place, the team
+   that entry has and, while the game is being played, under it where a win of that team would leave it. */
+@media(prefers-reduced-motion:no-preference){.rt[data-tags="on"] .rt-tag>span>*{opacity:0}}
+@media(prefers-reduced-motion:no-preference){.rt[data-tags="on"] .rt-tag>span::after{content:attr(data-need);position:absolute;top:50%;left:0;transform:translateY(-50%);color:var(--pc-ink,CanvasText);font-weight:700;line-height:15px;white-space:pre}}
+@media(prefers-reduced-motion:no-preference){.rt[data-tags="on"] .is-flip .rt-tag>span::after{left:auto;right:0;text-align:right}}
+@keyframes rt-lock{from{opacity:0;transform:scale(1.25)}to{opacity:1}}
+@keyframes rt-out{from{opacity:1}to{opacity:0}}
+/* On Home the same picture is smaller and all of a piece: no pile to press, one way through to the full one. */
+.rt-mini .rt-head{min-height:44px}
+.rt-mini .rt-head :is(h2,h3){font-size:24px}
+.rt-mini .rt-first,.rt-mini .rt-note,.rt-mini .rt-cols{display:none}
+.rt-mini .rt-plot{margin-top:0}
+.rt-mini .rt-finish{top:0}
+.rt-mini .rt-lane{height:26px;cursor:inherit}
+.rt-mini .rt-spot{font-size:18px}
+.rt-mini .rt-tag>b{max-width:96px;padding:2px 5px 3px;font-size:18px}
+.rt-mini .rt-tag>span{font-size:12px}
+.rt-mini .rt-tag em,.rt-mini .is-flip .rt-tag em{position:static;margin-left:3px;font-size:12px}
+.rt-mini .rt-lane::before{opacity:.55}
+.rt-mini .rt-crowd{height:42px}
+.rt-mini .rt-crowd canvas{height:40px}
+.rt-mini .rt-say{min-height:59px;margin-top:8px;font-size:14px}
+.rt-mini{cursor:pointer}
+/* Home tours too, in the room it has: the same camera over a smaller picture, with smaller words. It moves by itself for
+   longer than five seconds, so the control that stops all motion is on Home as well, under the picture beside the sentence. */
+.rt-mini .rt-stop{padding:11px 0 2px;background:var(--pc-bg,Canvas)}
+.rt-mini .rt-stop>b{font:700 11px/14px var(--pc-text,system-ui);letter-spacing:.06em}
+.rt-mini .rt-stop>strong{font-size:34px;line-height:34px}
+.rt-mini .rt-stop>span{margin-top:2px;font-size:13px;line-height:17px}
+.rt-mini .rt-stop[data-kind="wide"]>strong{font-size:44px;line-height:46px}
+.rt-mini .rt-stop[data-kind="wide"]>span{font-size:15px;line-height:20px}
+.rt-mini.rt-tours{position:relative}
+.rt-mini.rt-tours .rt-say{padding-right:76px}
+.rt-mini .rt-pause{position:absolute;right:0;bottom:0}
+.rt-open,.rt-more{min-height:44px;padding:0 14px;border:1px solid var(--pc-ink,CanvasText);border-radius:2px;background:none;color:inherit;font:700 12px/1 var(--pc-text,system-ui);letter-spacing:.08em;text-transform:uppercase;cursor:pointer}
+.rt-open{margin-left:auto}
+.rt-more{width:100%;margin-top:12px}
+
+/* ---- The games that can still change it: two teams, who of the tracked entries needs which, and what each result leaves them. */
+.rt-games{margin:14px 0 6px;padding-top:10px;border-top:2px solid var(--pc-ink,CanvasText)}
+.rt-games h2{margin:0 0 4px;font:400 24px/1.05 var(--pc-display,inherit);letter-spacing:.015em;text-transform:uppercase}
+.rt-games-note,.rt-game-note{margin:0;color:var(--pc-ink-3,GrayText);font-size:13px;line-height:1.4}
+.rt-game{margin-top:10px;padding-top:8px;border-top:1px solid var(--pc-hair,GrayText)}
+.rt-game-head{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto auto;align-items:center;gap:10px}
+.rt-game-head>b,.rt-score{font:400 30px/1 var(--pc-display,inherit);letter-spacing:.02em}
+.rt-score:empty{display:block}
+.rt-when{display:flex;flex-direction:column;align-items:center;gap:3px;color:var(--pc-ink-2,CanvasText);font:700 11px/1 var(--pc-text,system-ui);letter-spacing:.06em;text-transform:uppercase;text-align:center}
+.rt-when b{padding:4px 8px;border:1px solid currentColor}
+.rt-when i{font-style:normal;color:var(--pc-ink-3,GrayText)}
+.rt-when i:empty{display:none}
+.rt-game.is-live .rt-when b{border-color:var(--pc-accent,currentColor);background:var(--pc-accent,transparent);color:var(--pc-on-accent,CanvasText)}
+.rt-game.is-live .rt-when i{color:var(--pc-accent-ink,CanvasText)}
+.rt-need{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-top:6px}
+.rt-need p{display:flex;flex-direction:column;margin:0}
+.rt-need p+p{text-align:right}
+.rt-need span,.rt-if-head{color:var(--pc-ink-3,GrayText);font:700 11px/1.4 var(--pc-text,system-ui);letter-spacing:.06em;text-transform:uppercase}
+.rt-need b{font-weight:800}
+/* What each result leaves them: the entries in the middle, under each team what its win would mean. The side an entry needs
+   is the heavier one, and the line above says who needs which team in words.
+   There is one row for each tracked entry, always (field-track.js), and a row is one line whatever it says: the two sides are
+   as wide as each other and never narrower than their words ("level on wins" is the longest, 84px), and the name between
+   them has the rest; one too long for that ends in an ellipsis. So a card is as tall at every score of its game, and
+   nothing under it moves when the lead changes. */
+.rt-if{margin-top:8px;border-top:1px solid var(--pc-hair,GrayText)}
+.rt-if p{position:relative;display:grid;grid-template-columns:minmax(max-content,1fr) minmax(0,auto) minmax(max-content,1fr);gap:8px;align-items:baseline;margin:0;padding:5px 0;border-bottom:1px solid var(--pc-hair,GrayText);font-size:13.5px}
+.rt-if p>b{font-weight:700;text-align:center}
+.rt-if p>:is(span,b):not(.pc-sr){white-space:nowrap}
+.rt-if p>b{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.rt-if p>span:nth-child(3){text-align:right}
+.rt-on-away>span:first-child,.rt-on-home>span:nth-child(3){font-weight:800}
+.rt-game-note{margin-top:6px;font-size:12.5px}
+
+/* ---- Every entry. */
+/* What is brought into sight here stops clear of the strip: field-board.js gives the page room for it as tall as it is. */
+#overallField>h2{font:400 24px/1.05 var(--pc-display,inherit);letter-spacing:.015em;text-transform:uppercase;margin:6px 0 8px}
+/* The filter is never narrower than its longest choice; the search has the rest. */
+#overallField .ff-tools{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(max-content,1fr);gap:8px}
+#overallField :is(input,select){width:100%;min-width:0;min-height:44px;padding:6px;font-size:16px;background-color:inherit;color:inherit;border:1px solid;border-radius:3px}
+#overallField input::placeholder{color:var(--pc-ink-3,GrayText);opacity:1}
+#overallField .ff-count{font-size:13px}
+#overallField .ff-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 8px;width:100%;min-height:44px;padding:9px 3px;border:0;border-top:1px solid var(--pc-hair,GrayText);border-radius:0;background:none;color:inherit;font:inherit;letter-spacing:normal;text-transform:none;text-align:left;white-space:normal;cursor:pointer}
+/* No row is a scroll anchor. When the lead changes nearly every row moves, and a browser that anchors on one follows it down
+   the page. With the rows left out the list itself is the anchor: its top stays put when the rows change places, and still
+   moves, and is followed, when the race, the games or the count line above it grows. field-board.js holds a focused row in sight. */
+#overallField .ff-row{overflow-anchor:none}
+/* A row's record and distance ("11–2 · 2 behind") stay on one line, so a record is never broken at its dash. */
+#overallField .ff-row>span{white-space:nowrap}
+#overallField small{grid-column:1/-1;color:var(--pc-ink-2,CanvasText);font-size:13px}
+#overallField .ff-row[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--ff-focus);padding-inline:8px}
+#overallField :focus-visible,#overallLead :focus-visible{outline:3px solid var(--ff-focus);outline-offset:1px}
+/* A lane fills the track from edge to edge and the track cuts what leaves it, so a lane's focus ring, and a pile's, is drawn
+   inside it, where it is always whole. Marked important because the design system's own ring is. */
+#overallField :is(.rt-lane,.rt-col):focus-visible{outline-offset:-2px!important}
+
+/* ---- While the week loads the pane is drawn as it will arrive: its surface, the race's title, its four lanes and the box of
+   the dots, each where it will be and as tall as it will be, and under them a quiet screen where the games will go. Whatever
+   follows is below the screen before the week arrives and after, so nothing in sight moves. What cannot be used yet keeps its
+   room and is out of reach, and the sections after the field appear with their figures, not ahead of them. */
+body[data-pool-state="loading"] #overallField[hidden]{display:block!important;min-height:100vh}
+body[data-pool-state="loading"] #overallField[hidden]~*,body[data-pool-state="loading"] #overallField[hidden] .rt-games~*{visibility:hidden}
+body[data-pool-state="loading"] #overallField[hidden] .rt-lanes{height:176px;background:repeating-linear-gradient(var(--pc-hair,GrayText) 0 1px,transparent 1px 44px)}
+body[data-pool-state="loading"] #overallField[hidden] .rt-games{display:block!important;height:100vh;border-top-color:var(--pc-hair,GrayText);background:repeating-linear-gradient(transparent 0 14px,var(--pc-sunken,transparent) 14px 27px,transparent 27px 61px) 0 0/62% 100% no-repeat}
+body[data-pool-state="loading"] #overallField[hidden] .rt-games>*{visibility:hidden}
+@media(prefers-reduced-motion:no-preference){body[data-pool-state="loading"] #overallField[hidden] .rt-games{animation:pc-wait 1.4s ease-in-out infinite alternate}}

@@ -1,6 +1,6 @@
 'use strict';
 
-// Presentation-only calendar range from the already-verified NFL kickoff timestamps.
+// Presentation-only calendar range from the already-verified NFL kickoff timestamps, for the head's dates (scene.js).
 // Historical publication dates may be UTC calendar dates. Never rewrite them or
 // infer a kickoff time from an unverified date; wait for the trusted feed instead.
 export function verifiedWeekRange(games) {
@@ -31,43 +31,3 @@ export function verifiedWeekRange(games) {
   if (first.year === last.year) return short(first) + '–' + short(last) + ', ' + first.year;
   return short(first) + ', ' + first.year + '–' + short(last) + ', ' + last.year;
 }
-
-// Keep the existing status, week, revision, and entrant text verbatim.
-// The source app writes those fields, so the independent date display touches
-// only the single range between the revision and the first entrant separator.
-// While the publication on screen cannot be re-verified, the strip leads with
-// PUBLISHED DATA STALE in place of "Week N"; that warning is kept verbatim and
-// the same revision still names the publication whose kickoffs are verified.
-export function correctedWeekLine(line, snapshot) {
-  if (typeof line !== 'string' || snapshot?.ready !== true) return line;
-  if (!Number.isInteger(snapshot.week) || !Number.isInteger(snapshot.revision)) return line;
-  const revision = ' · revision ' + snapshot.revision + ' · ';
-  const marker = ['Week ' + snapshot.week + revision, 'PUBLISHED DATA STALE' + revision]
-    .find(lead => line.includes(lead));
-  if (!marker) return line;
-  const hit = line.indexOf(marker);
-  const start = hit + marker.length, end = line.indexOf(' · ', start);
-  if (end < 0) return line;
-  const range = verifiedWeekRange(snapshot.games) || 'Kickoff dates unverified';
-  return line.slice(0, start) + range + line.slice(end);
-}
-
-// Reuse the public Pick'em snapshot, which is already the Picks board's verified
-// read-only interface. No new fetch, write, timer, auth, or shared mutable state.
-export function bootVerifiedWeekDates(doc) {
-  if (!doc || typeof doc.addEventListener !== 'function') return;
-  const update = () => {
-    const line = doc.getElementById('weekLine');
-    if (!line || typeof CustomEvent !== 'function') return;
-    const detail = { contest: 'pickem', snapshot: null };
-    doc.dispatchEvent(new CustomEvent('poolcenter:picks', { detail }));
-    const text = correctedWeekLine(line.textContent, detail.snapshot);
-    if (text !== line.textContent) line.textContent = text;
-  };
-  doc.addEventListener('poolcenter:update', event => {
-    if (!event?.detail || event.detail.contest === 'pickem') update();
-  });
-  update();
-}
-
-if (typeof document !== 'undefined') bootVerifiedWeekDates(document);

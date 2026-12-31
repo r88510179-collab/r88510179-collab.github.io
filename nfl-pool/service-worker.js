@@ -1,41 +1,62 @@
 'use strict';
-const CACHE='pool-center-shell-v43';
+const CACHE='pool-center-shell-v48';
 const SHELL=[
   './',
   './index.html',
   './style.css?v=premium-v3',
   './slate.css?v=slate-v1',
-  './weekly.css?v=premium-v3',
-  './weekly-app.js?v=weekly-v27',
+  './weekly-app.js?v=weekly-v32',
+  './weekly-field.js?v=3',
+  './field-race.js?v=2',
+  './score-channel.js?v=1',
+  './field-board.js?v=3',
+  './field-track.js?v=2',
+  './field-board.css?v=3',
+  './scene.js?v=1',
+  './parts.js?v=1',
+  './motion.js?v=1',
+  './shell.js?v=1',
+  './screens.css?v=1',
+  './screen-home.js?v=1',
+  './screen-standings.js?v=1',
+  './screen-games.js?v=1',
+  './screen-picks.js?v=1',
+  './screen-whatif.js?v=1',
+  './screen-season.js?v=1',
+  './screen-more.js?v=1',
+  './screen-info.js?v=1',
+  './screen-how.js?v=1',
   './public-math.js?v=3',
-  './survivor.css?v=4',
-  './survivor-app.js?v=12',
+  './survivor-app.js?v=13',
   './survivor-math.js?v=7',
   './contest-rulings.js?v=2',
   './score-feed-proxy.js?v=2',
-  './pool-alerts.mjs?v=2',
-  './push-client.mjs?v=2',
-  './pool-alerts.css?v=1',
+  './pool-alerts.mjs?v=4',
+  './push-client.mjs?v=3',
   './pwa.js?v=1',
   './share-card.js?v=2',
-  './swing-card.js?v=1',
-  './share-ui.js?v=3',
-  './share.css?v=2',
-  './home-dashboard.js?v=2',
-  './home-dashboard.css?v=2',
-  './picks-mobile.js?v=5',
-  './picks-mobile.css?v=5',
-  './season-record.js?v=1',
-  './season-record.css?v=1',
-  './week-date-range.js?v=2',
-  './week-selector.css?v=1',
+  './swing-card.js?v=2',
+  './share-ui.js?v=6',
+  './share-render.js?v=3',
+  './results-card.js?v=3',
+  './share.css?v=3',
+  './home-dashboard.js?v=6',
+  './season-record.js?v=2',
+  './week-date-range.js?v=3',
+  './pool-center.css?v=4',
+  './theme.js?v=1',
+  './app-status.js?v=3',
+  './insights.js?v=2',
+  './entry-marks.js?v=1',
   './manifest.webmanifest',
   './assets/pool-center-icon.svg',
   './assets/pool-center-icon-192.svg',
   './assets/pool-center-icon-512.svg',
   './assets/pool-alerts-icon-192.png',
   './assets/pool-alerts-badge-96.png',
-  './assets/pool-center-touch-180.png'
+  './assets/pool-center-touch-180.png',
+  './assets/fonts/league-gothic.woff2',
+  './assets/fonts/public-sans.woff2'
 ];
 const DOCUMENT_PATHS=['/nfl-pool/','/nfl-pool/index.html'];
 const ADMIN_PATH='/nfl-pool/admin';
@@ -53,6 +74,10 @@ function isAdminPath(pathname){
 // Install fetches each shell asset from the origin (cache:'reload'), never from a still-fresh HTTP-cache copy, so a new
 // shell cache holds one deployment and the HTTP cache is refreshed with it. Cache.addAll stays all-or-nothing.
 self.addEventListener('install',event=>{
+  // Chromium can start a page load before this worker runs (ServiceWorkerAutoPreload) and hand it that answer, taken from the
+  // HTTP cache, whatever cache mode the fetch below names. A page from before a deploy could then be stored in this shell.
+  // Routing page loads to the fetch handler is the documented way out of that; a browser without the API needs nothing.
+  try{event.addRoutes?.({condition:{requestMode:'navigate'},source:'fetch-event'})?.catch?.(()=>{})}catch{}
   event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(SHELL.map(asset=>new Request(asset,{cache:'reload'})))).then(()=>self.skipWaiting()));
 });
 self.addEventListener('activate',event=>{
@@ -92,7 +117,10 @@ self.addEventListener('fetch',event=>{
     event.respondWith(networkFirst(request,'./index.html'));
     return;
   }
-  if(/\.(?:css|js|svg|webmanifest)$/i.test(url.pathname)||url.pathname.endsWith('/')){
+  // The typefaces never change under a name, and install has already fetched them from the origin into this shell cache:
+  // they are served from it, and from the network only where the cache has no copy.
+  if(url.pathname.startsWith('/nfl-pool/assets/fonts/')){event.respondWith(caches.match(request).then(hit=>hit||fetch(request)));return}
+  if(/\.(?:css|m?js|svg|webmanifest)$/i.test(url.pathname)||url.pathname.endsWith('/')){
     event.respondWith(networkFirst(request));
   }
 });

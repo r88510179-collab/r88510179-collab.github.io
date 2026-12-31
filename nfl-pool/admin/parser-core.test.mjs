@@ -1130,9 +1130,21 @@ async function bootAdmin({rows=[]}={}){
   await adminFlush();
   $('season').value='2026';
   return{$,db,net,
+    approve:()=>{
+      const tb=$('tiebreakGame');
+      tb.value=String((tb.innerHTML.match(/<option value="[0-9]+"/g)||[]).length-1);tb.onchange();
+      $('allowDisclosure').checked=true;$('allowDisclosure').onchange();
+    },
     choose:name=>{$('file').files=[new File([name],name,{type:'application/pdf'})];return $('file').dispatch('change')},
     count:value=>{$('totalEntries').value=value;return Promise.all([$('totalEntries').dispatch('input'),$('totalEntries').dispatch('change')])},
-    parse:()=>$('parseBtn').dispatch('click'),
+    parse:async(approve=true)=>{
+      await $('parseBtn').dispatch('click');
+      if(approve&&$('tiebreakGame').onchange&&!$('review').hidden){
+        const tb=$('tiebreakGame');
+        tb.value=String((tb.innerHTML.match(/<option value="[0-9]+"/g)||[]).length-1);tb.onchange();
+        $('allowDisclosure').checked=true;$('allowDisclosure').onchange();
+      }
+    },
     publish:()=>$('publishBtn').dispatch('click'),
     writes:()=>db.log.filter(op=>op!=='select').length};
 }
@@ -1324,7 +1336,8 @@ async function bootAdmin({rows=[]}={}){
   assert.equal(row.config.fullFieldReady,true);assert.equal(row.config.competitionSize,6);assert.equal(row.config.fieldEntries.length,2);
   assert.match(t.$('message').textContent,/Week 2 published and locked successfully/);
   assert.equal(t.$('totalEntries').value,'6');assert.equal(t.$('totalEntries').disabled,false,'editable again');
-  assert.equal(t.$('publishBtn').disabled,false,'the candidate is still the one validated at 6');
+  assert.equal(t.$('publishBtn').disabled,true,'one permission is for one publication');
+  t.approve();assert.equal(t.$('publishBtn').disabled,false,'the candidate is still the one validated at 6');
   await t.count('7');
   assert.equal(t.$('review').hidden,true);assert.equal(t.$('publishBtn').disabled,true);
   assert.match(t.$('message').textContent,/Total pool entries changed/);
@@ -1345,7 +1358,7 @@ async function bootAdmin({rows=[]}={}){
   assert.equal(t.db.rows.length,1);assert.equal(t.db.rows[0].config.competitionSize,6);
   assert.match(t.$('message').textContent,/Week 2 published and locked successfully/);
   assert.equal(t.$('totalEntries').value,'6','the field shows the authoritative count again');
-  assert.equal(t.$('publishBtn').disabled,false);
+  t.approve();assert.equal(t.$('publishBtn').disabled,false);
   await t.count('7');
   assert.equal(t.$('review').hidden,true);assert.equal(t.$('publishBtn').disabled,true);
 }
@@ -1377,7 +1390,8 @@ async function bootAdmin({rows=[]}={}){
   assert.equal(t.db.rows.length,1);
   const [row]=t.db.rows;
   assert.equal(row.config.fullFieldReady,true);assert.equal(row.config.competitionSize,6);assert.equal(row.config.fieldEntries.length,2);
-  assert.equal(t.$('totalEntries').value,'');assert.equal(t.$('publishBtn').disabled,false,'the automatic candidate is still the one validated blank');
+  assert.equal(t.$('totalEntries').value,'');assert.equal(t.$('publishBtn').disabled,true,'one permission is for one publication');
+  t.approve();assert.equal(t.$('publishBtn').disabled,false,'the automatic candidate is still the one validated blank');
   await t.count('282');
   assert.equal(t.$('review').hidden,true);assert.equal(t.$('publishBtn').disabled,true);
   await t.parse();
@@ -1419,7 +1433,7 @@ async function bootAdmin({rows=[]}={}){
     const write=replace?'update':'insert',revision=replace?2:1,label=`${write}, A held at ${gate}`;
     const t=await bootAdmin();
     await t.count('6');await t.choose('six.pdf');await t.parse();
-    if(replace){await t.publish();t.$('replaceLocked').checked=true;t.db.dispatched.length=0;t.db.log.length=0}
+    if(replace){await t.publish();t.approve();t.$('replaceLocked').checked=true;t.db.dispatched.length=0;t.db.log.length=0}
     const heldA=adminDeferred();t.db[gate]=heldA;
     const a=t.publish();await adminUntil(()=>t.db[gate]===null,`${label}: A is held`);
     assert.equal(t.$('publishBtn').disabled,true,`${label}: the button is disabled, so it is not what refuses B`);
@@ -1498,6 +1512,11 @@ async function bootAdmin({rows=[]}={}){
   assert.equal(t.$('weekChoice').hidden,false);
   assert.match(t.$('validation').innerHTML,new RegExp(countMismatch(5,6)),'week 3 has five entries');
   t.$('detectedWeek').value='2';await t.$('detectedWeek').onchange();
+  assert.equal(t.$('tiebreakGame').value,'');assert.equal(t.$('allowDisclosure').checked,false);
+  await t.publish();assert.equal(t.writes(),0,'no silent default even when the handler is invoked directly');
+  t.$('tiebreakGame').value='0';t.$('tiebreakGame').onchange();
+  await t.publish();assert.equal(t.writes(),0,'designation alone does not authorize disclosure');
+  t.$('allowDisclosure').checked=true;t.$('allowDisclosure').onchange();
   assert.match(t.$('validation').innerHTML,/Full-field regular Pick'em data validated · 6 entries/);
   await t.publish();
   const row=t.db.rows.find(r=>r.week===2);
@@ -1627,7 +1646,7 @@ async function atInstant(iso,run){
     assert.equal(t.$('message').className,'notice success',how);
     assert.equal(t.$('message').textContent,`Week 2 published and locked successfully. Revision 1.${CONFIRMED_BY_READ_BACK}`,how);
     assert.equal(t.$('publishResult').hidden,false,how);assert.equal(t.$('busy').hidden,true,how);
-    const landed=structuredClone(row);await t.publish();await adminFlush();
+    const landed=structuredClone(row);t.approve();await t.publish();await adminFlush();
     assert.match(t.$('message').textContent,/Week 2 is already locked/,how);
     assert.equal(t.writes(),1,`${how}: the landed insert is never written again`);assert.deepEqual(t.db.rows,[landed],how);
   }
@@ -1645,7 +1664,7 @@ async function atInstant(iso,run){
   assert.equal(table.length,1);assert.equal(table[0].revision,4);assert.equal(table[0].source_sha256,sheetDigest('six.pdf'));assert.equal(table[0].config.competitionSize,6);
   assert.equal(t.$('message').textContent,`Week 2 published and locked successfully. Revision 4.${CONFIRMED_BY_READ_BACK}`);
   assert.equal(t.$('replaceLocked').checked,false,'the replace confirmation is spent, as after any successful replacement');
-  const landed=structuredClone(table[0]);await t.publish();await adminFlush();
+  const landed=structuredClone(table[0]);t.approve();await t.publish();await adminFlush();
   assert.match(t.$('message').textContent,/Week 2 is already locked/);
   assert.equal(t.writes(),1,'no revision 5');assert.deepEqual(table,[landed]);
 }
@@ -1744,7 +1763,7 @@ async function atInstant(iso,run){
     assert.equal(t.$('message').textContent,'Week 2 published and locked successfully. Revision 4. The earlier attempt of this publication had been written after all, so nothing new was written.');
     assert.equal(t.writes(),1,'no duplicate revision 5');assert.deepEqual(table,[landed]);
     assert.equal(t.$('replaceLocked').checked,false);
-    await t.publish();assert.match(t.$('message').textContent,/Week 2 is already locked/);assert.equal(t.writes(),1);
+    t.approve();await t.publish();assert.match(t.$('message').textContent,/Week 2 is already locked/);assert.equal(t.writes(),1);
   }
   {
     // The attempt had not landed; publishing the same configuration writes it, never reporting a false earlier write.
@@ -1809,9 +1828,9 @@ async function atInstant(iso,run){
   // configuration. B does not report success: the outcome is not confirmed, nothing is retried, A's row is left exactly
   // as stored, and B must read and validate again.
   const instant='2026-09-25T18:00:00.000Z';
-  const anotherTiebreak=async b=>{await b.count('6');await b.choose('six.pdf');await b.parse();b.$('tiebreakGame').value='3';b.$('tiebreakGame').onchange()};
+  const anotherTiebreak=async b=>{await b.count('6');await b.choose('six.pdf');await b.parse();b.$('tiebreakGame').value='3';b.$('tiebreakGame').onchange();b.$('allowDisclosure').checked=true;b.$('allowDisclosure').onchange()};
   // A second legitimate configuration with a different tiebreak still exercises same-revision identity conflicts.
-  const anotherValidTiebreak=async b=>{await b.count('6');await b.choose('six.pdf');await b.parse();b.$('tiebreakGame').value='4';b.$('tiebreakGame').onchange()};
+  const anotherValidTiebreak=async b=>{await b.count('6');await b.choose('six.pdf');await b.parse();b.$('tiebreakGame').value='4';b.$('tiebreakGame').onchange();b.$('allowDisclosure').checked=true;b.$('allowDisclosure').onchange()};
   const variants=[
     ['replacement, another tiebreak game',lockedWeek2(3),anotherTiebreak,(theirs,mine)=>{assert.equal(theirs.tiebreakGameIndex,14);assert.equal(mine.tiebreakGameIndex,3)}],
     ['replacement, different validated tiebreak',lockedWeek2(3),anotherValidTiebreak,(theirs,mine)=>{assert.equal(theirs.tiebreakGameIndex,14);assert.equal(mine.tiebreakGameIndex,4)}],
@@ -1967,7 +1986,7 @@ async function atInstant(iso,run){
     assert.deepEqual(table[0].config,mine.config,`${label}: the same configuration`);
     assert.equal(t.$('message').className,'notice success',label);
     assert.equal(t.$('message').textContent,`Week 2 published and locked successfully. Revision ${before?4:1}.${CONFIRMED_BY_READ_BACK}`,label);
-    const landed=JSON.stringify(table);await t.publish();await adminFlush();
+    const landed=JSON.stringify(table);t.approve();await t.publish();await adminFlush();
     assert.match(t.$('message').textContent,/Week 2 is already locked/,label);
     assert.equal(t.writes(),1,`${label}: never written again`);assert.equal(JSON.stringify(table),landed,label);
   }
@@ -2019,7 +2038,7 @@ async function atInstant(iso,run){
     assert(field,'an #absenceConfirm textarea');
     assert.match(adminHtml,/<label for="absenceConfirm">Absent games/);
     assert.match(adminHtml,/WEEK N AWAY @ HOME ABSENT/,'the help text names the exact confirmation format');
-    assert.match(adminHtml,/<script type="module" src="admin\.js\?v=19"><\/script>/);
+    assert.match(adminHtml,/<script type="module" src="admin\.js\?v=21"><\/script>/);
   });
   await regression('without a typed exception, an absent sheet game still blocks: the old error plus the exact phrase to type',async()=>{
     const t=await readWith();
@@ -2152,6 +2171,119 @@ async function atInstant(iso,run){
     assert.equal(t.writes(),1);assert.deepEqual(t.db.rows.find(r=>r.week===2).config.publicationExceptions,[EXCEPTION]);
   });
   assert.equal(failures.length,0,`HDC-14 Pick'em publication-exception regressions failed (${failures.length}):\n  ${failures.join('\n  ')}`);
+}
+
+// The publication gate and the private field-number lookup, on the publisher as shipped. Every regression reports through one collector.
+{
+  const failures=[];
+  const regression=async(name,check)=>{try{await check()}catch(error){failures.push(`${name}: [${error?.code||error?.name}] ${error?.message||error}`)}};
+  const oddRow=(name,tb)=>`${name} 1 3 5 7 9 11 13 15 17 19 21 23 25 27 29 ${tb} 0`,evenRow=(name,tb)=>`${name} 2 4 6 8 10 12 14 16 18 20 22 24 26 28 30 ${tb} 0`;
+  Object.assign(ADMIN_SHEETS,{
+    'Pat Example week 2.PDF':[sheetPage(2,[...tracked,oddRow('Alpha Example',40),evenRow('Beta Example',41)])],
+    'reordered.pdf':[sheetPage(2,[...tracked,evenRow('Beta Example',41),oddRow('Alpha Example',40)])],
+    'twins.pdf':[sheetPage(2,[...tracked,oddRow('Sam Example',40),evenRow('SAM  EXAMPLE',41),oddRow('Zoë Example',42)])]
+  });
+  const SHEET='Pat Example week 2.PDF',NONE='No unique match. Check the original sheet before sharing a number.';
+  const ready=async(table,name=SHEET,options)=>{const t=await bootAdmin({rows:table??[],...options});await t.choose(name);await t.parse(false);return t};
+  const tick=t=>{t.$('allowDisclosure').checked=true;t.$('allowDisclosure').onchange()};
+  const signOut=async t=>{await t.$('signOut').dispatch('click');t.db.session=null;await adminFlush()};
+  const signIn=async t=>{t.db.session={id:'admin-1',email:'djsmokke@gmail.com'};t.$('otp').value='123456';await t.$('verifyCode').dispatch('click');await adminFlush()};
+  const find=async(t,name)=>{t.$('aliasLookup').open=true;t.$('aliasName').value=name;await t.$('findAlias').dispatch('click');return t.$('aliasResult').textContent};
+
+  await regression('nothing is published without a game chosen in this review and the permission ticked after it',async()=>{
+    const t=await ready();
+    await t.publish();assert.equal(t.writes(),0,'neither');
+    tick(t);await t.publish();assert.equal(t.writes(),0,'the permission alone');
+    t.$('tiebreakGame').value='14';assert.equal(t.$('publishBtn').disabled,true);
+    await t.publish();assert.equal(t.writes(),0,'a value nobody chose, equal to the parser\'s suggestion, is no choice');
+    assert.match(t.$('message').textContent,/^Choose the designated game and confirm permission/);
+    t.$('tiebreakGame').onchange();assert.equal(t.$('allowDisclosure').checked,false,'a chosen game asks for the permission again');
+    await t.publish();assert.equal(t.writes(),0,'the game alone');
+    tick(t);assert.equal(t.$('publishBtn').disabled,false);
+    t.$('tiebreakGame').value='3';t.$('tiebreakGame').onchange();assert.equal(t.$('allowDisclosure').checked,false);
+    await t.publish();assert.equal(t.writes(),0,'a changed game ends the permission');
+    tick(t);await t.publish();assert.equal(t.writes(),1);assert.equal(t.db.rows[0].config.tiebreakGameIndex,3);
+  });
+  await regression('a new review, a sign-out, a sign-in and a publication each end the approval',async()=>{
+    const t=await ready(),given=()=>[t.$('tiebreakGame').value,t.$('allowDisclosure').checked,t.$('publishBtn').disabled];
+    t.approve();assert.deepEqual(given(),['14',true,false]);
+    await t.parse(false);assert.deepEqual(given(),['',false,true],'read again');
+    t.approve();await signOut(t);assert.deepEqual(given(),['',false,true],'signed out');
+    await t.publish();assert.equal(t.writes(),0);
+    t.approve();assert.equal(t.$('publishBtn').disabled,true,'nobody is signed in');
+    await t.publish();assert.equal(t.writes(),0,'not while signed out, whatever the handler is told');
+    await signIn(t);assert.deepEqual(given(),['',false,true],'what was chosen before the sign-in is not the publisher\'s choice');
+    await t.publish();assert.equal(t.writes(),0);
+    t.approve();await t.publish();assert.equal(t.writes(),1);assert.deepEqual(given(),['',false,true],'published');
+    t.$('replaceLocked').checked=true;await t.publish();assert.equal(t.writes(),1,'the replace box alone publishes nothing');
+  });
+  await regression('an approval withdrawn while the publish is running stops it before the write',async()=>{
+    const t=await ready();t.approve();
+    const gate=adminDeferred();t.db.readGate=gate;const pending=t.publish();await adminFlush();
+    t.$('allowDisclosure').checked=false;gate.resolve();await pending;await adminFlush();
+    assert.equal(t.writes(),0);assert.equal(t.db.rows.length,0);
+  });
+  await regression('the published row holds no participant name and not the name of the file, only its kind',async()=>{
+    const t=await ready();t.approve();await t.publish();
+    const [row]=t.db.rows;
+    assert.equal(row.source_filename,'week-2026-2.pdf');assert.deepEqual([row.config.source.kind,row.config.source.filename,row.config.source.sha256],['weekly-upload','week-2026-2.pdf',row.source_sha256]);
+    assert.doesNotMatch(JSON.stringify(row),/Alpha|Beta|Pat Example/);
+    assert.deepEqual(row.config.fieldEntries.map(e=>e.id),['field-001','field-002']);
+  });
+  await regression('a field number is given only for the sheet the week was published from, read from the database at that moment',async()=>{
+    const table=[],a=await ready(table);
+    assert.equal(await find(a,'Alpha Example'),'Week 2 is not published yet. Field numbers count once it is.');
+    a.approve();await a.publish();
+    assert.equal(await find(a,'Alpha Example'),'Week 2 · Revision 1 · field-001');assert.equal(a.$('aliasName').value,'','the name is not kept');
+    assert.equal(await find(a,'  alpha   EXAMPLE '),'Week 2 · Revision 1 · field-001');
+    for(const unknown of ['DJS','','field-001','Alpha','Gamma Example'])assert.equal(await find(a,unknown),NONE,JSON.stringify(unknown));
+    // Reloaded, and the same file read again: no second publication is needed to look a number up.
+    const reloaded=await ready(table);
+    assert.equal(await find(reloaded,'Beta Example'),'Week 2 · Revision 1 · field-002');assert.equal(reloaded.writes(),0);
+    // Another tab publishes a sheet in another order: the first tab must not answer from its own.
+    const b=await ready(table,'reordered.pdf');
+    assert.equal(await find(b,'Alpha Example'),'Week 2 was published from another file (revision 1). Read that sheet here to look a number up.');
+    b.approve();b.$('replaceLocked').checked=true;await b.publish();
+    assert.equal(await find(b,'Alpha Example'),'Week 2 · Revision 2 · field-002');
+    assert.equal(await find(a,'Alpha Example'),'Week 2 was published from another file (revision 2). Read that sheet here to look a number up.');
+    // An organizer correction keeps the sheet, its order and its numbers, and raises the revision.
+    table[0].revision=3;table[0].config.weeklyCorrections=[{}];
+    assert.equal(await find(b,'Alpha Example'),'Week 2 · Revision 3 · field-002');
+    table[0].config.fieldEntries[1].id='field-007';assert.equal(await find(b,'Alpha Example'),NONE,'a row numbered another way is not guessed at');
+  });
+  await regression('names that read the same get no number; one written in another Unicode form is the same name',async()=>{
+    const t=await ready([],'twins.pdf');t.approve();await t.publish();
+    for(const name of ['Sam Example','SAM EXAMPLE','sam\u200b example'])assert.equal(await find(t,name),NONE,JSON.stringify(name));
+    assert.equal(await find(t,'Zoe\u0308 Example'),'Week 2 · Revision 1 · field-003');
+  });
+  await regression('the lookup writes nothing, sends no name, logs nothing, and gives no answer signed out, late, or when the week cannot be read',async()=>{
+    const said=[],kept={};for(const k of ['log','info','warn','error','debug']){kept[k]=console[k];console[k]=(...a)=>said.push(a.map(String).join(' '))}
+    try{
+      const t=await ready();t.approve();await t.publish();
+      const wrote=t.writes(),urls=t.net.urls.length;
+      await find(t,'Alpha Example');assert.equal(t.writes(),wrote);assert.equal(t.net.urls.length,urls);
+      t.db.readFail=new Error('no answer for Alpha Example');
+      assert.equal(await find(t,'Alpha Example'),'The published week could not be checked, so no number is given. Try again.');
+      const late=async leave=>{const gate=adminDeferred();t.db.readGate=gate;const asked=find(t,'Alpha Example');await adminFlush();await leave();gate.resolve();await asked;await adminFlush();return t.$('aliasResult').textContent};
+      assert.equal(await late(async()=>{t.$('aliasLookup').open=false;await t.$('aliasLookup').dispatch('toggle')}),'','closed meanwhile');
+      assert.equal(await late(async()=>{t.$('aliasName').value='B';await t.$('aliasName').dispatch('input')}),'','another name is being typed');
+      // Coming back to where the question was asked is not asking it again: the answer to the earlier one is still not shown.
+      assert.equal(await late(async()=>{for(const open of [false,true]){t.$('aliasLookup').open=open;await t.$('aliasLookup').dispatch('toggle')}}),'','closed and opened again');
+      assert.equal(await late(async()=>{for(const text of ['B','']){t.$('aliasName').value=text;await t.$('aliasName').dispatch('input')}}),'','another name typed and cleared');
+      assert.equal(await late(async()=>{await signOut(t);await signIn(t);t.$('aliasLookup').open=true}),'','signed out and in again');
+      assert.equal(await late(()=>signOut(t)),'','signed out meanwhile');assert.equal(t.$('aliasLookup').open,false);
+      assert.equal(await find(t,'Alpha Example'),'Sign in to look up a field number.');
+      await signIn(t);assert.equal(await late(()=>t.choose('reordered.pdf')),'','another file meanwhile');
+      assert.equal(await find(t,'Alpha Example'),'','a file that has not been read answers nothing');
+    }finally{Object.assign(console,kept)}
+    assert.deepEqual(said.filter(line=>/Alpha|Beta/.test(line)),[]);
+  });
+  await regression('the page asks for the choice and the permission, says who may see what, and keeps the browser from storing the name',()=>{
+    assert.match(adminHtml,/<select id="tiebreakGame"><\/select>/);assert.match(adminHtml,/<input id="allowDisclosure" type="checkbox">/);assert.doesNotMatch(adminHtml,/id="allowDisclosure"[^>]*checked/);
+    assert.match(adminHtml,/<input id="aliasName" autocomplete="off" autocorrect="off" spellcheck="false">/);
+    assert.match(adminHtml,/<\/a><\/div>\s*<details id="aliasLookup">/,'the lookup does not wait for a publication in this tab');
+  });
+  assert.equal(failures.length,0,`publication gate and lookup regressions failed (${failures.length}):\n  ${failures.join('\n  ')}`);
 }
 
 console.log('parser-core regular-table region, continuation, fail-closed field, duplicate, privacy, and publication write-integrity regressions passed');

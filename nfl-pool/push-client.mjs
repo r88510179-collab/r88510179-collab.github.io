@@ -115,7 +115,7 @@ function helpSection(doc,platform){
   const ios=block('iPhone or iPad (iOS 16.4 or later)',['Open Pool Center in Safari.','Tap Share, then Add to Home Screen, then Add.','Open Pool Center from the new Home Screen icon (alerts do not work in a Safari tab).','Tap Turn on alerts, then Allow.'],blocked(UNBLOCK.ios));
   const desktop=block('Computer (Chrome, Edge, Firefox or Safari)',['Tap Turn on alerts, then Allow.','Alerts arrive while the browser is running, even with Pool Center closed.'],blocked(UNBLOCK.desktop));
   const order=platform==='ios'?[ios,android,desktop]:platform==='android'?[android,ios,desktop]:[desktop,android,ios];
-  const install=el(doc,'button',{type:'button',className:'dash-tool',textContent:'Install Pool Center',hidden:true});
+  const install=el(doc,'button',{type:'button',className:'sc-btn',textContent:'Install Pool Center',hidden:true});
   install.setAttribute('data-install-app','');
   return el(doc,'details',{className:'pa-section pa-details pa-help',dataset:{paHelp:''}},[
     el(doc,'summary',{textContent:'How to get alerts on your phone'}),...order.flat(),
@@ -132,13 +132,13 @@ export async function bootPush(doc=globalThis.document,win=globalThis,{api=apiFo
   const can=support(win);
   const status=el(doc,'p',{className:'pa-status',role:'status','aria-live':'polite',textContent:MESSAGES.checking});
   const explain=el(doc,'p',{className:'pa-muted'});
-  const toggle=el(doc,'button',{type:'button',className:'dash-tool pa-primary',textContent:'Turn on alerts',hidden:true});
-  const test=el(doc,'button',{type:'button',className:'dash-tool',textContent:'Send a test alert',hidden:true});
+  const toggle=el(doc,'button',{type:'button',className:'sc-btn is-ink',textContent:'Turn on alerts',hidden:true});
+  const test=el(doc,'button',{type:'button',className:'sc-btn',textContent:'Send a test alert',hidden:true});
   const correctionsBox=el(doc,'input',{type:'checkbox',checked:true});
   const corrections=el(doc,'label',{className:'pa-check',hidden:true},[correctionsBox,doc.createTextNode('Also alert me when official picks are corrected')]);
   const invite=el(doc,'input',{type:'text',className:'pa-input',autocomplete:'off',placeholder:'Invitation code',hidden:true,'aria-label':'Invitation code',maxLength:128});
   const checkCode=el(doc,'p',{className:'pa-muted'});
-  const checkButton=el(doc,'button',{type:'button',className:'dash-tool',textContent:'Ask for a device check'});
+  const checkButton=el(doc,'button',{type:'button',className:'sc-btn',textContent:'Ask for a device check'});
   const checkSection=el(doc,'details',{className:'pa-section pa-details',hidden:true,dataset:{paDeviceCheck:''}},[
     el(doc,'summary',{textContent:'Device check'}),
     el(doc,'p',{className:'pa-muted',textContent:'Lets the pool owner send test alerts to this device for the next 24 hours, to confirm alerts reach it even with Pool Center closed. Nothing else is shared.'}),
@@ -153,12 +153,18 @@ export async function bootPush(doc=globalThis.document,win=globalThis,{api=apiFo
   const fromHash=(()=>{try{return new URLSearchParams((win.location?.hash||'').slice(1)).get('alerts-invite')}catch{return null}})();
   if(fromHash)invite.value=fromHash.slice(0,128);
 
+  // More's Phone alerts row (screen-info.js) shows one word: whether alerts are on for this phone. on is true or false once
+  // that is known (on, off or blocked) and null while it is not (checking, changing, or a browser that cannot have them).
+  const phoneFact=()=>state.phase==='on'?true:state.phase==='off'||state.phase==='denied'?false:null;
+  doc.addEventListener('poolalerts:phone-ask',event=>{if(event?.detail)event.detail.on=phoneFact()});
+  let told;
   function render(){
     const on=state.phase==='on',busy=state.phase==='busy';
+    if(told!==phoneFact()){told=phoneFact();try{doc.dispatchEvent(new CustomEvent('poolalerts:phone',{detail:{on:told}}))}catch{}}
     toggle.hidden=!['on','off','denied'].includes(state.phase)&&!busy;
     toggle.textContent=on?'Turn off alerts':'Turn on alerts';
     toggle.disabled=busy;
-    toggle.className='dash-tool'+(on?'':' pa-primary');
+    toggle.className='sc-btn'+(on?'':' is-ink');
     test.hidden=!on;test.disabled=busy;
     checkSection.hidden=!on;checkButton.disabled=busy;
     if(on&&state.device?.id)void deviceCode(state.device.id,win.crypto?.subtle).then(code=>{if(code&&state.device)checkCode.textContent='This device\'s code: '+code}).catch(()=>{});
@@ -173,7 +179,7 @@ export async function bootPush(doc=globalThis.document,win=globalThis,{api=apiFo
     let alerts=[];try{alerts=(await store.listAlerts()).slice(0,10)}catch{}
     logSection.hidden=!alerts.length;
     log.replaceChildren(...alerts.map(a=>{
-      const label=a.kind==='test'?'Test alert':'Week '+a.week+' · revision '+a.revision+(a.kind==='correction'?' · correction':'');
+      const label=a.kind==='test'?'Test alert':'Week '+a.week+(a.kind==='correction'?' · correction':'');
       const when=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'}).format(new Date(a.receivedAt));
       const name=a.kind==='test'?el(doc,'span',{textContent:label}):el(doc,'a',{href:'./?view=picks&season='+a.season+'&week='+a.week,textContent:label});
       if(!a.openedAt&&a.kind!=='test')name.append(el(doc,'span',{className:'pa-tag',textContent:'Unread'}));

@@ -31,7 +31,18 @@ let lastRules=null;
 const announce=()=>{if(typeof document.dispatchEvent==='function')document.dispatchEvent(new CustomEvent('poolcenter:update',{detail:{contest:'survivor'}}))};
 const PUB_INDEX_COLUMNS='season,week,revision,published_at,status',PUB_ROW_COLUMNS='season,week,status,revision,published_at,config';
 const activeScoreControllers=new Set();
-const $=id=>document.getElementById(id);
+// The archive screen (screen-info.js) draws Survivor from the poolcenter:survivor answer below, so the page has fewer boxes
+// than this file fills. An id the page no longer has is answered with a spare element, made once in a document of its own
+// that never loads or runs anything (as in weekly-app.js): every write below still lands somewhere, no picture in it is
+// ever fetched, and nothing of it is on the page.
+const SPARES=new Map();let spareDoc;
+function spare(id){
+  if(spareDoc===undefined)spareDoc=document.implementation?.createHTMLDocument?.('')??null;
+  if(!spareDoc)return null;
+  let node=SPARES.get(id);if(!node){node=spareDoc.createElement('div');SPARES.set(id,node)}
+  return node;
+}
+const $=id=>document.getElementById(id)??spare(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 
 function jwtExpiry(token){try{const part=token.split('.')[1],json=atob(part.replace(/-/g,'+').replace(/_/g,'/').padEnd(Math.ceil(part.length/4)*4,'=')),exp=Number(JSON.parse(json)?.exp);return Number.isFinite(exp)?exp*1000:0}catch{return 0}}
@@ -427,6 +438,28 @@ function shareSnapshot(){
     feed:{at:feed.at,failed:feed.failed,interval:document.body.dataset.view==='survivor'?REFRESH_MS:HOME_REFRESH_MS},hold:R?.status==='hold',flags:R?.status==='hold'?[]:feedFlags(R),rulingsStale:rulingData?.stale===true,publishedStale:pubStale!==null};
 }
 document.addEventListener('poolcenter:share',event=>{if(event?.detail?.contest==='survivor')event.detail.snapshot=shareSnapshot()});
+// The archive (screen-info.js): asked for with a poolcenter:survivor event and answered at once with what render() works
+// out, from the same survivor-math calls on the same verified results and rulings: how many entries were left after each
+// week, the three tracked entries' picks and where each stands, how the week on screen was picked, and how far all of that
+// can be trusted (results loaded or failed, rulings on hold or stale, a publication that could not be checked, results not
+// final or not verified). States are closed words, never the feed's or a ruling's text; only the three tracked names, never
+// a field entry. A presentation read: nothing is loaded, checked or graded for it.
+function archiveSnapshot(){
+  if(!cfg||!pub)return{ready:false,state:bootError?'failed':'loading'};
+  if(switching)return{ready:false,state:'switching'};
+  const feed=shareFeed?.cfg===cfg?shareFeed:null,R=rulingLookup(),entries=allEntries(),wi=cfg.week-1,hold=R?.status==='hold',summary=survivorSummary(entries,wi,resultsByWeek,R);
+  const last=pubWeeks.length?pubWeeks[pubWeeks.length-1]:null;
+  return{ready:true,contest:'survivor',season:pub.season,week:pub.week,latest:!!last&&last.season===pub.season&&last.week===pub.week,poolSize:cfg.competitionSize,
+    loaded:!!feed&&feed.at!==null,failed:feed?.failed===true,hold,troubled:hold||feedFlags(R).length>0,rulingsStale:rulingData?.stale===true,publishedStale:pubStale!==null,switchFailed:!!switchError,
+    summary:{entering:summary.eligibleEntering,picks:summary.entered,left:summary.active,undecided:summary.pending,outThisWeek:summary.eliminatedThisWeek,
+      awaiting:survivorAwaitingRuling(entries,wi,resultsByWeek,R),held:survivorOnHold(entries,wi,resultsByWeek,R)},
+    progress:survivorWeekProgress(entries,wi,resultsByWeek,R).map(x=>({week:x.week,left:x.remaining,out:x.eliminated})),
+    tracked:cfg.trackedEntries.map(entry=>{const state=survivorEntryState(entry,wi,resultsByWeek,R);
+      return{name:entry.displayName,picks:entry.picks.slice(),status:state.halted?'ruling':state.status,outWeek:state.status==='out'?state.eliminatedWeek:null,how:state.status==='out'?state.type:null,underReview:!!underReview(state)}}),
+    picked:survivorPickDistribution(entries,wi,resultsByWeek,R).map(x=>({team:x.team,count:x.count})),
+    rulings:lastRules?.state==='ready'&&Array.isArray(lastRules.incidents)?lastRules.incidents.length:null};
+}
+document.addEventListener('poolcenter:survivor',event=>{if(event?.detail)event.detail.snapshot=archiveSnapshot()});
 // V1.3 mobile UX: the collapsible Rules & rulings card (picks-mobile.js) asks for the model render() last built with a
 // poolcenter:rules event. Nothing is answered while a chosen week loads.
 function rulesSnapshot(){

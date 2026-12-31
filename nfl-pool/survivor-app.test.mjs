@@ -1263,9 +1263,9 @@ async function poolPage(view,{respond=(app,kind,u,init,answer)=>answer}={}){
   const regression=async(name,check)=>{try{await check()}catch(error){failures.push(`${name}: [${error?.code||error?.name}] ${error?.message||error}`)}};
   const NONE={index:0,row:0,rulings:0,score:0},FULL={index:1,row:0,rulings:3,score:1};
   const only=app=>({pickem:app==='pickem'?FULL:NONE,survivor:app==='survivor'?FULL:NONE,token:0});
-  await regression('page: both apps boot, each with one 20 s timer; with a Pick’em view active a visible timer refresh is Pick’em’s full refresh alone',async()=>{
+  await regression('page: both apps boot, each with one timer; with a Pick’em view active a visible timer refresh is Pick’em’s full refresh alone',async()=>{
     const p=await poolPage('home');
-    assert.deepEqual(p.timers.map(t=>t.ms),[20000,20000],'one 20 s timer per app');
+    assert.deepEqual(p.timers.map(t=>t.ms),[10000,20000],'one timer per app: Pick’em every 10 s, Survivor every 20 s');
     assert.match(p.$('weekLine').textContent,/^Week 3 · revision 1 · /,'Pick’em booted');assert.equal(p.$('svMeta').textContent,'Week 2 · revision 7','Survivor booted');
     for(const view of ['home','standings','games','picks']){
       if(view!=='home')p.click(view);await flush();
@@ -1793,7 +1793,7 @@ function virtualClock(){
   }
 
   // The whole page (both apps, as index.html loads them) on the virtual clock, every Data API and score-feed request of the
-  // given apps answered lag(app, kind, request) ms after it is sent. Both 20 s timers run on the clock from boot.
+  // given apps answered lag(app, kind, request) ms after it is sent. Both timers run on the clock from boot, each at its own pace.
   const slowPool=async(viewName,lag)=>{
     const clock=virtualClock(),life=[],seen=[],ticks=[];
     try{
@@ -1801,7 +1801,7 @@ function virtualClock(){
       const p=await poolPage(viewName,{respond:(app,kind,u,init,answer)=>send(kind,u,init,answer,app)});
       const watch=watcher(clock,seen);
       watch('sync',p.$('sync'),'textContent');watch('refresh',p.$('refresh'),'disabled');watch('feed',p.$('svFeed'),'textContent');watch('feedClass',p.$('svFeed'),'className');watch('summary',p.$('svSummaryNote'),'textContent');
-      const start=clock.now();clock.every(PERIOD,()=>{ticks.push(clock.now());p.tickAll()});
+      const start=clock.now();clock.every(PERIOD,()=>ticks.push(clock.now()));for(const t of p.timers)clock.every(t.ms,t.fn);
       return{...p,clock,life,seen,ticks,
         toNextTick:()=>(ticks.length?ticks[ticks.length-1]:start)+PERIOD-clock.now(),
         sent:(app,from=0)=>life.slice(from).filter(r=>r.app===app).map(r=>r.kind),
@@ -1839,7 +1839,7 @@ function virtualClock(){
       const from=p.seen.length,sent=p.life.length;
       p.click('home');const C=p.clock.now();
       await p.clock.advance(2*PERIOD);
-      assert.deepEqual(p.pickemSettled(from).map(d=>[(d.t-C)/S,d.sync]),[[24,'LIVE · data 0s old']],`Pick’em's refresh completes; requests: ${p.life.slice(sent).map(r=>`${r.app}.${r.kind}@${(r.sent-C)/S}-${r.ended===null?'open':(r.ended-C)/S}:${r.how}`).join(' ')}`);
+      assert.deepEqual(p.pickemSettled(from).map(d=>[(d.t-C)/S,d.sync]),[[24,'Updated just now']],`Pick’em's refresh completes; requests: ${p.life.slice(sent).map(r=>`${r.app}.${r.kind}@${(r.sent-C)/S}-${r.ended===null?'open':(r.ended-C)/S}:${r.how}`).join(' ')}`);
       assert.deepEqual(p.life.slice(sent).filter(r=>r.app==='survivor'&&!scheduleRequest(r.app,r.kind,r)).map(r=>r.kind).sort(),['rulings','rulings','rulings','score'],'Survivor: only the refresh already on its way continues (its score feed and rulings)');
       assert.deepEqual(p.aborted(sent),[],'nothing is abandoned');
     });
@@ -2018,7 +2018,7 @@ console.log('survivor share-card regressions passed: the share snapshot is the r
       assert.deepEqual(p.tally(from),{pickem:FULLP,survivor:FULLP,token:0},'a minute later: both, each once');
       from=p.calls.length;p.tickAll();await flush();p.tickAll();await flush();
       assert.deepEqual(p.tally(from),{pickem:{index:2,row:0,rulings:6,score:2},survivor:NONEP,token:0},'the next two ticks: Pick’em alone');
-      assert.equal(p.$('svFeed').textContent,'LIVE · NFL results');assert.match(p.$('sync').textContent,/^LIVE/);
+      assert.equal(p.$('svFeed').textContent,'LIVE · NFL results');assert.match(p.$('sync').textContent,/^Updated /);
       p.click('standings');await flush();
       await clock.advance(HOME);from=p.calls.length;p.tickAll();await flush();
       assert.deepEqual(p.tally(from),{pickem:FULLP,survivor:NONEP,token:0},'Standings active: Pick’em alone, however old the Survivor results');
@@ -2050,7 +2050,7 @@ console.log('survivor share-card regressions passed: the share snapshot is the r
 
 console.log('survivor Home dashboard regressions passed: one bounded Survivor refresh a minute with Home active, none with another Pick’em view active, no doubled refresh on resume or view change, update announcements, and the snapshot’s refresh interval');
 
-// ---- V1.3 mobile UX (picks-mobile.js) regressions: the Rules & rulings model the Survivor view answers with (poolcenter:rules).
+// ---- V1.3 mobile UX regressions: the Rules & rulings model the Survivor view answers with (poolcenter:rules).
 {
   const failures=[];
   const regression=async(name,check)=>{try{await check()}catch(error){failures.push(`${name}: [${error?.code||error?.name}] ${error?.message||error}`)}};
@@ -2074,3 +2074,34 @@ console.log('survivor Home dashboard regressions passed: one bounded Survivor re
 }
 
 console.log('survivor V1.3 mobile UX regressions passed: the Rules & rulings model answered to poolcenter:rules is the card’s own');
+
+// The archive answer (poolcenter:survivor), which the archive screen draws from. It is what render() works out, from the
+// same calls on the same verified results and rulings, in closed words: the numbers equal the ones this file writes, a
+// result that could not be verified is never an "out", a hold never counts anybody in or out, and no field entry's id and
+// no reason text leaves with it.
+{
+  const archive=v=>{const detail={contest:'survivor',snapshot:null};v.doc.dispatchEvent({type:'poolcenter:survivor',detail});return detail.snapshot};
+  const good=await view({1:week(W1,1),2:week(W2,2),3:week(W3,3)}),snap=archive(good);
+  assert.deepEqual(snap,{ready:true,contest:'survivor',season:2026,week:2,latest:true,poolSize:6,loaded:true,failed:false,hold:false,troubled:false,rulingsStale:false,publishedStale:false,switchFailed:false,
+    summary:{entering:4,picks:3,left:2,undecided:0,outThisWeek:2,awaiting:0,held:0},progress:[{week:1,left:4,out:2},{week:2,left:2,out:2}],
+    tracked:[{name:'D.C.',picks:['PIT','SF'],status:'alive',outWeek:null,how:null,underReview:false},{name:'DJS',picks:['LV','SF'],status:'alive',outWeek:null,how:null,underReview:false},{name:'Thaddeus',picks:['LAC',null],status:'out',outWeek:1,how:'loss',underReview:false}],
+    picked:[{team:'SF',count:2},{team:'BAL',count:1}],rulings:0});
+  // The same numbers the view itself writes.
+  assert.equal(String(good.$('svPoolSize').textContent),String(snap.poolSize));assert.equal(String(good.$('svEntered').textContent),String(snap.summary.picks));
+  assert.equal(String(good.$('svStillIn').textContent),String(snap.summary.left));assert.equal(String(good.$('svPending').textContent),String(snap.summary.undecided));
+  assert.match(good.$('svProgress').innerHTML,/<span>Week 1<\/span><b>4<\/b>/);assert.match(good.$('svProgress').innerHTML,/<span>Week 2<\/span><b>2<\/b>/);
+  for(const hidden of ['survivor-001','survivor-002','survivor-003','lost in Week','Alive through','w2.pdf','survivor-upload'])assert.equal(JSON.stringify(snap).includes(hidden),false,`"${hidden}" does not leave with the answer`);
+  snap.tracked[0].picks[0]='XXX';assert.equal(archive(good).tracked[0].picks[0],'PIT','the answer is a copy: changing it changes nothing here');
+  // A result that could not be verified: not final for the page, so nobody is out because of it, and the answer says so.
+  const bad=await view({1:week(W1,1),2:week(W2,2,{SF:(a,h,n)=>game(a,h,n,{as:null,hs:''})}),3:week(W3,3)}),b=archive(bad);
+  assert.equal(b.troubled,true);assert.deepEqual(b.tracked.map(e=>[e.name,e.status,e.outWeek]),[['D.C.','pending',null],['DJS','pending',null],['Thaddeus','out',1]]);assert.equal(b.summary.undecided,Number(bad.$('svPending').textContent));assert(b.summary.undecided>0);
+  // No results at all: nothing was loaded, and the latest load failed.
+  const down=await view({}),d=archive(down);
+  assert.equal(down.$('svFeed').textContent,'RESULT FEED UNAVAILABLE');assert.deepEqual([d.ready,d.loaded,d.failed],[true,false,true]);assert.deepEqual(d.tracked.map(e=>e.status),['pending','pending','pending'],'nobody is out without a result');
+  // The rulings cannot be read: everything is on hold, nobody in or out.
+  const held=await view({1:week(W1,1),2:week(W2,2),3:week(W3,3)},null,patched,rulingStore({nfl_contests:[]})),h=archive(held);
+  assert.equal(held.$('svFeed').textContent,'ON HOLD · RULING DATA UNAVAILABLE');assert.deepEqual([h.hold,h.troubled,h.summary.left,h.rulings],[true,true,0,null]);assert.deepEqual(h.tracked.map(e=>e.status),['hold','hold','hold']);
+  // Nothing published: not ready, in one closed word, and never the error's own text.
+  const failed=await view({},[]);assert.deepEqual(archive(failed),{ready:false,state:'failed'});
+  console.log('survivor archive answer passed: the view’s own numbers and states, unverified and held results never an out, no field id and no reason text');
+}
