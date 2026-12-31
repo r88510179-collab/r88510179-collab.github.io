@@ -7,6 +7,7 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {open,VIEWS,PARENT,CORRECTED} from './test-support/whole-page.mjs'
+import {FEEDS,answerTo,weekConfig} from './acceptance/synthetic-week.mjs'
 import {gothicWidth} from './parts.js'
 import {face} from './test-support/font-width.mjs'
 
@@ -283,6 +284,21 @@ test('all final: every screen, the screens against each other, and addresses tha
     page=await open({moment:'final',search})
     try{assert.equal(page.view,view,search);assert.equal(page.visible('#tabs [aria-current="page"]')[0].dataset.viewTarget,tab);reads(page,defects,`final, opened at ${search}`,{calm:true});fresh(page,defects,`final, opened at ${search}`)
       if(/week=12/.test(search))assert.match(page.text(page.panel()),/2026, Week 12/)}finally{page.close()}
+  }
+  assert.deepEqual(defects,[])
+})
+
+// Week 1 of 2026 was published with your four alone, before the sheets held the whole pool. Its guesses were in the published week
+// all along; the new look read them only from the pool's rows, so its Standings and Picks showed none (found December 31, 2026).
+test('a week published with your four alone, as Week 1 was: their tiebreak guesses are on Standings and on Picks, and no guess is made up',async()=>{
+  const full=weekConfig(20),config={schemaVersion:1,season:2026,week:13,label:'Week 13',tiebreakGameIndex:full.tiebreakGameIndex,games:full.games,participants:full.participants.map((p,i)=>i===3?{...p,pickNumbers:p.pickNumbers.map(()=>null),tiebreak:null}:p)},defects=[]
+  for(const [feed,total] of[['pre',''],['final',' The total was 41.']]){
+    const page=await open({now:feed==='pre'?'2026-12-03T15:00:00Z':'2026-12-09T15:00:00Z',answers:url=>answerTo(url,{events:()=>FEEDS[feed](),config})})
+    try{
+      assert.match(page.text(page.panel()),/The whole pool’s picks are not published for this week/,feed);assert.equal(page.shown('#tbLine'),true,feed+': the line of guesses')
+      assert.equal(flat(page.$('tbAlt').textContent),'Tiebreak guesses: D.C. 38, JC 41, DJS 44.'+total,feed);assert.deepEqual(page.$('tbMarks').querySelectorAll('.sc-tb-plate').map(n=>flat(n.textContent)),['D.C. 38','JC 41','DJS 44'],feed)
+      await page.go('picks');assert.match(page.text('#picksGrid'),/\nTIEBREAK GUESS \| 38 \| 41 \| 44 \| –/,feed);fresh(page,defects,feed)
+    }finally{page.close()}
   }
   assert.deepEqual(defects,[])
 })

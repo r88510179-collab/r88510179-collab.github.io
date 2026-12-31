@@ -5,7 +5,7 @@
 // and left out for everybody; while weeks are still being read nothing is ranked.
 // Pure functions first; the part at the end writes them into the page in place, and only while Season is on screen.
 import {el,set,show,attr,cls,keyed,plate,screen,currentView,gothicWidth,inEm,nameRoom} from './parts.js?v=1'
-import {listed,shortName} from './scene.js?v=1'
+import {listed,shortName} from './scene.js?v=2'
 import {ordinal} from './field-track.js?v=2'
 
 const many=(n,one,more=one+'s')=>n+' '+(n===1?one:more)

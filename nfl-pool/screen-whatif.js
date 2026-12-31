@@ -7,7 +7,7 @@
 // place, and only while What if is on screen.
 import {el,set,show,attr,cls,keyed,plate,screen,gothicWidth,bootFailed,currentView,inEm,nameRoom} from './parts.js?v=1'
 import {hush,changed,takeoff,play,welcome} from './motion.js?v=1'
-import {rowWords,listed} from './scene.js?v=1'
+import {rowWords,listed} from './scene.js?v=2'
 import {tiesOf,placeWords,racePrint} from './field-track.js?v=2'
 
 const many=(n,one,more=one+'s')=>n+' '+(n===1?one:more)

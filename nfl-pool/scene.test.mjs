@@ -136,9 +136,15 @@ test('without the whole pool’s picks there are no places in the pool: the four
   assert.deepEqual([s.model,s.field,s.lead,s.ask],[null,null,null,null]);assert.equal(s.withheld,'The whole pool’s picks are not published for this week, so there are no places in the pool to show.')
   assert.deepEqual(s.four.map(e=>[e.name,e.place,e.record,e.behind,e.first]),[['D.C.','tied 1st of 4','2–0','2 games left',false],['DJS','tied 1st of 4','2–0','2 games left',false],['JC','tied 3rd of 4','1–1','2 games left',false],['Thaddeus','tied 3rd of 4','1–1','2 games left',false]])
   assert.equal(statusText(s,NOW),'2 games on · updated just now','the games are still the games');assert.equal(s.best(),null);assert.deepEqual(s.sheet.entries,null)
-  assert.deepEqual([s.tiebreak.mine,s.tiebreak.says[0]],[[],'Level on wins? The closest guess at the JAX–TEN total goes ahead.'])
+  // Their guesses are published all the same, and the line and Picks show them (Week 1 of 2026 has no pool picks, and showed none).
+  assert.deepEqual([s.tiebreak.says,s.tiebreak.total,s.tiebreak.lead],[['Level on wins? The closest guess at the JAX–TEN total goes ahead.','It is 44 so far.'],44,null])
+  assert.deepEqual(s.tiebreak.mine,[{name:'D.C.',guess:66,diff:22},{name:'DJS',guess:45,diff:1},{name:'JC',guess:51,diff:7},{name:'Thaddeus',guess:41,diff:3}]);assert.deepEqual(s.four.map(e=>e.guess),[66,45,51,41])
   // Before any score either, only the names.
   const wait=sceneOf(week({published:false,games:PRE,share:{ready:false,reason:'Scores for this week are still loading.'}}));assert.deepEqual(wait.four.map(e=>[e.name,e.place,e.record]),Object.keys(FOUR).map(n=>[n,'','']))
+  assert.deepEqual([wait.tiebreak.total,wait.tiebreak.mine],[null,Object.entries(FOUR).map(([name,e])=>({name,guess:e[4],diff:null}))])
+  // No guess is made up for an entry that sent none, and none stands when the tiebreak game was called off, as with the pool's picks.
+  const none=sceneOf(week({published:false,four:{...FOUR,JC:['DET','DAL','HOU','JAX',null],Thaddeus:[null,null,null,null,null]}}));assert.deepEqual([none.tiebreak.mine.map(m=>m.name),none.four.map(e=>[e.name,e.guess])],[['D.C.','DJS'],[['D.C.',66],['DJS',45],['JC',null],['Thaddeus',null]]])
+  for(const published of [true,false]){const off=sceneOf(week({published,games:game(3,{state:'void'})}));assert.deepEqual([off.tiebreak.mine,off.four.map(e=>e.guess)],[[],[null,null,null,null]],String(published))}
 })
 
 test('the tiebreak: its facts and one or two sentences, in every state of its game',()=>{

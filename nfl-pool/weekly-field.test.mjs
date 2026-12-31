@@ -26,8 +26,8 @@ async function page(t,address){
   globalThis.document={visibilityState:'visible',getElementById:id=>id,addEventListener:(n,f)=>(listeners[n]||=[]).push(f),removeEventListener(){}}
   globalThis.WebSocket=class{constructor(...args){this.args=args;sockets.push(this)} send(){assert.fail('the page sent something')} close(){this.closed=true}}
   // The board is given the place for the race, the place for the list, the place on Home for the small race and the group's word.
-  let text=once(source,"import {fieldBoard} from './field-board.js?v=3'",'const fieldBoard=at=>(globalThis.mounts=at,globalThis.keep)')
-  for(const file of ['./field-race.js?v=2','./score-channel.js?v=1','./field-track.js?v=2','./scene.js?v=1'])text=once(text,`'${file}'`,`'${new URL(file,import.meta.url)}'`)
+  let text=once(source,"import {fieldBoard} from './field-board.js?v=4'",'const fieldBoard=at=>(globalThis.mounts=at,globalThis.keep)')
+  for(const file of ['./field-race.js?v=2','./score-channel.js?v=1','./field-track.js?v=2','./scene.js?v=2'])text=once(text,`'${file}'`,`'${new URL(file,import.meta.url)}'`)
   if(address)text=once(text,ADDRESS,`const SCORE_CHANNEL_URL='${address}'`)
   await import('data:text/javascript,'+encodeURIComponent(text+'\n//'+ ++instance))
   return {drawn,extras,sockets,wait:ms=>mock.timers.tick(ms),last:()=>drawn.at(-1),beside:()=>extras.at(-1),

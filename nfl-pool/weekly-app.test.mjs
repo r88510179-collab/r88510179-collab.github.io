@@ -2473,7 +2473,7 @@ console.log('weekly Home dashboard regressions passed: every view change announc
     const v=await view({weekConfig:cfg(),initialScorePayload:{events:slate()},search:'?view=picks'});
     const s=picks(v);
     assert.equal(s.ready,true);assert.deepEqual([s.contest,s.season,s.week,s.revision,s.fieldSize,s.tiebreakIndex],['pickem',2026,3,1,null,3]);
-    assert.deepEqual(s.entrants,[{name:'D.C.',noSubmission:false},{name:'JC',noSubmission:false},{name:'DJS',noSubmission:false},{name:'Thaddeus',noSubmission:true}]);
+    assert.deepEqual(s.entrants,[{name:'D.C.',noSubmission:false,guess:41},{name:'JC',noSubmission:false,guess:45},{name:'DJS',noSubmission:false,guess:44},{name:'Thaddeus',noSubmission:true,guess:null}],'with the published guess of each, which a week without full-pool picks has nowhere else');
     assert.deepEqual(s.games.map(g=>[g.index,g.away.code,g.home.code,g.kickoff,g.date,g.kind,g.status,g.detail,g.awayScore,g.homeScore,g.winner,g.tiebreak]),[
       [0,'DEN','KC','2026-09-25T00:15Z','2026-09-24','final','FINAL','Final',24,17,'DEN',false],
       [1,'MIA','BUF','2026-09-27T17:00Z','2026-09-27','tie','FINAL TIE','Final',20,20,null,false],

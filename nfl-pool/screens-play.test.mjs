@@ -374,7 +374,7 @@ test('Picks through a week and when something cannot be verified: loading, befor
   assert.deepEqual(footOf(p)[0],['Right so far','0','0','0','0','of 1'])
   // The pool's picks are not published: no last column at all, and the row to Compare says why it has nothing to offer.
   p.tell(week({published:false}))
-  assert.deepEqual([headOf(p),bodyOf(p)[1],footOf(p),p.row('picks-compare')],[['Game final games only','D.C. 2–0','JC 1–1','DJS 2–0','Thaddeus 1–1'],['HOU 14, IND 10, being played, 3rd 9:12','','IND:behind (behind now)','HOU:ahead (ahead now)','IND:behind (behind now)','IND:behind (behind now)'],[['Right so far','2','1','2','1']],'Compare with another entry The whole pool’s picks are not published for this week'])
+  assert.deepEqual([headOf(p),bodyOf(p)[1],footOf(p),p.row('picks-compare')],[['Game final games only','D.C. 2–0','JC 1–1','DJS 2–0','Thaddeus 1–1'],['HOU 14, IND 10, being played, 3rd 9:12','','IND:behind (behind now)','HOU:ahead (ahead now)','IND:behind (behind now)','IND:behind (behind now)'],[['Right so far','2','1','2','1'],['Tiebreak guess','66','51','45','41']],'Compare with another entry The whole pool’s picks are not published for this week'])
   assert(tableOf(p).querySelectorAll('.pk-band td').every(td=>td.getAttribute('colspan')==='5'));assert.equal(tableOf(p).querySelector('caption').seen,'The picks of your four, game by game')
   // One pick left out, and an entry that sent in nothing: a dash, said as no pick; in a final it is a wrong, with its cross.
   p.tell(week({...chase,four:{...FOUR,JC:['DET',null,null,'JAX',51],DJS:[null,null,null,null,null]}}))
@@ -437,7 +437,7 @@ test('a week of eighteen games, more than the projection takes: the three screen
   const many=Array.from({length:18},(_,i)=>({away:'A'+i,home:'H'+i,state:i<10?'final':i<12?'live':'soon',as:i<12?20+i:undefined,hs:i<12?17:undefined,clock:i>=10&&i<12?'9:12 - 3rd':undefined,kickoff:i<10?'2026-12-06T18:00:00Z':i<12?'2026-12-06T21:25:00Z':'2026-12-07T01:20:00Z',tiebreak:i===17}))
   const w=week({games:many,field:6,four:{A:[...many.map(g=>g.away),40],B:[...many.map((g,i)=>i%2?g.home:g.away),44]}});assert.equal(sceneOf(w).model,null)
   const g=await shown('games',w);assert.deepEqual([g.$('gamesNow').children.length,g.$('gamesSoonList').querySelectorAll('.gm-row').length,g.$('gamesFinalList').querySelectorAll('.gm-row').length,g.seen('gamesFinalFact'),g.$('gamesBest').hidden],[2,6,10,'10 of 18 games',true])
-  const p=await shown('picks',w);assert.deepEqual([segOf(p),tableOf(p).querySelectorAll('.pk-row').length,headOf(p).slice(0,3),footOf(p)],[[['All 18','true'],['Where they differ 9','false']],18,['Game final games only','A 10–0','B 5–5'],[['Right so far','10','5','of 10']]])
+  const p=await shown('picks',w);assert.deepEqual([segOf(p),tableOf(p).querySelectorAll('.pk-row').length,headOf(p).slice(0,3),footOf(p)],[[['All 18','true'],['Where they differ 9','false']],18,['Game final games only','A 10–0','B 5–5'],[['Right so far','10','5','of 10'],['Tiebreak guess','40','44','']]])
   const c=await shown('compare',w);assert.deepEqual([c.seen('compareWait'),c.$('comparePick').hidden,c.$('compareGrid').hidden],['The places in the pool cannot be worked out for this week.',true,true])
 })
 

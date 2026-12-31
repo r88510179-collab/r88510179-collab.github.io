@@ -2,7 +2,7 @@
 // What each part says in each state of a week is worked out by the pure functions here from the scene (scene.js); the
 // part at the end writes it into the page, in place, and only while Home is on screen.
 import {el,set,show,cls,attr,keyed,fourList,gameBlock,fillGame,rowFact,screen} from './parts.js?v=1'
-import {listed,whenWords,seasonLead} from './scene.js?v=1'
+import {listed,whenWords,seasonLead} from './scene.js?v=2'
 
 const many=(n,one,more=one+'s')=>n+' '+(n===1?one:more)
 const NUMBERS=['no','one','two','three','four','five','six','seven','eight','nine']

@@ -170,12 +170,15 @@ export function bestCase(race,model){
 }
 
 // ---- The tiebreak, as facts and one or two sentences.
-function tiebreakOf(games,index,model,ties,current){
+// The guesses are the model's rows; a week with no model (the pool's picks are not published) has the four's own as published.
+function tiebreakOf(games,index,model,four,ties,current){
   const g=games[index];if(!g)return null
-  const match=g.away+'–'+g.home,mine=model?model.rows.filter(r=>r.mine&&r.picks&&!r.none&&Number.isInteger(r.guess)).map(r=>({name:r.name,guess:r.guess,diff:r.diff})):[]
+  const match=g.away+'–'+g.home
   if(g.state==='void')return{state:'void',match,total:null,mine:[],lead:null,says:[match+' was called off, so there is no tiebreak this week. Entries level on wins share their place.']}
   const state=g.state==='final'||g.state==='tie'?'final':g.state==='live'?'live':g.state==='soon'?'pre':'held'
   const total=model?.total??(g.awayScore!=null&&state!=='pre'?g.awayScore+g.homeScore:null)
+  const mine=model?model.rows.filter(r=>r.mine&&r.picks&&!r.none&&Number.isInteger(r.guess)).map(r=>({name:r.name,guess:r.guess,diff:r.diff}))
+    :four.filter(e=>!e.none&&e.guess!=null).map(e=>({name:e.name,guess:e.guess,diff:total!=null&&(state==='final'||state==='live')?Math.abs(total-e.guess):null}))
   const top=model?.leaders.length===1&&!model.leaders[0].mine&&Number.isInteger(model.leaders[0].guess)?{name:model.leaders[0].name,guess:model.leaders[0].guess}:null
   const says=['Level on wins? The closest guess at the '+match+' total goes ahead.']
   if(state==='pre')says.push(current?'That game has not started, so there is no total yet.':'No total for that game has arrived yet.')
@@ -247,12 +250,14 @@ export function buildScene({field=null,race=null,model=null,picks=null,share=nul
   const status=statusOf({games,share,paused,page,age}),ties=model?tiesOf(model):new Map(),withheld=withheldOf(field,race,model)
   const current=status.kind==='ok'||status.kind==='partial'
   // The tracked entries. With the pool's picks they are rows of the model, best placed first; without, they are the share
-  // snapshot's own rows (final games only, placed among themselves), and before any score just their names.
+  // snapshot's own rows (final games only, placed among themselves), and before any score just their names. Their guesses are
+  // then the published ones, which the picks snapshot has: like the model's, none when the tiebreak game was called off.
+  const noTiebreak=games[picks.tiebreakIndex]?.state==='void',guesses=new Map(picks.entrants.map(e=>[e.name,!noTiebreak&&Number.isInteger(e.guess)?e.guess:null]))
   let four
   if(model)four=model.rows.filter(r=>r.mine).map(r=>({id:r.id,name:r.name,none:!r.picks||r.none,guess:r.guess,...rowWords(r,model,ties),started:model.started,waiting:model.state==='waiting'}))
-  else if(share?.ready===true)four=share.entries.map(e=>({id:e.name,name:e.name,none:e.noPicks===true,guess:null,place:(share.entries.filter(x=>x.groupRank===e.groupRank).length>1?'tied ':'')+ordinal(e.groupRank)+' of '+share.entries.length,
+  else if(share?.ready===true)four=share.entries.map(e=>({id:e.name,name:e.name,none:e.noPicks===true,guess:guesses.get(e.name)??null,place:(share.entries.filter(x=>x.groupRank===e.groupRank).length>1?'tied ':'')+ordinal(e.groupRank)+' of '+share.entries.length,
     record:e.w+'–'+e.l,finals:'',behind:e.left?many(e.left,'game')+' left':'',outlook:{text:e.noPicks?'no picks this week':'',tone:'quiet'},first:false,started:share.games.final>0}))
-  else four=picks.entrants.map(e=>({id:e.name,name:e.name,none:e.noSubmission===true,guess:null,place:'',record:'',finals:'',behind:'',outlook:{text:e.noSubmission?'no picks this week':'',tone:'quiet'},first:false,started:false}))
+  else four=picks.entrants.map(e=>({id:e.name,name:e.name,none:e.noSubmission===true,guess:guesses.get(e.name),place:'',record:'',finals:'',behind:'',outlook:{text:e.noSubmission?'no picks this week':'',tone:'quiet'},first:false,started:false}))
   const leaders=model?.leaders||[],top=leaders[0]
   const lead=!top?null:{names:leaders.map(r=>r.name),count:leaders.length,mine:leaders.filter(r=>r.mine).length,record:rec(top),
     says:leaders.length===1?top.name:leaders.every(r=>r.mine)?listed(leaders.map(r=>r.name)):leaders.length+' tied for 1st'}
@@ -273,7 +278,7 @@ export function buildScene({field=null,race=null,model=null,picks=null,share=nul
   let best
   const scene={print,key:field?.key??JSON.stringify([picks.season,picks.week,picks.revision]),season:picks.season,week:picks.week,revision:picks.revision,stamp,
     status,dates:weekDates(picks.games),current,games,counts,four,lead,ties,model,race,field:field?{size:field.entries.length,withPicks:model?model.size:null}:null,
-    withheld,tiebreak:tiebreakOf(games,picks.tiebreakIndex,model,ties,current),sheet,rulings,
+    withheld,tiebreak:tiebreakOf(games,picks.tiebreakIndex,model,four,ties,current),sheet,rulings,
     // What the open games are, for a screen that offers them: only games somebody can still call.
     open:games.filter(openGame).map(g=>g.index),
     // The projection asked again (What if), or null while it is withheld.

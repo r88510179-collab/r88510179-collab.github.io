@@ -29,7 +29,7 @@ export function week({games=GAMES,four=FOUR,field=20,others=[],stamp=iso(NOW-400
   const grade=(team,g)=>g.state==='void'?'void':g.state==='hold'?'hold':g.state!=='final'?'pending':g.as===g.hs?'tie':team===winner(g)?'correct':'incorrect'
   const share1=(i,s)=>{const picked=entries.filter(e=>e.picks[i]).length,c=entries.filter(e=>e.picks[i]===s).length;return{pct:picked?Math.round(c/picked*100):0,count:c,total:picked}}
   const picks={ready:true,contest:'pickem',season:2026,week:13,revision,fieldSize:published?entries.length:null,tiebreakIndex:tb,
-    entrants:names.map(name=>({name,noSubmission:four[name].slice(0,n).every(x=>x==null)&&four[name][n]==null})),
+    entrants:names.map(name=>({name,noSubmission:four[name].slice(0,n).every(x=>x==null)&&four[name][n]==null,guess:four[name][n]??null})),
     games:games.map((g,i)=>({index:i,away:{code:g.away},home:{code:g.home},kickoff:g.kickoff??null,date:(g.kickoff||'2026-12-06').slice(0,10),
       kind:g.state==='void'?'void':g.state==='hold'?'hold':g.state==='final'?(g.as===g.hs?'tie':'final'):g.state==='soon'?'upcoming':g.state==='halted'&&g.as==null?'upcoming':'live',
       detail:g.state==='live'?g.clock||'':null,awayScore:g.as??null,homeScore:g.hs??null,winner:winner(g),void:g.state==='void',hold:g.state==='hold'?'x':null,tiebreak:!!g.tiebreak,

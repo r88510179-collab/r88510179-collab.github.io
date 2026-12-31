@@ -9,7 +9,7 @@ import vm from 'node:vm';
 // copy of what f7c6a97 shipped, kept in test-support/shell-v47 (a path's slashes written as two underscores); of any other
 // file, from disk. Either way what they read is checked against the SHA-256 of that file at f7c6a97 (V47_SHA, which lists
 // every file of the app at that commit, tests aside), so the v47, v46, v45, v44, v43, v42, v41 and v40 assertions keep
-// testing their own historical bytes and behavior. The current v48 bytes are tested at the very end, read as shipped.
+// testing their own historical bytes and behavior. The v48 bytes, and the current v49 ones, are tested at the very end.
 // A later change of this release to one more file needs that file's kept copy and nothing else here:
 //   git show f7c6a97:nfl-pool/<path> > nfl-pool/test-support/shell-v47/<path with / as __>.txt
 const V47_SHA={
@@ -3525,7 +3525,117 @@ function memoryIndexedDb(){
   console.log('Shell v47: version discipline against production v43 (eight changed files, each versioned one under a new name) and against v44 (nine changed files, two renamed, six new assets), page loads routed to the fetch handler, page, module and stylesheet coherence, every module named at one version by all its importers, an unchanged push block and typeface route, install, activation and offline shell verified');
 }
 
-// ---- Shell v48, the new look: the actual current bytes, read from disk as shipped, judged against pool-center-shell-v47
+// ---- What v48 shipped (main 4df5323): the SHA-256 of every asset of its shell and of the worker. v49 is a small correction (the
+// week kept whole in the head, and the four's guesses in a week without full-pool picks), so its v48 selves are had back by
+// undoing exactly its edits: the version names (V49_NAMES), the cache name, and the edits listed (V49_UNDO). Each is checked.
+const V48_SHA={
+  "index.html":'35363205bc766a38466449572ce0490fc1a95382de86f8bd9ce4e62679f972fd',
+  "style.css":'83cce4ed122a251791d3f272b9cf5bed94c849dac9a0ad74d39bef784dcdf815',
+  "slate.css":'58f87ea913d974f98f9bab54c1c3d74bd608f723b47fe491128d96016937abdb',
+  "weekly-app.js":'80bbc1e8facf8974b2f875a726326bea47609317e7874866f4df4b745f824ce8',
+  "weekly-field.js":'f983e25c669c96fce80e3a5f7de89916f416daece960ea2ab11e9f9cd04a9750',
+  "field-race.js":'782feffb053a7f13c2cd8a5e324426dc5289358c568e12fb6cf9dc1678fc35a5',
+  "score-channel.js":'22098dea73b98c9f623513c390a96dad042468a6cedb74d4409316a99afc6002',
+  "field-board.js":'610e688f4c938a554ace63cd5f4b82466263d1dd26bdb0aa54ed3528c733e006',
+  "field-track.js":'2822fcbd857c76ecb0cf5e4e4b261646431a7cbb6333c7610ed1c013ea8049e2',
+  "field-board.css":'ba927e74dd376dfda37a1f68686dd2c9cb355349ddfd6f26cc671f83e77312ef',
+  "scene.js":'ea25f460b3f23293b96cce2f98c80256acdf35f5d1a390acf895d577d172f923',
+  "parts.js":'6fcabf1c5059c5e8d8399fdfec3057e5e7e8be52c8c41862a981f93383d449b0',
+  "motion.js":'0721fe394501b7643d0a14aa78868cb442397876a2598d335c55a9d6e2c25b3a',
+  "shell.js":'a5279db1a532e81ec53058aa9a7ad1f26e2222caa384ad84cc8283eb6cea1ff4',
+  "screens.css":'a08eed0882fcfebcc2f6bfaa51962c8fad215ca46b1fc28aae19a6fae91548b6',
+  "screen-home.js":'9df2ce4595b2ffaf96dd9aba6116336fc561cbefd2ad077ca5932f54f1e2c2c3',
+  "screen-standings.js":'1f12d9c7653dec7834e3944cda19e1feec88add17f1a414d07a4a53ea818bfba',
+  "screen-games.js":'b29324133001287e33424b7c00ed02bd10806250178430c5b70c7b2e4b0f4dca',
+  "screen-picks.js":'7170768160f4d9d8f925afcc6f7bc61c79d9be2d28a65bc31e349fc4d37283c6',
+  "screen-whatif.js":'4d7d39f7262373f7c04413c4bee96795856867c70e80e7af3391f1c3923e01bb',
+  "screen-season.js":'9cfcd33a7b61d387597fc78d996838a2726fc9cab8d37fc716216558add5c8ba',
+  "screen-more.js":'070ea3c45eadfe5071d7b4134e71425a09dfcdcd1fa38dff16fd5a53007623a1',
+  "screen-info.js":'bcc8a3fafe1349da3e2cbb9d60af35da2779bf2e24985cf5806a785d576bae59',
+  "screen-how.js":'54f5d9929827b3603b5c65d6ce39876cc356763afad50db4ed997589d7f8dc44',
+  "public-math.js":'9603a2703316bde8f223ff9e58389110b8851f6f95b588cd87254fab0c12c694',
+  "survivor-app.js":'05392b7012d39041febd3d1d8892a6b5e08725236878da0700f3786ee485aba5',
+  "survivor-math.js":'3aebca4ad08412658e7d0fc4b9f0207d829e2b9f718579f556594e13373b634f',
+  "contest-rulings.js":'5422cd96a48333f4eceaaf0d6b300b30f0a09d24b34de42a619e20e8fc401a77',
+  "score-feed-proxy.js":'b13635d4706099c67272b8ae739e9a363b21342bb2a87af1581847dc936747b7',
+  "pool-alerts.mjs":'c4622abed14750aa1787b5751573f16b082b3918a588a0b62e1f26b5c32c749a',
+  "push-client.mjs":'28cb79dfadc5b05e0966dd38c742884ac28ccacf2d62550ce6c8163e62fc813d',
+  "pwa.js":'febf3af70464731d65d56beb3a88ee5f8587808eeebf52f97b06211d47bb34da',
+  "share-card.js":'e5653e8837ed9ab0df03d64d56c5390817913c89ba6e1ea531f1f87f5fb4ae83',
+  "swing-card.js":'8bcafe252ab5e30f40810995c747815700202e324db1063b2788363f4dad0555',
+  "share-ui.js":'06094288f958f69019f1d984a0ed0cae5777004f4cd574cc1d499ace6bc903e8',
+  "share-render.js":'1b4e10f6ce21a9397b3fac453d48e1cc7dbd89f40a46223fcb02efb994ba3920',
+  "results-card.js":'946dafce2207516d30d27a2fc1ac233fbc576155a1c5765e0e6535980af90d90',
+  "share.css":'f02da1ae2f4651b663d605840e7197ab34550915970b541826feb7eccf0fc7a6',
+  "home-dashboard.js":'be95a99bf1599424a3e84e957a1166a67337b1079f405bd1e02acdd886adfdc7',
+  "season-record.js":'dbe61de1af788ff6ec7f673c722436b7583690cd61c60a55c295b2667bad2701',
+  "week-date-range.js":'2740000329a6a4792cf819b3b8dcdb6f935e2ab66d35a2554e2299a7fb5e4234',
+  "pool-center.css":'3d03b25d60f9030abaa80524cc4d4ca9fcb99477396a3ff195349ff6d2ecf67e',
+  "theme.js":'69c72a5aca58efa1ab8c3d6d9df5e7905041815aaa4a3c9244b32c62a389b648',
+  "app-status.js":'8ca5118a3c0612c3640cc9bbc23aaf05a682ac2b445cc8cd44143053eb2ee802',
+  "insights.js":'f8d872c26b5568ff63be86a42844ef275623f8ca0997a1d03464eed6f03edd34',
+  "entry-marks.js":'31f1011c8badf19fac12937ed0bdb40ba7e0f8dd80b6f995d51f9863a67779d7',
+  "manifest.webmanifest":'4cfa010d6e1fd51a8df1dca7b000fd3769b01ecb8bf0619a16cab95796e795f1',
+  "assets/pool-center-icon.svg":'9fd6f65b0c367cee1988f3a573301279f1d11768577ef52ab1a72cf26d0604a3',
+  "assets/pool-center-icon-192.svg":'7cbd4c5a5fc061fb572e4b6e284ced95310da3d8a46c538c5ba3717d2d8a86e9',
+  "assets/pool-center-icon-512.svg":'9fd6f65b0c367cee1988f3a573301279f1d11768577ef52ab1a72cf26d0604a3',
+  "assets/pool-alerts-icon-192.png":'cb93515b36174de3030f89d63d643713d6def4d0d6a7ab885be8865524cc1ff5',
+  "assets/pool-alerts-badge-96.png":'e6544c443a6fcf90fa14c9c1a84e8aef1c51cb920f5c02f4f39edf43d0e6de20',
+  "assets/pool-center-touch-180.png":'001c23c8fc3663cdd8dccc1757d9ee52509e07993af0599a70bf00a93460cb3a',
+  "assets/fonts/league-gothic.woff2":'2190db40de7988ba883bfbd59c31f7d9a1fc5c5923e634d31b4aa3eba0bbf3e0',
+  "assets/fonts/public-sans.woff2":'5ed4d31c988e73b258894244f209069ebe77dc7e564861954b21198b6de90d68',
+  "service-worker.js":'5b8f527c37b5c560cc601c69667e41875103b134e19737475df86e5993c42986'
+};
+const V49_NAMES={"weekly-app.js":['weekly-v32','weekly-v33'],"weekly-field.js":['3','4'],"field-board.js":['3','4'],"scene.js":['1','2'],"shell.js":['1','2'],"screens.css":['1','2'],"screen-home.js":['1','2'],"screen-standings.js":['1','2'],"screen-games.js":['1','2'],"screen-picks.js":['1','2'],"screen-whatif.js":['1','2'],"screen-season.js":['1','2'],"screen-more.js":['1','2'],"screen-info.js":['1','2'],"screen-how.js":['1','2']};
+const V49_UNDO={
+  "index.html":[
+    ["    <a class=\"sc-name\" href=\"./?view=home\" data-view-target=\"home\" aria-label=\"Pool Center home\"><span class=\"sc-name-words\"><span>Pool</span><span> Center</span></span></a>",
+      "    <a class=\"sc-name\" href=\"./?view=home\" data-view-target=\"home\" aria-label=\"Pool Center home\">Pool Center</a>"]
+  ],
+  "weekly-app.js":[
+    ["    // guess: the published tiebreak guess, or null. A week without full-pool picks has it here and nowhere else.\n    entrants:P.map(p=>({name:p.name,noSubmission:p.noSubmission===true,guess:Number.isInteger(p.mnf)?p.mnf:null})),",
+      "    entrants:P.map(p=>({name:p.name,noSubmission:p.noSubmission===true})),"]
+  ],
+  "scene.js":[
+    ["// The guesses are the model's rows; a week with no model (the pool's picks are not published) has the four's own as published.\nfunction tiebreakOf(games,index,model,four,ties,current){",
+      "function tiebreakOf(games,index,model,ties,current){"],
+    ["  const match=g.away+'–'+g.home",
+      "  const match=g.away+'–'+g.home,mine=model?model.rows.filter(r=>r.mine&&r.picks&&!r.none&&Number.isInteger(r.guess)).map(r=>({name:r.name,guess:r.guess,diff:r.diff})):[]"],
+    ["  const mine=model?model.rows.filter(r=>r.mine&&r.picks&&!r.none&&Number.isInteger(r.guess)).map(r=>({name:r.name,guess:r.guess,diff:r.diff}))\n    :four.filter(e=>!e.none&&e.guess!=null).map(e=>({name:e.name,guess:e.guess,diff:total!=null&&(state==='final'||state==='live')?Math.abs(total-e.guess):null}))\n  const top=model?.leaders.length===1&&!model.leaders[0].mine&&Number.isInteger(model.leaders[0].guess)?{name:model.leaders[0].name,guess:model.leaders[0].guess}:null",
+      "  const top=model?.leaders.length===1&&!model.leaders[0].mine&&Number.isInteger(model.leaders[0].guess)?{name:model.leaders[0].name,guess:model.leaders[0].guess}:null"],
+    ["  // snapshot's own rows (final games only, placed among themselves), and before any score just their names. Their guesses are\n  // then the published ones, which the picks snapshot has: like the model's, none when the tiebreak game was called off.\n  const noTiebreak=games[picks.tiebreakIndex]?.state==='void',guesses=new Map(picks.entrants.map(e=>[e.name,!noTiebreak&&Number.isInteger(e.guess)?e.guess:null]))",
+      "  // snapshot's own rows (final games only, placed among themselves), and before any score just their names."],
+    ["  else if(share?.ready===true)four=share.entries.map(e=>({id:e.name,name:e.name,none:e.noPicks===true,guess:guesses.get(e.name)??null,place:(share.entries.filter(x=>x.groupRank===e.groupRank).length>1?'tied ':'')+ordinal(e.groupRank)+' of '+share.entries.length,",
+      "  else if(share?.ready===true)four=share.entries.map(e=>({id:e.name,name:e.name,none:e.noPicks===true,guess:null,place:(share.entries.filter(x=>x.groupRank===e.groupRank).length>1?'tied ':'')+ordinal(e.groupRank)+' of '+share.entries.length,"],
+    ["  else four=picks.entrants.map(e=>({id:e.name,name:e.name,none:e.noSubmission===true,guess:guesses.get(e.name),place:'',record:'',finals:'',behind:'',outlook:{text:e.noSubmission?'no picks this week':'',tone:'quiet'},first:false,started:false}))",
+      "  else four=picks.entrants.map(e=>({id:e.name,name:e.name,none:e.noSubmission===true,guess:null,place:'',record:'',finals:'',behind:'',outlook:{text:e.noSubmission?'no picks this week':'',tone:'quiet'},first:false,started:false}))"],
+    ["    withheld,tiebreak:tiebreakOf(games,picks.tiebreakIndex,model,four,ties,current),sheet,rulings,",
+      "    withheld,tiebreak:tiebreakOf(games,picks.tiebreakIndex,model,ties,current),sheet,rulings,"]
+  ],
+  "screens.css":[
+    ["/* When there is no room for both, the week stays whole and the name gives way, a whole word at a time. That happens when\n   only the letters are made larger (Android's text size, Safari's text zoom: the letters grow and the screen does not), and\n   for a moment while a wider stand-in typeface is shown. The name's words stand in a row that may break; a word without\n   room goes to a line below, and the row shows its first line and no other. That first line is as tall as an empty first\n   part (one line of the name's own letters, whatever the typeface), and the words are given no height of their own: so a\n   line of words that has left is 0px tall, the row is one line tall whatever it holds, and the head keeps its height.\n   Because the empty part comes first, \"Pool\" can leave too. Nothing here is measured in px or em, so it holds at any\n   size of letter. The link is still named \"Pool Center home\", and its ring and its bar are outside the row that cuts. */\n.sc-name{position:relative;display:flex;align-items:center;min-width:0;min-height:44px;margin:-6px 0 -8px;padding-left:11px;color:var(--pc-ink);font:400 27px/1 var(--pc-display);letter-spacing:.015em;text-decoration:none;text-transform:uppercase;white-space:nowrap}",
+      ".sc-name{position:relative;display:flex;align-items:center;min-height:44px;margin:-6px 0 -8px;padding-left:11px;color:var(--pc-ink);font:400 27px/1 var(--pc-display);letter-spacing:.015em;text-decoration:none;text-transform:uppercase;white-space:nowrap}"],
+    [".sc-name-words{display:flex;flex-wrap:wrap;align-items:flex-start;min-width:0;overflow:hidden}\n.sc-name-words::before{content:\" \";flex:none;width:0;white-space:pre}\n.sc-name-words>span{flex:none;height:0;white-space:pre}\n/* The week menu is the browser's own select, kept whole and invisible over its label, so a tap opens the phone's own",
+      "/* The week menu is the browser's own select, kept whole and invisible over its label, so a tap opens the phone's own"],
+    ["   its edge. The ring is an outline, which that does not cut. A box that cuts may also be made narrower than its words,\n   and then \"Week 13\" read \"Wee\" beside a name that kept all its room: so the label is never narrower than its week and\n   its triangle, and the name is what gives way. It stops only where the head ends: 23px are the gap and the name's bar. */\n.sc-week{overflow:hidden;position:relative;display:flex;flex:none;align-items:center;gap:7px;max-width:calc(100% - 23px);min-height:44px;margin:-6px 0 -8px;padding-left:10px;cursor:pointer}",
+      "   its edge. The ring is an outline, which that does not cut. */\n.sc-week{overflow:hidden;position:relative;display:flex;align-items:center;gap:7px;min-height:44px;margin:-6px 0 -8px;padding-left:10px;cursor:pointer}"]
+  ]
+};
+function v48Bytes(path){
+  const disk=realReadFileSync(new URL(`./${path}`,import.meta.url));
+  if(!(path in V48_SHA))return disk;
+  let bytes=disk;
+  if(/\.(?:m?js|css|html)$/.test(path)){
+    let text=disk.toString('utf8');
+    for(const [name,[was,now]] of Object.entries(V49_NAMES))text=text.replaceAll(`${name}?v=${now}`,`${name}?v=${was}`);
+    if(path==='service-worker.js')text=undoOnce(text,["const CACHE='pool-center-shell-v49';","const CACHE='pool-center-shell-v48';"]);
+    bytes=Buffer.from((V49_UNDO[path]||[]).reduce(undoOnce,text));
+  }
+  assert.equal(createHash('sha256').update(bytes).digest('hex'),V48_SHA[path],`${path}: undoing exactly the v49 edits gives byte for byte what 4df5323 shipped`);
+  return bytes;
+}
+
+// ---- Shell v48, the new look: its own bytes (v48Bytes, above), judged against pool-center-shell-v47
 // (f7c6a97, by V47_SHA and the kept copies). Version discipline: nothing v47 precached is dropped but the one stylesheet whose
 // markup is gone; an asset whose bytes changed is requested at a new version and one whose bytes did not keeps its version;
 // the scene, the parts, the head, the screens and their stylesheet are new; and the shell cache rolls to v48. The page and the
@@ -3533,7 +3643,7 @@ function memoryIndexedDb(){
 // worker differs from v47 only in its cache name and its precache list. A kept copy stands only for a file that changed.
 {
   const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
-  const shipped=path=>realReadFileSync(new URL(`./${path}`,import.meta.url));
+  const shipped=v48Bytes;
   const worker=shipped('service-worker.js').toString('utf8'),page=shipped('index.html').toString('utf8'),before=shippedReadFileSync(new URL('./service-worker.js',import.meta.url),'utf8');
   const shellOf=text=>[.../const SHELL=\[([\s\S]*?)\n\];/.exec(text)[1].matchAll(/'([^']+)'/g)].map(m=>m[1]);
   const part=entry=>{const [path,version=null]=entry.slice(2).split('?v=');return{entry,path,version}};
@@ -3608,4 +3718,53 @@ function memoryIndexedDb(){
   listeners.activate({waitUntil:p=>{pending=p}});await pending;
   assert.deepEqual(deleted,['pool-center-shell-v44','pool-center-shell-v47'],'activation removes every earlier shell');
   console.log(`Shell v48: version discipline against v47 (${changed.length} changed files, each at a new version; ${DROPPED.length} assets dropped; fourteen new assets), scoring, rulings and the projection byte for byte, the page and every import at the precached versions, a worker that differs only in its cache name and list, and install and activation in a VM.`);
+}
+
+// ---- Shell v49: the actual current bytes, read from disk as shipped, judged against pool-center-shell-v48 (4df5323, by
+// V48_SHA). The same assets in the same order; one whose bytes changed is requested at a new version and one whose bytes did
+// not keeps its version; the shell cache rolls to v49; scoring, rulings and the projection did not move. The page and the
+// modules name every shell asset at exactly its precached version. The worker differs only in its cache name and its list.
+{
+  const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
+  const shipped=path=>realReadFileSync(new URL(`./${path}`,import.meta.url));
+  const worker=shipped('service-worker.js').toString('utf8'),page=shipped('index.html').toString('utf8'),before=v48Bytes('service-worker.js').toString('utf8');
+  const shellOf=text=>[.../const SHELL=\[([\s\S]*?)\n\];/.exec(text)[1].matchAll(/'([^']+)'/g)].map(m=>m[1]);
+  const part=entry=>{const [path,version=null]=entry.slice(2).split('?v=');return{entry,path,version}};
+  const now=shellOf(worker),was=shellOf(before),changed=[];
+  assert.match(worker,/^const CACHE='pool-center-shell-v49';$/m);assert.match(before,/^const CACHE='pool-center-shell-v48';$/m);
+  assert.deepEqual(now.map(entry=>part(entry).path),was.map(entry=>part(entry).path),'the same assets, in the same order');
+  was.map(part).forEach((old,i)=>{
+    const current=part(now[i]);if(old.path===''){assert.equal(current.entry,old.entry);return}
+    assert(V48_SHA[old.path],`${old.path}: the v48 bytes are known`);
+    const unchanged=sha(shipped(old.path))===V48_SHA[old.path];if(!unchanged)changed.push(old.path);
+    if(old.version===null||unchanged)assert.equal(current.entry,old.entry,`${old.path} ${unchanged?'did not change, so it keeps its version':'carries no version'}`);
+    else assert.notEqual(current.version,old.version,`${old.path} changed, so it is requested at a new version`);
+  });
+  assert.deepEqual(changed.sort(),['index.html',...Object.keys(V49_NAMES)].sort(),'exactly these changed: the page, and every asset named at a new version');
+  for(const name of ['public-math.js','contest-rulings.js','survivor-math.js','survivor-app.js','season-record.js','field-race.js','score-channel.js','score-feed-proxy.js','pool-alerts.mjs','push-client.mjs'])
+    assert.equal(sha(shipped(name)),V48_SHA[name],`${name} is byte for byte what 4df5323 shipped`);
+  // The page and every import, at exactly the precached versions.
+  const loaded=[...page.matchAll(/<script[^>]*\ssrc="([^"]+)"|<link rel="(?:stylesheet|preload)" href="([^"]+)"/g)].map(m=>m[1]||m[2]);
+  assert(loaded.length>=20,'the page loads its assets by these tags');
+  for(const ref of loaded)assert(now.includes(`./${ref}`),`index.html loads ${ref}, which the worker precaches at that version`);
+  let imports=0;
+  for(const {path} of now.map(part).filter(x=>/\.m?js$/.test(x.path)))
+    for(const m of shipped(path).toString('utf8').matchAll(/(?:from|import)\s*\(?\s*['"]\.\/([^'"]+)['"]/g)){imports++;assert(now.includes(`./${m[1]}`),`${path} imports ${m[1]}, which is precached at that version`)}
+  assert(imports>=30,'the modules name their imports this way');
+  const plain=text=>text.replace(/const CACHE='pool-center-shell-v4[89]';/,'CACHE').replace(/const SHELL=\[[\s\S]*?\n\];/,'SHELL');
+  assert.equal(plain(worker),plain(before),'the worker differs from v48 only in its cache name and its precache list');
+  // The shipped worker in a VM: install precaches exactly the v49 shell from the origin, and activation removes every earlier shell.
+  const origin='https://example.test',workerUrl=`${origin}/nfl-pool/service-worker.js`,listeners={},store=new Map(),deleted=[];
+  class Request{constructor(input,init={}){this.url=new URL(input,workerUrl).href;this.cache=init.cache??'default';this.method='GET'}}
+  const response=url=>({ok:true,type:'basic',url,clone(){return this}});
+  const cache={addAll:async requests=>{for(const r of requests){assert.equal(r.cache,'reload',`${r.url} is installed from the origin, not the HTTP cache`);store.set(r.url,response(r.url))}},put:async()=>{}};
+  const caches={open:async name=>{assert.equal(name,'pool-center-shell-v49');return cache},keys:async()=>['pool-center-shell-v47','pool-center-shell-v48','pool-center-shell-v49'],delete:async key=>{deleted.push(key);return true},match:async()=>undefined};
+  const self={location:{origin,href:workerUrl},clients:{claim:async()=>{}},skipWaiting:async()=>{},addEventListener(type,fn){listeners[type]=fn},registration:{},navigator:{}};
+  vm.runInNewContext(worker,{self,caches,fetch:async request=>response(request.url??String(request)),URL,Promise,console,Request,indexedDB:{},structuredClone,queueMicrotask});
+  let pending;
+  listeners.install({waitUntil:p=>{pending=p},addRoutes:()=>Promise.resolve()});await pending;
+  assert.deepEqual([...store.keys()].sort(),now.map(entry=>new URL(entry,workerUrl).href).sort(),'install precaches exactly the v49 shell');
+  listeners.activate({waitUntil:p=>{pending=p}});await pending;
+  assert.deepEqual(deleted,['pool-center-shell-v47','pool-center-shell-v48'],'activation removes every earlier shell');
+  console.log(`Shell v49: version discipline against v48 (${changed.length} changed files, each versioned one at a new version, the rest at their own), scoring, rulings, the projection and Pool Alerts byte for byte, the page and every import at the precached versions, a worker that differs only in its cache name and list, and install and activation in a VM.`);
 }

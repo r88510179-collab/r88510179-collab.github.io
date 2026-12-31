@@ -4,7 +4,7 @@
 // fetches. One thing is stored: that the tour was seen (TOUR_KEY), read and written so that a browser which refuses storage
 // neither breaks nor shows the tour again and again.
 import {el,set,show,attr,plate,screen,currentView} from './parts.js?v=1'
-import {shortName} from './scene.js?v=1'
+import {shortName} from './scene.js?v=2'
 
 // ---- How it works: a heading and one to three sentences each.
 export const ANSWERS=[
