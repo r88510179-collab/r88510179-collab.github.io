@@ -270,10 +270,13 @@ try{
   assert.equal((await strip(quiet))[1],'So far')
   assert.deepEqual(await quiet.locator('#overallField .rt,#homeRace .rt').evaluateAll(all=>all.map(rt=>[rt.dataset.state,rt.querySelector('.rt-state').textContent])),[['between','So far'],['between','So far']])
   await shot(quiet,'personal-264-between-games-light-320')
-  // The keyboard, forwards and backwards: what has the focus is never under the strip at the top or the menu at the foot.
+  // The keyboard, forwards and backwards: what has the focus is never under the strip at the top or the menu at the foot. With less
+  // motion asked for, a scroll is over at once and the race's camera stays at home, so each place is measured where it ends. The link
+  // that skips to the content stands over the strip on purpose.
+  await quiet.emulateMedia({colorScheme:'light',reducedMotion:'reduce'})
   const hidden=()=>quiet.evaluate(()=>{
     const n=document.activeElement,r=n.getBoundingClientRect(),strip=document.getElementById('overallLead'),menu=document.querySelector('.bottom-nav'),s=strip.getBoundingClientRect(),m=menu.getBoundingClientRect()
-    if(n===document.body||strip.contains(n)||menu.contains(n)||!r.height)return null
+    if(n===document.body||strip.contains(n)||menu.contains(n)||n.matches('.pc-skip')||!r.height)return null
     return r.bottom>s.top+.5&&r.top<s.bottom-.5?`${n.className||n.id||n.tagName} is ${Math.round(s.bottom-r.top)}px under the strip`:r.bottom>m.top+.5&&r.top<m.bottom-.5?`${n.className||n.id||n.tagName} is ${Math.round(r.bottom-m.top)}px under the menu`:null
   })
   for(const height of [568,844])for(const [from,key,times] of [['#weekSelect','Tab',40],['.ff-row:nth-child(12)','Shift+Tab',40]]){
