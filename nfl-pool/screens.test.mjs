@@ -463,3 +463,20 @@ test('the tiebreak drawing keeps its height while the week is played: the room f
   // Another week starts from what it needs itself: the row kept for the last one is not carried over.
   p.tell(sceneOf(week(first(1,95))));assert.equal(tall(),'134px');p.tell(sceneOf(week({...first(3),revision:2})));assert.equal(tall(),'106px')
 })
+test('Every entry: the choice of which entries to show has the page\'s own paper and a small arrow in every browser, is 44px tall with 16px letters, and its longest words are whole beside the search at 320px',async()=>{
+  const board=read('field-board.css'),{face}=await import('./test-support/font-width.mjs'),sans=face('public-sans')
+  // No browser's own look: Safari drew its grey paper and its own arrow under the page's colours.
+  assert.equal(ruleOf(board,'.ff-tools select'),'appearance:none;-webkit-appearance:none;padding-right:28px;background-color:var(--pc-bg,Canvas);cursor:pointer')
+  assert.match(ruleOf(board,'.ff-tools :is(input,select)'),/^width:100%;min-width:0;min-height:44px;padding:6px 11px;border:1px solid var\(--pc-ink,CanvasText\);border-radius:0;[^}]*font:500 16px\/1\.2 var\(--pc-text,system-ui\)$/)
+  // The arrow is the one the week has in the head, in the page's ink, and a press on it reaches the choice.
+  assert.equal(ruleOf(board,'.ff-tools::after'),'content:"";position:absolute;right:12px;top:50%;margin-top:-3px;border:4px solid transparent;border-top:6px solid var(--pc-ink,CanvasText);border-bottom:0;pointer-events:none')
+  assert.equal(ruleOf(sheet,'.sc-week::after'),'content:"";flex:none;border:4px solid transparent;border-top:6px solid var(--pc-ink);border-bottom:0');assert(board.includes('\n.ff-tools{position:relative}\n'))
+  assert(board.indexOf('\n.ff-tools select{')>board.indexOf('\n.ff-tools :is(input,select){'),'said after the rule for both fields, so its padding is the one that counts')
+  // By hand at 320px: the row is 288px. The choice is as wide as its longest words (a column of max-content): the edge, 11px,
+  // the words, the arrow's 28px and the edge. The arrow is 8px wide and stands 12px from the right, so the words end 9px before it.
+  const words=['All entries','Following','Your four','Your entries','In first place'],source=read('field-board.js')
+  assert.match(source,/const FILTERS=\['All entries','Following','','In first place'\]/);assert.match(board,/\n\.ff-tools\{display:grid;grid-template-columns:minmax\(0,1\.5fr\) minmax\(max-content,1fr\);gap:8px;/)
+  const widest=Math.max(...words.map(w=>sans.width(w,16,{weight:500}))),choice=1+11+widest+28+1,search=288-8-choice
+  assert(Math.abs(widest-94.1)<.1&&Math.abs(choice-135.1)<.1,'In first place: '+widest.toFixed(1)+'px, the choice '+choice.toFixed(1));assert(28+1-(12+8)===9)
+  assert(search>=140,'the search keeps '+search.toFixed(1)+'px: "Find an entry" ('+sans.width('Find an entry',16,{weight:500}).toFixed(1)+'px) and its own 24px are whole in it');assert(sans.width('Find an entry',16,{weight:500})+24<=search)
+})

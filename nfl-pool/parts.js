@@ -10,8 +10,10 @@ const doc=()=>document
 // has its own room there, and it is what a check of the page reads and compares. Only the page's own text gets the
 // joiner. What is said to a screen reader by name (attr), kept, copied or shared is made from the scene's words, which
 // never hold it.
-const ALONE=/^\d+–\d+$/
-export const written=text=>{const s=String(text??'');return ALONE.test(s)?s:unbroken(s)}
+// A made-up name is kept on one line the same way: "field-0141" never ends a line at its hyphen with the number on the
+// next. A name that stands alone in its place is written as it is, like a record.
+const ALONE=/^(?:\d+–\d+|[A-Za-z]+-\d+)$/
+export const written=text=>{const s=String(text??'');return ALONE.test(s)?s:unbroken(s).replace(/([A-Za-z]-)(?=\d)/g,'$1\u2060')}
 export function el(tag,cls,text){
   const node=doc().createElement(tag)
   if(cls)node.className=cls

@@ -174,6 +174,13 @@ export function lanesPlan(scene,after,{width=328}={}){
   const started=scene.model.started,now=new Map(mineOf(scene.model).map(r=>[r.id,r])),was=r=>{const w=now.get(r.id);return started&&w&&w.rank!=null?w:null}
   const far=rows.reduce((n,r)=>Math.max(n,r.back??0,was(r)?.back??0),0),n=Math.min(MAX_COLS,Math.max(3,far+1)),cw=width/n,plus=far+1>n
   const colOf=back=>Math.min(back,n-1),cx=back=>(n-1-colOf(back)+.5)*cw,clamp=(x,w)=>Math.max(0,Math.min(x,width-w)),tenth=x=>Math.round(x*10)/10
+  // The gold line of first place stands at the left edge of the last column, 2px wide. Words are never set across it, where
+  // it ran through their letters: they stand 4px clear of it, further from the plate on the side they were on, since on the
+  // other side of the line is what they stand beside. Where the picture has no room for that, the row under it says the place.
+  const gold=(n-1)*cw,words=(a,lw,side)=>{
+    const at=a+lw<=gold-4||a>=gold+6?a:side<0?gold-4-lw:gold+6
+    return at<0||at+lw>width?null:side<0?{right:tenth(width-at-lw)}:{left:tenth(at)}
+  }
   const lanes=rows.map(r=>{
     const pw=Math.min(laneWidth(r.name),width),placed=r.rank!=null,left=placed?clamp(cx(r.back)-pw/2,pw):0,w=was(r)
     // at: the middle of its column, where the plate is centred for as long as that keeps it inside the picture.
@@ -191,11 +198,13 @@ export function lanesPlan(scene,after,{width=328}={}){
         // The arrow runs from the outline to the plate; under 12px there is no room for one, and the outline beside the plate says it.
         if(gap>=12)lane.arrow={left:tenth((before?at+gw:left+pw)+2),width:tenth(gap-4),back:!before}
         // The place it has now, on the far side of the outline, where there is room for the words.
-        if(before&&at-6-lw>=0)lane.label={text,right:tenth(width-at+6)}
-        else if(!before&&at+gw+6+lw<=width)lane.label={text,left:tenth(at+gw+6)}
+        const spot=before&&at-6-lw>=0?words(at-6-lw,lw,-1):!before&&at+gw+6+lw<=width?words(at+gw+6,lw,1):null
+        if(spot)lane.label={text,...spot}
       }
-    }else if(left-6-lw>=0)lane.label={text,right:tenth(width-left+6)}
-    else if(left+pw+6+lw<=width)lane.label={text,left:tenth(left+pw+6)}
+    }else{
+      const spot=(left-6-lw>=0?words(left-6-lw,lw,-1):null)||(left+pw+6+lw<=width?words(left+pw+6,lw,1):null)
+      if(spot)lane.label={text,...spot}
+    }
     return lane
   })
   return{n,cw:tenth(cw),width,height:rows.length*LANE,lanes,cols:Array.from({length:n},(_,i)=>{const back=n-1-i;return back+(plus&&back===n-1?'+':'')})}

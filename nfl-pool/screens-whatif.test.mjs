@@ -502,3 +502,32 @@ test('the pure plans of Season: week ranges in words, the picture’s scale, pla
   // Three entries are "your group", never "your four".
   const three=seasonPlan(summaryOf([[9,8,7],[9,8,7]],{names:['A','B','C']}));assert.deepEqual([three.headline,three.rows[0].behind],['A leads your group','leads your group'])
 })
+test('What if: the words beside a plate never stand on the gold line of first place; they stand clear of it on their own side, and say the same place',async()=>{
+  const {ordinal:ordinalOf}=await import('./field-track.js')
+  // By hand, on a 320px phone (the picture is 288px, three columns of 96): JC is level on wins with first place and tied 12th
+  // on the tiebreak. Its plate (23px) is in the middle of the last column, from 228.5. The words (50px) stood 6px before it,
+  // from 172.5 to 222.5, and the gold line (192 to 194) ran through them. Now they end 4px before the line, at 188.
+  const scene={model:{started:false,rows:[]},ties:new Map()},after={rows:[{id:0,name:'JC',mine:true,rank:12,back:0,picks:[1]},{id:1,name:'field-0001',rank:12,back:0},{id:2,name:'Thaddeus',mine:true,rank:40,back:2,picks:[1]}]}
+  const small=lanesPlan(scene,after,{width:288}),jc=small.lanes[0],lw=Math.ceil(sansWidth('tied 12th'))
+  assert.deepEqual([small.n,small.cw,jc.left,jc.width,lw,jc.label],[3,96,228.5,23,50,{text:'tied 12th',right:100}]);assert.equal(288-100,2*96-4);assert(228.5-6-lw<192&&228.5-6>194,'6px before the plate they were across the line')
+  // Thaddeus, two behind, has no line near: its words are 6px after its plate, as they were.
+  assert.deepEqual(small.lanes[1].label,{text:'40th',left:small.lanes[1].left+small.lanes[1].width+6})
+  // At every width of a phone, with the plate in any column and words of any length, on either side of a plate or of an
+  // outline: the words are whole in the picture, beside what they belong to, and 4px or more from the gold line.
+  const clear=(geo,l,width)=>{
+    const w=Math.ceil(sansWidth(l.label.text)),a=l.label.left??width-l.label.right-w,gold=(geo.n-1)*width/geo.n,at=`${l.name} "${l.label.text}" at ${width}px: ${a} to ${a+w}, the line at ${gold}`
+    assert(a>=-.05&&a+w<=width+.05,at);assert(a+w<=gold-3.9||a>=gold+5.9,at);assert(a+w<=l.left+.05||a>=l.left+l.width-.05,at)
+    if(l.ghost)assert(a+w<=l.ghost.left+.05||a>=l.ghost.left+l.ghost.width-.05,at)
+    return a+w<=gold?-1:1
+  }
+  let words=0,moved=0,sides=new Set()
+  for(const width of [288,312,328,343,358,361,379,380,398])for(const name of ['JC','D.C.','DJS','Thaddeus'])for(const rank of [1,5,12,158])for(const tied of [false,true])for(let far=2;far<=8;far++)for(let back=0;back<=far;back++)for(const from of [null,0,1,far]){
+    const row={id:0,name,mine:true,rank,back,lead:rank===1,picks:[1]},rows=[row,...(tied?[{id:1,name:'field-0001',rank,back}]:[]),{id:2,name:'Bo',mine:true,rank:200,back:far,picks:[1]}]
+    const now={started:from!=null,rows:from==null?[]:[{id:0,name,mine:true,rank:rank+1,back:from},{id:2,name:'Bo',mine:true,rank:200,back:far}]}
+    const geo=lanesPlan({model:now,ties:new Map()},{rows},{width}),l=geo.lanes[0];if(!l.label)continue
+    words++;sides.add(clear(geo,l,width));assert.equal(l.label.text,from!=null&&Math.min(from,geo.n-1)!==Math.min(back,geo.n-1)?ordinalOf(rank+1):(tied?'tied ':'')+ordinalOf(rank))
+    // How many of them the line would have crossed 6px from the plate or the outline.
+    const w=Math.ceil(sansWidth(l.label.text)),a=l.label.left??width-l.label.right-w,edge=l.ghost??l,near=a+w<=edge.left?edge.left-6-w:edge.left+edge.width+6;if(Math.abs(near-a)>.2)moved++
+  }
+  assert(words>10000&&moved>300&&sides.size===2,`the cases were really drawn: ${words} words, ${moved} of them moved clear of the line, on both sides of it`)
+})

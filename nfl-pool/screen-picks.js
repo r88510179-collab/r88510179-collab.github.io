@@ -126,7 +126,8 @@ export function quickChoices(scene,following=[]){
 export function diffLine(scene,row){
   const games=scene.games.filter(g=>g.state!=='void'),parts=scene.games[0]?.picks.map((p,i)=>{
     const none=scene.four.find(e=>e.name===p.name)?.none
-    return p.name+' '+(none?'no picks':games.filter(g=>(g.picks[i].team||null)!==(teamOf(g,row.picks?.[g.index])||null)).length)
+    // A name and its number are one thing to read: the space between them does not break, so no number stands alone on a line.
+    return p.name+(none?' no picks':'\u00a0'+games.filter(g=>(g.picks[i].team||null)!==(teamOf(g,row.picks?.[g.index])||null)).length)
   })||[]
   return parts.length?'Different picks from '+row.name+' this week: '+parts.join(', ')+'.':''
 }
@@ -145,7 +146,8 @@ export function compareSays(scene,row){
   if(n>3){
     const counts=four.map(r=>[r.name,open.filter(g=>other(r,g)).length])
     if(counts.every(([,k])=>!k))return[n+' games are still open. Your four have the same side as '+them+' in every one.']
-    return[n+' games are still open. Against '+them+', '+listed(counts.map(([name,k],i)=>name+(i?' in ':' has the other side in ')+k))+'.']
+    // Each name stays with its number ("Thaddeus in 8" does not break), so the sentence never ends in a line that is only "8.".
+    return[n+' games are still open. Against '+them+', '+listed(counts.map(([name,k],i)=>name+(i?'\u00a0in\u00a0':' has the other side in\u00a0')+k))+'.']
   }
   const live=open.every(g=>g.state==='live'&&scene.current),where=live?(n===1?'in the game on now':'in the games on now'):n===1?'in the game still open':'in the '+NUMBERS[n]+' games still open'
   const teams=open.map(g=>teamOf(g,row.picks[g.index])).filter(Boolean)

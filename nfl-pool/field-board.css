@@ -217,6 +217,13 @@
 .ff-tools{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(max-content,1fr);gap:8px;margin:0 0 2px}
 .ff-tools :is(input,select){width:100%;min-width:0;min-height:44px;padding:6px 11px;border:1px solid var(--pc-ink,CanvasText);border-radius:0;background-color:transparent;color:inherit;font:500 16px/1.2 var(--pc-text,system-ui)}
 .ff-tools input::placeholder{color:var(--pc-ink-3,GrayText);opacity:1}
+/* The choice looks the same in every browser: Safari gave it its own grey paper and arrow. It has the page's paper, and at
+   its right end the small arrow the week has in the page's head, drawn on the row and let through to the choice under it.
+   The arrow's room (8px, 12px from the edge, 8px before the words) is part of the choice's own width, so its longest
+   words ("In first place") are still whole beside the search on a 320px phone. */
+.ff-tools{position:relative}
+.ff-tools select{appearance:none;-webkit-appearance:none;padding-right:28px;background-color:var(--pc-bg,Canvas);cursor:pointer}
+.ff-tools::after{content:"";position:absolute;right:12px;top:50%;margin-top:-3px;border:4px solid transparent;border-top:6px solid var(--pc-ink,CanvasText);border-bottom:0;pointer-events:none}
 .ff-count{margin:8px 0 0;color:var(--pc-ink-2,CanvasText);font-size:13px}
 .ff-row{display:grid;grid-template-columns:74px minmax(0,1fr) auto;column-gap:0;row-gap:3px;align-items:baseline;width:100%;min-height:54px;padding:8px 0 9px;border:0;border-bottom:1px solid var(--pc-hair,GrayText);border-radius:0;background:none;color:inherit;font:inherit;letter-spacing:normal;text-transform:none;text-align:left;white-space:normal;cursor:pointer}
 /* No row is a scroll anchor. When the lead changes nearly every row moves, and a browser that anchors on one follows it down

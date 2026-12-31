@@ -545,8 +545,8 @@ test('the pure parts of Compare: which entry stands in the column, finding by nu
   assert.deepEqual([entryLine(lead,scene.model,scene.ties),entryLine(other('field-0203'),scene.model,scene.ties)],['field-0147 · 1st · 4–0','field-0203 · 7th · 2–2'])
   assert.deepEqual([quickChoices(null),quickChoices(scene),quickChoices(scene,['field-0147','field-0012','JC','nobody'])],[[],[{name:'field-0147',label:'First place'}],[{name:'field-0147',label:'First place'},{name:'field-0012',label:'You follow'}]])
   // A game called off counts for nobody, so it is not a different pick either.
-  assert.equal(diffLine(sceneOf(week({...POOL,games:[GAMES[0],{...GAMES[1],state:'void'},GAMES[2],GAMES[3]]})),other('field-0203')),'Different picks from field-0203 this week: D.C. 3, JC 2, DJS 3, Thaddeus 1.')
-  assert.equal(diffLine(sceneOf(week({...POOL,four:{...FOUR,DJS:[null,null,null,null,null]}})),lead),'Different picks from field-0147 this week: D.C. 2, JC 2, DJS no picks, Thaddeus 2.')
+  assert.equal(diffLine(sceneOf(week({...POOL,games:[GAMES[0],{...GAMES[1],state:'void'},GAMES[2],GAMES[3]]})),other('field-0203')),'Different picks from field-0203 this week: D.C.\u00a03, JC\u00a02, DJS\u00a03, Thaddeus\u00a01.','a name and its number do not break apart')
+  assert.equal(diffLine(sceneOf(week({...POOL,four:{...FOUR,DJS:[null,null,null,null,null]}})),lead),'Different picks from field-0147 this week: D.C.\u00a02, JC\u00a02, DJS no picks, Thaddeus\u00a02.')
   // The sentences. One game open; two; where nobody is on the other side of all; where all four are with the entry; many open.
   const one=sceneOf(week({...POOL,games:[GAMES[0],GAMES[1],{...GAMES[2],state:'final'},GAMES[3]]})),row=(s,name)=>s.model.rows.find(r=>r.name===name)
   assert.deepEqual(compareSays(one,row(one,'field-0147')),['First place has TEN in the game on now.','D.C., JC and DJS have the other side, so that game is a win gained or lost against first place.'])
@@ -557,7 +557,7 @@ test('the pure parts of Compare: which entry stands in the column, finding by nu
   const agree=sceneOf(week({...POOL,four:{A:['DET','NYG','HOU','TEN',40],B:['CHI','NYG','HOU','TEN',44]}}))
   assert.deepEqual(compareSays(agree,row(agree,'field-0147')),['First place has HOU and TEN in the games on now.','Your four have the same sides, so those games change nothing between them and first place.'])
   const pre=sceneOf(week({...POOL,games:PRE}))
-  assert.deepEqual(compareSays(pre,row(pre,'field-0147')),['4 games are still open. Against field-0147, D.C. has the other side in 2, JC in 2, DJS in 2 and Thaddeus in 2.'],'before kickoff nobody is first, so the entry is its number')
+  assert.deepEqual(compareSays(pre,row(pre,'field-0147')),['4 games are still open. Against field-0147, D.C. has the other side in\u00a02, JC\u00a0in\u00a02, DJS\u00a0in\u00a02 and Thaddeus\u00a0in\u00a02.'],'before kickoff nobody is first, so the entry is its number')
   const empty=sceneOf(week({...POOL,four:{A:[null,null,null,null,null]}}));assert.deepEqual(compareSays(empty,row(empty,'field-0147')),['None of your four has picks this week.'])
   const waiting=sceneOf(week({...POOL,games:[GAMES[0],GAMES[1],{...GAMES[2],state:'hold'},{...GAMES[3],state:'halted'}]}));assert.deepEqual(compareSays(waiting,row(waiting,'field-0147')),['No game can be called right now.'])
   // Tied for first with others: it is not called "first place" as if it stood there alone.
@@ -614,4 +614,26 @@ test('while the week loads Picks and Games keep a screen\'s height under their o
   p.go('games');assert.equal(p.seen('gamesSays'),'The games appear here once the week can be loaded.')
   // And when the week is there after all, the table is, and the sentence is gone.
   p.tell(sceneOf(week()));assert.equal(p.$('gamesSays').seen.includes('can be loaded'),false);p.go('picks');assert.deepEqual([p.$('picksWait').hidden,p.$('picksGrid').hidden],[true,false])
+})
+test('Compare, as its sentences fall into lines on a phone: a made-up name never ends a line at its hyphen, and no number stands on a line by itself',async()=>{
+  // Measured in the typeface the page ships. A line may end at a space and, as browsers do it, after a hyphen; not at a space
+  // that does not break (U+00A0) and not where a word joiner follows (U+2060). The words on Compare are 15px bold in 288px
+  // on a 320px phone and in 379px on one of 411px; the line under them is 13px.
+  const {face}=await import('./test-support/font-width.mjs'),{written}=await import('./parts.js'),sans=face('public-sans')
+  const lines=(text,width,size,weight)=>{const out=[''];for(const part of text.split(/(?<= )|(?<=-)(?=[^\u2060])/)){const now=out.at(-1);if(now&&sans.width((now+part).trimEnd(),size,{weight})>width)out.push(part);else out[out.length-1]=now+part}return out.map(l=>l.trimEnd())}
+  const many=sceneOf(week({field:0,games:PRE,others:[{name:'field-0141',picks:['DET','NYG','HOU','TEN'],guess:47}]})),entry=many.model.rows.find(r=>r.name==='field-0141')
+  const said=compareSays(many,entry)[0],under=diffLine(many,entry)
+  assert.equal(said.replaceAll('\u00a0',' '),'4 games are still open. Against field-0141, D.C. has the other side in 2, JC in 2, DJS in 2 and Thaddeus in 2.');assert.equal(under.replaceAll('\u00a0',' '),'Different picks from field-0141 this week: D.C. 2, JC 2, DJS 2, Thaddeus 2.')
+  // As they were written, by the same measure: at 288px the name broke at its hyphen, and at 379px the last number stood alone.
+  const plain=said.replaceAll('\u00a0',' ');assert.deepEqual(lines(plain,288,15,700).slice(0,2),['4 games are still open. Against field-','0141, D.C. has the other side in 2, JC in']);assert.equal(lines(plain,379,15,700).at(-1),'2.')
+  // As the page writes them now, at every width from 280 to 400px: no line ends in the hyphen of a name, none is a number alone.
+  assert.equal(written(said),said.replace('field-','field-\u2060'));assert.equal(written('field-0141'),'field-0141','a name alone in its place is as it was')
+  for(let width=280;width<=400;width++)for(const [text,size,weight] of [[written(said),15,700],[written(under),13,500],[written('D.C. and JC have the other side of both, so each of those games is a win gained or lost against field-0141.'),15,700]]){
+    const got=lines(text,width,size,weight);for(const line of got){assert.doesNotMatch(line,/[A-Za-z]-$/,width+'px: '+JSON.stringify(got));assert.doesNotMatch(line,/^\d+[.,]?$/,width+'px: '+JSON.stringify(got))}
+    // And nothing is wider than the page for being held together.
+    for(const line of got)assert(sans.width(line,size,{weight})<=width,width+'px: '+line)
+  }
+  // On the page the words are these, and a screen reader's and a reader's eye get ordinary spaces.
+  const p=await shown('compare',week({field:0,games:PRE,others:[{name:'field-0141',picks:['DET','NYG','HOU','TEN'],guess:47}]}));p.$('compareFind').value='141';p.$('compareFind').dispatchEvent({type:'input'})
+  p.$('compareResults').children[0].click();assert.equal(p.$('compareSays').children[0].textContent,written(said));assert.equal(p.$('compareDiff').textContent,written(under));assert.equal(p.seen('compareDiff'),'Different picks from field-0141 this week: D.C. 2, JC 2, DJS 2, Thaddeus 2.')
 })
