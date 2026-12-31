@@ -10,7 +10,7 @@ import {createRequire} from 'node:module'
 import {join,resolve} from 'node:path'
 import {Worker} from 'node:worker_threads'
 import {MATCHUPS,ORIGIN,WEEK,serveSite} from './synthetic-week.mjs'
-import {FACTS,FILTERS,OTHER,PARTS,READS,TABS,TB,differences,feedOf,measure,played,recount,rulingsOf,week} from './page-reads.mjs'
+import {FACTS,FILTERS,OTHER,PARTS,READS,TABS,TB,covered,differences,feedOf,measure,played,recount,rulingsOf,week} from './page-reads.mjs'
 const arg=name=>{const i=process.argv.indexOf('--'+name);return i<0?null:resolve(process.argv[i+1])}
 const engine=process.argv.includes('--engine')?process.argv[process.argv.indexOf('--engine')+1]:'chromium'
 assert(['chromium','webkit'].includes(engine),'--engine is chromium or webkit')
@@ -18,7 +18,7 @@ const root=resolve(import.meta.dirname,'../..'),commercial=arg('commercial'),sho
 const HOUR=3600000,ADDRESS='wss://scores.invalid/scores'
 // The week that is played, the count of every place, and what is read off the page are in page-reads.mjs. acceptance-reads.test.mjs
 // runs the same reads and the same count on the same week in Node, so this script is spent on what only a browser can show.
-const {at44,at47,leading,held,voided,at50,end}=FACTS,P=PARTS.standings
+const {at44,at47,leading,held,voided,at50,end,between,early}=FACTS,P=PARTS.standings
 async function agrees(page,facts,options,words){
   const want=recount(page.pool.config,facts,options),bad=differences(want,await page.evaluate(READS.entries))
   assert.deepEqual(bad.slice(0,5),[],`${words}: ${bad.length} rows differ`)
@@ -206,6 +206,37 @@ try{
   await guest.reload();await says(guest,/^Live projection/);await guest.clock.fastForward(3000);assert.equal(await guest.locator('dialog.sc-tour[open]').count(),0,'and do not come back')
   await guest.context().close()
   passed('a first visit gets its four cards once, whole at 320 x 568')
+
+  // Sunday is over and the tiebreak game has not begun: the week so far, and no word on either race says live.
+  const quiet=await open(264,{width:320,facts:between})
+  await says(quiet,/^No game is being played right now, so this is the week so far\./)
+  assert.deepEqual(await quiet.locator('#standRace .rt,#homeRace .rt').evaluateAll(all=>all.map(rt=>[rt.dataset.state,rt.querySelector('.rt-state').textContent])),[['between','So far'],['between','So far']])
+  await shot(quiet,'personal-264-between-games-light-320')
+  // The keyboard, forwards and backwards: what has the focus is never under the tabs at the foot, nor on What if, with every game
+  // still to pick, under the line that stays at the top. With less motion asked for, a scroll is over at once and the race's camera
+  // stays at home, so each place is measured where it ends.
+  await quiet.emulateMedia({colorScheme:'light',reducedMotion:'reduce'})
+  const walk=async(page,rounds)=>{
+    for(const height of [568,844])for(const [from,key,times] of rounds){
+      await page.setViewportSize({width:320,height});await page.locator(from).focus()
+      for(let i=0;i<times;i++){await page.keyboard.press(key);assert.equal(await page.evaluate(covered),null,`320 x ${height}, ${key} ${i+1} times from ${from}`)}
+    }
+  }
+  await walk(quiet,[['#weekSelect','Tab',40],[P.row+':nth-child(12)','Shift+Tab',30]])
+  quiet.pool.facts=early;await quiet.clock.fastForward(20000);await says(quiet,/^No game has started\./)
+  await quiet.locator('[data-row="stand-whatif"]').click();await quiet.locator(PARTS.whatif.bar+'.is-sticky').waitFor({timeout:8000})
+  const sides=await quiet.locator(PARTS.whatif.side).count();assert.equal(sides,2*early.length,'two sides to every game')
+  // One pick first: Reset can then be reached, and the line at the top has its longest words.
+  await quiet.locator(PARTS.whatif.side).first().click()
+  await walk(quiet,[['#weekSelect','Tab',sides+6]])
+  for(const height of [568,844]){
+    await quiet.setViewportSize({width:320,height});await quiet.locator(PARTS.whatif.side).last().focus()
+    if(height===568)assert(await quiet.evaluate(()=>scrollY)>0,'the last game is reached by scrolling, so the line at the top stands over the page')
+    for(let i=0;i<sides;i++){await quiet.keyboard.press('Shift+Tab');assert.equal(await quiet.evaluate(covered),null,`What if, 320 x ${height}, Shift+Tab ${i+1} times from the last game`)}
+  }
+  await shot(quiet,'personal-whatif-before-kickoff-light-320')
+  await quiet.context().close()
+  passed('between two windows of games the race says so far; by keyboard, forwards and backwards at 320 px, nothing that has the focus is under the tabs or the line at the top of What if')
 
   if(commercial){
     const {verifiedWeek}=await import(join(commercial,'live-scores/synthetic.mjs')),now=Date.now(),kickoff=now-2.5*HOUR

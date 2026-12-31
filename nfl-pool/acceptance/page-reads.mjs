@@ -21,7 +21,9 @@ export function week(size){
 }
 export const played=(other,tiebreak)=>MATCHUPS.map((_,g)=>g===TB?tiebreak:g===OTHER?other:right(g)==='home'?['final',17,24]:['final',24,17])
 export const FACTS={at44:played(['live',10,10],['live',20,24]),at47:played(['live',10,10],['live',20,27]),leading:played(['live',10,17],['live',20,27]),held:played(['held',10,17],['live',20,27]),
-  voided:played(['void',0,0],['live',20,27]),at50:played(['void',0,0],['live',23,27]),end:played(['void',0,0],['final',24,24])}
+  voided:played(['void',0,0],['live',20,27]),at50:played(['void',0,0],['live',23,27]),end:played(['void',0,0],['final',24,24]),
+  // Sunday is over and the tiebreak game has not begun; and a week of which nothing has begun, with every game still to pick on What if.
+  between:played(['final',10,17],['pre',0,0]),early:MATCHUPS.map(()=>['pre',0,0])}
 export const feedOf=facts=>facts&&facts.map(([state,away,home],g)=>event(g,T[{held:'suspended',void:'canceled'}[state]??state],away,home))
 export const rulingsOf=facts=>(facts??[]).flatMap(([state],g)=>state!=='void'?[]:[{ruling_id:1,contest_id:'pool-center-2026-pickem',contest_type:'pickem',week:WEEK,away_team:MATCHUPS[g][0],
   home_team:MATCHUPS[g][1],policy_revision:1,chain_seq:1,parent_ruling_id:null,consequence:'void',incident_status:'STATUS_CANCELED',event_id:event(g,T.pre,0,0).id,
@@ -107,11 +109,22 @@ export const SHARED={pre:/NOT STARTED \u2014 0 of 14 games final\./,between:/IN 
 export const saysLive=text=>text.split('\n').filter(line=>/\bLIVE\b/.test(line)||/games still being played/i.test(line))
 // The parts a script presses or types in; each is on the screen named with it (acceptance-reads.test.mjs).
 export const PARTS={standings:{all:'#everyEntry .ff-more',find:'#everyEntry input',filter:'#everyEntry select',row:'#everyEntry .ff-row',note:'#standRace .rt-note',race:'#standRace .rt'},games:{refresh:'#refresh'},
-  picks:{game:'#picksGrid .pk-game button'},share:{standings:'[data-share-card="pickem"]'}}
+  picks:{game:'#picksGrid .pk-game button'},whatif:{bar:'#whatifBar',side:'#whatifGames .wi-game button'},share:{standings:'[data-share-card="pickem"]'}}
 export const TABS=['home','standings','games','picks','more']
 // Every screen and the tab it stands under. The way to one is its tab and then the link on it, as a person goes.
 export const SCREENS={home:'',standings:'',games:'',picks:'',more:'',whatif:'standings',compare:'picks',season:'more',report:'more',rules:'more',alerts:'more',sheet:'more',how:'more',share:'more',survivor:'more'}
 export const FILTERS=['All entries','Following','Your four','In first place']
+
+// ---- Measured in the page, so for a real browser only: what stands over the thing that has the focus, in words, or null. Two
+// things can: the tabs at the foot of the screen, and at the top of What if the line that stays in sight. ----
+export const covered=()=>{
+  const n=document.activeElement,r=n.getBoundingClientRect();if(n===document.body||!r.height)return null
+  for(const [part,words] of [['#tabs','the tabs'],['#whatifBar.is-sticky','the line at the top of What if']]){
+    const over=document.querySelector(part);if(!over||over.contains(n)||!over.getClientRects().length)continue
+    const o=over.getBoundingClientRect();if(r.bottom>o.top+.5&&r.top<o.bottom-.5&&r.right>o.left&&r.left<o.right)return`${n.id||n.className||n.localName} "${n.textContent.trim().slice(0,24)}" is ${Math.round(Math.min(r.bottom-o.top,o.bottom-r.top))}px under ${words}`
+  }
+  return null
+}
 
 // ---- Measured in the page, so for a real browser only: what is cut off, too wide, too small to press or in the wrong letters on
 // the screen shown now. {bad, look}: bad fails a run; look is printed for a person, because it may be meant. ----

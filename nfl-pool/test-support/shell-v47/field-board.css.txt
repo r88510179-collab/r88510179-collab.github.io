@@ -73,13 +73,14 @@ body[data-pool-state="loading"]:not([data-view="survivor"]) #overallLead[hidden]
 .rt-lanes{overflow:hidden}
 .rt-lanes,.rt-crowd{position:relative;background:linear-gradient(to right,var(--pc-hair,GrayText) 1px,transparent 1px) 0 0/calc(100%/var(--rt-n,6)) 100%}
 .rt-lane{position:relative;display:block;box-sizing:border-box;width:100%;height:44px;margin:0;padding:0;border:0;border-top:1px solid var(--pc-hair,GrayText);border-radius:0;background:none;color:inherit;font:inherit;letter-spacing:normal;text-transform:none;cursor:pointer}
-.rt-spot{position:absolute;top:0;bottom:0;width:0}
+.rt-spot{position:absolute;top:0;bottom:0;width:0;font-size:20px}
 /* The plate is an entry's name, centred on its column; where it stands in words sits beside it, on the side with room.
-   A name of up to eight letters is shown whole, whatever the letters: 106px is eight of the widest (W) at this size with the
-   padding, and on Home 92px. A longer name ends in an ellipsis. field-track.js counts each plate's width from its letters
-   (plateWidth, which holds the same sizes) and holds the plate on the track by half of that, so its edge never cuts one. */
+   A name of up to eight letters is shown whole, whatever the letters: 108px is more than eight of the widest (W) at this size
+   with the padding, and so is 96px on Home. That is also an ordinary name of eleven letters. A longer name ends in an ellipsis. field-track.js counts each plate's width from its
+   letters (plateWidth, which holds the same sizes) and holds the plate on the track by half of that, so its edge never cuts
+   one. It says both in the size of the plate's letters, which .rt-spot has too. */
 .rt-tag{position:absolute;top:50%;left:0;transform:translate(-50%,-50%);white-space:nowrap}
-.rt-tag>b{display:block;max-width:106px;overflow:hidden;text-overflow:ellipsis;padding:3px 7px 4px;background:var(--pc-ink,CanvasText);color:var(--pc-surface,Canvas);font:400 20px/1 var(--pc-display,inherit);letter-spacing:.04em;text-transform:uppercase}
+.rt-tag>b{display:block;max-width:108px;overflow:hidden;text-overflow:ellipsis;padding:3px 7px 4px;background:var(--pc-ink,CanvasText);color:var(--pc-surface,Canvas);font:400 20px/1 var(--pc-display,inherit);letter-spacing:.04em;text-transform:uppercase}
 .rt-tag>span{position:absolute;top:50%;left:calc(100% + 7px);transform:translateY(-50%);color:var(--pc-ink-2,CanvasText);font-size:13px}
 .is-flip .rt-tag>span{left:auto;right:calc(100% + 7px)}
 /* Up or down since the last scores, in places: under the place, on its side of the plate, so no place is ever cut for it. */
@@ -204,9 +205,10 @@ body[data-pool-state="loading"]:not([data-view="survivor"]) #overallLead[hidden]
 .rt-mini .rt-plot{margin-top:0}
 .rt-mini .rt-finish{top:0}
 .rt-mini .rt-lane{height:26px;cursor:inherit}
-.rt-mini .rt-tag>b{max-width:92px;padding:2px 5px 3px;font-size:18px}
+.rt-mini .rt-spot{font-size:18px}
+.rt-mini .rt-tag>b{max-width:96px;padding:2px 5px 3px;font-size:18px}
 .rt-mini .rt-tag>span{font-size:12px}
-.rt-mini .rt-tag em,.rt-mini .is-flip .rt-tag em{position:static;margin-left:6px;font-size:12px}
+.rt-mini .rt-tag em,.rt-mini .is-flip .rt-tag em{position:static;margin-left:3px;font-size:12px}
 .rt-mini .rt-lane::before{opacity:.55}
 .rt-mini .rt-crowd{height:42px}
 .rt-mini .rt-crowd canvas{height:40px}
@@ -262,13 +264,14 @@ body[data-pool-state="loading"]:not([data-view="survivor"]) #overallLead[hidden]
 .rt-game-note{margin-top:6px;font-size:12.5px}
 
 /* ---- Every entry. */
-#overallField,#stand-title{scroll-margin-top:36dvh}
-#overallField>h2{font:400 24px/1.05 var(--pc-display,inherit);letter-spacing:.015em;text-transform:uppercase;margin:6px 0 8px;scroll-margin-top:72px}
-#overallField .ff-tools{display:grid;grid-template-columns:1.3fr 1fr;gap:8px}
+/* What is brought into sight here stops clear of the strip: field-board.js gives the page room for it as tall as it is. */
+#overallField>h2{font:400 24px/1.05 var(--pc-display,inherit);letter-spacing:.015em;text-transform:uppercase;margin:6px 0 8px}
+/* The filter is never narrower than its longest choice; the search has the rest. */
+#overallField .ff-tools{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(max-content,1fr);gap:8px}
 #overallField :is(input,select){width:100%;min-width:0;min-height:44px;padding:6px;font-size:16px;background-color:inherit;color:inherit;border:1px solid;border-radius:3px}
 #overallField input::placeholder{color:var(--pc-ink-3,GrayText);opacity:1}
 #overallField .ff-count{font-size:13px}
-#overallField .ff-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 8px;width:100%;min-height:44px;padding:9px 3px;border:0;border-top:1px solid var(--pc-hair,GrayText);border-radius:0;background:none;color:inherit;font:inherit;letter-spacing:normal;text-transform:none;text-align:left;white-space:normal;cursor:pointer;scroll-margin-top:36dvh}
+#overallField .ff-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 8px;width:100%;min-height:44px;padding:9px 3px;border:0;border-top:1px solid var(--pc-hair,GrayText);border-radius:0;background:none;color:inherit;font:inherit;letter-spacing:normal;text-transform:none;text-align:left;white-space:normal;cursor:pointer}
 /* No row is a scroll anchor. When the lead changes nearly every row moves, and a browser that anchors on one follows it down
    the page. With the rows left out the list itself is the anchor: its top stays put when the rows change places, and still
    moves, and is followed, when the race, the games or the count line above it grows. field-board.js holds a focused row in sight. */

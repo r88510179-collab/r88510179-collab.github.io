@@ -30,8 +30,12 @@ export function fieldBoard({race:pane,list:box,home=null,group='Your four'}) {
   // The row pressed last, for as long as nothing else has been pressed or given the focus. Safari does not give a pressed button
   // the focus, so the focus alone cannot say which row is under the finger (draw, below).
   let pressed=null
-  doc.addEventListener?.('click',({target})=>{pressed=target?.closest?.('.ff-row')??null},true)
+  const rowOf=target=>target?.closest?.('.ff-row')??null
+  doc.addEventListener?.('click',({target})=>{pressed=rowOf(target)},true)
   doc.addEventListener?.('focusin',({target})=>{if(!list.contains(target))pressed=null})
+  // Safari sends no click for a tap on something that takes none (an empty edge, a line of words). The finger that is lifted
+  // says it there; one that scrolled the page is not lifted in this sense (pointercancel), so scrolling lets no row go.
+  doc.addEventListener?.('pointerup',({target})=>{if(rowOf(target)!==pressed)pressed=null},true)
   // Motion is paused for both pictures at once, for this visit: the track, a score being told and the tour each of them makes
   // of itself, by the one control.
   const motion=raceMotion(doc.defaultView||{},()=>{track.flow();mini?.flow()})

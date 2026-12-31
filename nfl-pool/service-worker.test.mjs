@@ -6,19 +6,19 @@ import vm from 'node:vm';
 // The new look (shell v48) layer. This release rebuilds the page (a new head, five tabs, screens that draw from one scene),
 // so the files it changes are not small edits of their v47 selves and cannot be had back by undoing a few edits. Every
 // layer below, the v47 one included, therefore reads the v47 bytes: of a file this release changed or removed, from an exact
-// copy of what e427412 shipped, kept in test-support/shell-v47 (a path's slashes written as two underscores); of any other
-// file, from disk. Either way what they read is checked against the SHA-256 of that file at e427412 (V47_SHA, which lists
+// copy of what f7c6a97 shipped, kept in test-support/shell-v47 (a path's slashes written as two underscores); of any other
+// file, from disk. Either way what they read is checked against the SHA-256 of that file at f7c6a97 (V47_SHA, which lists
 // every file of the app at that commit, tests aside), so the v47, v46, v45, v44, v43, v42, v41 and v40 assertions keep
 // testing their own historical bytes and behavior. The current v48 bytes are tested at the very end, read as shipped.
 // A later change of this release to one more file needs that file's kept copy and nothing else here:
-//   git show e427412:nfl-pool/<path> > nfl-pool/test-support/shell-v47/<path with / as __>.txt
+//   git show f7c6a97:nfl-pool/<path> > nfl-pool/test-support/shell-v47/<path with / as __>.txt
 const V47_SHA={
-  "README.md":'d0292018030c845c41b6eaa9e7adafd91004160aebc03b9797528af5f4591e9e',
+  "README.md":'6a57e799077c819f00ed0412d408c2efc34aadb5135253ec76eed9ec407fb1a7',
   "acceptance/END_TO_END_ACCEPTANCE.md":'088cea532eba6d9c80eea8f33044e1e1ced9ead98d23fc72b06ea3f562437799',
   "acceptance/GAMEDAY_ACCURACY_2026-12-01.md":'f7b04b1ae274dd5375fe16bd7bb9cbb386230789aa16ef736306696ec6a1fa69',
   "acceptance/field-browser.mjs":'aeddc6d38a30d2a8b3c9666bf8ebbdff20dbf20936371d6bca60409c36556ac2',
   "acceptance/gameday-accuracy-browser.mjs":'af9fe5aceeb981c1198845b767c201dd9ae6eedb2f4632dd84a4c4cbc42bbf0e',
-  "acceptance/live-field-browser.mjs":'38991e848fc722bbcc010faf972a2307efe8def2871a5d6e3e1ffdb7f5a7608f',
+  "acceptance/live-field-browser.mjs":'d4dec1899e078515b7a07fd1499502b81010f098814f91adb0c1e7e91fce1866',
   "acceptance/mobile-load-compare.mjs":'3c0f76c29a49acc2f08d0010c5c4ad0f5ea2476b2cc7c9a81f59642dda5f4235',
   "acceptance/organizer-corrections-browser.mjs":'076cb7476a428b3c1d4e4f3661e0368c503b0d4d474210c23a0986a432c8342b',
   "acceptance/pool-alerts-browser.mjs":'60d37596cf3b09c7d07b5f3f4bf9e4a693ba9127bf1814b0b4288f41df24efff',
@@ -62,10 +62,10 @@ const V47_SHA={
   "assets/pool-center-touch-180.png":'001c23c8fc3663cdd8dccc1757d9ee52509e07993af0599a70bf00a93460cb3a',
   "contest-rulings.js":'5422cd96a48333f4eceaaf0d6b300b30f0a09d24b34de42a619e20e8fc401a77',
   "entry-marks.js":'31f1011c8badf19fac12937ed0bdb40ba7e0f8dd80b6f995d51f9863a67779d7',
-  "field-board.css":'726dd50928e85b9529731b4cbc11a0d5e8b828bb3911fd4ac4699bee5113141d',
-  "field-board.js":'3d1a8057b09a6eb5f93d86ef6f00a1e2e377848e866ab992481ff0c8bf1e225a',
+  "field-board.css":'991fbb6651f71e2a0954305c947f7cd28b05516c50854e2d094401a46626fc6f',
+  "field-board.js":'63638e6b0d5372c61abcbb4dc45d27bd0122397f5f85a6004769f34e06a0d2dc',
   "field-race.js":'782feffb053a7f13c2cd8a5e324426dc5289358c568e12fb6cf9dc1678fc35a5',
-  "field-track.js":'bf9476b19139e168b5b720f8d534a2f98fd6bc3545ba315a8b3b3fefea5c51a6',
+  "field-track.js":'ac66eb971b648bf9ed3523de335dc71d6797ab9c7a9219065c624614519e9b08',
   "home-dashboard.css":'519d32d97f59c820dbc3141b9e81532ab47f66cc725f609beae1b6d716291355',
   "home-dashboard.js":'ddc72a5418bb505edf4c8decc3efdad17d0f6baa5214fb25563b2c945de71ffd',
   "index.html":'640fdd854f25cd03149ff99e69ec3eb190c4edb584a6a5f571bc86ec69fad0dc',
@@ -88,7 +88,7 @@ const V47_SHA={
   "picks-mobile.js":'89b91201a12df995ff6ffd5b93f4dfc3c2dbd2d40cc1495525dc605187d10bc3',
   "pool-alerts.css":'a94ee53214197e508d7f4a4228b45974d8117a29a941ab26e5949dd08a7be91c',
   "pool-alerts.mjs":'3250eabb688686b049d0c83d10cc540addd7922a9ae10e2b50752f5e99ce281e',
-  "pool-center.css":'06d178291b3d73ab8fb396134931a427ebc8f2b5b9f5893e831853ff8cc85a2b',
+  "pool-center.css":'519f4bdcf4089bbdf6059cafa7de1c29e011268f6702b5e95c2fec2535ede82a',
   "public-math.js":'9603a2703316bde8f223ff9e58389110b8851f6f95b588cd87254fab0c12c694',
   "push-client.mjs":'2b2cc20884087d39f57978392aef9fd7f7e315629dbac4e0ed1682df7478f497',
   "push/.gitignore":'790e3169bc19b046fe55ba1da6d13b976c28363c8c00462a2195fe5faf260910',
@@ -154,7 +154,7 @@ const V47_SHA={
   "week-date-range.js":'ca09d4b95ab74ed8be7f75b4e11b9e002bc8a961d77931370735e3c9c486cf41',
   "week-selector.css":'f9acb1e880a3e3e0cfd5a96a69a028c902109e76679ed8cc27a86060b7bb8bd9',
   "weekly-app.js":'66c886b8324923493d6ddb19d8172f320d41eec027f23a9e16ff33904b8c39f0',
-  "weekly-field.js":'90485535946cbe258f679e787666795a0c6cc873c3c98c4fd6835da509c1cc34',
+  "weekly-field.js":'56fdf54bc007eddea45c193333081907cb9cfee33216274397096d662f7220a2',
   "weekly.css":'fe917b9123af034c887fc3290e052c07ba6d1a7ed72ff0e9286a6f53ea6a1f44'
 };
 
@@ -164,7 +164,7 @@ function shippedReadFileSync(url,encoding){
   const href=String(url),path=href.startsWith(APP)?href.slice(APP.length):null;
   if(path===null||!(path in V47_SHA))return realReadFileSync(url,encoding);
   const kept=keptV47(path),bytes=realReadFileSync(existsSync(kept)?kept:url);
-  assert.equal(createHash('sha256').update(bytes).digest('hex'),V47_SHA[path],`${path}: the layers through v47 read what e427412 shipped. This release changed the file, so keep its v47 bytes: git show e427412:nfl-pool/${path} > nfl-pool/test-support/shell-v47/${path.replaceAll('/','__')}.txt`);
+  assert.equal(createHash('sha256').update(bytes).digest('hex'),V47_SHA[path],`${path}: the layers through v47 read what f7c6a97 shipped. This release changed the file, so keep its v47 bytes: git show f7c6a97:nfl-pool/${path} > nfl-pool/test-support/shell-v47/${path.replaceAll('/','__')}.txt`);
   return encoding?bytes.toString(encoding):bytes;
 }
 
@@ -3526,7 +3526,7 @@ function memoryIndexedDb(){
 }
 
 // ---- Shell v48, the new look: the actual current bytes, read from disk as shipped, judged against pool-center-shell-v47
-// (e427412, by V47_SHA and the kept copies). Version discipline: nothing v47 precached is dropped but the one stylesheet whose
+// (f7c6a97, by V47_SHA and the kept copies). Version discipline: nothing v47 precached is dropped but the one stylesheet whose
 // markup is gone; an asset whose bytes changed is requested at a new version and one whose bytes did not keeps its version;
 // the scene, the parts, the head, the screens and their stylesheet are new; and the shell cache rolls to v48. The page and the
 // modules name every shell asset at exactly its precached version, each module at one version by all its importers. The
@@ -3539,7 +3539,7 @@ function memoryIndexedDb(){
   const part=entry=>{const [path,version=null]=entry.slice(2).split('?v=');return{entry,path,version}};
   const now=shellOf(worker),was=shellOf(before);
   assert.match(worker,/^const CACHE='pool-center-shell-v48';$/m);assert.match(before,/^const CACHE='pool-center-shell-v47';$/m);
-  assert.equal(was.length,52,'the v47 shell, as e427412 shipped it');
+  assert.equal(was.length,52,'the v47 shell, as f7c6a97 shipped it');
   assert.equal(new Set(now).size,now.length,'no asset is precached twice');
   assert.equal(new Set(now.map(entry=>part(entry).path)).size,now.length,'no asset is precached at two versions');
   // The assets that are gone: the stylesheets of the old Home, season card, Survivor screen and Pool Alerts card (their markup
@@ -3569,9 +3569,9 @@ function memoryIndexedDb(){
   // Stated outright: scoring, rulings, the projection and the score sources are byte for byte what v47 shipped. They must never
   // move in this release, whatever else does (the brief's own list; none has a kept copy, so the loop above holds each to it).
   for(const name of ['public-math.js','contest-rulings.js','survivor-math.js','field-race.js','score-channel.js','score-feed-proxy.js'])
-    assert.equal(sha(shipped(name)),V47_SHA[name],`${name} is byte for byte what e427412 shipped`);
+    assert.equal(sha(shipped(name)),V47_SHA[name],`${name} is byte for byte what f7c6a97 shipped`);
   for(const path of Object.keys(V47_SHA).filter(path=>/^(?:admin|push|migrations|ops|score-proxy|sql-tests)\/|^vercel\.json$/.test(path)))
-    assert.equal(sha(shipped(path)),V47_SHA[path],`${path} is byte for byte what e427412 shipped`);
+    assert.equal(sha(shipped(path)),V47_SHA[path],`${path} is byte for byte what f7c6a97 shipped`);
   // New in the shell: the scene and the parts, the small motions of the screens, the head, one module for each screen and their stylesheet.
   assert.deepEqual(now.filter(entry=>!was.some(old=>part(old).path===part(entry).path)),['./scene.js?v=1','./parts.js?v=1','./motion.js?v=1','./shell.js?v=1','./screens.css?v=1','./screen-home.js?v=1','./screen-standings.js?v=1','./screen-games.js?v=1','./screen-picks.js?v=1','./screen-whatif.js?v=1','./screen-season.js?v=1','./screen-more.js?v=1','./screen-info.js?v=1','./screen-how.js?v=1'].map(entry=>now.find(x=>part(x).path===part(entry).path)),'only these assets are added, whatever version each has reached');
   for(const entry of now)if(part(entry).path)assert(existsSync(new URL(`./${part(entry).path}`,import.meta.url)),`${entry} is a file of the app`);

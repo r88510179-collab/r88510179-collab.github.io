@@ -61,13 +61,15 @@
 .rt-lanes{overflow:hidden}
 .rt-lanes,.rt-crowd{position:relative;background:linear-gradient(to right,var(--pc-hair,GrayText) 1px,transparent 1px) 0 0/calc(100%/var(--rt-n,6)) 100%}
 .rt-lane{position:relative;display:block;box-sizing:border-box;width:100%;height:44px;margin:0;padding:0;border:0;border-top:1px solid var(--pc-hair,GrayText);border-radius:0;background:none;color:inherit;font:inherit;letter-spacing:normal;text-transform:none;cursor:pointer}
-.rt-spot{position:absolute;top:0;bottom:0;width:0}
+.rt-spot{position:absolute;top:0;bottom:0;width:0;font-size:20px}
 /* The plate is an entry's name, centred on its column; where it stands in words sits beside it, on the side with room.
-   A name of up to eight letters is shown whole, whatever the letters: 100px is eight of the widest (W) at this size with the
-   padding, and on Home 85px. A longer name ends in an ellipsis. field-track.js counts each plate's width from its letters
-   (plateWidth, which holds the same sizes) and holds the plate on the track by half of that, so its edge never cuts one. */
+   A name of up to eight letters is shown whole, whatever the letters: 102px is more than eight of the widest (W) at this size
+   with the padding, and so is 87px on Home. That is also an ordinary name of eleven letters. A longer name ends in an
+   ellipsis. field-track.js counts each plate's width from its letters (plateWidth, which holds the same sizes) and holds the
+   plate on the track by half of that, so its edge never cuts one. It says both in the size of the plate's letters, which
+   .rt-spot has too. */
 .rt-tag{position:absolute;top:50%;left:0;transform:translate(-50%,-50%);white-space:nowrap}
-.rt-tag>b{display:block;max-width:100px;overflow:hidden;text-overflow:ellipsis;padding:3px 7px 4px;background:var(--pc-ink,CanvasText);color:var(--pc-bg,Canvas);font:400 20px/1 var(--pc-display,inherit);letter-spacing:.01em;text-transform:uppercase}
+.rt-tag>b{display:block;max-width:102px;overflow:hidden;text-overflow:ellipsis;padding:3px 7px 4px;background:var(--pc-ink,CanvasText);color:var(--pc-bg,Canvas);font:400 20px/1 var(--pc-display,inherit);letter-spacing:.01em;text-transform:uppercase}
 .rt-tag>span{position:absolute;top:50%;left:calc(100% + 7px);transform:translateY(-50%);color:var(--pc-ink-2,CanvasText);font-size:13px}
 .is-flip .rt-tag>span{left:auto;right:calc(100% + 7px)}
 /* Up or down since the last scores, in places: under the place, on its side of the plate, so no place is ever cut for it. */
@@ -189,9 +191,10 @@
 .rt-mini .rt-plot{margin-top:0}
 .rt-mini .rt-first{font-size:12px;font-weight:700}
 .rt-mini .rt-lane{height:34px;cursor:inherit}
-.rt-mini .rt-tag>b{max-width:85px;padding:3px 6px 4px;font-size:17px}
+.rt-mini .rt-spot{font-size:17px}
+.rt-mini .rt-tag>b{max-width:87px;padding:3px 6px 4px;font-size:17px}
 .rt-mini .rt-tag>span{font-size:12px}
-.rt-mini .rt-tag em,.rt-mini .is-flip .rt-tag em{position:static;margin-left:6px;font-size:12px}
+.rt-mini .rt-tag em,.rt-mini .is-flip .rt-tag em{position:static;margin-left:3px;font-size:12px}
 .rt-mini .rt-lane::before{opacity:.55}
 .rt-mini .rt-crowd{height:63px}
 .rt-mini .rt-crowd canvas{height:40px}
@@ -210,7 +213,8 @@
 /* ---- Every entry: a box to find one and a choice of which to show, then one entry a row. Place at the left in the gothic,
    who it is (a plate for one of your four), the record at the right; under them whether first is still possible and how far
    first place is. The first rows, then a button for the rest. */
-.ff-tools{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:8px;margin:0 0 2px}
+/* The choice is never narrower than its longest words; the search has the rest. */
+.ff-tools{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(max-content,1fr);gap:8px;margin:0 0 2px}
 .ff-tools :is(input,select){width:100%;min-width:0;min-height:44px;padding:6px 11px;border:1px solid var(--pc-ink,CanvasText);border-radius:0;background-color:transparent;color:inherit;font:500 16px/1.2 var(--pc-text,system-ui)}
 .ff-tools input::placeholder{color:var(--pc-ink-3,GrayText);opacity:1}
 .ff-count{margin:8px 0 0;color:var(--pc-ink-2,CanvasText);font-size:13px}

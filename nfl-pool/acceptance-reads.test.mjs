@@ -28,6 +28,12 @@ for(const size of [264,512])test(`${size} entries: every row the page lists is t
     await at('nothing',new RegExp('^Scores are delayed\\. This is the last known picture, not the current one\\.'+total(47)),{withheld:'old'});assert.match(READS.status(),/^Scores are not arriving/)
     want=await at('at50',new RegExp(LIVE+total(50)));assert.deepEqual(want.leaders.map(e=>e.name),['field-0003'])
     want=await at('end',/^Official: every game is final\. Tiebreak game total: 48\.$/);assert.deepEqual(want.leaders.map(e=>e.name),['D.C.','field-0002'])
+    // The two weeks the keyboard is tried on: between two windows of games, and before the first one.
+    await at('between',/^No game is being played right now, so this is the week so far\. Not official until every game is final\.$/)
+    assert.deepEqual(page.all('#standRace .rt,#homeRace .rt').map(rt=>[rt.getAttribute('data-state'),rt.querySelector('.rt-state').textContent]),[['between','So far'],['between','So far']])
+    pool.facts=pool.ruled=FACTS.early;await page.advance(20000);assert.match(READS.race().note,/^No game has started\./)
+    await page.press('[data-row="stand-whatif"]');assert.equal(page.view,'whatif');assert(page.find(PARTS.whatif.bar+'.is-sticky'),'the line that stays in sight');assert.equal(page.all(PARTS.whatif.side).length,2*FACTS.early.length)
+    await page.visit('standings');pool.facts=pool.ruled=FACTS.end;await page.advance(20000)
     // Your four, in the words of the count.
     assert.deepEqual(READS.four().sort(),want.field.filter(e=>e.mine).map(e=>[e.name,e.placeWords,e.record]).sort())
     assert.deepEqual(page.problems,[])

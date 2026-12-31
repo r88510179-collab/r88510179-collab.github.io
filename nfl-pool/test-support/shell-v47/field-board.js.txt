@@ -27,8 +27,17 @@ export function fieldBoard(pane,strip,group='My entries',home=null) {
   // The row pressed last, for as long as nothing else has been pressed or given the focus. Safari does not give a pressed button
   // the focus, so the focus alone cannot say which row is under the finger (draw, below).
   let pressed=null
-  doc.addEventListener?.('click',({target})=>{pressed=target?.closest?.('.ff-row')??null},true)
+  const rowOf=target=>target?.closest?.('.ff-row')??null
+  doc.addEventListener?.('click',({target})=>{pressed=rowOf(target)},true)
   doc.addEventListener?.('focusin',({target})=>{if(!list.contains(target))pressed=null})
+  // Safari sends no click for a tap on something that takes none (an empty edge, a line of words). The finger that is lifted
+  // says it there; one that scrolled the page is not lifted in this sense (pointercancel), so scrolling lets no row go.
+  doc.addEventListener?.('pointerup',({target})=>{if(rowOf(target)!==pressed)pressed=null},true)
+  // What is brought into sight, by the keyboard above all, stops clear of the strip, which is as tall as its words make it and
+  // is gone on Survivor. Read when its size changes and never otherwise. 16px: a browser that brings the words of a field into
+  // sight and not its box still shows the box, and the ring around it (pool-center.css does the same over the menu at the foot).
+  const Watch=doc.defaultView?.ResizeObserver
+  if(Watch)new Watch(()=>{const tall=strip.offsetHeight;doc.documentElement.style.scrollPaddingTop=tall?tall+16+'px':''}).observe(strip,{box:'border-box'})
   // Motion is paused for both pictures at once, for this visit: the track, a score being told and the tour each of them makes
   // of itself, by the one control. When first place passes in either the strip is told: its one line gets one quiet mark
   // (field-board.css) and stays one line. The strip itself never moves.
@@ -112,9 +121,9 @@ export function fieldBoard(pane,strip,group='My entries',home=null) {
     const top=leaders[0], pick=rows.find(r=>r.id===selected), state=stateWords(model), ties=tiesOf(model)
     // The strip is one line whatever the week is doing, so nothing under it moves when the first leader arrives.
     handed={text:line.textContent,led};led=!!top
-    update(line,leadLine(model));update(mark,state.mark)
+    update(line,unbroken(leadLine(model)));update(mark,state.mark)
     if(!kept.parentNode)lead.className=top?'first':''
-    strip.setAttribute('data-state',model.state)
+    strip.setAttribute('data-state',state.kind)
     update(summary,pick?.picks?'Following '+pick.name+(pick.rank==null?'':': '+placeWords(pick,ties)+(pick.lead?'':', '+behindWords(pick))):'')
     const kick=drawGames()
     // Both pictures are handed the games, for the tour each makes of itself. The full race is handed "what if" as well, which

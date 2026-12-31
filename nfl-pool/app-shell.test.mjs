@@ -415,7 +415,7 @@ await check('the page keeps still while the week loads: the race and the small r
   // Once the list is there a lead change moves nearly every row. No row is a scroll anchor, so the browser does not follow one
   // down the page; the pane and its list still are, so room that opens above the rows is still made up for.
   has('.ff-row{overflow-anchor:none}');assert.equal([...`${css}\n${board}`.matchAll(/overflow-anchor/g)].length,1,'the rows alone are left out');
-  assert.match(board,/\n\.ff-tools\{display:grid;grid-template-columns:minmax\(0,1\.5fr\) minmax\(0,1fr\);gap:8px;margin:0 0 2px\}\n/);assert.match(rule('.ff-row'),/min-height:54px;/);assert.match(rule('.ff-tools :is(input,select)'),/min-height:44px;/);assert.match(rule('.ff-more'),/min-height:44px;/);
+  assert.match(board,/\n\.ff-tools\{display:grid;grid-template-columns:minmax\(0,1\.5fr\) minmax\(max-content,1fr\);gap:8px;margin:0 0 2px\}\n/,'the choice is never narrower than its longest words');assert.match(rule('.ff-row'),/min-height:54px;/);assert.match(rule('.ff-tools :is(input,select)'),/min-height:44px;/);assert.match(rule('.ff-more'),/min-height:44px;/);
   // Every rule of the placeholder names the loading state and the hidden pane, so the ready and the failed page are untouched.
   assert.equal(board.split('\n').filter(line=>/visibility:hidden|100vh|488px/.test(line)&&!line.startsWith('/*')&&!line.startsWith(' ')).every(line=>line.includes('body[data-pool-state="loading"]')),true);
   assert.equal([...`${css}\n${board}`.matchAll(/^[^\n{]*\[hidden\][^\n{]*\{display:block/gm)].length,2,'only the full race and the small race are ever shown while hidden');
@@ -479,7 +479,9 @@ await check('the page keeps still while the week loads: the race and the small r
     assert.deepEqual({size:Number(m[3]??m[4]),pad:2*Number(m[2]),most:Number(m[1])},p,selector);assert(Math.ceil(p.pad+8*(512+10)*p.size/1000)+2<=p.most&&p.most<Math.ceil(p.pad+9*(512+10)*p.size/1000),selector+': eight of the widest letter, and not nine');
   }
   assert.match(rule('.rt-tag>b'),/letter-spacing:\.01em;text-transform:uppercase$/);assert.deepEqual([plateWidth('Thaddeus'),plateWidth('Thaddeus',true),plateWidth('WWWWWWWW'),plateWidth('WWWWWWWW',true)],[76,65,100,85]);
-  assert.doesNotMatch(track,/\bEDGE\b/,'no plate is held on the track by a width that is not its own');assert.match(track,/\n      r\.spot\.style\.left='clamp\('\+wide\/2\+'px,'\+share\(x\)\+',calc\(100% - '\+wide\/2\+'px\)\)'\n/);
+  // Where a plate stands and how wide it may be are both said in the size of its letters, which the box it hangs from has as well.
+  assert.match(rule('.rt-spot'),/;font-size:20px$/);assert.equal(rule('.rt-mini .rt-spot'),'font-size:17px');
+  assert.doesNotMatch(track,/\bEDGE\b/,'no plate is held on the track by a width that is not its own');assert.match(track,/\n      r\.spot\.style\.left='clamp\('\+half\+','\+share\(x\)\+',calc\(100% - '\+half\+'\)\)'\n/);
   // The head is one line at every width: the title is never broken or narrowed, the state is one or two words, and on the
   // narrowest phones the parts stand closer. What may take a second line inside the same height is the count of entries: two
   // lines of it are lower than the room the head gives (44px with 9px over it and 3px under it).
