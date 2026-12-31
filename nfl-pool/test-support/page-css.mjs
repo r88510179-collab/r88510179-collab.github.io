@@ -3,7 +3,7 @@
 // read as they ship, in the order index.html loads them, with a browser's own rules for hidden, dialog and details under them.
 // Not a layout engine: it answers "is this on screen, is it a line of its own, how is it written", nothing about where.
 import {parseSelector,matchLists,specificity,splitTop} from './page-dom.mjs'
-const WATCHED=new Set(['display','visibility','text-transform','flex-direction','grid-template-columns','grid-auto-flow','content','clip','position','white-space','font-size','font-family','letter-spacing','color','background','padding','width','max-width'])
+const WATCHED=new Set(['display','visibility','min-height','height','border-bottom','text-transform','flex-direction','grid-template-columns','grid-auto-flow','content','clip','position','white-space','font-size','font-family','letter-spacing','color','background','padding','width','max-width'])
 const SIZE=/(?:^|\s)((?:clamp|calc)\(.*\)|[\d.]+(?:px|em|rem|%))(?:\s*\/\s*[\w.%]+)?\s+(.+)$/
 const UA=`[hidden]{display:none}dialog:not([open]){display:none}head,script,style,template,title,datalist,noscript,meta,link,base,source,track,area,param{display:none}
 address,article,aside,blockquote,body,dd,details,dialog,div,dl,dt,fieldset,figcaption,figure,footer,form,h1,h2,h3,h4,h5,h6,header,hgroup,hr,html,legend,main,menu,nav,ol,p,pre,search,section,summary,ul,optgroup,option,center{display:block}

@@ -579,3 +579,39 @@ test('entry marks: the first letters of a name, two unless it has three or fewer
   }
   assert.equal(markMap(['D.C.','Thaddeus']).get('Thaddeus'),'TH');assert.deepEqual(monograms([]),[])
 })
+test('while the week loads Picks and Games keep a screen\'s height under their one sentence, with the hairlines of the rows to come, so the links under the table never cross the screen; a week that cannot be loaded leaves no hole and says so',async()=>{
+  const {parsePage}=await import('./test-support/page-dom.mjs'),{styles}=await import('./test-support/page-css.mjs')
+  const doc=parsePage(read('index.html'),'https://example.test/nfl-pool/'),sheets=styles(doc.querySelectorAll('link[rel="stylesheet"]').map(n=>[n.getAttribute('href'),read(n.getAttribute('href').split('?')[0])]))
+  const panel=v=>doc.querySelector(`[data-view-panel="${v}"]`)
+  // On the page as it ships, before any script: the section that waits, its sentence, and under it sixteen empty lines that no
+  // screen reader hears of. The most games a week has is sixteen. No other screen has them: Compare is short once it is there.
+  assert.equal(doc.body.getAttribute('data-pool-state'),'loading');assert.deepEqual(doc.querySelectorAll('.sc-wait').map(n=>n.closest('[data-view-panel]').getAttribute('data-view-panel')),['games','picks'])
+  for(const [view,said] of [['picks','picksWait'],['games','gamesSays']]){
+    const waits=panel(view).querySelectorAll('.sc-waits'),rows=panel(view).querySelector('.sc-wait')
+    assert.equal(waits.length,1,view);assert.equal(rows.parentNode,waits[0],view);assert.equal(rows.previousElementSibling.id,said,view+': right under the sentence')
+    assert.deepEqual([rows.getAttribute('aria-hidden'),rows.children.length,rows.children.every(n=>n.localName==='i'&&!n.attributes.length),rows.textContent],['true',16,true,''],view)
+    // What must not cross the screen stands after that section: the links and the foot line.
+    const after=[];for(let n=waits[0].nextElementSibling;n;n=n.nextElementSibling)after.push(n.className);assert.deepEqual(after.slice(-2),['sc-rows','sc-note sc-foot'],view)
+  }
+  // By the stylesheet, on a small phone and a large one. Loading: the lines are there, 45px apart as a row of the table is, and
+  // the section is as tall as the screen, so with the nameplate and the status line over it (96px) what follows it starts under
+  // the fold on every phone. The lines alone are 13+16*45 = 733px. Ready or failed: no lines, no room.
+  for(const width of [320,430])for(const [state,display,room] of [['loading','block','100vh'],['ready','none',''],['failed','none','']]){
+    doc.body.setAttribute('data-pool-state',state);const css=sheets.reader({width,motion:false,dark:false})
+    for(const view of ['picks','games']){
+      const sec=panel(view).querySelector('.sc-waits'),rows=sec.querySelector('.sc-wait'),at=[view,state,width].join(' ')
+      assert.deepEqual([css.display(rows),css.own(sec,'min-height')],[display,room],at)
+      assert.deepEqual([css.own(rows.children[0],'height'),css.own(rows.children[0],'border-bottom'),css.own(rows.children[0],'display')],['45px','1px solid var(--pc-hair)','block'],at)
+    }
+  }
+  const sheet=read('screens.css'),waiting=sheet.slice(sheet.indexOf('\n.sc-wait{'),sheet.indexOf('/* ==== Home ==== */'))
+  assert.equal(waiting,'\n.sc-wait{display:none;margin-top:12px;border-top:1px solid var(--pc-hair)}\n.sc-wait i{display:block;height:45px;border-bottom:1px solid var(--pc-hair)}\nbody[data-pool-state="loading"] .sc-wait{display:block}\nbody[data-pool-state="loading"] .sc-waits{min-height:100vh}\n\n','lines and room, and nothing that shimmers or moves')
+  assert.match(sheet,/\n\.pk-game button\{[^}]*;min-height:44px;/);assert.equal(12+1+16*45,733)
+  // The week could not be loaded: each of the two says so in its one sentence, as Standings does.
+  const p=await page('picks');assert.equal(p.seen('picksWait'),'The picks of your four appear here once the week is on screen.')
+  p.doc.addEventListener('poolcenter:season',e=>{if(e.detail.op==='state')e.detail.result={ready:false,failed:true,reason:'the weekly pool data could not be loaded'}})
+  p.doc.dispatchEvent(new CustomEvent('poolcenter:update',{detail:{contest:'pickem'}}));assert.equal(p.seen('picksWait'),'The picks of your four appear here once the week can be loaded.')
+  p.go('games');assert.equal(p.seen('gamesSays'),'The games appear here once the week can be loaded.')
+  // And when the week is there after all, the table is, and the sentence is gone.
+  p.tell(sceneOf(week()));assert.equal(p.$('gamesSays').seen.includes('can be loaded'),false);p.go('picks');assert.deepEqual([p.$('picksWait').hidden,p.$('picksGrid').hidden],[true,false])
+})

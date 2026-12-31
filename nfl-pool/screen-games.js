@@ -3,7 +3,7 @@
 // What each part says in each state of a week is worked out by the pure functions here from the scene (scene.js). The part
 // at the end writes it into the page, in place, and only while Games is on screen. Nothing here grades or ranks: a right or
 // a wrong is the grade the engine gave that pick, a share is the engine's own count.
-import {el,set,show,cls,attr,keyed,plates,gameBlock,fillGame,rowFact,screen} from './parts.js?v=1'
+import {el,set,show,cls,attr,keyed,plates,gameBlock,fillGame,rowFact,screen,bootFailed} from './parts.js?v=1'
 import {listed,shortName} from './scene.js?v=1'
 
 const many=(n,one,more=one+'s')=>n+' '+(n===1?one:more)
@@ -246,6 +246,8 @@ function boot(){
   const view=screen('games',scene=>{
     if((scene?.key??'')!==week){week=scene?.key??'';open=null}
     const plan=gamesPlan(scene),extra=open==null?new Map():engineGames()
+    // A week that could not be loaded will not come on screen: the sentence says so, as on Standings.
+    if(!scene&&bootFailed())plan.says=['The games appear here once the week can be loaded.']
     set($('gamesTitle'),plan.title);show($('gamesLive'),plan.live)
     keyed($('gamesSays'),plan.says,(s,i)=>i,()=>el('p'),(p,s)=>set(p,s))
     keyed($('gamesNow'),plan.now,g=>g.index,makeBig,(item,g)=>fillBig(item,g,plan.old,extra))

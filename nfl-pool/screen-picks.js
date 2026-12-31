@@ -6,7 +6,7 @@
 // the grade the engine gave it, an entry's record and place are the projection's own rows, and a finished game's winner
 // is the one the engine verified. An entry outside your four is its field number and nothing else. Nothing is stored:
 // the switch and the chosen entry last for this visit, and a field number never outlives its week.
-import {el,set,show,cls,attr,keyed,plate,tag,rowFact,screen,score} from './parts.js?v=1'
+import {el,set,show,cls,attr,keyed,plate,tag,rowFact,screen,score,bootFailed} from './parts.js?v=1'
 import {listed,shortName,rowWords} from './scene.js?v=1'
 import {byWindow,wonSide,mostPicked,markOf,sideNow,gameFacts,engineGames,detailBox,fillDetail} from './screen-games.js?v=1'
 
@@ -265,6 +265,8 @@ function boot(){
   views.push(screen('picks',scene=>{
     newWeek(scene)
     set($('picksFact'),picksFact(scene));show($('picksWait'),!scene)
+    // A week that could not be loaded will not come on screen: the sentence says so, as on Standings.
+    if(!scene)set($('picksWait'),'The picks of your four appear here once the week '+(bootFailed()?'can be loaded.':'is on screen.'))
     picks.draw(scene,gridPlan(scene,{mode}),extraFor(picks))
     rowFact(document.querySelector('[data-row="picks-compare"]'),{sub:compareSub(scene)})
   }))

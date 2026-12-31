@@ -104,9 +104,10 @@
 
     <section class="view-panel" data-view-panel="games" hidden>
       <h1 class="pc-sr">Games</h1>
-      <section class="sc-sec gm-top" aria-labelledby="gamesTitle">
+      <section class="sc-sec gm-top sc-waits" aria-labelledby="gamesTitle">
         <div class="sc-sec-head"><div class="gm-title"><h2 id="gamesTitle">On now</h2><span class="sc-tag" id="gamesLive" hidden>Live</span></div><button id="refresh" class="gm-refresh" type="button">Refresh</button></div>
         <div class="sc-says" id="gamesSays"><p data-key="0">The games appear here once the week is on screen.</p></div>
+        <div class="sc-wait" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
         <div class="sc-games" id="gamesNow"></div>
         <p class="sc-best" id="gamesBest" hidden><span id="gamesBestText"></span><a class="sc-go" id="gamesBestLink" href="./?view=whatif" data-view-target="whatif">What if</a></p>
         <p class="sc-note" id="gamesNote" hidden></p>
@@ -128,9 +129,10 @@
     </section>
 
     <section class="view-panel" data-view-panel="picks" hidden>
-      <section class="sc-sec" aria-labelledby="picksTitle">
+      <section class="sc-sec sc-waits" aria-labelledby="picksTitle">
         <div class="sc-sec-head"><h1 id="picksTitle">Picks</h1><span class="sc-fact" id="picksFact"></span></div>
         <p class="sc-lede" id="picksWait">The picks of your four appear here once the week is on screen.</p>
+        <div class="sc-wait" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
         <div id="picksGrid" hidden></div>
         <p class="sc-note" id="picksFourNote" hidden></p>
       </section>

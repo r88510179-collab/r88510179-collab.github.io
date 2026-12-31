@@ -182,6 +182,18 @@ body:has(dialog[open]){overflow:hidden}
 .sc-custom-row label{display:flex;align-items:center;min-height:44px;font-size:15px;font-weight:600;cursor:pointer}
 .sc-custom-row .sc-btn{padding:0;font-size:13px}
 
+/* ==== While the week loads: Picks and Games ==== */
+/* Until the week arrives each of the two holds one sentence. Their tables are longer than any phone, so the section keeps a
+   screen's height meanwhile and what stands under it (the links, the foot line) starts below the fold and never crosses the
+   screen when the table comes. The room is not left empty: under the sentence are the hairlines of the rows to come, 45px
+   apart as a row of the table is (44px and its hairline), sixteen of them, which is the most games a week has. They are lines and nothing else: no
+   screen reader hears of them, nothing in them moves, and they are gone the moment the week is on screen. A week that could
+   not be loaded has neither the lines nor the room, only the sentence. */
+.sc-wait{display:none;margin-top:12px;border-top:1px solid var(--pc-hair)}
+.sc-wait i{display:block;height:45px;border-bottom:1px solid var(--pc-hair)}
+body[data-pool-state="loading"] .sc-wait{display:block}
+body[data-pool-state="loading"] .sc-waits{min-height:100vh}
+
 /* ==== Home ==== */
 .sc-home{display:flex;flex-direction:column}
 /* While the week loads Your four keeps the room of its head, the gold line and four rows, so what follows arrives in place. */
