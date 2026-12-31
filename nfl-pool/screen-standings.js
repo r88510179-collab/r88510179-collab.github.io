@@ -35,12 +35,22 @@ export function tiebreakAlt(tb){
   return[guesses,tb.lead?'First place guessed '+tb.lead.guess+'.':'',tb.total!=null?(tb.state==='final'?'The total was ':'The total so far is ')+tb.total+'.':''].filter(Boolean).join(' ')
 }
 export const ROW=28,LEAD_ROOM=26
+// How much room the drawing has over its line. While the week is played first place passes to and fro, and with it the gold
+// tag comes and goes and the scale changes, which can put a plate up a row: each of these made the drawing 26 or 28px taller or
+// lower, and everything under it on the page jumped. So from the first score until the week is over the room for the tag
+// is always there, and the drawing keeps the most rows it has needed (kept) and never gets lower again. Before the first
+// score nobody leads, and when the week is over nothing changes any more: there the drawing is just as tall as what stands
+// on it, so no empty room is left over the plates for days.
+export function lineRoom(geo,playing=false,kept=0){
+  const rows=playing?Math.max(geo.rows,kept):geo.rows,lead=playing||!!geo.lead
+  return{rows,lead,top:(lead?LEAD_ROOM:0)+rows*ROW+6}
+}
 
 function boot(){
   const $=id=>document.getElementById(id)
   if(!$('standFour'))return
   const line=$('tbLine')
-  let width=0
+  let width=0,kept={week:'',width:0,rows:0}
   const view=screen('standings',scene=>{
     rowFact(document.querySelector('[data-row="stand-whatif"]'),{sub:whatIfSub(scene)})
     set($('standFourFact'),fourFact(scene))
@@ -58,8 +68,12 @@ function boot(){
     show(line,!!geo);set($('tbAlt'),tiebreakAlt(tb))
     if(!geo)return
     // Rows of plates stand over the line, the leader's guess over them, the total under it. Heights are set from the
-    // number of rows, so the line has its room before anything is placed on it.
-    const top=(geo.lead?LEAD_ROOM:0)+geo.rows*ROW+6
+    // number of rows, so the line has its room before anything is placed on it. While the week is played that room does
+    // not change (lineRoom): the most rows are remembered for this week at this width.
+    const state=scene.model?.state,playing=!!scene.model?.started&&state!=='final'&&state!=='recorded'
+    if(kept.week!==scene.key||kept.width!==width)kept={week:scene.key,width,rows:0}
+    const room=lineRoom(geo,playing,kept.rows),top=room.top
+    kept.rows=playing?room.rows:0
     line.style.height=top+46+'px'
     const marks=[]
     for(const p of geo.plates)marks.push({key:'p'+p.guess,kind:'plate',left:p.left,held:heldLeft(p.left,p.width,15),bottom:46+6+p.row*ROW,text:p.text,stem:p.x,stemHeight:6+p.row*ROW})

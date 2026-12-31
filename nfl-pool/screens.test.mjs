@@ -434,3 +434,32 @@ test('layout: the low findings: the base rules are the screens\' own, sheets com
   const board=read('field-board.css');assert.match(ruleOf(board,'.rt-state'),/^flex:none;padding:2\.5px 5px;border:1px solid currentColor;[^}]*letter-spacing:\.06em;/);assert.equal(2*2.5+11+2,18)
   assert.match(ruleOf(board,'.rt-tag>b'),/;color:var\(--pc-bg,Canvas\);font:400 20px\/1 var\(--pc-display,inherit\);letter-spacing:\.01em;/)
 })
+test('the tiebreak drawing keeps its height while the week is played: the room for the gold tag is there from the first score to the last, a row once needed is kept, and before the first score and after the last nothing is left empty',async()=>{
+  const {tiebreakLine}=await import('./scene.js'),{lineRoom,ROW,LEAD_ROOM}=await import('./screen-standings.js'),{plateWidth}=await import('./parts.js')
+  // One numbered entry alone in first has the gold tag; three of them level have none. Same week, same games, same four.
+  const first=(n,guess=47)=>({field:0,others:Array.from({length:n},(_,i)=>({name:'field-014'+i,picks:['DET','NYG','HOU','TEN'],guess}))})
+  const high=(w,width)=>{const g=tiebreakLine(sceneOf(week(w)).tiebreak,{width,plateWidth:t=>plateWidth(t,15,6)});return(g.lead?LEAD_ROOM:0)+g.rows*ROW+6+46}
+  // The fault, by the numbers, as the drawing was sized before: with the tag it is 26px taller, and where the tag's guess
+  // widens the scale a plate goes up a row as well, 28px more. Lines of 288, 328, 358 and 379px are phones of 320 to 411px.
+  assert.deepEqual([LEAD_ROOM,ROW],[26,28])
+  assert.deepEqual([288,328,358,379].map(width=>high(first(1),width)-high(first(3),width)),[26,26,26,26]);assert.deepEqual([288,379].map(width=>high(first(1,95),width)-high(first(3,95),width)),[54,54])
+  // The room, as a rule. Not being played: what stands on the line and no more. Being played: the tag's room always, and never fewer rows than before.
+  assert.deepEqual([lineRoom({rows:1,lead:null}),lineRoom({rows:1,lead:{}}),lineRoom({rows:2,lead:null},false,3)].map(r=>r.top),[ROW+6,LEAD_ROOM+ROW+6,2*ROW+6])
+  assert.deepEqual([lineRoom({rows:1,lead:null},true),lineRoom({rows:1,lead:{}},true),lineRoom({rows:1,lead:null},true,2),lineRoom({rows:3,lead:{}},true,2)].map(r=>[r.rows,r.top]),[[1,60],[1,60],[2,88],[3,116]])
+  // On the page (its line is 380px): games on, three level in first, then one alone, then three again. Nothing changes height.
+  const p=await page('standings'),tall=()=>p.$('tbLine').style.height,tag=()=>p.$('tbMarks').children.some(n=>n.dataset.key==='lead')
+  const seen=[];for(const n of [3,1,3,1]){p.tell(sceneOf(week(first(n))));seen.push([tag(),tall()])}
+  assert.deepEqual(seen,[[false,'106px'],[true,'106px'],[false,'106px'],[true,'106px']])
+  // A leader whose guess is far off (95) widens the scale and puts a plate up a row: the drawing grows once, by that row, and
+  // keeps it when first place is shared again, where it went from 80px to 134px and back.
+  const far=[];for(const n of [3,1,3]){p.tell(sceneOf(week(first(n,95))));far.push([tag(),tall(),p.$('tbLine').getAttribute('data-rows')])}
+  assert.deepEqual(far,[[false,'106px','1'],[true,'134px','2'],[false,'134px','1']])
+  // The tag stands on the rows that are there, so its stem is no longer than it was.
+  p.tell(sceneOf(week(first(1))));assert.equal(p.$('tbMarks').children.find(n=>n.dataset.key==='lead').style.bottom,46+6+ROW+'px')
+  // Before the first score nobody leads and there is no tag to wait for; when every game is over nothing changes any more.
+  // Both are as tall as what stands on them: one row of plates, and the tag only where there is one.
+  p.tell(sceneOf(week({...first(3),games:PRE})));assert.deepEqual([tag(),tall()],[false,'80px'])
+  p.tell(sceneOf(week({...first(3),games:FINAL})));assert.deepEqual([tag(),tall()],[false,'80px']);p.tell(sceneOf(week({...first(1),games:FINAL})));assert.deepEqual([tag(),tall()],[true,'106px'])
+  // Another week starts from what it needs itself: the row kept for the last one is not carried over.
+  p.tell(sceneOf(week(first(1,95))));assert.equal(tall(),'134px');p.tell(sceneOf(week({...first(3),revision:2})));assert.equal(tall(),'106px')
+})
