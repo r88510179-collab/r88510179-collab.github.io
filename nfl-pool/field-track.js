@@ -388,7 +388,8 @@ export const tourFits=(layout,compact=false)=>{const f=FRAME[+compact];return f.
 // at fills the room over the words. The picture's own edge is never passed, so the finish stays on the right and the start on
 // the left, and a plate is never drawn more than 2.3 times its size. A plate is shown with its lane, and with the empty edge of
 // the lane on either side of it where there is one, and no more: the words take the rest (cap), so no part of the next plate,
-// of the line over the finish or of the dots is ever in sight beside it. box: what is looked at, for the mark that picks
+// of the line over the finish or of the dots is ever in sight beside it. The dots are shown in whole columns, with nothing
+// over or under their box, by the same rule: a whole thing is in sight or none of it. box: what is looked at, for the mark that picks
 // it. from and span: the part of the track in sight, as shares of its width. crowd: the dots are in sight. near: the camera
 // goes somewhere; where it stays on the whole race (a game, a word about the week) the words are set smaller, to leave the lanes.
 // sight: how much of the picture is out of sight at its top and at its foot, in its own pixels, when it is not all in sight:
@@ -413,7 +414,7 @@ export function tourShot(stop,layout,compact=false,sight=null){
     if(f.low&&!top&&foot<=f.first)return{...all,y:-f.first,cap:f.first+f.low-foot,...part}
     return seen>=short.over?{...all,cap:seen,...part,over:true}:null
   }
-  let cx,cy,w,h=f.crowd,max=2,crowd=true,room=seen-f.cap,band=0,snug=false
+  let cx,cy,w,h=f.crowd,max=2,crowd=true,room=seen-f.cap,band=0,snug=false,cols=0
   if(part&&short.snug&&room<f.crowd){room=seen-short.snug;snug=true}
   if(part&&room<1.25*f.lane)return null
   if(stop.kind==='entry'){
@@ -423,14 +424,28 @@ export function tourShot(stop,layout,compact=false,sight=null){
     const plate=plateWidth(lane.name,compact),label=8*(lane.none?'no picks':lane.place).length,at=clamp(lane.x*W,plate/2,W-plate/2)
     const edge=(f.lane-f.plate)/2,over=i?edge:0,under=i<L-1?edge:0
     w=plate+(label&&7+label);cx=at+(lane.flip?-1:1)*(w-plate)/2;h=band=f.lane+over+under;cy=f.first+i*f.lane+(f.lane+under-over)/2;max=2.3;crowd=false
-  }else if(stop.kind==='first'&&layout.ranked){h=Math.min(f.crowd,66);w=layout.cw*1.5;cx=W-layout.cw/2;cy=pit+f.crowd-h/2;max=2.3}
-  else if(stop.kind==='reach'&&layout.ranked){w=(Math.min(stop.back??0,layout.n-1)+1)*layout.cw;cx=W-w/2;cy=pit+f.crowd/2}
-  else{w=layout.ranked?layout.cw:Math.max(layout.cw-8,Math.floor(W*.42))+8;cx=w/2;cy=pit+f.crowd/2}
+  }else if(stop.kind==='first'&&layout.ranked){h=Math.min(f.crowd,66);cols=1;w=layout.cw;cx=W-w/2;max=2.3}
+  else if(stop.kind==='reach'&&layout.ranked){cols=Math.min(stop.back??0,layout.n-1)+1;w=cols*layout.cw;cx=W-w/2}
+  else{cols=+layout.ranked;w=cols?layout.cw:Math.max(layout.cw-8,Math.floor(W*.42))+8;cx=w/2}
   // Dots that are taller than the room are shown from their foot up: there the piles stand, over the names of their columns.
-  if(crowd&&h>room){cy+=(h-room)/2;h=room}
-  const s=Math.round(clamp(Math.min(W/(w+24),room/h),1,max)*100)/100
+  if(crowd){h=Math.min(h,room);cy=pit+f.crowd-h/2}
+  // The dots are shown in whole columns: the edge of what is in sight stands on the line between two of them, so no pile and
+  // no column's number is ever half in sight. That is as many columns as are looked at, or as many more as the size allows.
+  const s=cols?Math.round(layout.n/Math.max(cols,Math.ceil(layout.n/clamp(room/h,1,max)-1e-9))*1e3)/1e3:Math.round(clamp(Math.min(W/(w+24),room/h),1,max)*100)/100
+  let mid=cy
   if(band)room=Math.min(room,Math.round(s*band))
-  const x=tenth(clamp(W/2-s*cx,W-s*W,0)),y=tenth(clamp(top+room/2-s*cy,top+room-s*H,top))
+  else if(crowd){
+    // Over the dots, too, a whole thing is in sight or none of it. The camera shows as much of their box as it has room for,
+    // from its foot up, and where that cuts a pile it cuts between two rows of dots. Of the lanes over the box and of the line
+    // under it there is nothing: the words take the rest, as they do beside a plate. Only where the whole width is in sight
+    // anyway are the lanes shown too, each of them whole.
+    const under=f.crowd-f.dots-1,tall=layout.dots.reduce((n,d)=>Math.max(n,layout.height-d.y+layout.pitch/2),0)
+    let see=Math.min(f.crowd,room/s)
+    if(see<f.crowd&&tall>see-under)see=under+Math.floor((see-under)/layout.pitch)*layout.pitch
+    if(s===1&&see===f.crowd)see+=Math.min(L,Math.floor((room-see)/f.lane))*f.lane
+    room=Math.min(room,Math.round(s*see));mid=pit+f.crowd-see/2
+  }
+  const x=tenth(clamp(W/2-s*cx,W-s*W,0)),y=tenth(clamp(top+room/2-s*mid,top+room-s*H,top))
   return{x,y,s,cap:seen-room,box:{x:tenth(clamp(cx-w/2,0,W-Math.min(w,W))),y:tenth(cy-h/2),w:tenth(Math.min(w,W)),h},from:-x/s/W,span:1/s,crowd,near:true,...part,...(snug?{snug}:null)}
 }
 

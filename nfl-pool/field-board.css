@@ -147,7 +147,7 @@
 @media(prefers-reduced-motion:no-preference){.rt[data-tour="pick"] .rt-pick{animation:rt-lock .5s cubic-bezier(.2,.7,.2,1) .15s both}}
 @media(prefers-reduced-motion:no-preference){.rt[data-tour="go"] .rt-pick{animation:rt-out .4s ease-in both}}
 /* The words of a stop, over the foot of the picture, as tall as field-track.js says (--rt-cap): 160px at least where the
-   camera goes close, more where a plate needs less room than that leaves, and the box of the dots (119px) where the camera
+   camera goes close, more where a plate or the dots in whole columns need less room than that leaves, and the box of the dots (119px) where the camera
    stays on the whole race, so that every lane is in sight over them; there they are set smaller. Along its top a line is the
    whole track, first place at its gold end, and the dark part of it is what is in sight; along its foot a line fills while the
    stop is held. Gold is for first place alone: the fact of a stop that is first place. */

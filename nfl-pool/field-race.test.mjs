@@ -952,10 +952,11 @@ test('the camera goes close enough to read and never past the edge of the pictur
  const d=week3(),stops=told(d),L=trackLayout(d.model,{width:320,height:78}),near=(a,b)=>Math.abs(a-b)<=.06
  assert.deepEqual([L.n,L.lanes.map(l=>[l.name,Math.round(l.x*1e4)/1e4,l.place])],[3,[['Ann',.8333,'tied 1st'],['Bo',.5,'tied 3rd'],['Cy',.5,'tied 3rd'],['Di',.1667,'7th']]])
  // By hand, 320px wide with four lanes: the picture is 26+4*44+101+18 = 321px high and 160 of it is for the words, which leaves
- // 161. First place is the foot of the finish column (66px high, a column and a half wide: 160px): 320/(160+24) = 1.74 times,
- // moved so that the finish is at the right edge (320-1.74*320 = -236.8) and the middle of those 66px (y 270) is in the middle of
- // the room (80.5-1.74*270 = -389.3).
- const first=tourShot(stops[0],L);assert.deepEqual([first.x,first.y,first.s,first.cap,first.box,first.crowd,first.near],[-236.8,-389.3,1.74,160,{x:160,y:237,w:160,h:66},true,true]);assert(near(first.from,236.8/1.74/320)&&near(first.span,1/1.74))
+ // 161. First place is the foot of the finish column (66px high, one column wide: 106.7px). Columns are shown whole: of three,
+ // at 2.3 times at most, that is two, so 320/213.3 = 1.5 times, with the finish at the right edge (320-1.5*320 = -160). At that
+ // size there is room for the whole box of the dots (101px are 152 of the 161), so that is shown, with nothing over or under
+ // it, and the words take the other 169. Its middle (y 252.5) is in the middle of the 152: 76-1.5*252.5 = -302.7.
+ const first=tourShot(stops[0],L);assert.deepEqual([first.x,first.y,first.s,first.cap,first.box,first.crowd,first.near],[-160,-302.7,1.5,169,{x:213.3,y:237,w:106.7,h:66},true,true]);assert(near(first.from,160/1.5/320)&&near(first.span,1/1.5))
  // Ann's plate (ANN: 41px, from its letters) with "tied 1st" on its left (64px, and 7 between): 112px, so 2.3 times, the most a plate is
  // ever drawn. Hers is the first lane, with the line over the finish above it, so nothing above the lane is shown: the lane
  // and the empty 8.5px under it, 52.5px, are 121px at that size, and the words take the other 200. The middle of those 52.5px
@@ -963,14 +964,15 @@ test('the camera goes close enough to read and never past the edge of the pictur
  const ann=tourShot(stops[1],L);assert.deepEqual([ann.x,ann.y,ann.s,ann.cap,ann.box,ann.crowd],[-371.7,-59.7,2.3,200,{x:175.2,y:26,w:112,h:52.5},false])
  // Bo's is a middle lane: the lane and both empty edges, 61px, are 140px, and the words take 181.
  const bo=tourShot(stops[2],L);assert.deepEqual([bo.x,bo.y,bo.s,bo.cap,bo.box.h],[-289.6,-141.6,2.3,181,61])
- // Who is still in it: the two columns nearest the finish, as large as the box of the dots lets them be shown whole.
- const reach=tourShot(stops[5],L);assert.deepEqual([reach.x,reach.y,reach.s,reach.cap,reach.box,reach.crowd],[-112,-260.4,1.35,160,{x:106.7,y:202,w:213.3,h:101},true])
+ // Who is still in it: the two columns nearest the finish and no part of the third, so 1.5 times here too, over the whole box of the dots.
+ const reach=tourShot(stops[5],L);assert.deepEqual([reach.x,reach.y,reach.s,reach.cap,reach.box,reach.crowd],[-160,-302.7,1.5,169,{x:106.7,y:202,w:213.3,h:101},true])
  // A game: the camera stays, and the words take the box of the dots, so all four lanes and the line over them are in sight.
  const game=tourShot(stops[6],L);assert.deepEqual(game,{x:0,y:0,s:1,cap:119,box:{x:0,y:26,w:320,h:176},from:0,span:1,crowd:false,near:false});assert.equal(321-game.cap,26+4*44)
  assert.deepEqual(tourShot({kind:'card'},L),{...game,box:null});assert.deepEqual(tourShot({kind:'entry',id:99},L),{...game,box:null},'an entry that is not on the track is not gone to')
  // On Home the picture is 26+4*34+63+18 = 243px high. A plate is shown at its largest with its lane, and the words take the rest; a game has all of it for its words.
+ // The dots are shown in whole columns there as well: two of the three, 1.5 times, over their whole box (63px are 95), and the words take the other 148.
  const M=trackLayout(d.model,{width:320,height:40}),small=stops.map(s=>tourShot(s,M,true))
- assert.deepEqual(small.map(c=>[c.s,c.cap,c.near]),[[1.74,100,true],[2.3,153,true],[2.3,142,true],[2.3,142,true],[2.3,153,true],[1.35,100,true],[1,243,false]])
+ assert.deepEqual(small.map(c=>[c.s,c.cap,c.near]),[[1.5,148,true],[2.3,153,true],[2.3,142,true],[2.3,142,true],[2.3,153,true],[1.5,148,true],[1,243,false]])
  // In every state, at every width, on both pictures: between 1 and 2.3 times, the picture's edge never passed, what is looked
  // at in the middle of its room or held at the picture's edge, and the words never given less than their room.
  const weeks=[d,week3(0,{},idle,unplayed),week3(0,{settled:true},done,{},ended),week3(0,{delayed:true}),week3(0,{},idle,{final:false,live:true,away:0,home:0})]
@@ -1001,14 +1003,14 @@ test('left to itself the race shows itself round, a stop every five seconds: the
  s.show(d,0)
  // The first picture: the whole race, the first stop already written, a frame set on what it looks at, the line that says
  // which part of the track that is, and for each picture one animation of nothing that keeps the time.
- assert.deepEqual([s.tour,s.clocks,s.said(),s.kind(),s.cam(),s.frames],[['pick','pick'],time(900),['First place','2 tied · 2–0','Ann is among them.'],['rt-stop is-first','near'],['-236.8px','-389.3px','1.74','160px','900ms'],0])
+ assert.deepEqual([s.tour,s.clocks,s.said(),s.kind(),s.cam(),s.frames],[['pick','pick'],time(900),['First place','2 tied · 2–0','Ann is among them.'],['rt-stop is-first','near'],['-160px','-302.7px','1.5','169px','900ms'],0])
  const aim=s.b.one(s.b.race,'rt-pick'),sight=s.b.one(s.b.race,'rt-where').children[0],canvas=s.b.race.tags('canvas')[0],small=s.b.mini.tags('canvas')[0]
- assert.deepEqual([aim.hidden,aim.style,sight.style,canvas.width,small.width],[false,{left:'160px',top:'237px',width:'160px',height:'66px'},{left:'42.53%',width:'57.47%'},320,320])
+ assert.deepEqual([aim.hidden,aim.style,sight.style,canvas.width,small.width],[false,{left:'213.3px',top:'237px',width:'106.7px',height:'66px'},{left:'33.33%',width:'66.67%'},320,320])
  const painted=s.paints;s.pass(899);assert.deepEqual([s.tour,s.paints],[['pick','pick'],painted])
  // The camera leaves for the finish. The dots are a bitmap, so they are painted once at the size they are about to be seen
- // (1.74 times: 557 dots of the screen across, and as many on Home), which is what keeps them round. That one painting
+ // (1.5 times: 480 dots of the screen across, and as many on Home), which is what keeps them round. That one painting
  // serves every later stop: nothing more is painted for the tour until the race changes.
- s.pass(900);assert.deepEqual([s.tour,s.clocks,s.cam()[4],canvas.width,small.width,s.paints,s.frames],[['go','go'],time(1000),'1000ms',557,557,[painted[0]+1,painted[1]+1],0])
+ s.pass(900);assert.deepEqual([s.tour,s.clocks,s.cam()[4],canvas.width,small.width,s.paints,s.frames],[['go','go'],time(1000),'1000ms',480,480,[painted[0]+1,painted[1]+1],0])
  assert.deepEqual(s.dots(s.race.at(-1)),spotsOf(d.model),'the same dots in the same places');s.pass(1899);assert.deepEqual(s.tour,['go','go'])
  // It stands for 2.4 seconds. Nothing is painted, no frame is asked for, and the one thing waiting is the end of that time.
  s.pass(1900);assert.deepEqual([s.tour,s.clocks,s.cam()[4]],[['hold','hold'],time(2400),'2400ms']);const held=s.paints
@@ -1032,7 +1034,7 @@ test('left to itself the race shows itself round, a stop every five seconds: the
  // Round again, from first place, with the plates' places back. In the whole round the dots were painted that once, and
  // a second round paints nothing at all.
  s.pass(35000);assert.deepEqual([s.tour,s.said(),tags(),s.clocks,s.paints],[['pick','pick'],['First place','2 tied · 2–0','Ann is among them.'],['off','off'],time(900),held])
- s.pass(70000);assert.deepEqual([s.tour,s.said()[0],s.paints,s.frames,canvas.width,small.width],[['pick','pick'],'First place',held,0,557,557])
+ s.pass(70000);assert.deepEqual([s.tour,s.said()[0],s.paints,s.frames,canvas.width,small.width],[['pick','pick'],'First place',held,0,480,480])
  // In all of that the picture itself, and all that is read of it, never changed: the tour is for the eye alone.
  assert.deepEqual([s.b.say(),s.left(),s.b.lanes().map(n=>n.attrs['aria-label']),s.steps,s.flow],['2 entries are tied for 1st at 2–0, Ann among them.',['83.33%','50%','50%','16.67%'],['Ann, tied 1st','Bo, tied 3rd, 1 behind','Cy, tied 3rd, 1 behind','Di, 7th, 2 behind'],['',''],['on','on']])
  for(const root of [s.b.race,s.b.mini])for(const cls of ['rt-stop','rt-pick','rt-clock'])assert.equal(s.b.one(root,cls).attrs['aria-hidden'],'true',cls)
@@ -1058,7 +1060,7 @@ test('a new score always wins: the tour comes back to the whole race and waits w
  s=arena({tour:true});s.show(week3(0,{},{away:27}),0);s.show(week3(20,{},{away:27,home:31}),20000);for(const t of [21000,22200,22300,23100,23700])s.run(t)
  assert.deepEqual([s.tags().slice(0,2),s.said()],[['Ann tied 1st up 2','Bo tied 3rd down 2'],['First place','2 tied · 2–0','Ann is among them.']],'first place passed, so first place is shown first')
  // A score that arrives while the camera is close to the dots: they are painted for the sequence at their own size, not the camera's.
- s=arena({tour:true});s.show(week3(),0);s.pass(2500);assert.deepEqual([s.tour[0],s.b.race.tags('canvas')[0].width],['hold',557]);s.show(week3(20,{},{away:27}),20000);assert.deepEqual([s.tour[0],s.steps[0],s.b.race.tags('canvas')[0].width,s.b.mini.tags('canvas')[0].width],['wait','game',320,320])
+ s=arena({tour:true});s.show(week3(),0);s.pass(2500);assert.deepEqual([s.tour[0],s.b.race.tags('canvas')[0].width],['hold',480]);s.show(week3(20,{},{away:27}),20000);assert.deepEqual([s.tour[0],s.steps[0],s.b.race.tags('canvas')[0].width,s.b.mini.tags('canvas')[0].width],['wait','game',320,320])
  // A tracked entry moves and first place stays where it is: the tour goes first to the entry that moved most. By hand, with
  // these five: field-001 alone has BBB and is 2–0 and first; Ann and Bo (on DDD) are 1–1 and tied 2nd; Cy and Di are 0–2 and tied
  // 4th; the third game is level. Then EEE scores in it, which only Di and field-001 have: field-001 is 3–0 and still first alone,
@@ -1297,26 +1299,28 @@ test('on a short phone the words of a stop stand at the foot of what is in sight
  s.b.doc.rect=n=>{reads.push(n===plot?'race':n===small?'home':n===nav?'tabs':'other');return n===plot?{top:282-y,bottom:603-y,height:321}:n===small?{top:700-y,bottom:943-y,height:243}:n===nav?{top:high-58,bottom:high,height:58}:{top:0}}
  s.show(d,0);const lift=(root=s.b.race)=>root.style['--rt-lift']
  // The full race's first stop is written with its words lifted by the 93px the tabs hide and set smaller, which leaves the
- // camera 228-138 = 90px: the 66px foot of the finish column 1.36 times (90/66), its middle (y 270) in the middle of the
- // room (45-1.36*270 = -322.2), the finish at the right edge (320-1.36*320 = -115.2). Home's picture is under the screen
+ // camera 228-138 = 90px. Two whole columns are 1.5 times, and the 66px foot of the finish column would then be 99px: more
+ // than there is. So all three columns are shown at their own size, the lowest 90px of the box of the dots, with its
+ // middle (y 258) in the middle of the room (45-258 = -213). Home's picture is under the screen
  // altogether, so Home rests and nothing of it moves.
- assert.deepEqual([s.tour,s.kind(),s.cam().slice(0,4),lift(),s.said()],[['pick','rest'],['rt-stop is-first','snug'],['-115.2px','-322.2px','1.36','138px'],'93px',['First place','2 tied · 2–0','Ann is among them.']])
+ assert.deepEqual([s.tour,s.kind(),s.cam().slice(0,4),lift(),s.said()],[['pick','rest'],['rt-stop is-first','snug'],['0px','-213px','1','138px'],'93px',['First place','2 tied · 2–0','Ann is among them.']])
  assert.deepEqual(reads,['race','tabs','home','tabs'],'each picture, and the bar that can stand over it, once');assert.equal(lift(s.b.mini),undefined)
  // Through the whole stop, five seconds, the page is not read again; the next stop reads it once more.
  reads=[];s.pass(4999);assert.deepEqual([s.tour,reads],[['back','rest'],[]]);s.pass(5000);assert.deepEqual([s.tour[0],reads,s.kind(),lift()],['pick',['race','tabs'],['rt-stop is-first','snug'],'93px'])
  // Round to the game: its words stand over all that is in sight (228px), and the plates are not marked under them.
  s.pass(30000);assert.deepEqual([s.tour[0],s.said()[0],s.kind(),s.cam().slice(0,4),lift()],['pick','3rd 9:12',['rt-stop','wide'],['0px','0px','1','228px'],'93px']);s.pass(30900);assert.deepEqual([s.tour[0],s.b.race.attrs['data-tags']],['go','off'])
  // The reader scrolls the picture clear of the tabs (by 100px): the next stop is as it always was, with nothing lifted.
- y=100;s.pass(35000);assert.deepEqual([s.tour[0],s.kind(),s.cam().slice(0,4),lift()],['pick',['rt-stop is-first','near'],['-236.8px','-389.3px','1.74','160px'],'0px'])
+ y=100;s.pass(35000);assert.deepEqual([s.tour[0],s.kind(),s.cam().slice(0,4),lift()],['pick',['rt-stop is-first','near'],['-160px','-302.7px','1.5','169px'],'0px'])
  // Scrolled on until most of it is over the top of the screen (by 240px): no room for any words, so the
  // tour rests with the whole race in sight, and after its rest it looks once more.
  y=522;s.pass(40000);assert.deepEqual([s.tour[0],s.clocks.filter(c=>c[0]==='race').map(c=>c[2])],['rest',[TOUR.rest]]);reads=[];s.pass(40000+TOUR.rest-1);assert.deepEqual(reads.filter(r=>r==='race'),[]);y=100;s.pass(40000+TOUR.rest);assert.deepEqual([s.tour[0],lift()],['pick','0px'])
  // Nothing was asked to scroll, and no height was written: the tour writes its own marks and the camera's place, no more.
  assert.deepEqual(Object.keys(s.b.race.style).filter(k=>!k.startsWith('--rt-')),['setProperty']);assert.deepEqual(Object.keys(s.b.one(s.b.race,'rt-stop').style),[])
- // Home, with the foot of its picture under the tabs. By 30px: its words are lifted too. By 101px there is no room over them for
+ // Home, with the foot of its picture under the tabs. Its first stop shows the box of the dots, 95px, and the words take the
+ // rest of what is in sight: 148px of 243. By 30px: its words are lifted too, and take 118 of 213. By 101px there is no room over them for
  // a plate, so it goes on to the one stop whose words stand over all that is in sight (the game, 142px). By 127px: it rests.
  const home=(cut)=>{const t=arena({tour:true}),box=t.b.one(t.b.mini,'rt-plot'),bar=new Node(t.b.doc,'nav');t.b.doc.defaultView.innerHeight=568;t.b.doc.querySelector=()=>bar;t.b.doc.rect=n=>n===box?{top:510+cut-243,bottom:510+cut,height:243}:n===bar?{top:510,bottom:568,height:58}:{top:0};t.show(d,0);return[t.tour[1],t.b.mini.style['--rt-lift'],t.b.mini.style['--rt-cap']]}
- assert.deepEqual([home(0),home(30),home(101),home(127)],[['pick','0px','100px'],['pick','30px','100px'],['pick','101px','142px'],['rest',undefined,undefined]])
+ assert.deepEqual([home(0),home(30),home(101),home(127)],[['pick','0px','148px'],['pick','30px','118px'],['pick','101px','142px'],['rest',undefined,undefined]])
 })
 test('the state beside the title and beside the leader is one or two words in every state of the week, so it fits at 320px; the reason for a hold is a sentence, under the full race in its note and on Home on the line under the dots',()=>{
  const small=[{id:1,name:'One',mine:true,guess:44,picks:['home','home']},{id:2,name:'Two',mine:true,guess:47,picks:['home','home']},{id:3,name:'Three',mine:true}],games=[{home:3,away:0,final:true},{home:24,away:20,live:true}]
@@ -1392,4 +1396,56 @@ test('a sequence that no frame came to end is ended by the next check, also by o
  s.show(model(24,3,0),0);s.show(model(27,10,10),10000);assert.equal(s.steps[0],'game');assert.equal(s.b.say(),'2 entries are tied for 1st at 2–0, One and Two among them.')
  // No frame comes. A check two seconds later leaves the sequence alone; the one after its time is up ends it in the picture as it stands.
  s.show(model(27,10,12),12000);assert.equal(s.steps[0],'game');s.show(model(27,10,20),20000);assert.deepEqual([s.steps[0],s.b.say()],['','Two is 1st at 2–0.'])
+})
+test('at a stop of the tour a whole thing is in sight or none of it: no plate, no place, no column\'s number and no dot is cut by the edge of what the camera shows, at any width, on either picture, with any piles, and where part of the picture is hidden',()=>{
+ // A made-up field: so many entries in each column of wins behind, and the four tracked ones in the columns named.
+ const names=['Thaddeus','JC','D.C.','DJS'],field=(far,sizes,mine)=>{
+   const rows=[];let id=0
+   for(let back=0;back<=far;back++)for(let k=0;k<(sizes[back]??sizes.at(-1));k++)rows.push({id:id++,name:'field-'+id,picks:[1],rank:back+1,back,lead:back===0&&k===0,mine:false})
+   mine.forEach((back,i)=>{const b=Math.min(back,far);let r=rows.find(r=>r.back===b&&!r.mine&&!(r.lead&&i));if(!r)rows.push(r={id:id++,picks:[1],rank:b+1,back:b,lead:false});r.mine=true;r.name=names[i]})
+   return{rows,started:true,state:'live',leaders:rows.filter(r=>r.back===0)}
+ }
+ // Everything drawn in the picture that is one thing to the eye, as a box in the picture's own pixels: a plate (as wide as
+ // plateWidth says) and the place beside it, the number under each pile, and each dot in the room it stands in.
+ const drawn=(lay,compact)=>{
+   const f=FRAME[+compact],W=lay.width,pit=f.first+lay.lanes.length*f.lane,out=[]
+   lay.lanes.forEach((l,i)=>{
+     const p=plateWidth(l.name,compact),at=Math.min(W-p/2,Math.max(p/2,l.x*W)),top=f.first+i*f.lane+(f.lane-f.plate)/2,mid=top+f.plate/2,long=5*l.place.length
+     out.push(['the plate of '+l.name,at-p/2,at+p/2,top,top+f.plate],['the place of '+l.name,l.flip?at-p/2-7-long:at+p/2+7,l.flip?at-p/2-7:at+p/2+7+long,mid-5,mid+5])
+   })
+   for(const c of lay.cols){const mid=(c.left+.5/lay.n)*W,half=3*c.label.length;out.push(['the number '+c.label,mid-half,mid+half,pit+f.crowd-16,pit+f.crowd-5])}
+   for(const d of lay.dots)out.push(['a dot',d.x-lay.pitch/2,d.x+lay.pitch/2,pit+1+d.y-lay.pitch/2,pit+1+d.y+lay.pitch/2])
+   return out
+ }
+ // What is cut: in sight by more than half a pixel, and past an edge of what is in sight by more than half a pixel.
+ const cut=(c,lay,compact,sight)=>{
+   const f=FRAME[+compact],W=lay.width,H=f.first+lay.lanes.length*f.lane+f.crowd+f.axis,top=sight?.top||0,room=H-top-(sight?.foot||0)-c.cap,e=.6
+   const x0=-c.x/c.s,x1=(W-c.x)/c.s,y0=(top-c.y)/c.s,y1=(top+room-c.y)/c.s
+   return[...new Set(drawn(lay,compact).filter(([,a,b,t,u])=>Math.min(b,x1)-Math.max(a,x0)>e&&Math.min(u,y1)-Math.max(t,y0)>e&&(a<x0-e||b>x1+e||t<y0-e||u>y1+e)).map(t=>t[0]))]
+ }
+ let shots=0;const sizes=new Set()
+ for(const compact of [false,true])for(const w of [320,344,360,375,390,393,411,412,430])for(let far=2;far<=8;far++)
+ for(const piles of [[3,5,8,6,4,3,2,2,1],[4,40,90,150,120,60,30,12,6],[1,12,260,30,5,2,1,1,1]])for(const mine of [[0,1,2,3],[0,0,far,far],[1,2,2,far]])
+ for(const sight of [null,{top:0,foot:15},{top:0,foot:21},{top:0,foot:93},{top:0,foot:108},{top:30,foot:0}]){
+   const f=FRAME[+compact],lay=trackLayout(field(far,piles,mine),{width:w-32,height:f.dots});sizes.add(lay.n)
+   const stops=[{key:'first',kind:'first'},...lay.lanes.map(l=>({key:l.name,kind:'entry',id:l.id})),...[0,1,2,far].map(back=>({key:'still in it to '+back+' behind',kind:'reach',back})),{key:'a game',kind:'lanes'}]
+   for(const stop of stops){
+     const c=tourShot(stop,lay,compact,sight);if(!c||c.over)continue
+     shots++;assert.deepEqual(cut(c,lay,compact,sight),[],[compact?'Home':'the race',w+'px',lay.n+' columns',JSON.stringify(sight),stop.key,JSON.stringify(c)].join(', '))
+     // The dots are shown in whole columns, to the pixel, and no larger than before: 2.3 times at the finish, twice elsewhere.
+     if(c.crowd)assert(Math.abs(lay.width/c.s-Math.round(lay.n/c.s)*lay.cw)<.2&&c.s<=(stop.kind==='first'?2.3:2),stop.key+' '+c.s)
+   }
+ }
+ assert.deepEqual([[...sizes].sort(),shots>50000],[[3,4,5,6,7,8,9],true])
+ // By hand, a 411px phone (the picture is 379px wide, so eight columns of 47.4px) with a column of 150: the dots are 4px apart.
+ // First place: eight columns at 2.3 times at most are four whole ones, twice their size, where 3.5 were shown and the "3"
+ // under the fourth was cut in half. 161px of room are 80.5px of the picture: the 22 under the dots and 14 rows of them (56),
+ // 78px, so the piles are cut between two rows, and the words take 321-156 = 165.
+ const lay=trackLayout(field(7,[4,40,90,150,120,60,30,12],[0,1,2,7]),{width:379,height:78}),first=tourShot({kind:'first'},lay)
+ assert.deepEqual([lay.n,lay.pitch,first.s,first.x,first.cap,first.from,first.box],[8,4,2,-379,165,.5,{x:331.6,y:237,w:47.4,h:66}])
+ // Still in it, down to six wins behind: seven of the eight columns, 1.143 times, and no half of the "7" of the eighth. The box
+ // of the dots is 115px at that size, with no part of Thaddeus's plate over it, and the words take the other 206.
+ const reach=tourShot({kind:'reach',back:6},lay);assert.deepEqual([reach.s,reach.x,reach.cap,reach.box],[1.143,-54.2,206,{x:47.4,y:202,w:331.6,h:101}])
+ // Everybody still in it: the whole width at its own size, so the last lane is shown whole over the dots (44+101 = 145px).
+ const all=tourShot({kind:'reach',back:7},lay);assert.deepEqual([all.s,all.x,all.y,all.cap],[1,0,-158,176])
 })
