@@ -33,7 +33,13 @@ for(const size of [264,512])test(`${size} entries: every row the page lists is t
     assert.deepEqual(page.all('#standRace .rt,#homeRace .rt').map(rt=>[rt.getAttribute('data-state'),rt.querySelector('.rt-state').textContent]),[['between','So far'],['between','So far']])
     pool.facts=pool.ruled=FACTS.early;await page.advance(20000);assert.match(READS.race().note,/^No game has started\./)
     await page.press('[data-row="stand-whatif"]');assert.equal(page.view,'whatif');assert(page.find(PARTS.whatif.bar+'.is-sticky'),'the line that stays in sight');assert.equal(page.all(PARTS.whatif.side).length,2*FACTS.early.length)
+    // The first six games on: the short switches with a score, each called by the words on it.
+    await page.visit('standings');pool.facts=pool.ruled=FACTS.sunday;await page.advance(20000);await page.press('[data-row="stand-whatif"]')
+    const sides=READS.sides();assert.equal(sides.length,2*FACTS.sunday.length);assert(sides.filter(([words])=>/^[A-Z]+ \d+$/.test(words)).length>=12);for(const [words,name] of sides)assert(name.startsWith(words),`"${words}" is called "${name}"`)
     await page.visit('standings');pool.facts=pool.ruled=FACTS.end;await page.advance(20000)
+    // While the race tells a new score the last holder of first place stands beside the new one, for the eye alone: it is not read.
+    const first=page.find('#standRace .rt-first'),was=first.ownerDocument.createElement('span');was.className='rt-was';was.setAttribute('aria-hidden','true');was.textContent='3 tied \u00b7 13\u20130';first.insertBefore(was,first.firstChild)
+    assert.equal(READS.race().first,want.first);was.remove()
     // Your four, in the words of the count.
     assert.deepEqual(READS.four().sort(),want.field.filter(e=>e.mine).map(e=>[e.name,e.placeWords,e.record]).sort())
     assert.deepEqual(page.problems,[])

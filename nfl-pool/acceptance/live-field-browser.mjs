@@ -10,7 +10,7 @@ import {createRequire} from 'node:module'
 import {join,resolve} from 'node:path'
 import {Worker} from 'node:worker_threads'
 import {MATCHUPS,ORIGIN,WEEK,serveSite} from './synthetic-week.mjs'
-import {FACTS,FILTERS,OTHER,PARTS,READS,TABS,TB,covered,differences,feedOf,measure,played,recount,rulingsOf,week} from './page-reads.mjs'
+import {FACTS,FILTERS,OTHER,PARTS,READS,TABS,TB,covered,differences,feedOf,measure,played,recount,rulingsOf,still,week} from './page-reads.mjs'
 const arg=name=>{const i=process.argv.indexOf('--'+name);return i<0?null:resolve(process.argv[i+1])}
 const engine=process.argv.includes('--engine')?process.argv[process.argv.indexOf('--engine')+1]:'chromium'
 assert(['chromium','webkit'].includes(engine),'--engine is chromium or webkit')
@@ -18,7 +18,7 @@ const root=resolve(import.meta.dirname,'../..'),commercial=arg('commercial'),sho
 const HOUR=3600000,ADDRESS='wss://scores.invalid/scores'
 // The week that is played, the count of every place, and what is read off the page are in page-reads.mjs. acceptance-reads.test.mjs
 // runs the same reads and the same count on the same week in Node, so this script is spent on what only a browser can show.
-const {at44,at47,leading,held,voided,at50,end,between,early}=FACTS,P=PARTS.standings
+const {at44,at47,leading,held,voided,at50,end,between,early,sunday}=FACTS,P=PARTS.standings
 async function agrees(page,facts,options,words){
   const want=recount(page.pool.config,facts,options),bad=differences(want,await page.evaluate(READS.entries))
   assert.deepEqual(bad.slice(0,5),[],`${words}: ${bad.length} rows differ`)
@@ -176,15 +176,32 @@ try{
   const row=blind.locator(P.row).filter({hasText:'field-0001'}).first(),placeOf=()=>row.evaluate(n=>[[...n.parentNode.children].indexOf(n),n.getBoundingClientRect().top])
   await blind.evaluate(()=>{document.querySelector('#everyEntry .ff-row').scrollIntoView({block:'center',behavior:'instant'})})
   await row.click();await blind.evaluate(()=>document.activeElement?.blur?.())
+  // Each place is read at rest: rows that change place travel, and the race tells the score before the next one is played.
+  const rested=async(page,node)=>{await page.waitForFunction(()=>!document.querySelector('#standRace .rt').dataset.step,null,{timeout:8000});await node.evaluate(still)}
   for(const [facts,total] of [[at44,44],[at47,47]]){
-    const [from,top]=await placeOf();blind.pool.facts=facts;await blind.clock.fastForward(20000);await says(blind,new RegExp(`total so far: ${total}\\.`))
-    const [to,now]=await placeOf();assert.notEqual(from,to,'the row moved in the list');assert(Math.abs(now-top)<=1.5,`at ${total} the pressed row went from ${top} to ${now}`)
+    await rested(blind,row);const [from,top]=await placeOf();blind.pool.facts=facts;await blind.clock.fastForward(20000);await says(blind,new RegExp(`total so far: ${total}\\.`))
+    await rested(blind,row);const [to,now]=await placeOf();assert.notEqual(from,to,'the row moved in the list');assert(Math.abs(now-top)<=1.5,`at ${total} the pressed row went from ${top} to ${now}`)
   }
   await blind.context().close()
   passed('a pressed row without the focus stays where it is on the screen when the order changes')
 
+  // "Show all" gives the first new line the focus, and nobody chose that row: when first place changes, twice, the page stays where it
+  // is, and the focus stays on that line, whoever stands there.
+  for(const [width,height] of [[320,664],[390,844]]){
+    const reader=await open(264,{width,height,facts:at44});await says(reader,live(44))
+    const ninth=reader.locator(P.row).nth(8),held=()=>ninth.evaluate(n=>[n.querySelector('.ff-who').children[0].textContent,n===document.activeElement,Math.round(scrollY),n.getBoundingClientRect().top]);let moved=0
+    for(const [facts,total] of [[at47,47],[at44,44],[at47,47]]){
+      await rested(reader,ninth);const [who,had,y,top]=await held();assert(had&&top>0&&top<height,'the ninth line has the focus and is in sight')
+      reader.pool.facts=facts;await reader.clock.fastForward(20000);await says(reader,new RegExp(`total so far: ${total}\\.`));await rested(reader,ninth)
+      const [now,has,at]=await held();moved+=now!==who;assert(Math.abs(at-y)<=1.5&&has,`${width} x ${height}, at ${total}: the page went from ${y} to ${at}, and the ninth line ${has?'kept':'lost'} the focus`)
+    }
+    assert(moved>0,'another entry came to stand there');await reader.context().close()
+  }
+  passed('after "Show all" the page stays where it is when first place changes, and the focus stays on its line')
+
   // On the smallest phone the words of a stop are read over the menu at the foot of the screen, without scrolling.
-  const small=await open(264,{width:320,height:568,facts:at47});await says(small,/^Live projection/)
+  // The page was scrolled to "Show all" on opening: the race is at its top, and it shows itself round only where it is in sight.
+  const small=await open(264,{width:320,height:568,facts:at47});await says(small,/^Live projection/);await small.evaluate(()=>scrollTo({top:0,behavior:'instant'}))
   for(let stop=0;stop<3;stop++){
     await small.waitForFunction(()=>document.querySelector('#standRace .rt').dataset.tour==='hold',null,{timeout:20000,polling:50})
     const seen=await small.evaluate(()=>{const words=document.querySelector('#standRace .rt-stop').getBoundingClientRect(),menu=document.getElementById('tabs').getBoundingClientRect();return{top:words.top,bottom:words.bottom,menu:menu.top,scrolled:scrollY,wide:document.documentElement.scrollWidth-innerWidth}})
@@ -219,7 +236,7 @@ try{
   const walk=async(page,rounds)=>{
     for(const height of [568,844])for(const [from,key,times] of rounds){
       await page.setViewportSize({width:320,height});await page.locator(from).focus()
-      for(let i=0;i<times;i++){await page.keyboard.press(key);assert.equal(await page.evaluate(covered),null,`320 x ${height}, ${key} ${i+1} times from ${from}`)}
+      for(let i=0;i<times;i++){await page.keyboard.press(key);await page.evaluate(still);assert.equal(await page.evaluate(covered),null,`320 x ${height}, ${key} ${i+1} times from ${from}`)}
     }
   }
   await walk(quiet,[['#weekSelect','Tab',40],[P.row+':nth-child(12)','Shift+Tab',30]])
@@ -232,11 +249,31 @@ try{
   for(const height of [568,844]){
     await quiet.setViewportSize({width:320,height});await quiet.locator(PARTS.whatif.side).last().focus()
     if(height===568)assert(await quiet.evaluate(()=>scrollY)>0,'the last game is reached by scrolling, so the line at the top stands over the page')
-    for(let i=0;i<sides;i++){await quiet.keyboard.press('Shift+Tab');assert.equal(await quiet.evaluate(covered),null,`What if, 320 x ${height}, Shift+Tab ${i+1} times from the last game`)}
+    for(let i=0;i<sides;i++){await quiet.keyboard.press('Shift+Tab');await quiet.evaluate(still);assert.equal(await quiet.evaluate(covered),null,`What if, 320 x ${height}, Shift+Tab ${i+1} times from the last game`)}
   }
   await shot(quiet,'personal-whatif-before-kickoff-light-320')
+  // Compare: down the entries by keyboard and back up to the search box, which then stands on the screen whole, not its words alone.
+  await quiet.locator('#tabs [data-view-target="picks"]').click();await quiet.locator('[data-row="picks-compare"]').click()
+  for(const [width,height] of [[320,568],[390,844]]){
+    await quiet.setViewportSize({width,height});const find=quiet.locator(PARTS.compare.find)
+    if(!await find.isVisible())await quiet.locator(PARTS.compare.now).click()
+    await find.fill('01');for(let i=0;i<14;i++)await quiet.keyboard.press('Tab')
+    for(let i=0;i<20&&!await find.evaluate(n=>n===document.activeElement);i++){await quiet.keyboard.press('Shift+Tab');await quiet.evaluate(still);assert.equal(await quiet.evaluate(covered),null,`Compare, ${width} x ${height}, Shift+Tab ${i+1} times`)}
+    assert(await find.evaluate(n=>{const r=n.getBoundingClientRect();return n===document.activeElement&&r.top>=0&&r.bottom<=document.getElementById('tabs').getBoundingClientRect().top}),`Compare, ${width} x ${height}: the search box is whole`)
+  }
   await quiet.context().close()
   passed('between two windows of games the race says so far; by keyboard, forwards and backwards at 320 px, nothing that has the focus is under the tabs or the line at the top of What if')
+
+  // What if while six games are being played: a side with its score is called by the words that are on it, first and in that order.
+  const sides6=await open(264,{width:390,facts:sunday});await says(sides6,/^Live projection/);await sides6.emulateMedia({colorScheme:'light',reducedMotion:'reduce'})
+  await sides6.locator('[data-row="stand-whatif"]').click();await sides6.locator(PARTS.whatif.side).first().waitFor({timeout:8000})
+  const names=await sides6.evaluate(READS.sides);assert.equal(names.length,2*sunday.length);assert(names.filter(([words])=>/^[A-Z]+ \d+$/.test(words)).length>=12,'six games with their scores')
+  for(const [words,name] of names)assert(name.startsWith(words),`"${words}" is called "${name}"`)
+  for(const width of [320,390,411]){await sides6.setViewportSize({width,height:844});await sides6.waitForTimeout(260);assert.deepEqual((await sides6.evaluate(measure)).bad,[],`What if with games on, ${width} px`)}
+  if(axeSource){await sides6.evaluate(axeSource);assert.deepEqual(await sides6.evaluate(()=>axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']}}).then(r=>r.violations.map(v=>`${v.id}: ${v.nodes.slice(0,3).map(n=>n.target.join(' ')).join(' | ')}`))),[],'axe, What if with games on')}
+  await shot(sides6,'personal-whatif-games-on-light-390')
+  await sides6.context().close()
+  passed('What if with six games on: every side is called by the words on it')
 
   if(commercial){
     const {verifiedWeek}=await import(join(commercial,'live-scores/synthetic.mjs')),now=Date.now(),kickoff=now-2.5*HOUR

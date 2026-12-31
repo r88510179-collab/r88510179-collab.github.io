@@ -8,6 +8,7 @@ import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {open,VIEWS,PARENT,CORRECTED} from './test-support/whole-page.mjs'
 import {gothicWidth} from './parts.js'
+import {face} from './test-support/font-width.mjs'
 
 // ---- what every screen is held to, whatever it shows ----
 const NEVER=[[/\bundefined\b|\bNaN\b|\bnull\b|\[object |Infinity|\bfunction\b/,'a value that is not a word'],[/\u2014/,'an em dash'],
@@ -217,7 +218,7 @@ test('the names of the four are whole, in the display face, and fit their place 
   const px=(value,width)=>value==='0'?0:Function('clamp',`return ${value.replaceAll('calc','').replace(/([\d.]+)vw/g,(_,n)=>n*width/100).replace(/([\d.]+)px/g,'$1')}`)((a,b,c)=>Math.max(a,Math.min(b,c)))
   // A length the sheet gives with max(), a room the page itself said (var) and letters (em), for a row of Your four.
   const len=(value,width,{em=15,of=0,vars={}}={})=>Function('max','min','clamp',`return ${value.replace(/var\((--[\w-]+),([^()]*)\)/g,(_,name,or)=>vars[name]||or).replaceAll('calc','').replace(/([\d.]+)em/g,(_,n)=>n*em).replace(/([\d.]+)%/g,(_,n)=>n*of/100).replace(/([\d.]+)vw/g,(_,n)=>n*width/100).replace(/([\d.]+)px/g,'$1')}`)(Math.max,Math.min,(a,b,c)=>Math.max(a,Math.min(b,c)))
-  const NAMES=['D.C.','JC','DJS','Thaddeus'],WIDTHS=[320,344,360,370,375,384,390,393,400,411,412,430],defects=new Set(),seen=new Map(),fours=new Map()
+  const sans=face('public-sans'),pools=new Map(),NAMES=['D.C.','JC','DJS','Thaddeus'],WIDTHS=[320,344,360,370,375,384,390,393,400,411,412,430],defects=new Set(),seen=new Map(),fours=new Map()
   for(const moment of ['live','final']){
    const page=await open({moment})
    try{
@@ -238,6 +239,13 @@ test('the names of the four are whole, in the display face, and fit their place 
     }
     for(const view of VIEWS){
       await page.visit(view)
+      // The last column of Picks: its head has a class of the four's columns too, and must still be as wide as the pool's words need
+      // ("CAR 51%" on one line). The rules that widen the four on a larger phone once took it: 41 to 50px from 350 to 411px.
+      for(const th of page.visible('.pk thead .pk-last'))for(const [w,at] of css){
+        const has=px(at.own(th,'width'),w);if(has!==(w<412?66:68))defects.add(`${view} at ${w}px: the last column is ${has}px`)
+        for(const td of page.visible('.pk .pk-pool')){const need=sans.width(td.textContent.trim(),px(at.own(td,'font-size')||'12px',w),{weight:600});if(!(need<=has-1))defects.add(`${view} at ${w}px: "${td.textContent.trim()}" needs ${need.toFixed(1)}px of ${has-1}`)}
+        pools.set(view+w,true)
+      }
       for(const el of page.visible('.sc-plate')){const cell=el.parentNode;look(view,el,cell.matches('.pk-col')||cell.localName==='th'&&cell.closest('.se-grid')?cell:null,cell.matches('.pk-col')?.5:0)}
       // A plate in a list of the four: no wider than its column lets it be, and the column is the one drawn (92px, 76px under 400px).
       for(const el of page.visible('.sc-fours>.sc-four>.sc-plate')){
@@ -255,6 +263,7 @@ test('the names of the four are whole, in the display face, and fit their place 
    }finally{page.close()}
   }
   assert.deepEqual([...defects],[])
+  for(const w of WIDTHS)assert(pools.has('picks'+w),`the pool's column was looked at ${w}px wide`)
   for(const view of['home','standings','games','picks','compare','season','report'])assert(seen.get(view)>=4,`${view} names the four`)
   for(const view of['home','standings','season'])assert(fours.get(view)>=4,`${view} lists the four`)
 })

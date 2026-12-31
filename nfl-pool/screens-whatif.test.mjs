@@ -141,12 +141,16 @@ test('What if in every state of a week: loading, before kickoff with sixteen gam
   assert.deepEqual([p.seen('whatifSum'),p.seen('whatifHead'),p.$('whatifHead').className],['2 of 16 picked · B alone in 1st','B alone in 1st','sc-headline is-gold'])
   assert.equal(p.seen('whatifSays'),'B would be the only one at 2–0. Entries level on wins are shown tied, because the tiebreak total is not known until A15–H15 ends. The 14 games without a picked winner have not started, so they are not counted at all.')
   assert.deepEqual(fourRows(p).map(r=>r.slice(1)),[['B','1st','2–0','no place yet','in front'],['A','tied 2nd','1–1','no place yet','1 behind'],['C','tied 2nd','1–1','no place yet','1 behind'],['D','tied 2nd','1–1','no place yet','1 behind']])
-  assert.equal(p.$('whatifRows').querySelectorAll('.wi-ghost').filter(n=>!n.hidden).length,0,'nobody has a place now, so no outline is drawn')
+  assert.equal(p.$('whatifRows').querySelectorAll('.wi-ghost').filter(n=>!n.hidden).length,0,'nobody has a place now, so no outline is drawn');assert.equal(p.$('whatifOutlined').hidden,true,'and nothing is said of one')
   // First games on, more than four open: the games being played stand under "On now" with their scores.
   const on=SIXTEEN.slice(0,6).map((g,i)=>i===0?{...g,state:'final',as:20,hs:10}:i<3?{...g,state:'live',as:7*i,hs:3,clock:'5:00 - 2nd'}:{...g,tiebreak:i===5})
   p.tell(sceneOf(week({games:on,four:Object.fromEntries(Object.entries(FOUR16).map(([k,v])=>[k,[...v.slice(0,6),v[16]]])),field:30})))
   assert.deepEqual(p.$('whatifGames').children.map(g=>g.children[0].seen),['On now','Sun 1:00 PM']);assert.deepEqual(switches(p).slice(0,2),[['A1 at H1, 7 to 3 now',['A1 7','false'],['H1 3','false']],['A2 at H2, 14 to 3 now',['A2 14','false'],['H2 3','false']]])
   assert.deepEqual([p.seen('whatifSum'),p.$('whatifEnds').hidden],['0 of 5 picked',true],'the picks of the week before are gone with it, and five games have no table')
+  // With its score a side is called by the words that are on it, first and in that order, and then what a tap means (axe named six of
+  // these on 30 December 2026: "GB 17" on a button called "GB wins").
+  assert.deepEqual(p.$('whatifGames').querySelectorAll('button').map(b=>[b.seen,b.getAttribute('aria-label')]).slice(0,5),[['A1 7','A1 7, A1 wins'],['H1 3','H1 3, H1 wins'],['A2 14','A2 14, A2 wins'],['H2 3','H2 3, H2 wins'],['A3','A3 wins']])
+  for(const b of p.$('whatifGames').querySelectorAll('button'))assert(b.getAttribute('aria-label').startsWith(b.seen),b.getAttribute('aria-label'))
   // Between windows: two games over, two to come. Full switches that say when, and the table of four endings.
   p.tell(sceneOf(week({...chase,games:[GAMES[0],GAMES[1],soon(GAMES[2]),soon(GAMES[3])]})))
   assert.deepEqual([p.$('whatifGames').className,p.$('whatifBar').className,p.$('whatifGames').querySelectorAll('.wi-now').map(n=>n.seen)],['wi-games','wi-bar',['HOU at IND · Sun 8:20 PM','JAX at TEN · Sun 8:20 PM · tiebreak game']])

@@ -393,7 +393,7 @@ test('the Picks table fits a 320px phone without scrolling sideways: fixed colum
   assert.match(css,/\n\.pk\{width:100%;border-collapse:collapse;table-layout:fixed\}\n/);assert.match(css,/\n\.pk :is\(th,td\)\{padding:0;[^}]*white-space:normal;[^}]*overflow-wrap:anywhere\}/)
   // 320px wide, 16px each side: 288px. Four picks and the last column are fixed; the game has the rest, with its two sides
   // one over the other: a team code (22.1px for the widest, WSH, at 18px) in its 27px place and a two-digit score (12.6px).
-  const narrow={pick:px('\n.pk-col'),last:px('\n.pk-last')},game=288-4*narrow.pick-narrow.last
+  const narrow={pick:px('\n.pk-col'),last:px('\n.pk .pk-last')},game=288-4*narrow.pick-narrow.last
   assert.deepEqual([narrow,game],[{pick:40,last:66},62]);assert(game>=27+12.6,'the stacked game fits its column')
   assert(narrow.pick>=36+2,'a boxed pick (36px) and a struck-out team with its cross (22.1 + 2 + 12) fit theirs');assert(narrow.last-1>=62.4,'"most picked" (62.4px at 11px) and "THE POOL" (60.2px) fit the last column, beside its hairline')
   // The two sides are boxes of 55px that wrap by themselves: side by side wherever the game's column holds both with the
@@ -402,7 +402,7 @@ test('the Picks table fits a 320px phone without scrolling sideways: fixed colum
   const side=px('\n.pk-side');assert.equal(side,55);assert.match(css,/\n\.pk-game button\{display:flex;flex-wrap:wrap;align-content:center;align-items:baseline;gap:3px 0;/);assert.match(css,/\n\.pk-game small\{flex-basis:100%;/)
   const column=(width,pick,last)=>width-32-4*pick-last-1;// From 370px the four picks share all that is over the 112px of the approved picture, 40px to 50px each, so a phone that
   // says it is 411px wide (a Galaxy S Ultra as it comes) looks like one of 412px.
-  assert.match(css,/\n@media\(min-width:350px\) and \(max-width:369px\)\{\n  \.pk-col\{width:44px\}\n/);assert.match(css,/\n@media\(min-width:370px\)\{\n  \.pk-col\{width:clamp\(40px,calc\(\(100vw - 210px\)\/4\),50px\)\}\n/);assert.match(css,/\n@media\(min-width:412px\)\{\.pk-last\{width:68px\}\}\n/)
+  assert.match(css,/\n@media\(min-width:350px\) and \(max-width:369px\)\{\n  \.pk-col\{width:44px\}\n/);assert.match(css,/\n@media\(min-width:370px\)\{\n  \.pk-col\{width:clamp\(40px,calc\(\(100vw - 210px\)\/4\),50px\)\}\n/);assert.match(css,/\n@media\(min-width:412px\)\{\.pk \.pk-last\{width:68px\}\}\n/)
   const pick=w=>w<350?narrow.pick:w<370?44:Math.min(50,Math.max(40,(w-210)/4)),last=w=>w<412?66:68
   assert.deepEqual([320,360,370,384,400,411,412,430].map(w=>[pick(w),column(w,pick(w),last(w))>=2*side]),[[40,false],[44,false],[40,true],[43.5,true],[47.5,true],[50,true],[50,true],[50,true]]);assert.equal(412-32-4*50-68,112)
   for(let w=320;w<=430;w++)assert(column(w,pick(w),last(w))>=(w<370?55:2*side),w+'px: the game has its room')

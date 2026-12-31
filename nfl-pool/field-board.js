@@ -30,9 +30,12 @@ export function fieldBoard({race:pane,list:box,home=null,group='Your four'}) {
   // The row pressed last, for as long as nothing else has been pressed or given the focus. Safari does not give a pressed button
   // the focus, so the focus alone cannot say which row is under the finger (draw, below).
   let pressed=null
+  // The row "Show all" gave the focus to, until something is pressed or the focus goes on. It was given so that whoever uses a
+  // keyboard or a screen reader goes on at the first new line, and nobody chose that row, so it is not held (draw, below).
+  let given=null
   const rowOf=target=>target?.closest?.('.ff-row')??null
-  doc.addEventListener?.('click',({target})=>{pressed=rowOf(target)},true)
-  doc.addEventListener?.('focusin',({target})=>{if(!list.contains(target))pressed=null})
+  doc.addEventListener?.('click',({target})=>{pressed=rowOf(target);given=null},true)
+  doc.addEventListener?.('focusin',({target})=>{if(!list.contains(target))pressed=null;if(target!==given)given=null})
   // Safari sends no click for a tap on something that takes none (an empty edge, a line of words). The finger that is lifted
   // says it there; one that scrolled the page is not lifted in this sense (pointercancel), so scrolling lets no row go.
   doc.addEventListener?.('pointerup',({target})=>{if(rowOf(target)!==pressed)pressed=null},true)
@@ -80,8 +83,9 @@ export function fieldBoard({race:pane,list:box,home=null,group='Your four'}) {
     more.hidden=narrowed||all||matches.length<=FIRST_ROWS;update(more,'Show all '+rows.length)
     // When the lead changes nearly every row moves. The page stays where it is: no row is a scroll anchor (field-board.css),
     // and only the focused row, or else the one pressed last, that is really in sight, not off the screen or under the tabs or
-    // a dialog, is held under the finger. A focused row keeps the focus wherever it is, which moving a node drops.
-    const focus=doc.activeElement, focused=list.contains(focus), anchor=focused?focus:list.contains(pressed)?pressed:null, was=anchor?.getBoundingClientRect()
+    // a dialog, is held under the finger. A focused row keeps the focus wherever it is, which moving a node drops. A row that
+    // was only given the focus is not held: the focus stays on its line, whoever stands there now, and the page stays too.
+    const focus=doc.activeElement, line=given&&focus===given?[...list.children].indexOf(given):-1, focused=line<0&&list.contains(focus), anchor=focused?focus:list.contains(pressed)?pressed:null, was=anchor?.getBoundingClientRect()
     const held=was&&anchor.contains(doc.elementFromPoint(was.left+was.width/2,was.top+was.height/2))
     // Rows in sight travel to their new places when the scores move them, and the gold place is set down once when first
     // place passes (motion.js). What a search or a filter changes is simply shown.
@@ -122,11 +126,12 @@ export function fieldBoard({race:pane,list:box,home=null,group='Your four'}) {
       const top=held?anchor.getBoundingClientRect().top-was.top:0
       if(top)doc.defaultView.scrollBy({top,behavior:'instant'})
     }
+    if(line>=0){given=list.children[line]??null;if(given&&doc.activeElement!==given)given.focus({preventScroll:true})}
     land?.()
     if(scored&&passed&&welcome(list))play(nodes.get(model.leaders[0]?.id)?.children[0],'settle')
   }
   input.oninput=filter.onchange=()=>draw()
-  more.onclick=()=>{all=true;draw();list.children[FIRST_ROWS]?.focus?.({preventScroll:true})}
+  more.onclick=()=>{all=true;draw();given=list.children[FIRST_ROWS]??null;given?.focus?.({preventScroll:true})}
   // extra: what weekly-field.js knows beside the model: the games, its "what if" and the first kickoff in words (all optional).
   return (next,extra=null)=>{
     if(!next||model?.key!==next.key){

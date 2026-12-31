@@ -514,6 +514,28 @@ test('a lead change leaves the page where it is, and holds only a focused row th
  at=540;sixth.focus();assert.equal(top(sixth),20);still(sixth,'under what covers the top');at=340;last.focus();assert.equal(top(last),520);still(last,'under the tabs')
  shown=false;still(last,'on a hidden view');assert.equal(place(last),11)
 })
+test('the row "Show all" gives the focus to is not held: the page stays where it is when first place changes, and the focus stays on its line, until the reader takes a row',()=>{
+ // The same screen and the same week as above, with the first new line, the ninth, in sight. Nobody chose that row: when first place
+ // passed, it went down the list and the page went 3,200px with it (the browser run of 30 December 2026).
+ const field=Array.from({length:12},(_,id)=>({id,name:'entry-'+id,guess:40+2*id,mine:false,picks:['home']}))
+ const heard={},b=board({addEventListener(name,f){heard[name]=f}}),calls=[],none={top:0,left:0,width:0,height:0};let at=300,home=42
+ const top=n=>200+60*b.list.children.indexOf(n)-at
+ b.doc.rect=n=>n.parentNode===b.list?{top:top(n),left:0,width:320,height:60}:none
+ b.doc.elementFromPoint=(x,y)=>b.list.children.find(n=>top(n)<=y&&y<top(n)+60)?.children[0]??b.pane
+ b.doc.defaultView.scrollBy=(...how)=>{calls.push(how);at+=how[0].top}
+ const change=()=>{calls.length=0;b.draw(fieldRace({key:'k',entries:field,designated:0,games:[{home:home=66-home,away:20,live:true}]}))},line=()=>b.list.children.indexOf(b.doc.activeElement)
+ const press=row=>{heard.click({target:{closest:cls=>cls==='.ff-row'?row:null}});row?.onclick?.()}
+ change();press(null);b.more.onclick();const ninth=b.list.children[8];assert(b.doc.activeElement===ninth);assert.equal(top(ninth),380,'in sight')
+ for(let i=0;i<3;i++){change();assert.deepEqual([calls,at,line()],[[],300,8],'the page stays, and so does the line that has the focus')}
+ assert.notEqual(b.list.children.indexOf(ninth),8,'though the row itself went elsewhere')
+ // The reader goes on by keyboard: that row was chosen, and it is held as ever.
+ const next=b.list.children[9];next.focus();heard.focusin({target:next});const was=top(next);change();assert.equal(calls.length,1);assert.deepEqual([top(next),b.doc.activeElement===next],[was,true])
+ // Pressing the very row that was given the focus takes it, too.
+ const c=board({addEventListener(name,f){heard[name]=f}});c.doc.rect=n=>n.parentNode===c.list?{top:200+60*c.list.children.indexOf(n)-at,left:0,width:320,height:60}:none
+ c.doc.elementFromPoint=(x,y)=>c.list.children[Math.floor((y-200+at)/60)]?.children[0]??c.pane;c.doc.defaultView.scrollBy=(...how)=>{calls.push(how);at+=how[0].top}
+ const turn=()=>{calls.length=0;c.draw(fieldRace({key:'k',entries:field,designated:0,games:[{home:home=66-home,away:20,live:true}]}))}
+ at=300;turn();c.more.onclick();const row=c.list.children[8];heard.click({target:{closest:cls=>cls==='.ff-row'?row:null}});row.onclick();turn();assert.equal(calls.length,1,'held under the finger that pressed it')
+})
 test('a row that was pressed is held like a focused one where a press gives no focus, as in Safari, until something else is pressed or focused',()=>{
  // The same screen and the same week as above. A press reaches the page as a click on the row and leaves the focus where it was.
  const field=Array.from({length:12},(_,id)=>({id,name:'entry-'+id,guess:40+2*id,mine:false,picks:['home']}))

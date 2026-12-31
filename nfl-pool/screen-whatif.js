@@ -67,6 +67,9 @@ export function switchPlan(scene,chosen={}){
     group.games.push({index:i,away:g.away,home:g.home,tiebreak:g.tiebreak,chosen:chosen[i]||'',
       now:(scored?g.away+' '+g.awayScore+', '+g.home+' '+g.homeScore+' now':g.away+' at '+g.home+(g.when?' · '+g.when:''))+(g.tiebreak?' · tiebreak game':''),
       sides:compact?[g.away+(scored?' '+g.awayScore:''),g.home+(scored?' '+g.homeScore:'')]:[g.away+' wins',g.home+' wins'],
+      // What a side is called where its words are only the team, or the team and its score: the words that are seen come first, so
+      // whoever says "tap GB 17" reaches it, and then what a tap means.
+      names:compact?[g.away+(scored?' '+g.awayScore+', '+g.away:'')+' wins',g.home+(scored?' '+g.homeScore+', '+g.home:'')+' wins']:[null,null],
       says:g.away+' at '+g.home+(scored?', '+g.awayScore+' to '+g.homeScore+' now':g.when?', '+g.when:'')+(g.tiebreak?', the tiebreak game':'')})
   }
   return{compact,open:open.length,picked:open.filter(i=>chosen[i]).length,groups}
@@ -286,7 +289,7 @@ function boot(){
       keyed(node.children[1],g.games,x=>x.index,()=>gameNode(),(n,x)=>{
         attr(n,'aria-label',x.says);attr(n,'data-game',x.index)
         set(n.children[0],plan.compact?(x.tiebreak?'tiebreak game':''):x.now);show(n.children[0],!plan.compact||x.tiebreak)
-        ;[...n.children[1].children].forEach((b,i)=>{set(b,x.sides[i]);attr(b,'aria-pressed',String(x.chosen===b.dataset.side));attr(b,'aria-label',plan.compact?(i?x.home:x.away)+' wins':null)})
+        ;[...n.children[1].children].forEach((b,i)=>{set(b,x.sides[i]);attr(b,'aria-pressed',String(x.chosen===b.dataset.side));attr(b,'aria-label',x.names[i])})
       })
     })
     // Then it ends like this.
@@ -320,6 +323,8 @@ function boot(){
         const place=lanePlace(l)
         set(name,l.name);css(name,'left',place.left);css(name,'width',place.width);cls(name,'is-gold',l.gold);cls(name,'is-hollow',l.none)
       })
+      // The note about outlines is there only with one to look at: before kickoff nobody has a place, and a pick may move nobody.
+      show($('whatifOutlined'),geo.lanes.some(l=>l.ghost))
       set($('whatifAlt'),lanesAlt(end))
       // The four, in the order the answer places them.
       nameRoom($('whatifFour'),end.four.map(e=>e.name))

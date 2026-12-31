@@ -415,6 +415,8 @@ await check('the page keeps still while the week loads: the race and the small r
   // Once the list is there a lead change moves nearly every row. No row is a scroll anchor, so the browser does not follow one
   // down the page; the pane and its list still are, so room that opens above the rows is still made up for.
   has('.ff-row{overflow-anchor:none}');assert.equal([...`${css}\n${board}`.matchAll(/overflow-anchor/g)].length,1,'the rows alone are left out');
+  // Nor is a row of your four, on every screen that lists them: the page went 63px after the one that changed place.
+  assert.match(readFileSync(new URL('./screens.css',import.meta.url),'utf8'),/\n\.sc-four\{overflow-anchor:none\}\n/);
   assert.match(board,/\n\.ff-tools\{display:grid;grid-template-columns:minmax\(0,1\.5fr\) minmax\(max-content,1fr\);gap:8px;margin:0 0 2px\}\n/,'the choice is never narrower than its longest words');assert.match(rule('.ff-row'),/min-height:54px;/);assert.match(rule('.ff-tools :is(input,select)'),/min-height:44px;/);assert.match(rule('.ff-more'),/min-height:44px;/);
   // Every rule of the placeholder names the loading state and the hidden pane, so the ready and the failed page are untouched.
   assert.equal(board.split('\n').filter(line=>/visibility:hidden|100vh|488px/.test(line)&&!line.startsWith('/*')&&!line.startsWith(' ')).every(line=>line.includes('body[data-pool-state="loading"]')),true);
@@ -634,7 +636,9 @@ await check('what the keyboard brings into sight stops above the tabs at the foo
   // search into sight, and its box is 14px more) and a focus ring (4px); from 1024px they are part of the head.
   const padding=[...screens.matchAll(/^html\{scroll-padding-bottom:calc\((\d+)px \+ env\(safe-area-inset-bottom\)\)\}$/gm)],tabs=/\.bottom-nav\{left:0;[^}]*height:calc\((\d+)px \+ env\(safe-area-inset-bottom\)\)/.exec(css);
   assert.equal(padding.length,1);assert(tabs&&Number(padding[0][1])>=Number(tabs[1])+14+4,'the tabs, the edge of a field and a focus ring');
-  assert.match(screens,/@media\(min-width:1024px\)\{[^@]*\n  html\{scroll-padding-bottom:0\}/);assert.equal([...(css+screens).matchAll(/scroll-padding/g)].length,2,'and nowhere else');assert.match(css,/@media\(min-width:1024px\)\{[\s\S]*?\.bottom-nav\{position:absolute;top:9px;bottom:auto/);
+  assert.match(screens,/@media\(min-width:1024px\)\{[^@]*\n  html\{scroll-padding-bottom:0\}/);assert.equal([...(css+screens).matchAll(/scroll-padding/g)].length,3,'and nowhere else but at the top');
+  // Going backwards the same field stops clear of the top edge of the screen, and of the notch, with its own edge and the ring.
+  const above=/^html\{scroll-padding-top:calc\((\d+)px \+ env\(safe-area-inset-top\)\)\}$/m.exec(screens);assert(above&&Number(above[1])>=14+4,'the edge of a field and a focus ring');assert.match(css,/@media\(min-width:1024px\)\{[\s\S]*?\.bottom-nav\{position:absolute;top:9px;bottom:auto/);
 });
 await check('the page’s own words say LIVE only of a game being played: the feed is about scores, the Standings title starts plain and the status line never calls the feed live',()=>{
   // Static copy: no line of the page calls anything live before the scene says a game is being played. The two LIVE marks

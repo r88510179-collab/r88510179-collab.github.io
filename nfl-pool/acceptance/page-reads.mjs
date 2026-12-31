@@ -23,7 +23,9 @@ export const played=(other,tiebreak)=>MATCHUPS.map((_,g)=>g===TB?tiebreak:g===OT
 export const FACTS={at44:played(['live',10,10],['live',20,24]),at47:played(['live',10,10],['live',20,27]),leading:played(['live',10,17],['live',20,27]),held:played(['held',10,17],['live',20,27]),
   voided:played(['void',0,0],['live',20,27]),at50:played(['void',0,0],['live',23,27]),end:played(['void',0,0],['final',24,24]),
   // Sunday is over and the tiebreak game has not begun; and a week of which nothing has begun, with every game still to pick on What if.
-  between:played(['final',10,17],['pre',0,0]),early:MATCHUPS.map(()=>['pre',0,0])}
+  between:played(['final',10,17],['pre',0,0]),early:MATCHUPS.map(()=>['pre',0,0]),
+  // The first six games are being played, so What if has its short switches with a score on them.
+  sunday:MATCHUPS.map((_,g)=>g<6?['live',7+3*g,10]:['pre',0,0])}
 export const feedOf=facts=>facts&&facts.map(([state,away,home],g)=>event(g,T[{held:'suspended',void:'canceled'}[state]??state],away,home))
 export const rulingsOf=facts=>(facts??[]).flatMap(([state],g)=>state!=='void'?[]:[{ruling_id:1,contest_id:'pool-center-2026-pickem',contest_type:'pickem',week:WEEK,away_team:MATCHUPS[g][0],
   home_team:MATCHUPS[g][1],policy_revision:1,chain_seq:1,parent_ruling_id:null,consequence:'void',incident_status:'STATUS_CANCELED',event_id:event(g,T.pre,0,0).id,
@@ -76,8 +78,10 @@ export function differences(want,rows){
 export const READS={
   // Every entry, as listed now: the first rows, or all of them once "Show all" was pressed.
   entries:()=>[...document.querySelectorAll('#everyEntry .ff-row')].map(row=>{const [place,who,record,sub]=row.children;return{place:place.textContent,name:who.children[0].textContent,record:record.textContent,path:sub.children[0].textContent,gap:sub.children[1].textContent}}),
-  // The race on Standings: its word for the week, who is first, the sentence under it.
-  race:()=>{const one=part=>document.querySelector('#standRace '+part)?.textContent.trim()??'';return{state:one('.rt-state'),size:one('.rt-size'),first:one('.rt-first').replace(/1st$/,''),says:one('.rt-say'),note:one('.rt-note')}},
+  // The race on Standings: its word for the week, who is first, the sentence under it. While it tells a new score the last holder of
+  // first place is still in sight beside the new one, for the eye alone (aria-hidden): what is read here is the new one, as it is to a
+  // screen reader. The "1st" on its plate is not a name.
+  race:()=>{const one=part=>document.querySelector('#standRace '+part)?.textContent.trim()??'';return{state:one('.rt-state'),size:one('.rt-size'),first:one('.rt-first>span:not(.rt-was)'),says:one('.rt-say'),note:one('.rt-note')}},
   // Your four on Standings: name, place, record.
   four:()=>[...document.querySelectorAll('#standFour .sc-four:not(.is-lead)')].map(row=>[...row.children].slice(0,3).map(part=>part.textContent.trim())),
   status:()=>document.querySelector('.sc-line-says')?.textContent.replace(/\s+/g,' ').trim()??'',
@@ -89,6 +93,8 @@ export const READS={
   picks:()=>{const table=document.querySelector('#picksGrid table'),groups=[];if(!table)return null
     for(const row of table.tBodies?table.tBodies[0].rows:table.querySelectorAll('tbody tr')){if(row.classList.contains('pk-band'))groups.push([row.textContent.trim(),0]);else if(row.querySelector('.pk-game')&&groups.length)groups.at(-1)[1]++}
     return{names:[...table.querySelectorAll('thead .sc-plate')].map(n=>n.textContent),groups}},
+  // What if: the words on each side of a switch, and what the side is called.
+  sides:()=>[...document.querySelectorAll('#whatifGames .wi-game button')].map(b=>[b.textContent.trim(),b.getAttribute('aria-label')??b.textContent.trim()]),
   progress:()=>document.getElementById('homeNextCount').textContent.trim(),
   // Whether the scores are in: the four are on screen, and the line at the top has stopped waiting.
   ready:()=>document.body.dataset.poolState==='ready'&&!!document.querySelector('#homeFour .sc-four')&&!/^(?:Loading|Getting|$)/.test(document.querySelector('.sc-line-says')?.textContent.trim()??'')
@@ -109,22 +115,39 @@ export const SHARED={pre:/NOT STARTED \u2014 0 of 14 games final\./,between:/IN 
 export const saysLive=text=>text.split('\n').filter(line=>/\bLIVE\b/.test(line)||/games still being played/i.test(line))
 // The parts a script presses or types in; each is on the screen named with it (acceptance-reads.test.mjs).
 export const PARTS={standings:{all:'#everyEntry .ff-more',find:'#everyEntry input',filter:'#everyEntry select',row:'#everyEntry .ff-row',note:'#standRace .rt-note',race:'#standRace .rt'},games:{refresh:'#refresh'},
-  picks:{game:'#picksGrid .pk-game button'},whatif:{bar:'#whatifBar',side:'#whatifGames .wi-game button'},share:{standings:'[data-share-card="pickem"]'}}
+  picks:{game:'#picksGrid .pk-game button'},whatif:{bar:'#whatifBar',side:'#whatifGames .wi-game button'},compare:{now:'.cp-now',find:'.cp-input'},share:{standings:'[data-share-card="pickem"]'}}
 export const TABS=['home','standings','games','picks','more']
 // Every screen and the tab it stands under. The way to one is its tab and then the link on it, as a person goes.
 export const SCREENS={home:'',standings:'',games:'',picks:'',more:'',whatif:'standings',compare:'picks',season:'more',report:'more',rules:'more',alerts:'more',sheet:'more',how:'more',share:'more',survivor:'more'}
 export const FILTERS=['All entries','Following','Your four','In first place']
 
 // ---- Measured in the page, so for a real browser only: what stands over the thing that has the focus, in words, or null. Two
-// things can: the tabs at the foot of the screen, and at the top of What if the line that stays in sight. ----
+// things can: the tabs at the foot of the screen, and at the top of What if the line that stays in sight. And the top edge of the
+// screen can cut it off. ----
 export const covered=()=>{
   const n=document.activeElement,r=n.getBoundingClientRect();if(n===document.body||!r.height)return null
+  if(r.top<-.5&&r.height<innerHeight/2)return`${n.id||n.className||n.localName} stands ${Math.round(-r.top)}px above the screen`
   for(const [part,words] of [['#tabs','the tabs'],['#whatifBar.is-sticky','the line at the top of What if']]){
     const over=document.querySelector(part);if(!over||over.contains(n)||!over.getClientRects().length)continue
     const o=over.getBoundingClientRect();if(r.bottom>o.top+.5&&r.top<o.bottom-.5&&r.right>o.left&&r.left<o.right)return`${n.id||n.className||n.localName} "${n.textContent.trim().slice(0,24)}" is ${Math.round(Math.min(r.bottom-o.top,o.bottom-r.top))}px under ${words}`
   }
   return null
 }
+
+// ---- Measured in the page, so for a real browser only: how far the page can be pushed to the side, by a script and by whatever
+// reaches past the screen. A page as it was opened: after a change of the window's width Safari's engine fits it again and hides
+// what a phone, which never changes its width, would show. ----
+export const pushed=()=>{const to=left=>scrollTo({left,top:scrollY,behavior:'instant'});to(200);const x=scrollX;to(0);return Math.max(x,document.documentElement.scrollWidth-innerWidth)}
+// The words of the last column of Picks that stand on more than one line. The pool's side and its share are read as one.
+export const parted=()=>[...document.querySelectorAll('#picksGrid .pk-pool,#picksGrid thead .pk-last>:is(b,small)')].filter(n=>{
+  const range=document.createRange();range.selectNodeContents(n);const lines=new Set([...range.getClientRects()].filter(r=>r.width>1).map(r=>Math.round(r.bottom)));return n.getClientRects().length>0&&lines.size>1
+}).map(n=>n.textContent.trim())
+// Waits until a part, or whatever has the focus, has stopped moving: in the same place for three frames, asked for a second at most.
+// A browser brings what has the focus into sight over several frames, and rows that change place travel.
+export const still=part=>new Promise(done=>{
+  const spot=()=>{const n=part??document.activeElement,r=n?.getBoundingClientRect();return r?r.top+'|'+r.left+'|'+scrollY:''}
+  let last=spot(),same=0,left=60;const look=()=>{const now=spot();same=now===last?same+1:0;last=now;if(same>=3||!--left)done();else requestAnimationFrame(look)};requestAnimationFrame(look)
+})
 
 // ---- Measured in the page, so for a real browser only: what is cut off, too wide, too small to press or in the wrong letters on
 // the screen shown now. {bad, look}: bad fails a run; look is printed for a person, because it may be meant. ----
