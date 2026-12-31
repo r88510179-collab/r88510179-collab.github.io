@@ -95,7 +95,7 @@ test('the status line in two parts: what it says is read out when it changes; it
   // The page reads the real clock for the line's age, so what it is told here was checked two seconds ago.
   const fresh=o=>sceneOf(week({...chase,stamp:iso(Date.now()-2000),...o}),{now:Date.now()})
   p.$('weekSelect').selectedOptions=[{textContent:'2026 · Week 13'}];p.tell(fresh())
-  assert.deepEqual([p.$('statusLine').textContent,p.$('statusAge').textContent,p.$('liveMark').hidden,p.$('weekDates').textContent,p.$('weekNow').textContent],['2 games on',' · updated just now',false,'Dec 3–6','Week 13'])
+  assert.deepEqual([p.$('statusLine').textContent,p.$('statusAge').textContent,p.$('liveMark').hidden,p.$('weekDates').seen,p.$('weekNow').textContent],['2 games on',' · updated just now',false,'Dec 3–6','Week 13'])
   assert.equal(p.$('statusLine').getAttribute('aria-live'),'polite');assert.equal(p.$('statusAge').getAttribute('aria-live'),null)
   p.tell(fresh({games:FINAL}));assert.deepEqual([p.$('statusLine').textContent,p.$('statusAge').textContent,p.$('liveMark').hidden],['All 4 games are over',' · updated just now',true])
   p.tell(sceneOf(week(chase),{paused:true}));assert.deepEqual([p.$('statusLine').textContent,p.$('statusAge').textContent,p.$('liveMark').hidden],['Scores pause while Survivor is open','',true])
@@ -262,6 +262,28 @@ test('nothing a screen writes is markup: every word goes in as text, and a name 
 // widths from the typefaces' own tables (parts.js), sizes from screens.css, at the widths the owner's phone can report.
 const sheet=read('screens.css'),systemSheet=read('pool-center.css')
 const ruleOf=(css,selector)=>{const at=css.indexOf('\n'+selector+'{');assert(at>=0,selector);return css.slice(at+selector.length+2,css.indexOf('}',at))}
+test('a record or a score in a sentence is never broken at its dash; one that stands alone, a name for a screen reader and the scene\'s own words are as they were',async()=>{
+  const {el,set,attr,written}=await import('./parts.js'),J='\u2060'
+  // The page's text: a joiner after the dash of every record and score, and nowhere else.
+  assert.equal(written('If IND and JAX both come back, D.C. and DJS are tied for 1st at 13–1.'),`If IND and JAX both come back, D.C. and DJS are tied for 1st at 13–${J}1.`)
+  assert.equal(written('Final. DEN won 27–20.'),`Final. DEN won 27–${J}20.`);assert.equal(written('Finals 11–1 · '),`Finals 11–${J}1 · `);assert.equal(written('JC leads your four, 117–51'),`JC leads your four, 117–${J}51`)
+  assert.equal(written('Level on wins? The closest guess at the JAX–TEN total goes ahead.'),'Level on wins? The closest guess at the JAX–TEN total goes ahead.','two teams are two words')
+  assert.equal(written('Scores check themselves every 10 seconds.'),'Scores check themselves every 10 seconds.');assert.equal(written(null),'');assert.equal(written(14),'14')
+  // Alone in its place it is what a check of the page reads and compares, and it has its own room: nothing is added.
+  for(const alone of ['13–1','0–0','117–51'])assert.equal(written(alone),alone)
+  // Written by el() and set(), and only when it changed: the same sentence again does no work.
+  const p=await page('home'),node=el('p',null,'D.C. is 1st at 11–2.');assert.equal(node.textContent,`D.C. is 1st at 11–${J}2.`);assert.equal(node.seen,'D.C. is 1st at 11–2.')
+  set(node,'DJS is 1st at 12–2.');assert.equal(node.textContent,`DJS is 1st at 12–${J}2.`);const work=p.doc.work;set(node,'DJS is 1st at 12–2.');assert.equal(p.doc.work,work)
+  set(node,'12–2');assert.equal(node.textContent,'12–2')
+  // A name for a screen reader is never given one.
+  attr(node,'aria-label','DJS, 1st at 12–2');assert.equal(node.getAttribute('aria-label'),'DJS, 1st at 12–2')
+  // On the page: Home's sentences hold it, the records at the right of Your four do not, and no attribute anywhere does.
+  p.tell(sceneOf(week()))
+  const texts=[],walk=n=>{if(n.children.length)n.children.forEach(walk);else if(n.text)texts.push(n.text);for(const [k,v] of n.attrs)assert.doesNotMatch(v,/\u2060/,k)};walk(p.doc.documentElement)
+  const broken=texts.filter(t=>/\d–\d/.test(t)&&!/^\d+–\d+$/.test(t)),alone=texts.filter(t=>/^\d+–\d+$/.test(t))
+  assert(texts.some(t=>/\d–\u2060\d/.test(t))&&alone.length>=4,'the week on screen has both');assert.deepEqual(broken,[],'a record in a sentence without the joiner')
+})
+
 test('layout: a section head keeps its heading on one line, a game keeps its scores in a column, Your four keeps its line, and text has the weight of the pictures',async()=>{
   const {gothicWidth,plateWidth}=await import('./parts.js')
   // Running text is 500, as every sentence of the approved pictures is drawn.

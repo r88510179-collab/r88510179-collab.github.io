@@ -32,7 +32,8 @@ const fresh=(page,defects,where)=>{
   for(const x of page.said.error.splice(0))defects.push(`${where}: console.error: ${x.slice(0,300)}`)
   for(const x of page.said.warn.splice(0))if(/could not be (drawn|built)/.test(x))defects.push(`${where}: ${x.slice(0,300)}`)
 }
-const flat=s=>String(s??'').replace(/\s+/g,' ').trim(),low=s=>flat(s).toLowerCase()
+// Words as they are read: the word joiner that keeps a record on one line (U+2060) is not seen. It has a test of its own.
+const flat=s=>String(s??'').replaceAll('\u2060','').replace(/\s+/g,' ').trim(),low=s=>flat(s).toLowerCase()
 // Your four as a screen lists them: name, place, record, what is under it, distance.
 const fourOf=(page,id)=>Object.fromEntries(page.all(`#${id} .sc-four`).filter(r=>!r.classList.contains('is-lead')).map(r=>{const [name,place,record,sub,gap]=r.children.map(c=>flat(c.textContent));return[name,{place,record,sub,gap}]}))
 const leadOf=(page,id)=>{const r=page.find(`#${id} .sc-four.is-lead`);return r?flat(r.children[1].textContent)+' '+flat(r.children[2].textContent):''}
@@ -51,9 +52,26 @@ function named(page,defects,where){
     const read=bare(onIt(page,n));if(!bare(n.getAttribute('aria-label')).includes(read))defects.push(`${where}: a checker reads "${read}" on a control named "${n.getAttribute('aria-label')}"`)
   }
 }
+// A record or a score is never broken at its dash ("11–" and then "2" on the next line, as the strip did at 320px on 30 December
+// 2026): wherever one stands in words that may take a second line, a word joiner follows the dash. One that stands alone in its
+// place, or on a line that never wraps, needs none. And the joiner is in the page's text only: never in a name or any other
+// attribute, in the title, or in what was copied.
+const narrow=new WeakMap()
+function whole(page,defects,where){
+  if(!narrow.has(page))narrow.set(page,page.at(320))
+  const css=narrow.get(page),wraps=el=>{for(let n=el;n&&n.nodeType===1;n=n.parentNode){const v=css.own(n,'white-space');if(v&&v!=='inherit')return v!=='nowrap'}return true}
+  const walk=n=>{
+    if(n.nodeType===3){if(/\d–\d/.test(n.data)&&!/^\s*\d+–\d+\s*$/.test(n.data)&&wraps(n.parentNode))defects.push(`${where}: a record can be broken at its dash: "${n.data.slice(0,120)}"`);return}
+    if(n.nodeType!==1||!page.shown(n))return
+    for(const name of n.getAttributeNames())if(n.getAttribute(name).includes('\u2060'))defects.push(`${where}: a word joiner in ${name}="${n.getAttribute(name).slice(0,80)}"`)
+    n.childNodes.forEach(walk)
+  }
+  walk(page.doc.body)
+  for(const text of[page.doc.title,...page.copied])if(text.includes('\u2060'))defects.push(`${where}: a word joiner outside the page's text: "${text.slice(0,80)}"`)
+}
 async function everyScreen(page,defects,moment,opts){
   for(const view of VIEWS){
-    await page.visit(view);reads(page,defects,`${moment} ${view}`,opts);named(page,defects,`${moment} ${view}`);once(page,defects,`${moment} ${view}`);fresh(page,defects,`${moment} ${view}`)
+    await page.visit(view);reads(page,defects,`${moment} ${view}`,opts);named(page,defects,`${moment} ${view}`);whole(page,defects,`${moment} ${view}`);once(page,defects,`${moment} ${view}`);fresh(page,defects,`${moment} ${view}`)
     if(page.view!==view)defects.push(`${moment} ${view}: the page shows ${page.view}`)
     // The tab bar marks the screen's own tab, and a screen under a tab says the way back first.
     const tab=page.visible('#tabs [aria-current="page"]').map(b=>b.dataset.viewTarget).join()
@@ -153,6 +171,7 @@ test('two games being played: every screen, every control a person would press, 
     assert.equal(page.shown('#whatifEnds'),true);const cells=page.visible('.wi-end');assert.equal(cells.length,4)
     for(const cell of cells){await page.press(cell);assert.equal(cell.getAttribute('aria-pressed'),'true');const top=low(cell.children[0]?.textContent||cell.textContent);assert.ok(low(page.$('whatifHead').textContent).includes(top.split(' tied')[0].split(' 1st')[0].split(',')[0]),`the headline "${flat(page.$('whatifHead').textContent)}" is the pressed cell's "${top}"`)
       for(const [n,row] of Object.entries(fourOf(page,'whatifFour')))assert.match(row.sub,new RegExp('^now '+low(home[n].place)),`${n}: What if says where it is now as Standings does`)}
+    whole(page,defects,'live What if, an ending picked');assert.match(page.$('whatifSays').textContent,/ at \d+–\u2060\d+\./,'the sentence of an ending holds its record together')
     await page.press('#whatifReset');assert.equal(page.shown('#whatifResult'),false);reads(page,defects,'live What if');fresh(page,defects,'live What if')
     await page.press(page.panel().children[0]);assert.equal(page.view,'standings','the back link goes to Standings')
     // Standings: a lane and a pile explain themselves, the list is searched, filtered, shown whole, and an entry is followed.
@@ -165,7 +184,7 @@ test('two games being played: every screen, every control a person would press, 
     reads(page,defects,'live standings, used');fresh(page,defects,'live standings, used')
     // Games: details open under a game being played and under a final, and Refresh asks for scores.
     await page.visit('games');await page.press(page.visible('.gm-toggle')[1]);assert.match(page.text('#gamesNow'),/Being played, 3rd 9:12\.[\s\S]*120 of 262 entries have JAX \(46%\), 142 have TEN \(54%\)[\s\S]*This is the tiebreak game/)
-    await page.press(page.visible('.gm-row')[0]);assert.match(page.text('#gamesFinalList'),/Final\. DEN won 27–20\./);const calls=page.net.scoreCalls;await page.press('#refresh',{wait:1500});assert.equal(page.net.scoreCalls,calls+1,'Refresh asks for the scores once')
+    await page.press(page.visible('.gm-row')[0]);assert.match(page.text('#gamesFinalList'),/Final\. DEN won 27–20\./);whole(page,defects,'live games, a final opened');const calls=page.net.scoreCalls;await page.press('#refresh',{wait:1500});assert.equal(page.net.scoreCalls,calls+1,'Refresh asks for the scores once')
     reads(page,defects,'live games, used');fresh(page,defects,'live games, used')
     // Picks: the switch, a game's details; Compare: the chooser, a number, the entry followed on Standings.
     await page.visit('picks');assert.match(page.text('.pk-key'),/right\s+wrong\s+ahead now\s+behind now/);await page.press('#picksGrid [data-mode="differ"]');assert.equal(page.visible('#picksGrid .pk-row').length,7);await page.press(page.visible('#picksGrid button[aria-controls]')[0]);assert.match(page.text('#picksGrid'),/132 of 262 entries have HOU/);await page.press('#picksGrid [data-mode="all"]')

@@ -2,15 +2,24 @@
 // uses (screens.css, "Parts"), the list of the four, a game's block, and how a screen is told of the scene. Nothing here
 // grades, ranks or fetches: every word comes from the scene (scene.js) and is written as text, never as markup.
 import {hush,changed,takeoff,play,roll,welcome} from './motion.js?v=1'
+import {unbroken} from './field-track.js?v=2'
 const doc=()=>document
+// Every word a screen puts on the page is written by el() or set(), so this is where a record or a score in a sentence is
+// kept on one line: "11–2" never ends a line at its dash with the 2 on the next (unbroken, field-track.js: a word joiner
+// after the dash, which is not seen and takes no room). A record that stands alone in its place is written as it is: it
+// has its own room there, and it is what a check of the page reads and compares. Only the page's own text gets the
+// joiner. What is said to a screen reader by name (attr), kept, copied or shared is made from the scene's words, which
+// never hold it.
+const ALONE=/^\d+–\d+$/
+export const written=text=>{const s=String(text??'');return ALONE.test(s)?s:unbroken(s)}
 export function el(tag,cls,text){
   const node=doc().createElement(tag)
   if(cls)node.className=cls
-  if(text!=null&&text!=='')node.textContent=String(text)
+  if(text!=null&&text!=='')node.textContent=written(text)
   return node
 }
 // Write only when it changed: a refresh that changes nothing touches nothing, and a live region is not read out again.
-export function set(node,text){const next=String(text??'');if(node.textContent!==next)node.textContent=next;return node}
+export function set(node,text){const next=written(text);if(node.textContent!==next)node.textContent=next;return node}
 export function show(node,on){if(node.hidden===!!on)node.hidden=!on;return node}
 export function attr(node,name,value){if(value==null||value===false){if(node.hasAttribute(name))node.removeAttribute(name)}else if(node.getAttribute(name)!==String(value))node.setAttribute(name,String(value));return node}
 export function cls(node,name,on){if(node.classList.contains(name)!==!!on)node.classList.toggle(name,!!on);return node}

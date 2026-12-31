@@ -353,7 +353,7 @@ import {summaryOf,BY,NAMES} from './test-support/season-fixture.mjs'
 const PICTURE=()=>summaryOf(BY,{left:{13:5}})
 const tellSeason=(p,summary)=>p.doc.dispatchEvent(new CustomEvent('poolcenter:seasonrecord',{detail:summary}))
 const seasonRows=p=>p.$('seasonFour').children.map(r=>[r.children[0].className,...r.children.map(c=>c.seen)])
-const gridOf=p=>p.$('seasonGrid').children.map(t=>({caption:t.children[0].textContent,head:t.children[1].children[0].children.map(c=>c.seen),rows:t.children[2].children.map(tr=>tr.children.map(c=>c.seen+(c.classList.contains('is-best')?'*':'')).join(' '))}))
+const gridOf=p=>p.$('seasonGrid').children.map(t=>({caption:t.children[0].seen,head:t.children[1].children[0].children.map(c=>c.seen),rows:t.children[2].children.map(tr=>tr.children.map(c=>c.seen+(c.classList.contains('is-best')?'*':'')).join(' '))}))
 
 test('Season as approved: the four ranked by season wins, the leader in slate, one sentence with the gaps, how the gap grew, and week by week with the best of each week',async()=>{
   const p=await page('season',{summary:PICTURE()})

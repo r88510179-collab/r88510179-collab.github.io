@@ -38,7 +38,8 @@ class El{
     return true})}
   querySelectorAll(sel,out=[]){for(const c of this.children){if(c.matches(sel))out.push(c);c.querySelectorAll(sel,out)}return out} querySelector(sel){return this.querySelectorAll(sel)[0]??null}
   // What a visitor could read of this node: its text, with nothing that is hidden.
-  get seen(){if(this.hidden||this.attrs.has('data-dash-off'))return'';return(this.children.length?this.children.map(c=>c.seen).filter(Boolean).join(' '):this.text).replace(/\s+/g,' ').trim()}
+  // The word joiner that keeps a record on one line (U+2060) is not seen, so it is not read here either.
+  get seen(){if(this.hidden||this.attrs.has('data-dash-off'))return'';return(this.children.length?this.children.map(c=>c.seen).filter(Boolean).join(' '):this.text.replaceAll('\u2060','')).replace(/\s+/g,' ').trim()}
 }
 export function makeDocument(){
   const doc={work:0,listeners:{},activeElement:null,visibilityState:'visible',width:380,createElement:tag=>new El(doc,tag),
