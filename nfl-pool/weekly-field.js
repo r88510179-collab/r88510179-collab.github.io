@@ -48,7 +48,10 @@ function draw(){
   const channel=facts&&(!shared.stale||!fed&&!(Date.parse(facts.fetchedAt)<=Date.parse(pool.stamp)))
   // known: whether the source that is drawn says how every game stands now. With neither, nothing is said about what has started.
   const race=channel?{...pool,...overlay(facts,fed),delayed:!pool.settled||shared.stale,known:!shared.stale}:{...pool,delayed:!pool.settled||!fed,known:fed}
-  render(fieldRace(race),undefined,{games:race.games,whatIf:what(race)})
+  const model=fieldRace(race)
+  // Between two windows of games the week is under way and nothing is being played: then the race says "So far", never "Live".
+  if(model)model.playing=race.games.some(g=>!!g.live&&!g.final&&!g.void)
+  render(model,undefined,{games:race.games,whatIf:what(race)})
 }
 // "And if this game ended that way?" is the same projection asked again: the same entries and games with that one game over and
 // won by that side, every other game as it stands. Only places and wins behind are read from the answer, so its paths to first

@@ -69,6 +69,14 @@ test('whether the scores at hand say how the games stand now is handed on, so a 
   assert.deepEqual(now({settled:false,hold:'rulings unavailable'},[{...quiet,hold:true,begun:true},{...quiet,hold:true}]),['waiting',true,'rulings unavailable'],'the rulings cannot be read, and one has')
   assert.deepEqual(now({fed:false}),['delayed',false,''],'old scores that count are still the last known places')
 })
+test('whether a game is being played is handed on with the model, so that a week between two windows of games is never called live',async t=>{
+  const quiet={live:false,final:false,home:null,away:null},p=await page(t),playing=(change,games)=>{p.say(pool(change,games));return[p.last().state,p.last().playing]}
+  assert.deepEqual(playing(),['live',true],'Monday\u2019s game is on');assert.deepEqual(playing({},[{},quiet]),['live',false],'Sunday is over and Monday has not begun')
+  assert.deepEqual(playing({},[{},{live:false,final:true}]),['final',false]);assert.deepEqual(playing({},[quiet,quiet]),['pre',false])
+  // A final or a void that still carries the feed's live mark is not being played.
+  assert.deepEqual(playing({},[{live:true},quiet]),['live',false]);assert.deepEqual(playing({},[{},{void:true,home:null,away:null}])[1],false)
+  p.say(null);assert.equal(p.last(),null)
+})
 test('with the score channel on, it is the channel that says whether the games are known',async t=>{
   const p=await page(t,CHANNEL),facts=()=>[p.last().state,p.last().known]
   p.say(pool());p.push(packet());assert.deepEqual(facts(),['live',true])

@@ -42,6 +42,7 @@ const STATES={
   pre:['Not started','No game has started.'],
   waiting:['Waiting','Nothing is counted yet.'],
   live:['Live','Live projection: a game in progress counts as it stands now. Not official until every game is final.'],
+  between:['So far','No game is being played right now, so this is the week so far. Not official until every game is final.'],
   delayed:['Delayed','Scores are delayed. This is the last known picture, not the current one.'],
   provisional:['Provisional','Every game is over, but the result is not final yet.'],
   recorded:['Final','Official: these are the recorded results.'],
@@ -50,8 +51,9 @@ const STATES={
 // otherwise nothing that can be named in a word (the one game begun is on hold, which the hold says).
 const unread=m=>m.state==='waiting'&&m.known===false,waitsFor=m=>m.state!=='waiting'?'':m.hold==='rulings unavailable'?'rulings':unread(m)?'scores':''
 export function stateWords(model){
-  const [mark,plain]=STATES[model.state]||STATES.live,says=plain+(unread(model)?' The scores cannot be read right now.':''),hold=model.hold?HOLDS[model.hold]||'Paths to first are on hold: '+model.hold+'.':''
-  return{mark:model.hold&&model.state==='live'?'On hold':mark,says:[says,hold].filter(Boolean).join(' '),hold}
+  // Under way with nothing being played (weekly-field.js counts that: playing) is the week so far, and never live.
+  const kind=model.state==='live'&&model.playing===false&&!model.hold?'between':model.state,[mark,plain]=STATES[kind]||STATES.live,says=plain+(unread(model)?' The scores cannot be read right now.':''),hold=model.hold?HOLDS[model.hold]||'Paths to first are on hold: '+model.hold+'.':''
+  return{kind,mark:model.hold&&model.state==='live'?'On hold':mark,says:[says,hold].filter(Boolean).join(' '),hold}
 }
 // The line that stays in sight on every Pick'em page: who is first, or that nobody is yet.
 export function leadLine(model){
@@ -218,7 +220,7 @@ export function raceGames(model,games,{whatIf=null,all=false,limit=4,timeZone}={
 }
 
 // What a refresh can change, as one string: when it is the same as last time nothing is laid out, written, projected or painted.
-export const racePrint=m=>[m.key,m.state,m.hold,m.total,m.size,m.rows.map(r=>[r.id,r.rank,r.w,r.l,r.back,r.diff,r.outlook].join(':')).join(',')].join('|')
+export const racePrint=m=>[m.key,m.state,m.playing,m.hold,m.total,m.size,m.rows.map(r=>[r.id,r.rank,r.w,r.l,r.back,r.diff,r.outlook].join(':')).join(',')].join('|')
 
 // ---- What one score check changed, for the sequence the race tells it in: the game, who moves, first place, the sentence.
 // was and now are two pictures of the same week, each the model and the games handed over beside it. Nothing is guessed. A play
@@ -361,12 +363,12 @@ export function tourStops(model,games,{whatIf=null,timeZone}={}){
 // assets/fonts/league-gothic.woff2) carries the line, in thousandths of its size; a sign that is not listed counts as the widest
 // letter, W. PLATE: the size the sheet sets a plate in on the full race and on Home, the padding on its two sides together,
 // and the most it may be wide (field-board.css holds the same three, and app-shell.test.mjs holds them to each other). The
-// letters stand .04 of their size apart, and two pixels are left for a screen that rounds each letter. The most is eight of
-// the widest letter, so every name of up to eight letters is shown whole, and an ordinary one of up to eleven; a longer one
-// ends in an ellipsis. Everything that places a plate asks here: the page, which holds a plate on the track by half of its own
+// letters stand .04 of their size apart, and two pixels are left for a screen that rounds each letter. The most is no less
+// than eight of the widest letter, so every name of up to eight letters is shown whole, and an ordinary one of up to eleven
+// ("Bartholomew" needs 106 and 93, and 2 to spare); a longer one ends in an ellipsis. Everything that places a plate asks here: the page, which holds a plate on the track by half of its own
 // width and no more, so a short name in the first or the last column stays on its column; and the camera of the tour.
 const LETTERS=new Map([..."A389B364C358D372E327F301G363H380I188J212K375L295M484N395O358P352Q358R357S338T332U368V362W512X374Y358Z3160354124023633352435153426342730783409342 154.157-217'151&423,151".matchAll(/(.)(\d{3})/gs)].map(m=>[m[1],+m[2]]))
-export const PLATE=[{size:20,pad:14,most:106},{size:18,pad:10,most:92}]
+export const PLATE=[{size:20,pad:14,most:108},{size:18,pad:10,most:96}]
 export function plateWidth(name,compact=false){
   const p=PLATE[+compact];let em=0
   for(const c of String(name).toUpperCase())em+=(LETTERS.get(c)??512)+40
@@ -499,6 +501,7 @@ export function raceTrack(doc,{compact=false,focus=()=>{},action=null,motion:sha
   let stops=[],zoom=1
   // A lane's name for a screen reader, written only when it changes.
   const name=(run,label)=>{if(run.named!==label){run.named=label;run.row.setAttribute('aria-label',label)}}
+  const em=px=>+(px/PLATE[+compact].size).toFixed(4)+'em'
   const still=()=>!!view.matchMedia?.('(prefers-reduced-motion: reduce)').matches||doc.hidden===true
   // Nothing moves either while motion is paused or while the picture is scrolled out of sight.
   const quiet=()=>still()||motion.paused||!seen
@@ -584,20 +587,22 @@ export function raceTrack(doc,{compact=false,focus=()=>{},action=null,motion:sha
       const r=runners.get(lane.id),old=before?.get(lane.id),x=old&&stage==='hold'?old.x:lane.x,early=!compact&&old&&stage!=='moved'
       // Centred on its column, and held on the track where the column is the first or the last and the plate is wider than it:
       // by half of its own width (plateWidth), which the plate is then never wider than, whatever face its letters are drawn in.
-      const wide=plateWidth(lane.name,compact)
-      if(r.wide!==wide){r.wide=wide;r.name.style.maxWidth=wide+'px'}
-      r.spot.style.left='clamp('+wide/2+'px,'+share(x)+',calc(100% - '+wide/2+'px))'
+      // Both are said in the size of the plate's letters (em), so where only letters are enlarged a plate grows with its name.
+      const wide=plateWidth(lane.name,compact),half=em(wide/2)
+      if(r.wide!==wide){r.wide=wide;r.name.style.maxWidth=em(wide)}
+      r.spot.style.left='clamp('+half+','+share(x)+',calc(100% - '+half+'))'
       r.row.className='rt-lane'+((old?old.lead:lane.lead)?' is-first':'')+(lane.none?' is-none':'')+(x>.5?' is-flip':'')
       // Up or down since the last scores, in places: a word and a number beside the place, and the same in the lane's own name
-      // for whoever cannot see it. Both are gone again at the next check that changes nothing.
+      // for whoever cannot see it. Both are gone again at the next check that changes nothing. The name begins with the words
+      // of the plate in the order they are seen (name, place, the move), so whoever says what they see presses this lane.
       const move=marks.get(lane.id)||0
       set(r.name,lane.name)
       if(!early||stage==='hold')set(r.place,early?(old.none?'no picks':old.place):lane.none?'no picks':lane.place)
       set(r.move,early?'':move>0?'up '+move:move<0?'down '+-move:'')
       if(!compact){
         r.row.setAttribute('aria-pressed',String(chosen?.id===lane.id))
-        r.plain=lane.name+(lane.none?', no picks':lane.place?', '+lane.place+(lane.behind&&lane.behind!=='first'?', '+lane.behind:''):model.state==='waiting'?', no place yet':', at the start')
-        name(r,r.plain+(move>0?', moved up '+many(move,'place'):move<0?', moved down '+many(-move,'place'):''))
+        const went=move>0?', up '+many(move,'place'):move<0?', down '+many(-move,'place'):''
+        name(r,lane.name+(lane.none?', no picks':lane.place?', '+lane.place+went+(lane.behind&&lane.behind!=='first'?', '+lane.behind:''):model.state==='waiting'?', no place yet':', at the start'))
       }
     }
   }
@@ -615,7 +620,7 @@ export function raceTrack(doc,{compact=false,focus=()=>{},action=null,motion:sha
   // telling: a sequence is about to begin with this picture.
   function words(telling=false){
     const state=stateWords(model),ties=tiesOf(model),top=model.leaders[0]
-    root.setAttribute('data-state',model.state)
+    root.setAttribute('data-state',state.kind)
     set(mark,state.mark);set(size,many(model.size,'entry','entries'))
     set(holder,!top?(model.state==='pre'?'First place: open':waitsFor(model)?'First place: not known yet':'Nobody leads yet'):model.leaders.length===1?top.name+' · '+record(top):model.leaders.length+' tied · '+record(top))
     if(!run?.pass)first.className='rt-first'+(top?' is-led':'')
@@ -837,7 +842,8 @@ export function raceTrack(doc,{compact=false,focus=()=>{},action=null,motion:sha
     const story=fresh?null:raceStory({model,games,print:sig},{model:next,games:handed,print:now}),tells=story?.kind==='play'
     // recheck: the same check handed over once more. What that check changed stays in sight until the next one.
     const recheck=!fresh&&next.stamp!=null&&next.stamp===model.stamp
-    if(run&&(changed||again||tells))settle(true)
+    // A sequence whose time is up and that no frame came to end is ended by the next check at the latest.
+    if(run&&(changed||again||tells||!((view.performance?.now()??Date.now())-run.t0<run.at.end)))settle(true)
     if(story&&story.kind!=='same'){tale=story.games.length?story:null;same=false}
     else if(story&&!recheck){tale=null;same=Number.isFinite(Date.parse(next.stamp))&&Number.isFinite(Date.parse(model.stamp));marks.clear()}
     const before=model,prev=layout,held={text:holder.textContent,cls:first.className}

@@ -45,8 +45,10 @@
 
 /* ---- Page */
 html{background:var(--pc-bg)}
-/* The menu stands over the foot of the page on a phone. Whatever is brought into sight, by the keyboard above all, stops above it. */
-@media(max-width:1023.98px){html{scroll-padding-bottom:calc(60px + env(safe-area-inset-bottom))}}
+/* The menu stands over the foot of the page on a phone (55px). Whatever is brought into sight, by the keyboard above all, stops
+   above it. Safari brings the words of a search field into sight and not its box, which is 12px more, and then there is the ring
+   around it. The strip at the top has its own room (field-board.js). */
+@media(max-width:1023.98px){html{scroll-padding-bottom:calc(72px + env(safe-area-inset-bottom))}}
 body{background:var(--pc-bg);color:var(--pc-ink);font-family:var(--pc-text);font-size:15px;line-height:1.45;font-variant-numeric:tabular-nums lining-nums;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%;text-size-adjust:100%;padding-bottom:calc(54px + env(safe-area-inset-bottom))}
 body:before,.stadium-glow,.hero-stadium:before,.hero-stadium:after{display:none}
 .app-shell{width:min(1200px,100%);padding:0 var(--pc-gutter) 24px}
@@ -162,6 +164,10 @@ input[type="checkbox"],input[type="radio"],.dash-panel input[type="checkbox"],.d
 .page-title p,.field-pulse-caption,.field-pulse-empty p,.home-game-preview:empty::after{font-family:var(--pc-serif);font-style:italic;font-weight:400}
 .note{max-width:62ch;margin-top:8px;color:var(--pc-ink-2);font:500 13.5px/1.45 var(--pc-text);font-style:normal;text-wrap:pretty}
 .metrics,.pulse-grid,.survivor-metrics,.dash-survivor-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;margin:0;padding:0;border:0;border-top:1px solid var(--pc-hair);border-bottom:1px solid var(--pc-hair);background:none;backdrop-filter:none}
+/* The four figures of the week: equal columns, and none narrower than its own name, which stays on one line ("Remaining" is
+   wider than a quarter of a 320px phone). */
+.metrics{grid-template-columns:repeat(4,minmax(min-content,1fr))}
+.metrics>.metric>span{white-space:nowrap}
 .metric,.pulse-box,.survivor-metric,.dash-metric{min-width:0;padding:9px 4px 8px 12px;border:0;border-left:1px solid var(--pc-hair);border-radius:0;background:none}
 .metric:first-child,.pulse-box:first-child,.survivor-metric:first-child,.dash-metric:first-child{padding-left:0;border-left:0}
 .metric span,.pulse-box span,.survivor-metric span,.dash-metric span,.field-pulse-label,.rules-label,.pm-compare-kicker{display:block;color:var(--pc-ink-3);font:600 11px/1.2 var(--pc-text);letter-spacing:.06em;text-transform:uppercase}
@@ -575,7 +581,7 @@ td.void .pick-result,td.hold .pick-result{font-size:11px;font-weight:700}
 
 /* ---- Small phones */
 @media(max-width:480px){
-  .metrics,.pulse-grid,.survivor-metrics,.dash-survivor-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .pulse-grid,.survivor-metrics,.dash-survivor-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}
   .race-row{grid-template-columns:minmax(84px,.9fr) auto minmax(0,1.2fr);gap:8px}
   .root-chip{font-size:12px}
   .swing-item{grid-template-columns:minmax(0,1fr) 52px minmax(0,1fr)}

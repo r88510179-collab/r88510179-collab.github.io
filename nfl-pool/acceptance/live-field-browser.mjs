@@ -70,8 +70,9 @@ function recount(config,facts,{withheld=false}={}){
 const nth=n=>{const t=n%100,o=n%10;return n+(t>=11&&t<=13?'th':o===1?'st':o===2?'nd':o===3?'rd':'th')}
 const PLAIN={'No picks':'No picks','First on results':'First on the results','Out of first':'Cannot finish first','First undecided':'First place not settled','Can finish first':'Can still finish first'}
 const rowsOf=page=>page.locator('#overallField .ff-row').evaluateAll(rows=>rows.map(row=>[...row.children].map(cell=>cell.textContent)))
-// The strip's line, its word for the week's state, and the entry being followed (empty when none is).
-const strip=page=>page.locator('#overallLead').evaluate(node=>node.getClientRects().length?['button>span:first-child','button>.ff-state',':scope>div'].map(part=>node.querySelector(part)?.textContent??''):null)
+// The strip's line, its word for the week's state, and the entry being followed (empty when none is). The word joiner that keeps a
+// record on one line (U+2060) is not seen, and is left out of what is compared.
+const strip=page=>page.locator('#overallLead').evaluate(node=>node.getClientRects().length?['button>span:first-child','button>.ff-state',':scope>div'].map(part=>(node.querySelector(part)?.textContent??'').replaceAll('\u2060','')):null)
 async function agrees(page,facts,options,words){
   const {config}=page.pool,want=recount(config,facts,options),rows=await rowsOf(page)
   assert.equal(rows.length,config.competitionSize,`${words}: every entry is listed`)
@@ -262,6 +263,25 @@ try{
   }
   await small.context().close()
   passed('320 x 568: the words of three stops of the tour stand above the menu')
+
+  // Sunday is over and the tiebreak game has not begun: the week so far, and no word on the race or in the strip says live.
+  const quiet=await open(264,{width:320,facts:played(['final',10,17],['pre',0,0])})
+  await says(quiet,/^No game is being played right now, so this is the week so far\./)
+  assert.equal((await strip(quiet))[1],'So far')
+  assert.deepEqual(await quiet.locator('#overallField .rt,#homeRace .rt').evaluateAll(all=>all.map(rt=>[rt.dataset.state,rt.querySelector('.rt-state').textContent])),[['between','So far'],['between','So far']])
+  await shot(quiet,'personal-264-between-games-light-320')
+  // The keyboard, forwards and backwards: what has the focus is never under the strip at the top or the menu at the foot.
+  const hidden=()=>quiet.evaluate(()=>{
+    const n=document.activeElement,r=n.getBoundingClientRect(),strip=document.getElementById('overallLead'),menu=document.querySelector('.bottom-nav'),s=strip.getBoundingClientRect(),m=menu.getBoundingClientRect()
+    if(n===document.body||strip.contains(n)||menu.contains(n)||!r.height)return null
+    return r.bottom>s.top+.5&&r.top<s.bottom-.5?`${n.className||n.id||n.tagName} is ${Math.round(s.bottom-r.top)}px under the strip`:r.bottom>m.top+.5&&r.top<m.bottom-.5?`${n.className||n.id||n.tagName} is ${Math.round(r.bottom-m.top)}px under the menu`:null
+  })
+  for(const height of [568,844])for(const [from,key,times] of [['#weekSelect','Tab',40],['.ff-row:nth-child(12)','Shift+Tab',40]]){
+    await quiet.setViewportSize({width:320,height});await quiet.locator(from).focus()
+    for(let i=0;i<times;i++){await quiet.keyboard.press(key);assert.equal(await hidden(),null,`320 x ${height}, ${key} ${i+1} times from ${from}`)}
+  }
+  await quiet.context().close()
+  passed('between two windows of games the race says so far; by keyboard, forwards and backwards at 320 px, nothing that has the focus is under the strip or the menu')
 
   if(commercial){
     const {verifiedWeek}=await import(join(commercial,'live-scores/synthetic.mjs')),now=Date.now(),kickoff=now-2.5*HOUR

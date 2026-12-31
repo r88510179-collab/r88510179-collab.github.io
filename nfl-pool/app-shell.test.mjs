@@ -431,7 +431,7 @@ await check('the page keeps still while the week loads and when the first leader
   // Once the list is there a lead change moves nearly every row. No row is a scroll anchor, so the browser does not follow one
   // down the page; the pane and its list still are, so room that opens above the rows is still made up for.
   has('#overallField .ff-row{overflow-anchor:none}');assert.equal([...`${css}\n${board}`.matchAll(/overflow-anchor/g)].length,1,'the rows alone are left out');
-  assert.match(board,/\n#overallField \.ff-tools\{display:grid;grid-template-columns:1\.3fr 1fr;gap:8px\}\n/);assert.match(rule('#overallField .ff-row'),/min-height:44px;/);
+  assert.match(board,/\n#overallField \.ff-tools\{display:grid;grid-template-columns:minmax\(0,1\.3fr\) minmax\(max-content,1fr\);gap:8px\}\n/,'the filter is never narrower than its longest choice');assert.match(rule('#overallField .ff-row'),/min-height:44px;/);
   // Every rule of the placeholder names the loading state and the hidden pane, so the ready and the failed page are untouched.
   assert.equal(board.split('\n').filter(line=>/visibility:hidden|100vh|176px/.test(line)&&!line.startsWith('/*')&&!line.startsWith(' ')).every(line=>line.includes('body[data-pool-state="loading"]')),true);
   assert.equal([...`${css}\n${board}`.matchAll(/^[^\n{]*\[hidden\][^\n{]*\{display:block/gm)].length,4,'only the strip, the pane, its games and the small race are ever shown while hidden');
@@ -496,7 +496,9 @@ await check('the page keeps still while the week loads and when the first leader
     assert.deepEqual({size:Number(m[3]??m[4]),pad:2*Number(m[2]),most:Number(m[1])},p,selector);assert(Math.ceil(p.pad+8*(512+40)*p.size/1000)+2<=p.most&&p.most<Math.ceil(p.pad+9*(512+40)*p.size/1000),selector+': eight of the widest letter, and not nine');
   }
   assert.match(rule('.rt-tag>b'),/letter-spacing:\.04em;text-transform:uppercase$/);assert.deepEqual([plateWidth('Thaddeus'),plateWidth('Thaddeus',true),plateWidth('WWWWWWWW'),plateWidth('WWWWWWWW',true)],[80,70,105,92]);
-  assert.doesNotMatch(track,/\bEDGE\b/,'no plate is held on the track by a width that is not its own');assert.match(track,/\n      r\.spot\.style\.left='clamp\('\+wide\/2\+'px,'\+share\(x\)\+',calc\(100% - '\+wide\/2\+'px\)\)'\n/);
+  // Where a plate stands and how wide it may be are both said in the size of its letters, which the box it hangs from has as well.
+  assert.match(rule('.rt-spot'),/;font-size:20px$/);assert.equal(rule('.rt-mini .rt-spot'),'font-size:18px');
+  assert.doesNotMatch(track,/\bEDGE\b/,'no plate is held on the track by a width that is not its own');assert.match(track,/\n      r\.spot\.style\.left='clamp\('\+half\+','\+share\(x\)\+',calc\(100% - '\+half\+'\)\)'\n/);
   // The head is one line at every width: the title is never broken or narrowed, the state is one or two words, and on the
   // narrowest phones the parts stand closer. What may take a second line inside the same height is the count of entries or,
   // on Home, the words of the control: two lines of either are lower than the head (32px, and 44px on Home).
@@ -585,10 +587,21 @@ await check('focus is always visible, motion follows the device, the typefaces a
   assert.match(css,/\.pc-skip:focus\{top:8px\}/);assert.match(css,/@media print\{/);
 });
 await check('what the keyboard brings into sight stops above the menu at the foot of the screen, and only where the menu is there',()=>{
-  // The menu's own height (52px and the safe area) with its 3px rule and a focus ring to spare; from 1024px it is part of the head.
+  const board=readFileSync(new URL('./field-board.css',import.meta.url),'utf8');
+  // The menu's own height (52px and the safe area) with its 3px rule and, over it, a field's own edge (Safari brings the words of a
+  // search into sight, and its box is 12px more) and a focus ring (4px); from 1024px the menu is part of the head.
   const padding=[...css.matchAll(/@media\(max-width:1023\.98px\)\{html\{scroll-padding-bottom:calc\((\d+)px \+ env\(safe-area-inset-bottom\)\)\}\}/g)],menu=/\.bottom-nav\{left:0;[^}]*height:calc\((\d+)px \+ env\(safe-area-inset-bottom\)\)/.exec(css);
-  assert.equal(padding.length,1);assert(menu&&Number(padding[0][1])>=Number(menu[1])+3+2,'the menu, its rule and a focus ring');
-  assert.equal([...css.matchAll(/scroll-padding/g)].length,1,'and nowhere else');assert.match(css,/@media\(min-width:1024px\)\{[\s\S]*?\.bottom-nav\{position:absolute;top:13px;bottom:auto/);
+  assert.equal(padding.length,1);assert(menu&&Number(padding[0][1])>=Number(menu[1])+3+12+4,'the menu, its rule, the edge of a field and a focus ring');
+  assert.equal([...css.matchAll(/scroll-padding/g)].length,1,'and nowhere else');assert.equal([...board.matchAll(/scroll-(?:padding|margin)/g)].length,0,'the strip has its own room, as tall as it is (field-board.js), and nothing adds to it');assert.match(css,/@media\(min-width:1024px\)\{[\s\S]*?\.bottom-nav\{position:absolute;top:13px;bottom:auto/);
+});
+await check('the four figures of the week on Home are equal columns, none narrower than its own name, so no name runs into the next on a 320px phone',()=>{
+  // "Remaining" is 71px in the text face, by the browser run of 30 December 2026, and its column 72px of 288 with 16px of padding.
+  assert.match(css,/\n\.metrics\{grid-template-columns:repeat\(4,minmax\(min-content,1fr\)\)\}\n\.metrics>\.metric>span\{white-space:nowrap\}\n/);
+  // The rule has the last word: whatever else sets the columns of the four figures stands before it, or in an older sheet.
+  const at=css.indexOf('\n.metrics{grid-template-columns:repeat(4,minmax(min-content,1fr))}'),later=css.slice(at+1);
+  assert(at>css.indexOf('.metrics,.pulse-grid,'));assert.equal(/\.metrics\b[^{}]*\{[^}]*grid-template-columns/.test(later.slice(later.indexOf('\n'))),false,'and nothing after it sets them again');
+  assert(page.indexOf('href="pool-center.css')>Math.max(...['style.css','home-dashboard.css','weekly.css','field-board.css'].map(sheet=>page.indexOf(`href="${sheet}`))),'the sheet is the last one');
+  assert.deepEqual([...page.matchAll(/<div class="metric"><span>([^<]+)<\/span>/g)].map(m=>m[1]),['Final','Live','Remaining','TB Total']);
 });
 await check('the page’s own words say LIVE only of a game being played: the feed is about scores, the Standings title starts plain and the status line never calls the feed live',()=>{
   // Static copy: the menu and the Games header describe the feed's cadence, which does not depend on a game being played.
