@@ -239,7 +239,9 @@ test('Standings: the way into What if, your four, the tiebreak as a line with it
   p.tell(sceneOf(week({...chase,games:FINAL})));assert.deepEqual([p.row('stand-whatif'),p.$('tbMarks').children.find(n=>n.dataset.key==='total').textContent,p.$('tbMarks').children.find(n=>n.dataset.key==='total').className],['What if? Every game is over','Final 44','sc-tb-total sc-tag is-final'])
   p.tell(sceneOf(week({...chase,games:game(3,{state:'void'})})));assert.deepEqual([p.$('tbLine').hidden,p.seen('tbSays'),p.$('tbAlt').textContent],[true,'JAX–TEN was called off, so there is no tiebreak this week. Entries level on wins share their place.',''])
   p.tell(sceneOf(week({...chase,stamp:iso(NOW-90000),fed:false})));assert.equal(p.row('stand-whatif'),'What if? Not offered right now')
-  p.tell(sceneOf(week({published:false})));assert.deepEqual([p.$('standWait').hidden,p.seen('standWait'),p.$('standEntries').hidden,p.$('tbLine').hidden,p.$('standFour').children.length],[false,'The whole pool’s picks are not published for this week, so there are no places in the pool to show.',true,true,4])
+  p.tell(sceneOf(week({published:false})));assert.deepEqual([p.$('standWait').hidden,p.seen('standWait'),p.$('standEntries').hidden,p.$('tbLine').hidden,p.$('standFour').children.length],[false,'The whole pool’s picks are not published for this week, so there are no places in the pool to show.',true,false,4])
+  // The four's own guesses are published without the pool's: they stand on the line, with the total and without a first place.
+  assert.deepEqual([p.$('tbAlt').textContent,p.$('tbMarks').children.filter(n=>/plate|lead|total/.test(n.className)).map(n=>n.textContent)],['Tiebreak guesses: D.C. 66, DJS 45, JC 51, Thaddeus 41. The total so far is 44.',['Thaddeus 41','DJS 45','JC 51','D.C. 66','44 so far']])
   assert.deepEqual([whatIfSub(null),entriesFact(null),tiebreakAlt(null)],['','',''])
   assert.equal(entriesFact({field:{size:264,withPicks:262}}),'264 entries · 262 with picks');assert.equal(whatIfSub(sceneOf(week({...chase,games:[GAMES[0],GAMES[1],{...GAMES[2],state:'final'},GAMES[3]]}))),'Pick the last winner and see where your four land')
 })
@@ -529,4 +531,60 @@ test('Every entry: the choice of which entries to show has the page\'s own paper
   const widest=Math.max(...words.map(w=>sans.width(w,16,{weight:500}))),choice=1+11+widest+28+1,search=288-8-choice
   assert(Math.abs(widest-94.1)<.1&&Math.abs(choice-135.1)<.1,'In first place: '+widest.toFixed(1)+'px, the choice '+choice.toFixed(1));assert(28+1-(12+8)===9)
   assert(search>=140,'the search keeps '+search.toFixed(1)+'px: "Find an entry" ('+sans.width('Find an entry',16,{weight:500}).toFixed(1)+'px) and its own 24px are whole in it');assert(sans.width('Find an entry',16,{weight:500})+24<=search)
+})
+// The head with larger letters (found by the browser run of 31 December 2026). A phone can make the letters alone larger, up
+// to twice (Android's text size, Safari's text zoom): every size of letter is multiplied, and paddings, gaps and the screen are
+// not. At 320px and 200% the week read "WEE": its box cuts what does not fit (it has to, see above), it was the one part of the
+// head that could be made narrower, and the name kept all its room. So the head is worked out here as a browser lays out a row
+// of two parts, from the rules as the stylesheet says them and the words as the shipped typeface draws them.
+test('the head with larger letters: from 320 to 430px and up to twice the size the week and its triangle are whole, the head is no wider than the page, and the name gives way by whole words',async()=>{
+  const {face}=await import('./test-support/font-width.mjs'),gothic=face('league-gothic'),gutter=Number(/--pc-gutter:(\d+)px/.exec(systemSheet)[1]),doc=pageFrom(html)
+  const said=(selector,prop)=>ruleOf(sheet,selector).split(';').find(d=>d.startsWith(prop+':'))?.slice(prop.length+1),px=(selector,prop)=>Number(/^([\d.]+)px$/.exec(said(selector,prop))[1])
+  const letters=selector=>{const [,size,line]=/^400 (\d+)px\/([\d.]+) var\(--pc-display\)$/.exec(said(selector,'font'));return{size:Number(size),line:Number(line),spacing:Number(/^([.\d]+)em$/.exec(said(selector,'letter-spacing'))[1])}}
+  const nameSays=letters('.sc-name'),weekSays=letters('.sc-week-now'),wide=(words,l,times)=>gothic.width(words,l.size*times,{spacing:l.spacing,upper:true})
+  for(const selector of ['.sc-name','.sc-week-now']){assert.equal(said(selector,'text-transform'),'uppercase');assert.equal(said(selector,'white-space'),'nowrap')}
+  // One row: the head does not break onto a second one, so it is as tall with a wide stand-in typeface as with its own.
+  assert.match(ruleOf(sheet,'.sc-head'),/^display:flex;align-items:flex-end;justify-content:space-between;gap:12px;/);assert.doesNotMatch(ruleOf(sheet,'.sc-head'),/wrap/)
+  const between=px('.sc-head','gap'),bar=px('.sc-name','padding-left'),weekLeft=px('.sc-week','padding-left'),triangle=px('.sc-week','gap')+2*Number(/^content:"";flex:none;border:(\d+)px solid transparent;/.exec(ruleOf(sheet,'.sc-week::after'))[1])
+  // What a part of a row may lose: nothing with flex:none; down to its padding when it cuts or says min-width:0; else not a letter.
+  const yields=selector=>/(^|;)flex:none(;|$)/.test(ruleOf(sheet,selector))?0:1,floor=(selector,full,padding)=>/(^|;)(overflow:hidden|min-width:0)(;|$)/.test(ruleOf(sheet,selector))?padding:full
+  const most=said('.sc-week','max-width'),longest=Array.from({length:18},(_,i)=>'Week '+(i+1)).sort((a,b)=>wide(b,weekSays,1)-wide(a,weekSays,1))[0]
+  // wider: how much wider than League Gothic the letters are drawn, for the moment a stand-in typeface is shown.
+  const head=(width,times,wider=1)=>{
+    const page=width-2*gutter,parts=[{selector:'.sc-name',full:bar+wide('Pool Center',nameSays,times)*wider,padding:bar},{selector:'.sc-week',full:weekLeft+wide(longest,weekSays,times)*wider+triangle,padding:weekLeft}]
+    for(const p of parts){p.yields=yields(p.selector);p.floor=floor(p.selector,p.full,p.padding);p.is=p.full}
+    if(most)parts[1].is=Math.min(parts[1].is,page-Number(/^calc\(100% - (\d+)px\)$/.exec(most)[1]))
+    // The room that is missing is taken from the parts that yield, by their size, and a part at its floor yields no more.
+    for(let free=parts.filter(p=>p.yields);free.length;){
+      const missing=parts[0].is+between+parts[1].is-page,weight=free.reduce((s,p)=>s+p.yields*p.full,0);if(missing<=1e-9)break
+      const stuck=free.filter(p=>p.is-missing*p.yields*p.full/weight<p.floor)
+      if(stuck.length){for(const p of stuck)p.is=p.floor;free=free.filter(p=>!stuck.includes(p))}else{for(const p of free)p.is-=missing*p.yields*p.full/weight;break}
+    }
+    return{page,name:parts[0].is,nameFull:parts[0].full,week:parts[1].is,weekFull:parts[1].full,ends:parts[0].is+between+parts[1].is}
+  }
+  const WIDTHS=[320,344,360,375,390,411,430],SIZES=[1,1.3,1.5,1.7,2],at=(width,times)=>`${width}px, letters at ${Math.round(times*100)}%`
+  assert.equal(longest,'Week 12');assert(Math.abs(wide(longest,weekSays,1)-48.8)<.1&&Math.abs(wide('Pool Center',nameSays,1)-102)<.1,'48.8px and 102px at the sizes of the picture')
+  for(const width of WIDTHS)for(const times of SIZES){
+    const h=head(width,times)
+    assert(h.week>=h.weekFull-.01,`${at(width,times)}: "${longest}" and its triangle need ${h.weekFull.toFixed(1)}px and have ${h.week.toFixed(1)}px`)
+    assert(h.ends<=h.page+.01,`${at(width,times)}: the head ends at ${h.ends.toFixed(1)}px of ${h.page}px`)
+    if(times===1)assert.deepEqual([h.name,h.week,h.ends<=h.page],[h.nameFull,h.weekFull,true],`${at(width,times)}: both are as wide as their words, as before`)
+  }
+  // The same while a stand-in typeface is shown, taken as twice as wide as League Gothic (Arial draws "WEEK 12" 1.84 times as
+  // wide by its published widths; no such file is here to measure): the week is whole and the head is no wider than the page.
+  for(const width of WIDTHS)for(const times of SIZES){const h=head(width,times,2);assert(h.week>=h.weekFull-.01&&h.ends<=h.page+.01,`${at(width,times)}, a typeface twice as wide: the week has ${h.week.toFixed(1)}px of ${h.weekFull.toFixed(1)}px and the head ends at ${h.ends.toFixed(1)}px of ${h.page}px`)}
+  assert.equal(most,`calc(100% - ${between+bar}px)`,'and at the very worst the week stops where the head ends: the gap and the name\'s bar are the rest')
+  // The name: its words are parts of a row that breaks, after an empty part that is one line tall. A word without room stands on
+  // a line below, lines of words are 0px tall, and the row cuts off what is under its first line: so a word is whole or gone.
+  const link=doc.querySelector('a.sc-name'),row=link.children[0];assert.equal(link.getAttribute('aria-label'),'Pool Center home');assert.equal(link.textContent,'Pool Center')
+  assert.deepEqual([link.children.length,row.tag,row.className,row.children.map(n=>[n.tag,n.textContent])],[1,'span','sc-name-words',[['span','Pool'],['span',' Center']]])
+  assert.match(ruleOf(sheet,'.sc-name'),/^position:relative;display:flex;align-items:center;min-width:0;min-height:44px;/);assert.equal(nameSays.line,1,'a line is as tall as its letters are said to be, in any typeface')
+  assert.equal(ruleOf(sheet,'.sc-name-words'),'display:flex;flex-wrap:wrap;align-items:flex-start;min-width:0;overflow:hidden');assert.equal(ruleOf(sheet,'.sc-name-words::before'),'content:" ";flex:none;width:0;white-space:pre');assert.equal(ruleOf(sheet,'.sc-name-words>span'),'flex:none;height:0;white-space:pre')
+  const words=row.children.map(n=>n.textContent),shown=(width,times,wider=1)=>{let room=head(width,times,wider).name-bar+.01;const stay=[];for(const word of words){const needs=wide(word,nameSays,times)*wider;if(needs>room)break;room-=needs;stay.push(word)}return stay.join('')}
+  assert(Math.abs(words.reduce((s,w)=>s+wide(w,nameSays,1),0)-wide('Pool Center',nameSays,1))<1e-9,'the two words are exactly as wide as the name was')
+  for(const width of WIDTHS)for(const times of SIZES){const name=shown(width,times);assert(['Pool Center','Pool'].includes(name),`${at(width,times)}: the name reads "${name}"`);if(times===1)assert.equal(name,'Pool Center')}
+  assert.deepEqual(SIZES.map(times=>shown(320,times)),['Pool Center','Pool Center','Pool Center','Pool','Pool']);assert.deepEqual(SIZES.map(times=>shown(411,times)),Array(5).fill('Pool Center'))
+  assert.deepEqual(WIDTHS.map(width=>shown(width,2)),['Pool','Pool','Pool','Pool','Pool Center','Pool Center','Pool Center']);assert.equal(shown(320,2,2),'','with a wide stand-in typeface at twice the size the name leaves whole, and its bar stays')
+  // What can be pressed keeps its height, and the bar is the link's own, outside the row that cuts.
+  for(const selector of ['.sc-name','.sc-week'])assert.equal(said(selector,'min-height'),'44px');assert.match(ruleOf(sheet,'.sc-name::before'),/^content:"";position:absolute;left:0;/)
 })

@@ -7,8 +7,8 @@
 // is the one the engine verified. An entry outside your four is its field number and nothing else. Nothing is stored:
 // the switch and the chosen entry last for this visit, and a field number never outlives its week.
 import {el,set,show,cls,attr,keyed,plate,tag,rowFact,screen,score,bootFailed} from './parts.js?v=1'
-import {listed,shortName,rowWords} from './scene.js?v=1'
-import {byWindow,wonSide,mostPicked,markOf,sideNow,gameFacts,engineGames,detailBox,fillDetail} from './screen-games.js?v=1'
+import {listed,shortName,rowWords} from './scene.js?v=2'
+import {byWindow,wonSide,mostPicked,markOf,sideNow,gameFacts,engineGames,detailBox,fillDetail} from './screen-games.js?v=2'
 
 const many=(n,one,more=one+'s')=>n+' '+(n===1?one:more)
 const NUMBERS=['no','one','two','three']

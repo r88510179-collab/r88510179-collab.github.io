@@ -5,7 +5,7 @@
 // in place, only while its screen is on, and only what changed. Alerts and Share a picture are drawn by their own modules
 // (pool-alerts.mjs, push-client.mjs, share-ui.js) into the markup of index.html.
 import {el,set,show,attr,cls,keyed,plate,rowFact,screen,currentView,bootFailed} from './parts.js?v=1'
-import {listed,shortName,dayWords} from './scene.js?v=1'
+import {listed,shortName,dayWords} from './scene.js?v=2'
 import {ordinal} from './field-track.js?v=2'
 import {insightsModel} from './insights.js?v=2'
 

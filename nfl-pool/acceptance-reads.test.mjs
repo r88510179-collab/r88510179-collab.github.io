@@ -4,9 +4,10 @@
 // script that looks for a part or a sentence the page no longer has.
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
+import {readFileSync} from 'node:fs'
 import {open,VIEWS} from './test-support/whole-page.mjs'
 import {FEEDS,answerTo,weekConfig} from './acceptance/synthetic-week.mjs'
-import {EDGES,FACTS,FILTERS,PARTS,READS,SCREENS,SHARED,STATES,TABS,differences,edge,feedOf,recount,rulingsOf,saysLive,week} from './acceptance/page-reads.mjs'
+import {EDGES,FACTS,FILTERS,PARTS,READS,SCREENS,SHARED,STATES,TABS,differences,edge,feedOf,headFaults,lettered,recount,rulingsOf,saysLive,week} from './acceptance/page-reads.mjs'
 const LATER='2027-01-02T15:00:00Z',GAMEDAY='2026-12-07T03:00:00Z'
 
 for(const size of [264,512])test(`${size} entries: every row the page lists is the row counted from the picks and the scores, through ties, a suspended game, a void, scores that stop and the finals`,async()=>{
@@ -64,6 +65,16 @@ test('what a script presses is where it looks for it: following, the filters, th
   }finally{page.close()}
   page=await open({now:GAMEDAY,answers,tour:true})
   try{for(let card=1;card<5;card++){const d=page.find('dialog.sc-tour[open]');assert(d,`card ${card}`);assert.match(d.textContent,new RegExp(card+' of 4'));await page.press(d.querySelector('.sc-btn.is-ink'))}assert.equal(page.find('dialog.sc-tour[open]'),null)}finally{page.close()}
+})
+test('the head with larger letters: a week that is cut, a page that is wider and half a word of the name are each told, and a word that has left whole is not',()=>{
+  // 320px at twice the size, as worked out in screens.test.mjs: "Pool" stays, " Center" stands on the line below, the week ends at the gutter.
+  const good={times:2,screen:320,pushed:0,week:{left:181.5,right:304,top:10,bottom:54},label:{left:191.5,right:289,top:12,bottom:52},triangle:15,row:{left:27,right:169.5,top:0,bottom:54},words:[{text:'Pool',left:27,right:103.8,top:0,bottom:0},{text:'Center',left:27,right:154.2,top:54,bottom:54}]}
+  assert.deepEqual(headFaults(good),[])
+  assert.deepEqual(headFaults({...good,week:{...good.week,right:242.5}}),['letters at 200%: the week is cut off: its words and triangle end at 304px and its box at 242.5px'],'the fault of 31 December 2026: a box narrower than its words')
+  assert.deepEqual(headFaults({...good,pushed:35}),['letters at 200%: the head makes the page 35px wider than the screen'])
+  assert.deepEqual(headFaults({...good,row:{...good.row,right:90}}),['letters at 200%: "Pool" of the name is cut in the middle'])
+  // What the read looks for is on the page as it ships.
+  const page=readFileSync(new URL('./index.html',import.meta.url),'utf8');for(const part of ['class="sc-name"','class="sc-name-words"','class="sc-week"','id="weekNow"','class="sc-week-select"'])assert(page.includes(part)&&String(lettered).includes(part.split('"')[1]),part)
 })
 test('rulings that cannot be read when the app opens: the script waits for words the page says',async()=>{
   const config=week(264);let unread=true

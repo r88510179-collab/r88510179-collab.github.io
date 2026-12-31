@@ -2,8 +2,8 @@
 // stands between them: the way into What if, your four, and the tiebreak as a line of guesses. Pure functions first; the part
 // at the end writes them into the page, in place, and only while Standings is on screen.
 import {el,set,show,attr,cls,keyed,fourList,rowFact,screen,plateWidth,bootFailed,inEm} from './parts.js?v=1'
-import {tiebreakLine} from './scene.js?v=1'
-import {fourFact} from './screen-home.js?v=1'
+import {tiebreakLine} from './scene.js?v=2'
+import {fourFact} from './screen-home.js?v=2'
 
 const NUMBERS=['no','one','two','three','four','five','six','seven','eight','nine']
 // What the What if row promises, by how many games can still be called.

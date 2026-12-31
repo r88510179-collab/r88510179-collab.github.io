@@ -3,9 +3,9 @@
 // of every entry (field-board.js). The same projection, with the engine's other answers, is the scene every screen reads
 // (scene.js): it is built here after each answer and told with one event, poolcenter:scene, when its content changed.
 import {fieldRace} from './field-race.js?v=2'
-import {fieldBoard} from './field-board.js?v=3'
+import {fieldBoard} from './field-board.js?v=4'
 import {raceGames} from './field-track.js?v=2'
-import {buildScene,FRESH} from './scene.js?v=1'
+import {buildScene,FRESH} from './scene.js?v=2'
 import {scoreChannel} from './score-channel.js?v=1'
 // The public score channel both pool apps can share. It has no address in this release, so no connection is ever opened and the
 // board follows the protected score feed alone. An address that cannot be used is the same as none: the board never waits for it.

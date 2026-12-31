@@ -665,12 +665,12 @@ await check('the page loads the design system last, preloads its typefaces, appl
   const choices=[...page.matchAll(/<button type="button" data-theme-choice="(\w+)" aria-pressed="(true|false)">(\w+)<\/button>/g)].map(m=>[m[1],m[2],m[3]]);
   assert.deepEqual(choices,[['system','true','System'],['light','false','Light'],['dark','false','Dark']]);assert.equal(page.split('data-theme-choice=').length,4,'one appearance control');
   assert.deepEqual([...page.matchAll(/<nav class="bottom-nav sc-tabs" id="tabs" tabindex="-1" aria-label="Primary">([\s\S]*?)<\/nav>/g)].length,1,'one navigation');
-  assert(page.indexOf('<link rel="stylesheet" href="screens.css?v=1">')>page.indexOf('<link rel="stylesheet" href="field-board.css?v=3">')&&page.indexOf('<link rel="stylesheet" href="screens.css?v=1">')<sheet,'the screens\' sheet loads after the board\'s and before the design system');
+  assert(page.indexOf('<link rel="stylesheet" href="screens.css?v=2">')>page.indexOf('<link rel="stylesheet" href="field-board.css?v=3">')&&page.indexOf('<link rel="stylesheet" href="screens.css?v=2">')<sheet,'the screens\' sheet loads after the board\'s and before the design system');
   // On a desktop the tabs are drawn at the top but come last in the page, so a second skip link reaches them at once.
   assert.match(page,/<a class="pc-skip" href="#main">Skip to content<\/a>\n<a class="pc-skip" href="#tabs">Skip to the tabs<\/a>\n/);
   assert.deepEqual([...page.matchAll(/<button type="button" data-view-target="(\w+)"(?: aria-current="page")?><span>(\w+)<\/span><\/button>/g)].map(m=>[m[1],m[2]]),[['home','Home'],['standings','Standings'],['games','Games'],['picks','Picks'],['more','More']]);
   assert.equal(/league-shield|hero-nfl-shield|teamlogos\/leagues/.test(page),false,'the page no longer requests a league mark');
-  for(const module of ['theme.js?v=1','app-status.js?v=3','insights.js?v=2','shell.js?v=1','screen-home.js?v=1','screen-standings.js?v=1','screen-more.js?v=1'])assert.equal(page.split(`<script type="module" src="${module}"></script>`).length,2,module);
+  for(const module of ['theme.js?v=1','app-status.js?v=3','insights.js?v=2','shell.js?v=2','screen-home.js?v=2','screen-standings.js?v=2','screen-more.js?v=2'])assert.equal(page.split(`<script type="module" src="${module}"></script>`).length,2,module);
 });
 
 assert.equal(failures.length,0,`App shell regressions failed (${failures.length}):\n  ${failures.join('\n  ')}\n`);

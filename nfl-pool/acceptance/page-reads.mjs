@@ -148,6 +148,27 @@ export const covered=()=>{
 // reaches past the screen. A page as it was opened: after a change of the window's width Safari's engine fits it again and hides
 // what a phone, which never changes its width, would show. ----
 export const pushed=()=>{const to=left=>scrollTo({left,top:scrollY,behavior:'instant'});to(200);const x=scrollX;to(0);return Math.max(x,document.documentElement.scrollWidth-innerWidth)}
+// The head with the letters alone made larger, as a phone's own text size makes them (the sizes of its letters times `times`,
+// paddings and the screen as they are), and with the longest week in it: where the week, its words, the name's row and the name's
+// words then stand, and how far the page can be pushed. Everything is put back before it answers. headFaults says what is wrong.
+export const lettered=times=>{
+  const parts=[...document.querySelectorAll('.sc-name,.sc-week-now,.sc-week-select')],sizes=parts.map(n=>parseFloat(getComputedStyle(n).fontSize)),said=parts.map(n=>n.style.fontSize)
+  const week=document.querySelector('.sc-week'),now=document.getElementById('weekNow'),was=now.textContent,row=document.querySelector('.sc-name-words'),range=document.createRange()
+  const box=n=>{const r=n.getBoundingClientRect();return{left:r.left,right:r.right,top:r.top,bottom:r.bottom}},to=left=>scrollTo({left,top:scrollY,behavior:'instant'})
+  parts.forEach((n,i)=>{n.style.fontSize=sizes[i]*times+'px'});now.textContent='Week 12';range.selectNodeContents(now);to(200)
+  const read={times,screen:innerWidth,pushed:Math.max(scrollX,document.documentElement.scrollWidth-innerWidth),week:box(week),label:box(range),triangle:parseFloat(getComputedStyle(week).columnGap)+2*parseFloat(getComputedStyle(week,'::after').borderLeftWidth),
+    row:box(row),words:[...row.children].map(n=>({text:n.textContent.trim(),...box(n)}))}
+  to(0);parts.forEach((n,i)=>{n.style.fontSize=said[i]});now.textContent=was
+  return read
+}
+// A word of the name stands on the row's first line, whole, or on a line below it, which the row does not show.
+export const headFaults=read=>{
+  const faults=[],at=`letters at ${Math.round(read.times*100)}%`,px=n=>Math.round(n*10)/10
+  if(read.label.left<read.week.left-.5||read.label.right+read.triangle>read.week.right+.5)faults.push(`${at}: the week is cut off: its words and triangle end at ${px(read.label.right+read.triangle)}px and its box at ${px(read.week.right)}px`)
+  if(read.pushed>0||read.week.right>read.screen+.5)faults.push(`${at}: the head makes the page ${px(Math.max(read.pushed,read.week.right-read.screen))}px wider than the screen`)
+  for(const word of read.words)if(word.top<read.row.bottom-.5&&(word.left<read.row.left-.5||word.right>read.row.right+.5))faults.push(`${at}: "${word.text}" of the name is cut in the middle`)
+  return faults
+}
 // The numbers and labels of the tiebreak line that reach past the screen, each with where its box stands.
 export const strayed=()=>[...document.querySelectorAll('#tbMarks>*')].map(n=>[n.textContent.trim(),n.getBoundingClientRect()]).filter(([,r])=>r.width&&(r.left<-.5||r.right>innerWidth+.5)).map(([words,r])=>`"${words}" stands from ${Math.round(r.left)} to ${Math.round(r.right)} of ${innerWidth}px`)
 // The words of the last column of Picks that stand on more than one line. The pool's side and its share are read as one.

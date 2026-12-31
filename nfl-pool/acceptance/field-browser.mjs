@@ -8,7 +8,7 @@ import {mkdirSync} from 'node:fs'
 import {createRequire} from 'node:module'
 import {join,resolve} from 'node:path'
 import {ORIGIN,serveSite} from './synthetic-week.mjs'
-import {EDGES,PARTS,READS,SCREENS,edge,feedOf,measure,parted,pushed,strayed} from './page-reads.mjs'
+import {EDGES,PARTS,READS,SCREENS,edge,feedOf,headFaults,lettered,measure,parted,pushed,strayed} from './page-reads.mjs'
 const arg=name=>{const i=process.argv.indexOf('--'+name);return i<0?null:process.argv[i+1]},engine=arg('engine')||'chromium',shots=arg('screenshots')&&resolve(arg('screenshots'))
 assert(['chromium','webkit'].includes(engine),'--engine is chromium or webkit')
 if(shots)mkdirSync(shots,{recursive:true})
@@ -55,9 +55,12 @@ try{
    await page.waitForTimeout(300)
    const by=await page.evaluate(pushed);if(by>0)faults.push(`${view}, opened at ${width}px: the page can be pushed ${by}px to the side`)
   }
+  // The head every screen shares, with the letters alone made larger as a phone's text size makes them: the week stays whole, the
+  // name gives way by whole words, and the page is no wider for it.
+  for(const times of [1.3,1.7,2])for(const x of headFaults(await page.evaluate(lettered,times)))faults.push(`the head, opened at ${width}px, ${x}`)
   await context.close()
  }
- console.log(`opened at ${WIDTHS.length} widths and pushed to the side on ${Object.keys(SCREENS).length} screens`)
+ console.log(`opened at ${WIDTHS.length} widths and pushed to the side on ${Object.keys(SCREENS).length} screens, and the head read with larger letters`)
  // Standings with guesses and totals that fill the tiebreak line to its ends: no number and no label of it leaves the screen, by its
  // words or by its box, and the page is no wider than the screen.
  for(const ends of EDGES){

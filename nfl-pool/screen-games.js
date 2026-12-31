@@ -4,7 +4,7 @@
 // at the end writes it into the page, in place, and only while Games is on screen. Nothing here grades or ranks: a right or
 // a wrong is the grade the engine gave that pick, a share is the engine's own count.
 import {el,set,show,cls,attr,keyed,plates,gameBlock,fillGame,rowFact,screen,bootFailed} from './parts.js?v=1'
-import {listed,shortName} from './scene.js?v=1'
+import {listed,shortName} from './scene.js?v=2'
 
 const many=(n,one,more=one+'s')=>n+' '+(n===1?one:more)
 const stampOf=iso=>typeof iso==='string'?Date.parse(iso):NaN

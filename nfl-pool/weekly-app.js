@@ -887,7 +887,8 @@ function picksSnapshot(){
   // nothing about its grade, the standings or the page's grid changes.
   const field=fieldAvailable(),issues=new Map(FEED_ISSUES.filter(reportableIssue).map(x=>[x.i,x.text])),halts=haltedWords();
   return{ready:true,contest:'pickem',season:PUB.season,week:PUB.week,revision:PUB.revision,fieldSize:field?P.length+F.length:null,tiebreakIndex:TIEBREAK_INDEX,
-    entrants:P.map(p=>({name:p.name,noSubmission:p.noSubmission===true})),
+    // guess: the published tiebreak guess, or null. A week without full-pool picks has it here and nowhere else.
+    entrants:P.map(p=>({name:p.name,noSubmission:p.noSubmission===true,guess:Number.isInteger(p.mnf)?p.mnf:null})),
     games:M.map(([away,home],i)=>{
       const g=G[i],fact=NFL[i],show=fact.state==='in'||fact.completed,kind=g.void?'void':g.hold?'hold':g.completed?(g.winner?'final':'tie'):g.state==='in'?'live':'upcoming';
       const note=g.void?`Commissioner ruling${g.underReview?' · UNDER REVIEW':''}`:g.hold?(SLOTS[i].effect.scope==='contest'?'Ruling data unavailable':'Ruling information unusable'):null;

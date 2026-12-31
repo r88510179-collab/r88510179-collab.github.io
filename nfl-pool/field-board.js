@@ -3,7 +3,7 @@
 // filter and follow. Every word and place comes from the model; this file only decides where each is put.
 // Following an entry lasts for this visit and this week only: field numbers change every week, so none is ever stored.
 import {raceTrack,raceMotion,racePrint,tiesOf,entrySentence,unbroken} from './field-track.js?v=2'
-import {rowWords} from './scene.js?v=1'
+import {rowWords} from './scene.js?v=2'
 import {changed,takeoff,play,welcome} from './motion.js?v=1'
 export const FIRST_ROWS=8
 const FILTERS=['All entries','Following','','In first place']
