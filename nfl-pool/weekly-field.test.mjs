@@ -75,7 +75,8 @@ test('whether a game is being played is handed on with the model, so that a week
   assert.deepEqual(playing({},[{},{live:false,final:true}]),['final',false]);assert.deepEqual(playing({},[quiet,quiet]),['pre',false])
   // A final or a void that still carries the feed's live mark is not being played.
   assert.deepEqual(playing({},[{live:true},quiet]),['live',false]);assert.deepEqual(playing({},[{},{void:true,home:null,away:null}])[1],false)
-  p.say(null);assert.equal(p.last(),null)
+  // A score that is not one leaves no model to draw, and nothing to say this of.
+  p.say(pool({},[{},{home:null}]));assert.equal(p.last(),null);p.say(null);assert.equal(p.last(),null)
 })
 test('with the score channel on, it is the channel that says whether the games are known',async t=>{
   const p=await page(t,CHANNEL),facts=()=>[p.last().state,p.last().known]

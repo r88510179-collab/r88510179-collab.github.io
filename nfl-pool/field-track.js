@@ -571,10 +571,11 @@ export function raceTrack(doc,{compact=false,focus=()=>{},action=null,motion:sha
       if(runners.has(lane.id))continue
       const row=el(compact?'div':'button',null,'rt-lane'),spot=el('span',null,'rt-spot'),tag=el('span',null,'rt-tag')
       if(!compact){row.type='button';row.onclick=()=>focus({id:lane.id})}
-      // The space is for whoever says what they see to press it: the name and the place are two words in the page as well. The
-      // mark of a move is left out of what is heard here, because the lane's own name says it in a sentence.
-      const where=el('span'),space=doc.createTextNode?.(' ');where.append(el('span'),el('em'));tag.append(el('b'),...(space?[space]:[]),where);where.children[1].setAttribute('aria-hidden','true');spot.append(tag);row.append(spot);lanes.append(row)
-      runners.set(lane.id,{row,spot,where,name:tag.children[0],place:where.children[0],move:where.children[1]})
+      // The spaces are for whoever says what they see to press it: the name, the place and the mark of a move are words of their
+      // own in the page as well. The mark is left out of what is heard here, because the lane's own name says it.
+      const where=el('span'),plate=el('b'),place=el('span'),move=el('em'),space=()=>{const n=doc.createTextNode?.(' ');return n?[n]:[]}
+      where.append(place,...space(),move);tag.append(plate,...space(),where);move.setAttribute('aria-hidden','true');spot.append(tag);row.append(spot);lanes.append(row)
+      runners.set(lane.id,{row,spot,where,name:plate,place,move})
     }
     for(const [id,gone] of runners)if(!here.has(id)){gone.row.remove();runners.delete(id)}
   }

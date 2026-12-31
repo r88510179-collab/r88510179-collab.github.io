@@ -579,10 +579,13 @@ test('a week that cannot be counted yet says so, and never that no game has star
 test('whoever says what they see can press it: a lane and a pile are named with the words on them, first and in order',()=>{
  const b=board({createTextNode:text=>{const n=new Node(b?.doc??{},'#text');n.own=text;return n}}),bare=text=>read(text).toLowerCase().replace(/[^\p{L}\p{N} ]/gu,'').replace(/\s+/g,' ').trim()
  b.draw(model(24));b.draw(model(27))
- // All that can be seen, the mark of a move as well ("down 1"): the name begins with those words, together and in that order. It
- // once said the distance between the place and the move (run 5, 30 December 2026: label-content-name-mismatch on all four lanes).
- const seen=n=>n.children.length?n.children.map(seen).join(' '):n.textContent
+ // All that can be seen, the mark of a move as well ("down 1"): the name begins with those words, together and in that order, and
+ // each is a word of its own in the page (a checker reads "2nd" and "down" without a space as one). It once said the distance
+ // between the place and the move (run 5, 30 December 2026: label-content-name-mismatch on all four lanes).
+ const seen=n=>n.children.length?n.children.map(seen).join(''):n.textContent
  for(const n of [...b.lanes(),...b.lanes(b.mini)].filter(n=>n.attrs['aria-label']))assert(bare(n.attrs['aria-label']).startsWith(bare(seen(n.all('rt-tag')[0]))),n.attrs['aria-label']+' / '+seen(n))
+ // Home's lanes have no name of their own: what they say is read as it stands, without the mark, which is said once when it happens.
+ for(const root of [b.race,b.mini])assert.deepEqual(b.lanes(root).map(n=>n.tags('em').map(m=>m.attrs['aria-hidden'])),[['true'],['true'],['true']])
  for(const n of b.cols())assert(n.attrs['aria-label'].startsWith(n.children[0].textContent+' behind: '),n.attrs['aria-label'])
  assert.equal(b.lanes()[0].attrs['aria-label'],'One, 2nd, down 1 place, level on wins');assert.equal(bare(seen(b.lanes()[0].all('rt-tag')[0])),'one 2nd down 1')
  b.draw(model(24));assert.equal(b.lanes()[0].attrs['aria-label'],'One, tied 1st, up 1 place');assert(bare(b.lanes()[0].attrs['aria-label']).startsWith(bare(seen(b.lanes()[0].all('rt-tag')[0]))))
@@ -1393,6 +1396,10 @@ test('between two windows of games, with nothing being played, the race says "So
  b.draw(quiet);assert.deepEqual(marks(),['between','So far','between','So far','between','So far']);assert.match(b.one(b.race,'rt-note').textContent,/^No game is being played right now, so this is the week so far\./);assert.doesNotMatch(b.race.textContent+b.mini.textContent+b.strip.textContent,/\bLive\b|in progress/)
  // The kickoff of the next game changes the word by itself, with no score yet, and its last whistle changes it back.
  assert.notEqual(racePrint(quiet),racePrint(on));b.draw(on);assert.deepEqual(marks(),['live','Live','live','Live','live','Live']);b.draw(quiet);assert.deepEqual(marks().slice(0,2),['between','So far'])
+ // A game that begins at 0–0 counts for nobody yet, so nothing else in the model changes: the word still does.
+ const first=(last,playing)=>Object.assign(fieldRace({key:'k',entries,designated:0,games:[{home:3,away:0,final:true},last],stamp:iso(0)}),{playing}),still=first({kickoff:soon},false),begun=first({home:0,away:0,live:true},true)
+ assert.deepEqual(still.rows,begun.rows);assert.notEqual(racePrint(still),racePrint(begun));b.draw(still);assert.equal(marks()[3],'So far');b.draw(begun);assert.equal(marks()[3],'Live')
+ const waits=stateWords(week({kickoff:soon},false,{hold:'game on hold'}));assert.equal(waits.kind,'live');assert.match(waits.says,/^Live projection: .* A game is on hold and counts for nobody\.$/,'a hold keeps its own words')
  // Only a week that is under way with nothing on hold is "so far": every other state keeps its own word, whatever is being played.
  assert.equal(stateWords(week({kickoff:soon},false,{hold:'game on hold'})).mark,'On hold');assert.equal(stateWords(week({kickoff:soon},false,{delayed:true})).mark,'Delayed');assert.equal(stateWords(week({home:0,away:3,final:true},false,{settled:true})).mark,'Final');assert.equal(stateWords(week({home:24,away:20,live:true},null)).mark,'Live','a model that does not say is read as before')
  assert(words.mark.length<=11&&words.mark.split(' ').length<=2)

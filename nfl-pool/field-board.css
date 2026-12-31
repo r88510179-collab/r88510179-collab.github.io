@@ -208,7 +208,7 @@ body[data-pool-state="loading"]:not([data-view="survivor"]) #overallLead[hidden]
 .rt-mini .rt-spot{font-size:18px}
 .rt-mini .rt-tag>b{max-width:96px;padding:2px 5px 3px;font-size:18px}
 .rt-mini .rt-tag>span{font-size:12px}
-.rt-mini .rt-tag em,.rt-mini .is-flip .rt-tag em{position:static;margin-left:6px;font-size:12px}
+.rt-mini .rt-tag em,.rt-mini .is-flip .rt-tag em{position:static;margin-left:3px;font-size:12px}
 .rt-mini .rt-lane::before{opacity:.55}
 .rt-mini .rt-crowd{height:42px}
 .rt-mini .rt-crowd canvas{height:40px}
