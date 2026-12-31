@@ -96,7 +96,7 @@ test('Games through a week: before the week is on screen, before kickoff, betwee
     ['window','Sunday night','Sun 8:20 PM'],['game','HOU at IND, Sun 8:20 PM. Most of the pool has IND 60%. JC needs HOU. D.C., DJS and Thaddeus need IND.',''],['game','JAX at TEN, Sun 8:20 PM. Most of the pool has JAX 60%. D.C., JC and DJS need JAX. Thaddeus needs TEN.','']])
   const first=p.$('gamesSoonList').children[1].children[0]
   assert.deepEqual([first.tag,first.querySelector('.gm-teams').seen,first.querySelector('.gm-row-fact').seen,first.querySelector('.gm-need').children.map(s=>[s.children[0].seen,s.children[1].children.map(pl=>pl.className+':'+pl.seen)])],
-    ['button','DET at CHI','DET 80%',[['DET',['sc-plate:D.C.','sc-plate:JC','sc-plate:DJS']],['CHI',['sc-plate:Thaddeus']]]])
+    ['button','DET at CHI','DET 80%',[['DET',['fb-mark:D.C.','fb-mark:JC','fb-mark:DJS']],['CHI',['fb-mark:Thaddeus']]]])
   // Between windows: the finals so far, the games still to come, and the sentence about them.
   p.tell(week({...chase,games:[GAMES[0],GAMES[1],soon(GAMES[2]),soon(GAMES[3])]}))
   assert.deepEqual([p.seen('gamesSays'),p.seen('gamesBestText'),p.$('gamesBestLink').hidden,p.seen('gamesSoonFact'),p.seen('gamesFinalFact')],['No game is being played right now. Next: Sun 8:20 PM.','If IND and JAX both win, D.C. and DJS are tied for 1st at 4–0.',false,'2 games','2 of 4 games'])
@@ -285,7 +285,7 @@ test('Picks with games on, as approved: one real table, the games on now first a
   assert.deepEqual([table.tag,table.querySelector('caption').seen,table.querySelector('caption').className],['table','The picks of your four, game by game, with the side most of the pool took','pc-sr'])
   assert.deepEqual(headOf(p),['Game as it stands','D.C. 2–2','JC 2–2','DJS 2–2','Thaddeus 2–2','The pool most picked']);assert(table.querySelector('thead').children[0].children.every(th=>th.tag==='th'&&th.scope==='col'))
   assert.equal(table.querySelector('thead').children[0].children[5].className,'pk-col pk-last is-pool')
-  const thad=table.querySelector('thead').children[0].children[4];assert.deepEqual([thad.children[0].className,thad.children[0].textContent,thad.children[0].getAttribute('aria-hidden'),thad.children[1].className,thad.children[1].textContent],['sc-plate','Thaddeus',null,'pc-sr',''],'the name stands whole, and is said once')
+  const thad=table.querySelector('thead').children[0].children[4];assert.deepEqual([thad.children[0].className,thad.children[0].textContent,thad.children[0].getAttribute('aria-hidden'),thad.children[1].className,thad.children[1].textContent],['fb-mark','Thaddeus',null,'pc-sr',''],'the name stands whole, and is said once')
   assert.deepEqual(bodyOf(p),[['On now · 3rd 9:12 (live)'],
     ['HOU 14, IND 10, being played, 3rd 9:12','','IND:behind (behind now)','HOU:ahead (ahead now)','IND:behind (behind now)','IND:behind (behind now)','IND 60%'],
     ['JAX 20, TEN 24, tiebreak game, being played, 3rd 9:12','tiebreak game','JAX:behind (behind now)','JAX:behind (behind now)','JAX:behind (behind now)','TEN:ahead (ahead now)','JAX 60%'],

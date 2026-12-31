@@ -4,9 +4,9 @@
 // the four among themselves by those wins, says it in words, and draws it. A week that could not be graded is said by number
 // and left out for everybody; while weeks are still being read nothing is ranked.
 // Pure functions first; the part at the end writes them into the page in place, and only while Season is on screen.
-import {el,set,show,attr,cls,keyed,plate,screen,currentView,gothicWidth,inEm,nameRoom} from './parts.js?v=1'
-import {listed,shortName} from './scene.js?v=2'
-import {ordinal} from './field-track.js?v=2'
+import {el,set,show,attr,cls,keyed,mark,rename,markWidth,fourRow,fillFour,ballRoom,screen,currentView,inEm} from './parts.js?v=2'
+import {listed,shortName} from './scene.js?v=3'
+import {ordinal} from './field-track.js?v=3'
 
 const many=(n,one,more=one+'s')=>n+' '+(n===1?one:more)
 const NUMBERS=['no','one','two','three','four']
@@ -85,11 +85,11 @@ export function seasonPlan(summary){
 }
 
 // ---- How the gap grew: for each ranked entry, its wins behind the best of them after each week that counts.
-// Geometry: x in weeks, y in wins (the drawing stretches both); labels and plates are placed by the page in % and px.
-export const CHART={height:132,plate:20,gap:2}
-// A plate at a line's end: its words at 13px with the plates' letter-spacing, and 5px each side.
+// Geometry: x in weeks, y in wins (the drawing stretches both); labels and names are placed by the page in % and px.
+export const CHART={height:132,row:20,gap:2}
+// A name at a line's end, with its small football (parts.js, mark): its letters are 13px.
 export const END_TEXT=13
-export const endWidth=text=>Math.ceil(gothicWidth(text,END_TEXT,.01))+10
+export const endWidth=text=>markWidth(text,END_TEXT)
 export function gapPlan(plan){
   const ranked=plan.rows.filter(r=>r.rank!=null),weeks=plan.counted
   if(plan.state!=='ready'||ranked.length<2||weeks.length<2)return null
@@ -100,17 +100,19 @@ export function gapPlan(plan){
   }
   const widest=Math.max(1,...gaps.flat()),step=widest<=5?1:widest<=10?2:widest<=20?4:widest<=40?8:16,max=Math.ceil(widest/step)*step,n=weeks.length
   const lines=ranked.map((r,i)=>({id:r.id,name:r.name,lead:r.gap===0,gaps:gaps[i],points:gaps[i].map((g,x)=>x+','+g).join(' ')}))
-  // Where each line ends: equal ends share one plate; plates that would touch are moved apart, and kept inside the picture.
+  // Where each line ends: equal ends share one mark; marks that would touch are moved apart, and kept inside the picture.
   const ends=[]
   for(const l of lines){const end=l.gaps.at(-1),e=ends.find(x=>x.gap===end);if(e)e.names.push(l.name);else ends.push({gap:end,names:[l.name],lead:l.lead})}
   ends.sort((a,b)=>a.gap-b.gap)
-  const pitch=CHART.plate+CHART.gap,lo=-CHART.plate/2,hi=CHART.height+CHART.plate/2-CHART.plate
-  ends.forEach((e,i)=>{e.text=e.names.map(shortName).join(' · ');e.width=endWidth(e.text);e.top=Math.max(Math.round(e.gap/max*CHART.height-CHART.plate/2),i?ends[i-1].top+pitch:lo)})
+  const pitch=CHART.row+CHART.gap,lo=-CHART.row/2,hi=CHART.height+CHART.row/2-CHART.row
+  ends.forEach((e,i)=>{e.text=e.names.map(shortName).join(' · ');e.width=endWidth(e.text);e.top=Math.max(Math.round(e.gap/max*CHART.height-CHART.row/2),i?ends[i-1].top+pitch:lo)})
   for(let i=ends.length-1;i>=0;i--)ends[i].top=Math.min(ends[i].top,i===ends.length-1?Math.max(hi,lo+i*pitch):ends[i+1].top-pitch)
   // Week labels under it: the first, the last and a few between, never two that would touch.
   const every=Math.max(1,Math.ceil((n-1)/4)),ticks=[]
   for(let i=0;i<n;i+=every)ticks.push(i)
-  if(ticks.at(-1)!==n-1){if(n-1-ticks.at(-1)<every*.6&&ticks.length>1)ticks.pop();ticks.push(n-1)}
+  // (The names at the lines' ends take room from the drawing, so the last label has its room from the one before it: under
+  // seven tenths of a step the one before it gives way.)
+  if(ticks.at(-1)!==n-1){if(n-1-ticks.at(-1)<every*.7&&ticks.length>1)ticks.pop();ticks.push(n-1)}
   // Who led, in words.
   const leader=lines.find(l=>l.name===plan.leader)
   let since=''
@@ -172,12 +174,11 @@ function boot(){
     if(drawn!==summary||!plan){plan=seasonPlan(summary);gap=gapPlan(plan);grid=gridPlan(plan);drawn=summary}
     set($('seasonFact'),plan.fact);set($('seasonHead'),plan.headline)
     keyed($('seasonSays'),plan.says,(s,i)=>i,()=>el('span'),(node,s)=>set(node,s+' '))
-    nameRoom($('seasonFour'),plan.rows.map(r=>r.name))
-    keyed($('seasonFour'),plan.rows,r=>r.id,r=>{
-      const row=el('div','sc-four');row.append(plate(r.name),el('span','sc-four-place'),el('span','sc-four-rec'),el('span','sc-four-sub'),el('span','sc-four-gap'));return row
-    },(row,r)=>{
-      const [name,place,record,sub,behind]=row.children
-      set(name,r.name);cls(name,'is-accent',r.lead);set(place,r.place||'…');set(record,r.record);set(sub,r.pct);set(behind,r.behind)
+    // The four as everywhere (parts.js): a football, the place, how far the best is, the record. The season's leader is the
+    // slate accent, never gold: gold is first place in the pool.
+    ballRoom($('seasonFour'),plan.rows.map(r=>r.name))
+    keyed($('seasonFour'),plan.rows,r=>r.id,r=>fourRow(r.name),(row,r)=>{
+      fillFour(row,{name:r.name,place:r.place||'…',gap:r.behind,record:r.record,sub:[r.pct,'']});cls(row,'is-accent',r.lead)
     })
     // How the gap grew. Its room is kept while the weeks are read, so nothing under it jumps when it is drawn.
     const some=plan.state==='ready'||plan.state==='loading'
@@ -188,8 +189,8 @@ function boot(){
     for(const node of [yAxis,plot,ends])show(node,!!gap)
     if(gap){
       attr(lines,'viewBox','0 0 '+(gap.n-1)+' '+gap.max)
-      // The room at the right for the plates at the lines' ends, said in the size of their letters (the drawing and the
-      // plates' box both have it, screens.css), so the room grows with the names and none is cut.
+      // The room at the right for the names at the lines' ends, said in the size of their letters (the drawing and the
+      // names' box both have it, screens.css), so the room grows with the names and none is cut.
       const room=inEm(gap.gutter,END_TEXT)
       css(plot,'right',room);css(ends,'width',room)
       keyed(rules,gap.yTicks,v=>v,()=>el('i'),(node,v)=>css(node,'top',pct(v/gap.max)))
@@ -197,7 +198,7 @@ function boot(){
       keyed(xAxis,gap.xTicks,t=>t.label,()=>el('span'),(node,t)=>{set(node,t.label);css(node,'left',pct(t.at))})
       // The leader's line is drawn last, over the others.
       keyed(lines,[...gap.lines].sort((a,b)=>a.lead-b.lead),l=>l.id,()=>svg('polyline'),(node,l)=>{attr(node,'points',l.points);attr(node,'class',l.lead?'is-lead':null)})
-      keyed(ends,gap.ends,e=>e.names.join('|'),()=>plate(''),(node,e)=>{set(node,e.text);cls(node,'is-accent',e.lead);css(node,'top',e.top+'px')})
+      keyed(ends,gap.ends,e=>e.names.join('|'),()=>mark(''),(node,e)=>{rename(node,e.text);cls(node,'is-accent',e.lead);css(node,'top',e.top+'px')})
     }
     // Week by week.
     show($('seasonWeeks'),!!grid)
@@ -212,9 +213,9 @@ function boot(){
       })
       keyed(tbody,b.rows,r=>r.id,()=>el('tr'),(tr,r)=>{
         keyed(tr,[{head:true},...r.cells.map((c,i)=>({...c,week:b.heads[i].week}))],c=>c.head?'head':'w'+c.week,c=>{
-          const cell=el(c.head?'th':'td');if(c.head)cell.scope='row';cell.append(c.head?plate(''):el('span'));return cell
+          const cell=el(c.head?'th':'td');if(c.head)cell.scope='row';cell.append(c.head?mark(''):el('span'));return cell
         },(td,c)=>{
-          if(c.head){set(td.children[0],r.short);attr(td,'aria-label',r.name);return}
+          if(c.head){rename(td.children[0],r.short);attr(td,'aria-label',r.name);return}
           set(td.children[0],c.text);cls(td,'is-best',c.best);cls(td,'is-now',c.now);attr(td,'aria-label',c.says)
         })
       })

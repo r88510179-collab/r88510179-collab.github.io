@@ -1,0 +1,135 @@
+/* The field on Home (football-field.js). One picture, .fbf-pic, holds everything that is drawn: the script gives each
+   thing its place as a transform, so that a ball travelling, a line coming closer and the end zone opening are all the same
+   kind of move, and the camera of the tour is one more transform on the picture itself. Only transform and opacity are
+   ever animated, and nothing is where the phone asks for less motion.
+   The field's own colours are set here once for each theme, as the race's two are in field-board.css: turf, chalk, the
+   painted end zone and the scoreboard. Paper and ink are the design system's. */
+.fbf{--fbf-turf:#2D6A3D;--fbf-chalk:#F6F3E8;--fbf-chalk2:#E9EFE3;--fbf-line:#AABFA7;--fbf-zone:#7A5406;--fbf-zone2:#6E4B04;--fbf-zone-ink:#FFF6DF;--fbf-board:#17140F;--fbf-board-ink:#F6F1E6;--fbf-board-dim:#A39A89;--fbf-edge:var(--fbf-chalk);--fbf-bleed:var(--pc-gutter,16px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]) .fbf{--fbf-turf:#1F4E2D;--fbf-chalk:#F1EEE2;--fbf-chalk2:#C9D6C4;--fbf-line:#A1B19D;--fbf-zone:#6B4A06;--fbf-zone2:#5F4104;--fbf-zone-ink:#FFEFC8;--fbf-board:#28241E;--fbf-board-ink:#F4EFE5;--fbf-board-dim:#A69D8C;--fbf-edge:var(--pc-hair)}}
+:root[data-theme="dark"] .fbf{--fbf-turf:#1F4E2D;--fbf-chalk:#F1EEE2;--fbf-chalk2:#C9D6C4;--fbf-line:#A1B19D;--fbf-zone:#6B4A06;--fbf-zone2:#5F4104;--fbf-zone-ink:#FFEFC8;--fbf-board:#28241E;--fbf-board-ink:#F4EFE5;--fbf-board-dim:#A69D8C;--fbf-edge:var(--pc-hair)}
+.fbf{position:relative;max-width:640px;margin:0 auto}
+.fbf[hidden]{display:none}
+/* The answer, and the control that stops the motion at its right end, outside the picture so the camera never moves it. */
+.fbf-top{display:flex;align-items:center;gap:4px;min-height:54px}
+.fbf-answer{flex:1;min-width:0;margin:0;padding:4px 0 6px;font:400 40px/1.04 var(--pc-display);letter-spacing:.01em;overflow-wrap:break-word}
+@media(max-width:400px){.fbf-answer{font-size:34px}}
+.fbf-pause{position:relative;flex:none;width:44px;height:44px;margin-right:-7px;padding:0;border:0;border-radius:50%;background:none;color:var(--pc-ink);cursor:pointer}
+.fbf-pause[hidden]{display:none}
+.fbf-pause::before{content:"";position:absolute;left:7px;top:7px;width:30px;height:30px;box-sizing:border-box;border:2px solid currentColor;border-radius:50%}
+.fbf-pause::after{content:"";position:absolute;left:17px;top:16px;width:10px;height:12px;box-sizing:border-box;border:solid currentColor;border-width:0 3px}
+.fbf-pause[data-on="play"]::after{left:18px;top:15px;width:0;height:0;border:solid transparent;border-width:7px 0 7px 11px;border-left-color:currentColor}
+/* The window the picture is seen through. On a phone it runs from edge to edge of the screen. */
+.fbf-win{position:relative;overflow:hidden;overflow:clip;margin:0 calc(var(--fbf-bleed)*-1);background:var(--fbf-turf)}
+@media(min-width:641px){.fbf{--fbf-bleed:0px}}
+.fbf-pic{position:absolute;left:0;top:0;transform-origin:0 0;background:linear-gradient(90deg,#0000001f,#0000 14% 86%,#0000001f),var(--fbf-turf)}
+.fbf-pic>*,.fbf-bands>*,.fbf-first>*,.fbf-all>*,.fbf-chalks>*,.fbf-balls>*,.fbf-was>*{position:absolute;left:0;top:0}
+.fbf-bands,.fbf-first,.fbf-all,.fbf-chalks,.fbf-balls,.fbf-was{width:0;height:0}
+.fbf-clock,.fbf-probe{position:absolute;width:0;height:0;opacity:0;pointer-events:none}
+.fbf-probe{left:0;top:0;width:1em;font-size:100px;visibility:hidden}
+/* Turf and lines. A band is the turf from one line down to the next: its top edge is the line, every other band is mown
+   the other way, and the marks at both sidelines stand a quarter of the way apart. */
+.fbf-band{width:var(--fbf-w,100%);box-sizing:border-box;margin-top:-.75px;border-top:1.5px solid var(--fbf-line)}
+.fbf-band.is-odd{background:#00000014}
+.fbf-band.is-goal{border-top-color:#0000}
+.fbf-band::before,.fbf-band::after{content:"";position:absolute;top:0;bottom:0;left:0;width:6px;background:linear-gradient(var(--fbf-line) 0 1px,#0000 1px) 0 0/100% 25%}
+.fbf-band::after{left:auto;right:0}
+.fbf-yd{position:absolute;left:6px;top:-3px;transform:translateY(-100%);color:var(--fbf-chalk2);font:400 12px/1 var(--pc-display);letter-spacing:.04em;white-space:nowrap}
+.fbf-break{width:var(--fbf-w,100%);height:28px;box-sizing:border-box;border:dashed var(--fbf-line);border-width:1.5px 0;background:#00000038;text-align:center}
+.fbf-break>span{color:var(--fbf-chalk2);font:400 12px/25px var(--pc-display);letter-spacing:.04em;white-space:nowrap}
+/* The end zone: painted, with the goal line as its lower edge. It is one tall strip that slides down when it opens. */
+.fbf-zone{width:var(--fbf-w,100%);height:400px;margin-top:-398.5px;box-sizing:border-box;border-bottom:3px solid var(--fbf-chalk);background:repeating-linear-gradient(135deg,var(--fbf-zone) 0 9px,var(--fbf-zone2) 9px 18px)}
+.fbf-zone::after{content:"";position:absolute;inset:0;background:#fff6df;opacity:0}
+.fbf-small,.fbf-word{color:var(--fbf-zone-ink);font:400 12px/1 var(--pc-display);letter-spacing:.14em;text-transform:uppercase;white-space:nowrap}
+.fbf-small[hidden],.fbf-word[hidden],.fbf-stands[hidden],.fbf-out[hidden]{display:none}
+/* Chalk: what a ball needs, drawn like a play. */
+.fbf-chalk{color:var(--fbf-chalk);font:400 22px/1.04 var(--pc-display);letter-spacing:.05em;text-transform:uppercase}
+.fbf-chalk>span{display:block;white-space:nowrap}
+.fbf-chalk i{color:var(--fbf-chalk2);font-style:normal}
+.fbf-chalk b{font-weight:400}
+.fbf-bar{height:7px;box-sizing:border-box;border:solid var(--fbf-chalk);border-width:2px 2px 0}
+.fbf-bar>i{position:absolute;width:2px;margin-left:-2px;margin-top:-2px;background:var(--fbf-chalk)}
+.fbf-tick{width:6px;height:2px;background:var(--fbf-chalk)}
+.fbf-need{color:var(--fbf-chalk2);font:400 12.5px/1 var(--pc-display);letter-spacing:.12em;text-transform:uppercase;white-space:nowrap}
+.fbf-teams{color:var(--fbf-chalk);font:400 23px/1.04 var(--pc-display);letter-spacing:.05em;text-align:center;text-transform:uppercase}
+.fbf-teams>span{display:block;white-space:pre}
+.fbf-stands{color:var(--fbf-chalk2);font:400 12px/1 var(--pc-display);letter-spacing:.1em;text-transform:uppercase;white-space:nowrap}
+/* The bench: paper under the turf, for whoever cannot be first this week. */
+.fbf-bench{width:var(--fbf-w,100%);height:640px;box-sizing:border-box;border-top:3px solid var(--fbf-edge);background:var(--pc-bg)}
+.fbf-out{margin:0;color:var(--pc-ink-2);font:500 13px/18px var(--pc-text);white-space:pre}
+/* A ball: a button the size of the largest ball, made smaller by its transform where the field has less room. */
+.fbf-ball{width:var(--fbf-b,92px);height:calc(var(--fbf-b,92px)*.58);padding:0;border:0;border-radius:50%;background:none;transform-origin:0 0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.fbf-ball .fb{--fb:var(--fbf-b,92px);display:block}
+/* On the smallest phones a ball is a little under 44px tall: what can be pressed is not. */
+.fbf-ball::after{content:"";position:absolute;inset:-6px 0}
+.fbf .fbf-ball:focus-visible{outline-color:var(--fbf-chalk)!important}
+.fbf .fbf-ball.is-bench:focus-visible{outline-color:var(--pc-focus)!important}
+.fbf-shade{position:absolute;left:-10%;top:50%;width:120%;height:86%;background:radial-gradient(ellipse 36% 27% at 50% 55%,#06120988 0 50%,#06120900 100%);pointer-events:none}
+.fbf-ball.is-bench>.fbf-shade{opacity:0}
+.fbf-place{color:var(--fbf-chalk);font:600 12.5px/1.25 var(--pc-text);text-align:center;white-space:pre;pointer-events:none}
+.fbf-place.is-bench{color:var(--pc-ink-2)}
+.fbf-place.is-ez{opacity:0}
+.fbf-ball.is-cut,.fbf-place.is-cut{opacity:0}
+/* Less motion: where a ball was, and the way it came, in dashed chalk. */
+.fbf-was path{fill:none;stroke:var(--fbf-chalk);stroke-width:1.5;stroke-dasharray:6 5;vector-effect:non-scaling-stroke}
+.fbf-was path.is-tip{fill:var(--fbf-chalk);stroke:none}
+.fbf-was svg{display:block;overflow:visible;pointer-events:none}
+/* The mark of a stop: the field darkens but for a pool of light, and a dash under what the stop is about. */
+.fbf-spot{width:100%;height:100%;background:radial-gradient(ellipse var(--fbf-rx,74px) var(--fbf-ry,58px) at var(--fbf-sx,50%) var(--fbf-sy,50%),#040e0700 55%,#040e0757 100%);opacity:0;pointer-events:none}
+.fbf-dash{height:2.5px;background:var(--fbf-chalk);opacity:0;pointer-events:none}
+.fbf[data-mark="bench"] .fbf-dash{background:var(--pc-ink-2)}
+.fbf:is([data-mark="on"],[data-mark="bench"]):is([data-tour="pick"],[data-tour="go"],[data-tour="hold"],[data-tour="show"]) :is(.fbf-spot,.fbf-dash){opacity:1}
+/* The card of a stop, at the foot of the window: a name, one large fact, a line. Its top edge is the line that fills. */
+.fbf-card{position:absolute;left:0;right:0;bottom:var(--fbf-lift,0px);min-height:var(--fbf-card,104px);box-sizing:border-box;padding:13px 16px 11px;border-top:3px solid var(--pc-hair);background:var(--pc-surface);color:var(--pc-ink);opacity:0;transform:translateY(100%);pointer-events:none}
+.fbf-card>b{display:block;color:var(--pc-ink-2);font:400 16px/1 var(--pc-display);letter-spacing:.03em;text-transform:uppercase;white-space:nowrap}
+.fbf-card>strong{display:block;margin-top:2px;font:400 42px/1 var(--pc-display);letter-spacing:.02em;text-transform:uppercase;white-space:nowrap}
+.fbf-card>span{display:block;margin-top:3px;font:500 14.5px/1.38 var(--pc-text)}
+.fbf-card::before{content:"";position:absolute;left:0;right:0;top:-3px;height:3px;background:var(--pc-ink);transform:scaleX(0);transform-origin:0 50%}
+.fbf:is([data-tour="go"],[data-tour="hold"],[data-tour="show"],[data-step="game"]) .fbf-card{opacity:1;transform:none}
+.fbf[data-tour="show"] .fbf-card{pointer-events:auto}
+/* The scoreboard strip, which leads to Games. It crawls when the games do not fit, and wraps where nothing may move. */
+.fbf-strip{display:block;overflow:hidden;margin:0 calc(var(--fbf-bleed)*-1);background:var(--fbf-board);color:var(--fbf-board-dim);text-decoration:none}
+.fbf-strip[hidden]{display:none}
+.fbf-track{display:flex;width:max-content;min-width:100%}
+.fbf-run{display:flex;flex:none;align-items:center;box-sizing:border-box;min-height:44px;padding:0 16px}
+.fbf-strip[data-crawl="off"] .fbf-run,.fbf-strip[data-crawl="wrap"] .fbf-run{flex:1 1 100%;width:100%}
+.fbf-strip[data-crawl="wrap"] .fbf-track{width:auto}
+.fbf-strip[data-crawl="wrap"] .fbf-run{flex-wrap:wrap;padding:6px 16px}
+.fbf-game{display:flex;flex:none;align-items:center;gap:9px;min-height:32px;padding-right:14px;white-space:nowrap}
+.fbf-strip[data-crawl="off"] .fbf-game{flex:1 1 0}
+.fbf-game+.fbf-game{padding-left:13px;border-left:1px solid var(--fbf-board-dim)}
+.fbf-strip[data-crawl="wrap"] .fbf-game{border-left:0;padding-left:0;padding-right:22px}
+.fbf-game>b,.fbf-next{color:var(--fbf-board-dim);font:400 18px/1 var(--pc-display);letter-spacing:.04em;text-transform:uppercase}
+.fbf-next{margin-right:12px;font-size:14px;letter-spacing:.08em}
+.fbf-game>b.is-on{color:var(--fbf-board-ink)}
+.fbf-game>b:empty{display:none}
+.fbf-game>b.is-hit{margin:0 -5px;padding:4px 5px 5px;border-radius:2px;background:var(--fbf-board-ink);color:var(--fbf-board)}
+.fbf-game>i{color:var(--fbf-board-dim);font:500 12px/1 var(--pc-text);font-style:normal}
+.fbf .fbf-strip:focus-visible{outline-offset:-4px!important;outline-color:var(--fbf-board-ink)!important}
+.fbf-foot{padding-top:14px}
+.fbf-foot:empty{padding-top:0}
+.fbf-foot>p{margin:0;font:500 14.5px/22px var(--pc-text)}
+/* ---- Motion. The camera, the balls' travel, the card and the crawl; none of it where less motion is asked for. */
+@media(prefers-reduced-motion:no-preference){
+.fbf-pic{transition:transform var(--fbf-t,.4s) cubic-bezier(.45,0,.2,1)}
+.fbf:is([data-tour="go"],[data-tour="hold"],[data-tour="show"]) .fbf-pic{transform:translate(var(--fbf-x,0px),var(--fbf-y,0px)) scale(var(--fbf-s,1))}
+.fbf:is([data-tour="go"],[data-tour="hold"],[data-tour="back"],[data-tour="home"],[data-tour="show"]) .fbf-pic{pointer-events:none}
+.fbf-spot,.fbf-dash{transition:opacity .5s ease}
+.fbf-yd,.fbf-stands,.fbf-ball,.fbf-place{transition:opacity .3s ease}
+.fbf:is([data-tour="go"],[data-tour="hold"],[data-tour="show"]) :is(.fbf-yd,.fbf-stands){opacity:0}
+.fbf-card{transition:transform .45s cubic-bezier(.2,.7,.2,1),opacity .3s ease}
+.fbf[data-tour="hold"] .fbf-card::before{animation:fbf-fill var(--fbf-t,2.4s) linear both}
+.fbf[data-glide="on"] :is(.fbf-ball,.fbf-place,.fbf-band,.fbf-break,.fbf-zone,.fbf-bench,.fbf-small,.fbf-word,.fbf-stands,.fbf-out){transition:transform 1.3s cubic-bezier(.45,0,.2,1),opacity .3s ease}
+.fbf-chalks,.fbf-all{transition:opacity .25s ease}
+.fbf:is([data-step="move"],[data-step="mid"]) :is(.fbf-chalks,.fbf-all){opacity:0}
+.fbf[data-step="mid"] :is(.fbf-place,.fbf-word,.fbf-small,.fbf-yd){animation:fbf-in .3s ease both}
+.fbf[data-td="1"] .fbf-zone::after{animation:fbf-light-a .8s ease-out both}
+.fbf[data-td="0"] .fbf-zone::after{animation:fbf-light-b .8s ease-out both}
+.fbf-strip:is([data-crawl="on"],[data-crawl="held"]) .fbf-track{animation:fbf-crawl var(--fbf-crawl,24s) linear infinite}
+.fbf-strip[data-crawl="held"] .fbf-track{animation-play-state:paused}
+}
+@media(update:slow){.fbf-pic,.fbf-card{transition:none}.fbf-strip .fbf-track{animation:none}}
+@keyframes fbf-fill{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes fbf-in{from{opacity:0}to{opacity:1}}
+@keyframes fbf-light-a{from{opacity:.4}to{opacity:0}}
+@keyframes fbf-light-b{from{opacity:.4}to{opacity:0}}
+@keyframes fbf-crawl{to{transform:translateX(-50%)}}

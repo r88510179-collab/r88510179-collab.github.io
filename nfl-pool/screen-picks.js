@@ -6,9 +6,9 @@
 // the grade the engine gave it, an entry's record and place are the projection's own rows, and a finished game's winner
 // is the one the engine verified. An entry outside your four is its field number and nothing else. Nothing is stored:
 // the switch and the chosen entry last for this visit, and a field number never outlives its week.
-import {el,set,show,cls,attr,keyed,plate,tag,rowFact,screen,score,bootFailed} from './parts.js?v=1'
-import {listed,shortName,rowWords} from './scene.js?v=2'
-import {byWindow,wonSide,mostPicked,markOf,sideNow,gameFacts,engineGames,detailBox,fillDetail} from './screen-games.js?v=2'
+import {el,set,show,cls,attr,keyed,mark,tag,rowFact,screen,score,bootFailed} from './parts.js?v=2'
+import {listed,shortName,rowWords} from './scene.js?v=3'
+import {byWindow,wonSide,mostPicked,markOf,sideNow,gameFacts,engineGames,detailBox,fillDetail} from './screen-games.js?v=3'
 
 const many=(n,one,more=one+'s')=>n+' '+(n===1?one:more)
 const NUMBERS=['no','one','two','three']
@@ -190,11 +190,11 @@ function boot(){
       ;[...key.children].forEach((item,i)=>show(item,i<2?plan.key.graded:plan.key.live));show(key,plan.key.graded||plan.key.live)
       for(const b of seg.children){const m=b.dataset.mode;set(b,m==='all'?'All '+plan.counts.all:'Where they differ '+plan.counts.differ);attr(b,'aria-pressed',String(mode===m))}
       set(caption,plan.last?.kind==='more'?'The picks of your four and of '+plan.last.name+', game by game':'The picks of your four, game by game'+(plan.last?', with the side most of the pool took':''))
-      // The head: what the records are made of, then each of the four on a plate with its record, then the pool or the entry.
+      // The head: what the records are made of, then each of the four as a small football over its name, with its record, then the pool or the entry.
       const heads=[{key:'~game'},...plan.cols.map(c=>({key:'n'+c.name,c})),...(plan.last?[{key:'~'+plan.last.kind,last:plan.last}]:[])]
       keyed(head,heads,h=>h.key,h=>{
         const th=el('th',h.c?'pk-col':h.last?'pk-col pk-last'+(h.last.kind==='pool'?' is-pool':''):'pk-corner');th.scope='col'
-        if(h.c)th.append(plate(h.c.short),el('span','pc-sr'),el('small'))
+        if(h.c)th.append(mark(h.c.short),el('span','pc-sr'),el('small'))
         else if(h.last?.kind==='pool')th.append(el('b',null,'The pool'),el('small',null,'most picked'))
         else if(h.last)th.append(tag('1st','gold'),el('span','pc-sr'),el('b'),el('small'))
         else th.append(el('span','pc-sr','Game'),el('small'))

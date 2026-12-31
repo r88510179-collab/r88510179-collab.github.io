@@ -7,7 +7,7 @@
 // weekly-field.js builds it after each answer of the engine and tells the screens with one event, poolcenter:scene, only when
 // its content changed (print). A screen that starts late asks with poolcenter:scene-ask.
 import {fieldRace} from './field-race.js?v=2'
-import {tiesOf,placeWords,ordinal,racePrint} from './field-track.js?v=2'
+import {tiesOf,placeWords,ordinal,racePrint} from './field-track.js?v=3'
 import {verifiedWeekRange} from './week-date-range.js?v=3'
 
 export const FRESH=30000
@@ -192,30 +192,6 @@ function tiebreakOf(games,index,model,four,ties,current){
       :state==='final'?'The total was '+total+'.':'It is '+total+' so far.')
   }
   return{state,match,total:state==='pre'||state==='held'?null:total,mine,lead:top,says}
-}
-// Where the guesses sit on a line: pure geometry for the drawing. width in CSS px. Equal guesses share one plate; a plate
-// that would touch the one before it moves aside while its stem still stands well under it, and goes up a row where it
-// cannot. Every label carries its own number, so nothing depends on reading the scale exactly.
-// plateWidth(text): how wide a plate with that text is drawn.
-export function tiebreakLine(tb,{width=380,plateWidth=t=>[...t].length*6.4+11,gap=4,stem=6}={}){
-  if(!tb||!tb.mine.length)return null
-  const values=[...tb.mine.map(m=>m.guess),...(tb.lead?[tb.lead.guess]:[]),...(tb.total!=null?[tb.total]:[])]
-  let lo=Math.min(...values),hi=Math.max(...values)
-  const span=Math.max(10,hi-lo),step=span>160?50:span>60?20:span>24?10:5,pad=Math.max(2,Math.round(span*.08))
-  lo=Math.max(0,lo-pad);hi=hi+pad
-  const x=v=>Math.round((v-lo)/(hi-lo)*width*10)/10,ticks=[]
-  for(let v=Math.ceil(lo/step)*step;v<=hi;v+=step)ticks.push({value:v,x:x(v)})
-  const groups=new Map()
-  for(const m of tb.mine)groups.set(m.guess,[...(groups.get(m.guess)||[]),m.name])
-  const rows=[],plates=[...groups].sort((a,b)=>a[0]-b[0]).map(([guess,names])=>{
-    const text=names.map(shortName).join(' · ')+' '+guess,w=Math.min(width,plateWidth(text.toUpperCase())),at=x(guess)
-    let row=0,left=Math.max(0,Math.min(at-w/2,width-w))
-    for(;rows[row]!==undefined&&left<rows[row]+gap;row++){const aside=rows[row]+gap;if(aside<=at-stem&&aside+w<=width){left=aside;break}}
-    rows[row]=left+w
-    return{names,guess,text,x:at,left,width:w,row}
-  })
-  return{lo,hi,width,ticks,plates,rows:rows.length,total:tb.total==null?null:{value:tb.total,x:x(tb.total),final:tb.state==='final'},
-    lead:tb.lead?{...tb.lead,x:x(tb.lead.guess)}:null}
 }
 
 // ---- Why "what can still happen" is not said, or '' when it is.

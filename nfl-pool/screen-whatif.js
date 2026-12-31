@@ -5,10 +5,10 @@
 // to the screen only: nothing is stored, and a new week starts empty.
 // Pure functions first (what to offer, what to say, where the lanes stand); the part at the end writes them into the page in
 // place, and only while What if is on screen.
-import {el,set,show,attr,cls,keyed,plate,screen,gothicWidth,bootFailed,currentView,inEm,nameRoom} from './parts.js?v=1'
+import {el,set,show,attr,cls,keyed,ball,rename,fourRow,fillFour,backWords,ballRoom,ballNeeds,BALL_TEXT,screen,bootFailed,currentView,inEm} from './parts.js?v=2'
 import {hush,changed,takeoff,play,welcome} from './motion.js?v=1'
-import {rowWords,listed} from './scene.js?v=2'
-import {tiesOf,placeWords,racePrint} from './field-track.js?v=2'
+import {rowWords,listed} from './scene.js?v=3'
+import {tiesOf,placeWords,racePrint} from './field-track.js?v=3'
 
 const many=(n,one,more=one+'s')=>n+' '+(n===1?one:more)
 const rec=r=>r.w+'–'+r.l
@@ -157,48 +157,51 @@ export function endingsPlan(scene,chosen,ask){
 }
 
 // ---- Where the lanes stand: wins behind first place in columns, first place at the right edge, one lane for each of the
-// four in the sheet's order. A plate stands where the answer puts it; an outline stands where it is now when that is another
+// four in the sheet's order. A football stands where the answer puts it; an outline stands where it is now when that is another
 // column, with an arrow between them. Pure geometry in CSS pixels for the width given, so nothing can leave the box.
 const SANS={0:630,1:418,2:618,3:649,4:644,5:659,6:643,7:614,8:660,9:643,t:404,i:258,e:572,d:603,s:518,n:586,r:402,h:585,' ':234}
 export const sansWidth=(text,size=12)=>[...String(text)].reduce((n,c)=>n+(SANS[c]??620),0)/1000*size
-export const LANE=34,MAX_COLS=8
-// A plate in a lane: its name at 17px with the plates' letter-spacing, and 6px each side.
-export const LANE_TEXT=17
-export const laneWidth=name=>Math.ceil(gothicWidth(name,LANE_TEXT,.01))+12
-// How the page is told where a plate stands and how wide it is. Its width is said in the size of its own letters, and it is
-// centred on its column and held inside the picture by that width, so the name is whole when somebody makes only the letters
-// larger. As drawn, that is the place and the width the plan gives in pixels.
+export const MAX_COLS=8
+// The football in a lane: 64px long as drawn, and longer where the longest of the names needs it to be read (parts.js,
+// ballNeeds). Every lane has the same ball, so the picture compares places and not names. A lane is as tall as its ball
+// (0.58 of its length) and 4px over and under it.
+export const LANE_BALL=64,BALL_TALL=.58
+export const laneBall=names=>Math.max(LANE_BALL,ballNeeds(names))
+export const laneHeight=long=>Math.ceil(long*BALL_TALL)+8
+// How the page is told where a ball lies and how long it is. Its length is said in the size of the lanes' letters (15px), and
+// it is centred on its column and held inside the picture by that length, so the name is whole when somebody makes only the
+// letters larger. As drawn, that is the place and the length the plan gives in pixels.
 export const lanePlace=lane=>{
-  const wide=inEm(lane.width,LANE_TEXT)
-  return{width:wide,left:lane.none?'0px':'clamp(0px,calc('+lane.at+'px - '+inEm(lane.width/2,LANE_TEXT)+'),calc(100% - '+wide+'))'}
+  const wide=inEm(lane.width,BALL_TEXT)
+  return{width:wide,left:lane.none?'0px':'clamp(0px,calc('+lane.at+'px - '+inEm(lane.width/2,BALL_TEXT)+'),calc(100% - '+wide+'))'}
 }
 export function lanesPlan(scene,after,{width=328}={}){
   const byId=(a,b)=>a.id<b.id?-1:a.id>b.id?1:0,rows=mineOf(after).sort(byId),ties=tiesOf(after)
   const started=scene.model.started,now=new Map(mineOf(scene.model).map(r=>[r.id,r])),was=r=>{const w=now.get(r.id);return started&&w&&w.rank!=null?w:null}
-  const far=rows.reduce((n,r)=>Math.max(n,r.back??0,was(r)?.back??0),0),n=Math.min(MAX_COLS,Math.max(3,far+1)),cw=width/n,plus=far+1>n
+  const far=rows.reduce((n,r)=>Math.max(n,r.back??0,was(r)?.back??0),0),n=Math.min(MAX_COLS,Math.max(3,far+1)),cw=width/n,plus=far+1>n,long=laneBall(rows.map(r=>r.name)),tall=laneHeight(long)
   const colOf=back=>Math.min(back,n-1),cx=back=>(n-1-colOf(back)+.5)*cw,clamp=(x,w)=>Math.max(0,Math.min(x,width-w)),tenth=x=>Math.round(x*10)/10
   // The gold line of first place stands at the left edge of the last column, 2px wide. Words are never set across it, where
-  // it ran through their letters: they stand 4px clear of it, further from the plate on the side they were on, since on the
+  // it ran through their letters: they stand 4px clear of it, further from the ball on the side they were on, since on the
   // other side of the line is what they stand beside. Where the picture has no room for that, the row under it says the place.
   const gold=(n-1)*cw,words=(a,lw,side)=>{
     const at=a+lw<=gold-4||a>=gold+6?a:side<0?gold-4-lw:gold+6
     return at<0||at+lw>width?null:side<0?{right:tenth(width-at-lw)}:{left:tenth(at)}
   }
   const lanes=rows.map(r=>{
-    const pw=Math.min(laneWidth(r.name),width),placed=r.rank!=null,left=placed?clamp(cx(r.back)-pw/2,pw):0,w=was(r)
-    // at: the middle of its column, where the plate is centred for as long as that keeps it inside the picture.
+    const pw=Math.min(long,width),placed=r.rank!=null,left=placed?clamp(cx(r.back)-pw/2,pw):0,w=was(r)
+    // at: the middle of its column, where the ball is centred for as long as that keeps it inside the picture.
     const lane={id:r.id,name:r.name,gold:!!r.lead,none:!placed,left:tenth(left),width:pw,at:placed?tenth(cx(r.back)):0,ghost:null,arrow:null,label:null}
     if(!placed)return lane
     const moved=!!w&&colOf(w.back)!==colOf(r.back),text=moved?placeWords(w,scene.ties):placeWords(r,ties),lw=Math.ceil(sansWidth(text))
     if(moved){
-      // The outline stands at the column it is in now, beside the plate and never under it: as wide as the plate where
-      // there is room for it and an arrow, and at least 14px. before: it is nearer the start than the plate (it moves up).
+      // The outline stands at the column it is in now, beside the ball and never under it: as wide as the ball where
+      // there is room for it and an arrow, and at least 14px. before: it is nearer the start than the ball (it moves up).
       const gx=cx(w.back),before=gx<left+pw/2,room=before?left:width-(left+pw)
       if(room>=16){
         const gw=Math.max(14,Math.min(pw,room-14)),at=before?Math.min(left-gw-2,Math.max(0,gx-gw/2)):Math.max(left+pw+2,Math.min(gx-gw/2,width-gw))
         const gap=before?left-(at+gw):at-(left+pw)
         lane.ghost={left:tenth(at),width:tenth(gw)}
-        // The arrow runs from the outline to the plate; under 12px there is no room for one, and the outline beside the plate says it.
+        // The arrow runs from the outline to the ball; under 12px there is no room for one, and the outline beside the ball says it.
         if(gap>=12)lane.arrow={left:tenth((before?at+gw:left+pw)+2),width:tenth(gap-4),back:!before}
         // The place it has now, on the far side of the outline, where there is room for the words.
         const spot=before&&at-6-lw>=0?words(at-6-lw,lw,-1):!before&&at+gw+6+lw<=width?words(at+gw+6,lw,1):null
@@ -210,7 +213,7 @@ export function lanesPlan(scene,after,{width=328}={}){
     }
     return lane
   })
-  return{n,cw:tenth(cw),width,height:rows.length*LANE,lanes,cols:Array.from({length:n},(_,i)=>{const back=n-1-i;return back+(plus&&back===n-1?'+':'')})}
+  return{n,cw:tenth(cw),width,ball:long,lane:tall,height:rows.length*tall,lanes,cols:Array.from({length:n},(_,i)=>{const back=n-1-i;return back+(plus&&back===n-1?'+':'')})}
 }
 // The drawing said in a sentence, for a screen reader: the rows under it say the same to the eye.
 export function lanesAlt(end){
@@ -223,6 +226,7 @@ function boot(){
   if(!$('whatifGames'))return
   const css=(node,name,value)=>{if(node.style[name]!==value)node.style[name]=value}
   const px=n=>n+'px'
+  const prop=(node,name,value)=>{if(node.style.getPropertyValue(name)!==value)node.style.setProperty(name,value)}
   // chosen: {game index: 'away' or 'home'}, for this visit. answers: what was asked of the race that stands (key).
   let chosen={},week='',left='',answers={key:'',map:new Map()},fromHome=false,width=0,made=null
   // Home's sentence ("If IND and JAX both win...") opens this screen with its own sides chosen; any other way in starts empty.
@@ -305,38 +309,33 @@ function boot(){
       const lanes=$('whatifLanes');width=lanes.clientWidth||width||328
       const geo=lanesPlan(scene,after,{width})
       set($('whatifLeadText'),end.lead?.text||'');show($('whatifLead'),!!end.lead);cls($('whatifLead'),'is-gold',!!end.lead?.gold);show($('whatifLeadTag'),!!end.lead?.gold)
-      css(lanes,'height',px(geo.height))
+      // The lanes' heights are said in their own letters, like the balls in them.
+      css(lanes,'height',inEm(geo.height,BALL_TEXT));prop(lanes,'--wi-lane',inEm(geo.lane,BALL_TEXT))
       keyed($('whatifCols'),geo.cols,(c,i)=>i,()=>el('i'),(node,c,i)=>{css(node,'left',px(Math.round(i*geo.cw*10)/10));css(node,'width',px(geo.cw));cls(node,'is-gold',i===geo.n-1)})
       keyed($('whatifAxis'),geo.cols,(c,i)=>i,()=>el('span'),(node,c,i)=>{set(node,c);cls(node,'is-gold',i===geo.n-1)})
-      // A tap that changes the ending: a plate glides to its new column, a lane or a row of the four that changes place
+      // A tap that changes the ending: a ball glides to its new column, a lane or a row of the four that changes place
       // travels there, and the gold mark is set down once when first place passes (motion.js). The same ending again moves nothing.
       const rowsBox=$('whatifRows'),fourBox=$('whatifFour'),scope=scene.key+'|'+width
       const spots=changed(rowsBox,'spots',geo.lanes.map(l=>l.id+':'+l.left).join('|'),scope),order=changed(fourBox,'order',end.four.map(e=>e.id).join('|'),scene.key),passed=changed(lanes,'first',end.lead?.gold?end.lead.text:'',scene.key)
       const lands=[spots?takeoff(rowsBox.children):null,spots?takeoff([...rowsBox.children].map(row=>row.children[3]),'glide'):null,order?takeoff(fourBox.children):null]
       keyed($('whatifRows'),geo.lanes,l=>l.id,()=>{
-        const row=el('div','wi-lane');row.append(el('i','wi-ghost'),el('i','wi-arrow'),el('span','wi-was'),plate(''));return row
+        // The outline of where it is now is the same ball in pencil, with no name on it.
+        const row=el('div','wi-lane'),ghost=ball('','out');cls(ghost,'wi-ghost',true);ghost.setAttribute('aria-hidden','true')
+        row.append(ghost,el('i','wi-arrow'),el('span','wi-was'),ball(''));return row
       },(row,l)=>{
         const [ghost,arrow,label,name]=row.children
-        show(ghost,!!l.ghost);if(l.ghost){css(ghost,'left',px(l.ghost.left));css(ghost,'width',px(l.ghost.width))}
+        show(ghost,!!l.ghost);if(l.ghost){css(ghost,'left',px(l.ghost.left));prop(ghost,'--fb',px(l.ghost.width))}
         show(arrow,!!l.arrow);if(l.arrow){css(arrow,'left',px(l.arrow.left));css(arrow,'width',px(l.arrow.width));cls(arrow,'is-back',l.arrow.back)}
         show(label,!!l.label);if(l.label){set(label,l.label.text);css(label,'left',l.label.left!=null?px(l.label.left):'auto');css(label,'right',l.label.right!=null?px(l.label.right):'auto')}
         const place=lanePlace(l)
-        set(name,l.name);css(name,'left',place.left);css(name,'width',place.width);cls(name,'is-gold',l.gold);cls(name,'is-hollow',l.none)
+        rename(name,l.name,l.gold?'gold':l.none?'out':'');css(name,'left',place.left);prop(name,'--fb',place.width)
       })
       // The note about outlines is there only with one to look at: before kickoff nobody has a place, and a pick may move nobody.
       show($('whatifOutlined'),geo.lanes.some(l=>l.ghost))
       set($('whatifAlt'),lanesAlt(end))
       // The four, in the order the answer places them.
-      nameRoom($('whatifFour'),end.four.map(e=>e.name))
-      keyed($('whatifFour'),end.four,e=>e.id,e=>{
-        const row=el('div','sc-four'),sub=el('span','sc-four-sub');sub.append(el('span'),el('span','wi-move'))
-        row.append(plate(e.name),el('span','sc-four-place'),el('span','sc-four-rec'),sub,el('span','sc-four-gap'));return row
-      },(row,e)=>{
-        const [name,place,record,sub,gap]=row.children
-        cls(row,'is-gold',e.first);cls(name,'is-gold',e.first);set(name,e.name)
-        set(place,e.place);set(record,e.record);set(gap,e.behind)
-        set(sub.children[0],e.now+(e.now&&e.move?' · ':''));set(sub.children[1],e.move)
-      })
+      ballRoom($('whatifFour'),end.four.map(e=>e.name))
+      keyed($('whatifFour'),end.four,e=>e.id,e=>fourRow(e.name),(row,e)=>fillFour(row,{name:e.name,tone:e.first?'gold':e.none?'out':'',place:e.place,gap:backWords(e),record:e.record,sub:[e.now+(e.now&&e.move?' · ':''),e.move]}))
       for(const land of lands)land?.()
       if(passed&&end.lead?.gold&&welcome(lanes))play($('whatifLeadTag'),'settle')
     }

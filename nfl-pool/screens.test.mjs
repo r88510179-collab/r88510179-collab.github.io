@@ -10,8 +10,8 @@ import {pageFrom} from './test-support/mini-dom.mjs'
 import {page} from './test-support/screen-page.mjs'
 import {week,sceneOf,NOW,iso,GAMES,FOUR} from './test-support/scene-fixture.mjs'
 import {statusParts,weekLabel} from './shell.js'
-import {rootPlan,nextPlan,fourFact,raceNote} from './screen-home.js'
-import {whatIfSub,entriesFact,tiebreakAlt} from './screen-standings.js'
+import {rootPlan,nextPlan,fourFact} from './screen-home.js'
+import {whatIfSub,whatIfFact,standNote,entriesFact,tiebreakAlt,tiebreakPlan,cellNeeds,CELL_TEXT} from './screen-standings.js'
 import {aboutLine,sheetSub,sheetFacts,gameWord} from './screen-more.js'
 
 const read=path=>readFileSync(new URL('./'+path,import.meta.url),'utf8')
@@ -24,6 +24,11 @@ const PRE=GAMES.map(soon),FINAL=GAMES.map(g=>g.state==='live'?{...g,state:'final
 const chase={field:0,others:[{name:'field-0147',picks:['DET','NYG','HOU','TEN'],guess:47}]}
 
 // page(view,{summary}) is a page with the shell and the screens on it: test-support/screen-page.mjs.
+// The list of the four as it is read (parts.js, fourList). The end zone: its class, what it is (the small words over it), then
+// its cells. A heading: 'head', its words, and whether it is green. A row: its class, then the name on its football, the place,
+// the record, the line under the place and how far first is.
+const CELLS=[0,1,3,4,2],cellsOf=r=>CELLS.map(i=>r.children[i].seen)
+const fourRead=box=>box.children.map(r=>r.tag==='h3'?['head',r.seen,r.classList.contains('is-win')]:r.classList.contains('is-zone')?[r.className,r.getAttribute('data-zone'),...(r.children.length===2?r.children.map(c=>c.seen):cellsOf(r))]:[r.className,...cellsOf(r)])
 
 test('every view the engine can open has one panel, with a heading; a screen under a tab starts with the way back to it; the tab bar is the five tabs',()=>{
   const doc=pageFrom(html)
@@ -47,7 +52,7 @@ test('every view the engine can open has one panel, with a heading; a screen und
   // The engine marks the parent tab and names the screen in the title.
   assert.match(engine,/const tab=VIEW_PARENT\[next\]\|\|next;\n  document\.querySelectorAll\('\[data-view-target\]'\)\.forEach\(btn=>\{if\(btn\.closest\('\.bottom-nav'\)\)btn\.setAttribute\('aria-current',btn\.dataset\.viewTarget===tab\?'page':'false'\)\}\);/)
   const titles=Object.fromEntries([...engine.match(/const VIEW_TITLE=\{([^}]+)\}/)[1].matchAll(/(\w+):(?:'([^']+)'|"([^"]+)")/g)].map(m=>[m[1],m[2]??m[3]]));assert.deepEqual(Object.keys(titles).sort(),VIEWS.filter(v=>v!=='home').sort(),'every view but Home has a title of its own')
-  assert.match(engine,/function currentView\(\)\{const q=new URLSearchParams\(location\.search\)\.get\('view'\);return VALID_VIEWS\.has\(q\)\?q:'standings'\}/,'an address without a view, or with one that does not exist, opens Standings as before')
+  assert.match(engine,/function currentView\(\)\{const q=new URLSearchParams\(location\.search\)\.get\('view'\);return VALID_VIEWS\.has\(q\)\?q:'home'\}/,'an address without a view, or with one that does not exist, opens Standings as before')
 })
 test('ids are unique, headings come in order, and what is gone from the page is gone: the strip, the ••• menu, the old Home and the nine-column table',()=>{
   const doc=pageFrom(html),ids=doc.querySelectorAll('[id]').map(n=>n.id);assert.equal(new Set(ids).size,ids.length)
@@ -57,7 +62,8 @@ test('ids are unique, headings come in order, and what is gone from the page is 
   for(const view of ['home','standings','more','sheet','whatif','compare','how','share','alerts','report']){
     let level=0;for(const h of doc.querySelector(`[data-view-panel="${view}"]`).querySelectorAll('h1,h2,h3,h4')){const n=Number(h.tag[1]);assert(n<=level+1,`${view}: h${n} after h${level}`);level=n}
   }
-  assert.match(read('field-track.js'),/const title=el\('h2','The race'\)/,'the race is a section of its page on Home as on Standings')
+  // Standings opens on the end zone under a heading only a screen reader has; what is said once over a group of the four is a heading under it.
+  assert.deepEqual(doc.querySelector('[data-view-panel="standings"]').querySelectorAll('h1,h2').map(h=>[h.tag,h.className,h.textContent]),[['h1','pc-sr','Standings'],['h2','pc-sr','First place and your four'],['h2','','Tiebreak'],['h2','','Every entry']]);assert.match(read('parts.js'),/if\(r\.head\)return el\('h3','sc-four-head'\)/)
   // The week menu is the browser's own select, under its label.
   const week=doc.querySelector('label.sc-week');assert.deepEqual(week.children.map(n=>[n.tag,n.id]),[['span','weekNow'],['select','weekSelect']]);assert.equal(week.children[0].getAttribute('aria-hidden'),'true');assert.equal(week.children[1].getAttribute('aria-label'),'Choose pool week')
 })
@@ -106,7 +112,7 @@ test('the status line in two parts: what it says is read out when it changes; it
 test('no view shows nothing: before the week arrives every panel already says something, and Home says what will be where',async()=>{
   const p=await page('home')
   for(const view of VIEWS){p.go(view);assert(p.panel(view).seen.length>20,`${view}: ${p.panel(view).seen}`)}
-  p.go('home');assert.match(p.section('four'),/^Your four Your four appear here once the week is on screen\.$/);assert.equal(p.$('homeRace').hidden,true)
+  p.go('home');assert.match(p.section('four'),/^Your four Your four appear here once the week is on screen\.$/);assert.equal(p.$('homeField').children[0].hidden,true,'the field is out of the page until there is a week');assert.equal(p.$('homeWait').hidden,true)
   assert.equal(p.section('rows'),'Season Alerts Survivor Over for your group');assert.match(p.panel('home').seen,/Only final NFL results are official\. A tied NFL game is a loss for both sides\. Scores from ESPN\.$/)
 })
 
@@ -114,11 +120,15 @@ test('Home with games on, as approved: first place in gold, your four with what 
   const p=await page('home',{summary:{status:'complete',people:[['D.C.',113,67],['JC',126,54],['DJS',120,60],['Thaddeus',120,60]].map(([name,w,l])=>({name,season:{w,l}}))}})
   p.tell(sceneOf(week(chase)))
   assert.equal(p.seen('homeFourFact'),'as it stands now');assert.equal(p.$('homeFourWait').hidden,true)
-  const rows=p.$('homeFour').children.map(r=>[r.className,...r.children.map(c=>c.seen)])
-  assert.deepEqual(rows[0],['sc-four is-lead is-gold','1st','field-0147','4–0'],'first place in the pool has the gold line')
-  assert.deepEqual(rows.slice(1),[['sc-four','DJS','2nd','2–2','Finals 2–0 · can still finish first','2 behind'],['sc-four','Thaddeus','3rd','2–2','Finals 1–1 · out of first','2 behind'],['sc-four','JC','4th','2–2','Finals 1–1 · can still finish first','2 behind'],['sc-four','D.C.','5th','2–2','Finals 2–0 · can still finish first','2 behind']])
+  const rows=fourRead(p.$('homeFour'))
+  assert.deepEqual(rows[0],['sc-four is-zone','First place','field-0147','4–0'],'first place in the pool is in the end zone')
+  assert.deepEqual(rows.slice(1),[['sc-four','DJS','2nd','2–2','Finals 2–0 · can still finish first','2 back'],['sc-four is-out','Thaddeus','3rd','2–2','Finals 1–1 · out of first','2 back'],['sc-four','JC','4th','2–2','Finals 1–1 · can still finish first','2 back'],['sc-four','D.C.','5th','2–2','Finals 2–0 · can still finish first','2 back']])
+  assert.deepEqual(p.$('homeFour').querySelectorAll('.fb').map(b=>b.className),['fb','fb is-out','fb','fb'],'the one that can no longer be first is pencil')
   assert.deepEqual(p.$('homeFour').querySelectorAll('.is-win').map(n=>n.textContent),['can still finish first','can still finish first','can still finish first'],'green only for "can still finish first"')
-  assert.equal(p.seen('homeRaceNote'),'Games still being played count as they stand right now.')
+  // The answer over the field, the four on it, the games on now and what decides: answer.test.mjs and football-field.test.mjs have
+  // the rest. What if stands under it while two games can still end in four ways.
+  const said=p.doc.querySelector('.fbf').seen;assert.match(said,/^D\.C\., JC and DJS can still win it\. /);for(const word of ['HOU 14 IND 10 3rd 9:12 JAX 20 TEN 24 3rd 9:12','DJS','D.C.','JC','Thaddeus'])assert(said.includes(word),word)
+  assert.deepEqual([p.doc.querySelector('[data-row="home-whatif"]').hidden,p.row('home-whatif')],[false,'What if 4 ways it can end'])
   // Who to root for.
   assert.equal(p.seen('homeRootFact'),'2 games on')
   const games=p.$('homeRoot').children;assert.deepEqual(games.map(g=>[g.className,g.getAttribute('aria-label')]),[['sc-game is-live','HOU at IND, 14 to 10, being played, 3rd 9:12'],['sc-game is-live','JAX at TEN, 20 to 24, being played, 3rd 9:12']])
@@ -144,7 +154,7 @@ test('a score check that changed nothing does no work on the page, a hidden scre
   // Standings was never in sight: nothing of it was drawn. More neither.
   assert.deepEqual([p.$('standFour').children.length,p.seen('moreAbout')],[0,'Pool Center follows a few entries in a pool. Nobody signs in or picks here. Scores from ESPN.'])
   // On Standings a new score reaches Standings and not Home.
-  p.go('standings');assert.equal(p.$('standFour').children.length,5,'what it missed, when it comes into sight')
+  p.go('standings');assert.equal(p.$('standFour').children.length,7,'what it missed, when it comes into sight: the end zone, two headings and the four')
   const home=p.$('homeRoot').children[0].getAttribute('aria-label');p.tell(sceneOf(week({...chase,games:game(2,{as:21})})));assert.equal(p.$('homeRoot').children[0].getAttribute('aria-label'),home,'Home, out of sight, is left as it was')
   p.go('home');assert.equal(p.$('homeRoot').children[0].getAttribute('aria-label'),'HOU at IND, 21 to 10, being played, 3rd 9:12')
 })
@@ -152,11 +162,11 @@ test('Home through a week: before kickoff, between games, over with a numbered e
   const p=await page('home')
   // Before kickoff: nobody has a place; the next games your four disagree on, short; when it starts.
   p.tell(sceneOf(week({...chase,games:PRE})))
-  assert.equal(p.seen('homeFourFact'),'not started');assert.deepEqual(p.$('homeFour').children.map(r=>r.children.map(c=>c.seen)),[['D.C.','Level','0–0','Tiebreak guess 66',''],['JC','Level','0–0','Tiebreak guess 51',''],['DJS','Level','0–0','Tiebreak guess 45',''],['Thaddeus','Level','0–0','Tiebreak guess 41','']])
+  assert.equal(p.seen('homeFourFact'),'not started');assert.deepEqual(fourRead(p.$('homeFour')),[['sc-four is-zone','First place','',''],['sc-four','D.C.','Level','0–0','Tiebreak guess 66',''],['sc-four','JC','Level','0–0','Tiebreak guess 51',''],['sc-four','DJS','Level','0–0','Tiebreak guess 45',''],['sc-four','Thaddeus','Level','0–0','Tiebreak guess 41','']],'before kickoff the end zone is nobody\'s')
   assert.deepEqual([p.seen('homeRootFact'),p.$('homeRoot').children.map(g=>g.getAttribute('aria-label')),p.seen('homeRootSays')],['next: Thu 1:00 PM',['DET at CHI, Thu 1:00 PM'],''],'the first kickoff has one game and your four differ on it')
   assert.deepEqual(p.$('homeRoot').children[0].className,'sc-game','a game to come is not drawn as live');assert.equal(p.$('homeBest').hidden,true)
   assert.deepEqual(p.$('homeNextBar').children.map(i=>i.getAttribute('data-state')),['soon','soon','soon','soon']);assert.equal(p.seen('homeNextSays'),'All 4 games are still to come. First game: Thu 1:00 PM. A tie on wins goes to the closest guess at the JAX–TEN total.')
-  assert.equal(p.seen('homeRaceNote'),'')
+  assert.match(p.doc.querySelector('.fbf').seen,/^Everyone starts level\. /);assert.equal(p.doc.querySelector('[data-row="home-whatif"]').hidden,true,'with more than three games open What if is on Standings and More')
   // Between games: the next ones, and when your four agree it says so instead of drawing them.
   p.tell(sceneOf(week({...chase,games:[GAMES[0],GAMES[1],soon(GAMES[2]),soon(GAMES[3])]})))
   assert.deepEqual([p.seen('homeRootFact'),p.$('homeRoot').children.map(g=>g.getAttribute('aria-label'))],['next: Sun 8:20 PM',['HOU at IND, Sun 8:20 PM','JAX at TEN, Sun 8:20 PM']])
@@ -170,8 +180,8 @@ test('Home through a week: before kickoff, between games, over with a numbered e
   // Over, and one of the four is first: the headline is gold, its row is gold, and there is no separate gold line.
   p.tell(sceneOf(week({field:0,others:[{name:'field-0001',picks:['CHI','DAL','IND','JAX'],guess:40}],games:FINAL})))
   assert.deepEqual([p.seen('homeRootHead'),p.$('homeRootHead').className,p.seen('homeRootSays')],['DJS finished first','sc-headline is-gold','DJS finished first at 2–2.'])
-  assert.deepEqual(p.$('homeFour').children.map(r=>[r.className,r.children[0].className,r.children[1].seen]),[['sc-four is-gold','sc-plate is-gold','1st'],['sc-four','sc-plate','2nd'],['sc-four','sc-plate','3rd'],['sc-four','sc-plate','4th']])
-  assert.equal(p.$('homeFour').children[0].children[3].seen,'Finished first')
+  assert.deepEqual(p.$('homeFour').children.map(r=>[r.className,r.getAttribute('data-zone'),r.children[0].className,r.children[1].seen]),[['sc-four is-zone is-gold','Won week 13','fb is-gold','1st'],['sc-four',null,'fb','2nd'],['sc-four',null,'fb','3rd'],['sc-four',null,'fb','4th']],'one of the four alone in first lies in the end zone as its football, and has no other row')
+  assert.equal(p.$('homeFour').children[0].children[4].seen,'Finished first')
 })
 test('Home when something cannot be verified: old scores, a game on hold, a game called off, no pool published, an entry without picks',async()=>{
   const p=await page('home')
@@ -181,8 +191,8 @@ test('Home when something cannot be verified: old scores, a game on hold, a game
   assert.deepEqual(p.$('homeRoot').children.map(g=>[g.className,g.getAttribute('aria-label')]),[['sc-game','HOU at IND, 14 to 10, Last known'],['sc-game','JAX at TEN, 20 to 24, Last known']])
   assert.equal(p.seen('homeRootSays'),'Scores are not current, so these are the last known and nothing is shown as live.')
   assert.deepEqual([p.seen('homeBestText'),p.$('homeBestLink').hidden,p.$('homeBest').className],['What can still happen is not said while scores are old.',true,'sc-best is-quiet'])
-  assert.deepEqual([...new Set(p.$('homeFour').children.slice(1).map(r=>r.children[3].seen.split(' · ')[1]))],['not said while scores are old']);assert.deepEqual(p.$('homeNextBar').children.map(i=>i.getAttribute('data-state')),['done','done','waiting','waiting'],'and not as live in the row of squares either')
-  assert.equal(p.seen('homeRaceNote'),'Scores are old. This is the last known picture, not the current one.')
+  assert.deepEqual([...new Set(p.$('homeFour').children.slice(1).map(r=>r.children[4].seen.split(' · ')[1]))],['not said while scores are old']);assert.deepEqual(p.$('homeNextBar').children.map(i=>i.getAttribute('data-state')),['done','done','waiting','waiting'],'and not as live in the row of squares either')
+  assert.match(p.doc.querySelector('.fbf').seen,/^Scores are delayed\. .*LAST KNOWN/);assert.equal(p.doc.querySelector('[data-row="home-whatif"]').hidden,true,'nothing is offered from old scores')
   // A game on hold: shown as on hold, counted for nobody, and the reason no path is said is given.
   p.tell(sceneOf(week({...chase,games:game(2,{state:'hold'})})))
   assert.deepEqual(p.$('homeRoot').children.map(g=>[g.className,g.getAttribute('data-state'),g.querySelector('.sc-game-mid').seen,g.querySelector('.sc-game-note').seen]),[['sc-game is-live','live','3rd 9:12 tiebreak game',''],['sc-game','held','On hold','On hold: it counts for nobody yet.']])
@@ -191,20 +201,21 @@ test('Home when something cannot be verified: old scores, a game on hold, a game
   // The tiebreak game called off: no tiebreak this week, said once.
   p.tell(sceneOf(week({...chase,games:game(3,{state:'void'})})));assert.equal(p.seen('homeNextSays'),'The last game finishes the week. JAX–TEN was called off, so there is no tiebreak this week. Entries level on wins share their place.')
   assert.deepEqual(p.$('homeNextBar').children.map(i=>i.getAttribute('data-state')),['done','done','live','done'])
-  // The whole pool's picks are not published: the reason stands where the race would, and the four stand among themselves.
+  // The whole pool's picks are not published: the reason stands where the field would, and the four stand among themselves as a
+  // list, also where Customize Home leaves the list off (it is the only thing Home can say of them then).
   p.tell(sceneOf(week({published:false})))
   assert.deepEqual([p.$('homeWait').hidden,p.seen('homeWait')],[false,'The whole pool’s picks are not published for this week, so there are no places in the pool to show.'])
-  assert.deepEqual(p.$('homeFour').children.map(r=>r.children.map(c=>c.seen)),[['D.C.','tied 1st of 4','2–0','','2 games left'],['DJS','tied 1st of 4','2–0','','2 games left'],['JC','tied 3rd of 4','1–1','','2 games left'],['Thaddeus','tied 3rd of 4','1–1','','2 games left']]);assert.equal(p.seen('homeFourFact'),'final games only')
+  assert.deepEqual(fourRead(p.$('homeFour')),[['sc-four','D.C.','tied 1st of 4','2–0','','2 games left'],['sc-four','DJS','tied 1st of 4','2–0','','2 games left'],['sc-four','JC','tied 3rd of 4','1–1','','2 games left'],['sc-four','Thaddeus','tied 3rd of 4','1–1','','2 games left']],'without the pool there is no end zone: nobody\'s place in the pool is known');assert.equal(p.seen('homeFourFact'),'final games only')
   assert.equal(p.$('homeRoot').children.length,2,'who needs whom does not depend on the pool');assert.equal(p.$('homeBest').hidden,true)
   // An entry without a pick in one game, and one that sent nothing.
   p.tell(sceneOf(week({...chase,four:{...FOUR,JC:['DET','DAL',null,'JAX',51],DJS:[null,null,null,null,null]}})))
   assert.equal(p.$('homeRoot').children[0].querySelector('.sc-game-note').seen,'No pick: JC.');assert.equal(p.$('homeRoot').children[1].querySelector('.sc-game-note').hidden,true)
-  const djs=p.$('homeFour').children.find(r=>r.children[0].seen==='DJS');assert.deepEqual([djs.children[1].seen,djs.children[3].seen],[djs.children[1].seen,'No picks this week'])
+  const djs=p.$('homeFour').children.find(r=>r.children[0].seen==='DJS');assert.deepEqual([djs.children[1].seen,djs.children[4].seen,djs.children[0].className],[djs.children[1].seen,'No picks this week','fb is-out'])
   // Scores not loaded yet: the games are listed as to come, and nothing claims more.
   p.tell(sceneOf(week({...chase,games:PRE,stamp:null,fed:false,share:{ready:false,reason:'Scores for this week are still loading.'}})));assert.deepEqual([p.seen('statusLine'),p.seen('homeFourFact')],['Getting scores…',''])
 })
 test('the pure plans of Home say every case in whole sentences',()=>{
-  assert.deepEqual(rootPlan(null),{fact:'',headline:'',says:[],games:[],old:false});assert.deepEqual(nextPlan(null),{squares:[],count:'',says:[]});assert.deepEqual([fourFact(null),raceNote(null)],['',''])
+  assert.deepEqual(rootPlan(null),{fact:'',headline:'',says:[],games:[],old:false});assert.deepEqual(nextPlan(null),{squares:[],count:'',says:[]});assert.equal(fourFact(null),'')
   const one=sceneOf(week({...chase,games:[GAMES[0],GAMES[1],{...GAMES[2],state:'final'},GAMES[3]]}));assert.equal(nextPlan(one).says[0],'The last game finishes the week.');assert.equal(rootPlan(one).fact,'1 game on')
   const waiting=sceneOf(week({...chase,games:[GAMES[0],GAMES[1],{...GAMES[2],state:'halted'},{...GAMES[3],state:'unverified'}]}));assert.deepEqual([rootPlan(waiting).fact,rootPlan(waiting).games.map(g=>g.state),nextPlan(waiting).says[0]],['2 games waiting',['stopped','stopped'],'2 games are waiting and count for nobody yet.'])
   const none=sceneOf(week({...chase,games:PRE,four:{A:[null,null,null,null,null]}}));assert.deepEqual(rootPlan(none).says,['None of your four has picks this week.'])
@@ -214,42 +225,101 @@ test('the pure plans of Home say every case in whole sentences',()=>{
   for(const s of [one,waiting,none,provisional,split])for(const text of [...rootPlan(s).says,...nextPlan(s).says])assert.match(text,/^\S.*[.!]$/,text)
 })
 
-test('Standings: the way into What if, your four, the tiebreak as a line with its sentence for a screen reader, and how many entries there are',async()=>{
+test('Standings with games on, as approved: first place in the end zone, the four as footballs under what they can still do, said once, the way into What if, the tiebreak as guesses side by side, and how many entries there are',async()=>{
   const p=await page('standings');p.tell(sceneOf(week(chase)))
-  assert.equal(p.row('stand-whatif'),'What if? Pick the last two winners and see where your four land');assert.equal(p.seen('standFourFact'),'as it stands now');assert.equal(p.$('standFour').children.length,5)
-  assert.deepEqual([p.$('standTiebreak').hidden,p.seen('tbSays')],[false,'Level on wins? The closest guess at the JAX–TEN total goes ahead. DJS is 1 point off and Thaddeus is 3, so DJS is 2nd and Thaddeus 3rd on the same record.'])
-  const marks=Object.fromEntries(p.$('tbMarks').children.map(n=>[n.dataset.key,n]))
-  assert.deepEqual(Object.keys(marks).filter(k=>k[0]!=='t'||k==='total').sort(),['lead','p41','p45','p51','p66','total']);assert.deepEqual([marks.p41.textContent,marks.p66.textContent,marks.lead.textContent,marks.total.textContent],['Thaddeus 41','D.C. 66','1st guessed 47','44 so far'])
-  assert.deepEqual([marks.p41.className,marks.lead.className,marks.total.className],['sc-tb-plate sc-plate','sc-tb-lead sc-tag is-gold','sc-tb-total sc-tag']);assert(Object.entries(marks).filter(([k])=>k[0]==='t').every(([,n])=>/^\d+(\.\d+)?px$/.test(n.style.left)))
-  // A plate and the leader's tag stand at their place and never further right than leaves them their own width, which is said in
-  // their letters (15px and 12px). As drawn that is the place itself. With only the letters doubled each is twice as wide and
-  // still ends on the line, where in pixels the last plate ended 57px past it, off a 320px screen.
-  const {gothicWidth}=await import('./parts.js'),line=p.doc.width,last=marks.p66,held=n=>/^min\(([\d.]+)px,calc\(100% - ([\d.]+)em\)\)$/.exec(n.style.left)
-  for(const [n,letters,pad] of [[marks.p41,15,12],[marks.p45,15,12],[marks.p51,15,12],[marks.p66,15,12],[marks.lead,12,0]]){
-    const m=held(n);assert(m,n.style.left)
-    for(const times of [1,2]){const wide=m[2]*letters*times,left=Math.min(Number(m[1]),line-wide);assert(left+wide<=line+.01,`${n.textContent} at ${times}x`);if(times===1)assert.equal(left,Number(m[1]),'as drawn it stands at its place')
-      if(pad)assert(gothicWidth(n.textContent,letters*times,.01)+pad<=wide+2*times,`${n.textContent}: its words in the width kept for it`)}
-  }
-  assert(Number(held(last)[1])+gothicWidth(last.textContent,30,.01)+12>line+16,'in pixels the last plate, twice as large, left the page')
-  assert.deepEqual([p.$('tbLine').hidden,p.$('tbLine').getAttribute('aria-hidden'),/^\d+px$/.test(p.$('tbLine').style.height)],[false,'true',true],'the drawing is for the eye and has its height before anything stands on it')
+  const box=p.$('standFour'),cells=()=>p.$('tbGuesses').children.map(c=>[c.className,...c.children.map(x=>x.textContent)].join(' | '))
+  assert.equal(p.seen('standNote'),'As it stands now. Official when every game is final.')
+  assert.deepEqual(fourRead(box),[['sc-four is-zone','First place','field-0147','4–0'],['head','Can still finish first',true],['sc-four','DJS','2nd','2–2','','2 back'],['sc-four','JC','4th','2–2','','2 back'],['sc-four','D.C.','5th','2–2','','2 back'],['head','Can’t reach first',false],['sc-four is-out','Thaddeus','3rd','2–2','','2 back']])
+  // Each of the four is a football with its name on it; the one that can no longer be first is pencil. No line stands under a place here.
+  assert.deepEqual(box.querySelectorAll('.fb').map(b=>[b.className,b.children.map(c=>c.tag).join('+'),b.children[0].getAttribute('aria-hidden'),b.textContent]),[['fb','svg+span','true','DJS'],['fb','svg+span','true','JC'],['fb','svg+span','true','D.C.'],['fb is-out','svg+span','true','Thaddeus']])
+  assert.deepEqual(box.querySelectorAll('.sc-four-sub').map(n=>n.hidden),[true,true,true,true]);assert.deepEqual(box.querySelectorAll('h3').map(h=>h.className),['sc-four-head is-win','sc-four-head'])
+  // What if, while a game is open: with one to three games, how many ways they can end.
+  assert.deepEqual([p.$('standWhatif').hidden,p.row('stand-whatif')],[false,'What if 4 ways it can end'])
+  // The tiebreak: the game's total at the right of the heading, the four's guesses in their order with how far off each is,
+  // first place's guess in gold, the scene's own sentences, and one sentence for a screen reader, from which the cells are hidden.
+  assert.deepEqual([p.$('standTiebreak').hidden,p.seen('tbFact'),p.$('tbGuesses').hidden,p.$('tbGuesses').getAttribute('aria-hidden'),p.$('tbGuesses').className],[false,'JAX–TEN total so far: 44',false,'true','sc-tbg is-counted'])
+  assert.deepEqual(cells(),['sc-tbg-cell | DJS | 45 | 1 off','sc-tbg-cell | Thaddeus | 41 | 3 off','sc-tbg-cell | JC | 51 | 7 off','sc-tbg-cell | D.C. | 66 | 22 off','sc-tbg-cell is-gold | 1st | 47 | 3 off'])
+  assert.equal(p.seen('tbSays'),'Level on wins? The closest guess at the JAX–TEN total goes ahead. DJS is 1 point off and Thaddeus is 3, so DJS is 2nd and Thaddeus 3rd on the same record.')
   assert.equal(p.$('tbAlt').textContent,'Tiebreak guesses: DJS 45, Thaddeus 41, JC 51, D.C. 66. First place guessed 47. The total so far is 44.')
-  assert.deepEqual([p.$('standEntries').hidden,p.seen('standEntriesFact'),p.$('standWait').hidden],[false,'5 entries',true])
-  // Its states.
-  p.tell(sceneOf(week({...chase,games:PRE})));assert.deepEqual([p.row('stand-whatif'),p.$('tbMarks').children.some(n=>n.dataset.key==='total'),p.$('tbAlt').textContent],['What if? Pick winners for the 4 games still open and see where your four land',false,'Tiebreak guesses: D.C. 66, JC 51, DJS 45, Thaddeus 41.'])
-  p.tell(sceneOf(week({...chase,games:FINAL})));assert.deepEqual([p.row('stand-whatif'),p.$('tbMarks').children.find(n=>n.dataset.key==='total').textContent,p.$('tbMarks').children.find(n=>n.dataset.key==='total').className],['What if? Every game is over','Final 44','sc-tb-total sc-tag is-final'])
-  p.tell(sceneOf(week({...chase,games:game(3,{state:'void'})})));assert.deepEqual([p.$('tbLine').hidden,p.seen('tbSays'),p.$('tbAlt').textContent],[true,'JAX–TEN was called off, so there is no tiebreak this week. Entries level on wins share their place.',''])
-  p.tell(sceneOf(week({...chase,stamp:iso(NOW-90000),fed:false})));assert.equal(p.row('stand-whatif'),'What if? Not offered right now')
-  p.tell(sceneOf(week({published:false})));assert.deepEqual([p.$('standWait').hidden,p.seen('standWait'),p.$('standEntries').hidden,p.$('tbLine').hidden,p.$('standFour').children.length],[false,'The whole pool’s picks are not published for this week, so there are no places in the pool to show.',true,false,4])
-  // The four's own guesses are published without the pool's: they stand on the line, with the total and without a first place.
-  assert.deepEqual([p.$('tbAlt').textContent,p.$('tbMarks').children.filter(n=>/plate|lead|total/.test(n.className)).map(n=>n.textContent)],['Tiebreak guesses: D.C. 66, DJS 45, JC 51, Thaddeus 41. The total so far is 44.',['Thaddeus 41','DJS 45','JC 51','D.C. 66','44 so far']])
-  assert.deepEqual([whatIfSub(null),entriesFact(null),tiebreakAlt(null)],['','',''])
+  assert.deepEqual([p.$('standEntries').hidden,p.seen('standEntriesFact'),p.$('standWait').hidden,p.$('standWhy').hidden],[false,'5 entries',true,true])
+  // The race is not on Standings any more, and nothing on it is placed in pixels.
+  assert.deepEqual(['standRace','tbLine','tbMarks','tbStems','standFourFact'].map(id=>p.$(id)),[null,null,null,null,null]);assert.equal(p.panel('standings').querySelectorAll('canvas').length,0)
+  // The same scene again is no work, and a clock that moved writes nothing here.
+  const nodes=[...box.children],was=p.doc.work,first=sceneOf(week(chase));p.tell(sceneOf(week({...chase,games:game(2,{clock:'8:40 - 3rd'})})));assert.deepEqual([...box.children],nodes,'no row is made again');assert.equal(p.doc.work,was,'and nothing is written')
+  for(const text of [p.panel('standings').seen])assert.doesNotMatch(text,/T-\d|\bTB\b|PENDING|ALIVE|tracked entries|swing|revision|\bfeed\b|slate|0 back|—/)
+})
+test('Standings in every state of a week: before kickoff, over, one of the four first, the tiebreak game called off, old scores, a sheet that cannot be checked, a game on hold, no picks, the four alone',async()=>{
+  const p=await page('standings'),box=p.$('standFour'),cells=()=>p.$('tbGuesses').children.map(c=>c.children.map(x=>x.textContent).join(' ').trim())
+  const said=()=>[p.seen('standNote'),p.$('standWhatif').hidden?null:p.row('stand-whatif'),p.seen('tbFact')]
+  // Before kickoff: the end zone is nobody's, everybody is level, no heading, and the guesses have nothing to be off from.
+  p.tell(sceneOf(week({...chase,games:PRE})))
+  assert.deepEqual(fourRead(box),[['sc-four is-zone','First place','',''],['sc-four','D.C.','Level','0–0','',''],['sc-four','JC','Level','0–0','',''],['sc-four','DJS','Level','0–0','',''],['sc-four','Thaddeus','Level','0–0','','']])
+  assert.deepEqual(said(),['','What if 4 games open','']);assert.deepEqual([cells(),p.$('tbGuesses').className,p.$('tbAlt').textContent],[['D.C. 66','JC 51','DJS 45','Thaddeus 41'],'sc-tbg','Tiebreak guesses: D.C. 66, JC 51, DJS 45, Thaddeus 41.'])
+  assert.equal(p.seen('tbSays'),'Level on wins? The closest guess at the JAX–TEN total goes ahead. That game has not started, so there is no total yet.')
+  // Over: who won the week, the four best first with nothing over them, no What if, the total as it was.
+  p.tell(sceneOf(week({...chase,games:FINAL})))
+  assert.deepEqual(fourRead(box),[['sc-four is-zone','Won week 13','field-0147','4–0'],['sc-four','DJS','2nd','2–2','','2 back'],['sc-four','Thaddeus','3rd','2–2','','2 back'],['sc-four','JC','4th','2–2','','2 back'],['sc-four','D.C.','5th','2–2','','2 back']])
+  assert.deepEqual(said(),['',null,'JAX–TEN total: 44']);assert.deepEqual(box.querySelectorAll('.fb').map(b=>b.className),['fb','fb','fb','fb'],'when the week is over nobody is pencil: there is nothing left to be out of')
+  assert.equal(p.$('tbAlt').textContent,'Tiebreak guesses: DJS 45, Thaddeus 41, JC 51, D.C. 66. First place guessed 47. The total was 44.')
+  // One of the four alone in first: it lies in the end zone as its football, in gold, and has no other row; no guess is gold,
+  // because first place's guess is one of the four's own.
+  const ours={field:0,others:[{name:'field-0001',picks:['CHI','DAL','IND','JAX'],guess:40}]}
+  p.tell(sceneOf(week({...ours,games:FINAL})))
+  assert.deepEqual(fourRead(box),[['sc-four is-zone is-gold','Won week 13','DJS','1st','2–2','','in front'],['sc-four','Thaddeus','2nd','2–2','','level on wins'],['sc-four','JC','3rd','2–2','','level on wins'],['sc-four','D.C.','4th','2–2','','level on wins']])
+  assert.deepEqual([box.children[0].children[0].className,cells()],['fb is-gold',['DJS 45 1 off','Thaddeus 41 3 off','JC 51 7 off','D.C. 66 22 off']])
+  // The same with games on: first place is said as that, and the others stand under what they can still do.
+  p.tell(sceneOf(week(ours)))
+  assert.deepEqual(fourRead(box),[['sc-four is-zone is-gold','First place','DJS','1st','2–2','','in front'],['head','Can still finish first',true],['sc-four','JC','3rd','2–2','','level on wins'],['sc-four','D.C.','4th','2–2','','level on wins'],['head','Can’t reach first',false],['sc-four is-out','Thaddeus','2nd','2–2','','level on wins']])
+  // The tiebreak game called off: its sentence, and no guesses.
+  p.tell(sceneOf(week({...chase,games:game(3,{state:'void'})})));assert.deepEqual([p.$('tbGuesses').hidden,p.seen('tbFact'),p.seen('tbSays'),p.$('tbAlt').textContent,p.row('stand-whatif')],[true,'','JAX–TEN was called off, so there is no tiebreak this week. Entries level on wins share their place.','','What if 2 ways it can end'])
+  // Old scores: said over the list with why, nothing is said of what anybody can still do, nobody is pencil, and What if is not offered.
+  p.tell(sceneOf(week({...chase,stamp:iso(NOW-90000),fed:false})))
+  assert.deepEqual(said(),['Last known. What can still happen is not said while scores are old.','What if Not offered right now','JAX–TEN total so far: 44']);assert.deepEqual([box.querySelectorAll('h3').length,box.querySelectorAll('.is-out').length,p.$('standWhy').hidden],[0,0,true])
+  // A sheet that cannot be checked: its own words, and never "last known": the scores are current.
+  // (weekly-field.js marks the model so when the scores are current and only the sheet could not be checked.)
+  const unchecked=week({...chase,settled:false});unchecked.model.unchecked=true
+  p.tell(sceneOf(unchecked));assert.equal(p.seen('standNote'),'This week’s sheet or its rulings could not be checked just now, so what can still happen is not said. The scores are current.');assert.deepEqual([box.querySelectorAll('h3').length,box.querySelectorAll('.is-out').length],[0,0])
+  // A week that cannot be counted yet says why nobody has a place, in the words that state has always had (whole-page.test.mjs
+  // opens the real page so, with the rulings and with the scores out of reach).
+  assert.deepEqual([{state:'waiting',hold:'rulings unavailable'},{state:'waiting',known:false},{state:'waiting'}].map(model=>standNote({model:{...model,rows:[]}})),['Nobody has a place until the pool’s rulings can be read.','Nobody has a place until the scores can be read.','Nothing has counted yet, so nobody has a place.'])
+  // A game on hold: one heading says for all four that it is not said, and a note under them says why.
+  p.tell(sceneOf(week({...chase,games:game(2,{state:'hold'})})))
+  assert.deepEqual(fourRead(box).filter(r=>r[0]==='head'),[['head','Not said while this is on hold',false]]);assert.deepEqual([p.seen('standWhy'),box.querySelectorAll('.is-out').length,p.row('stand-whatif')],['What can still happen is not said while a game is on hold.',0,'What if Not offered right now'])
+  // An entry that sent nothing: pencil, under "Can't reach first", and it has no guess among the cells.
+  p.tell(sceneOf(week({...chase,four:{...FOUR,JC:['DET','DAL',null,'JAX',51],DJS:[null,null,null,null,null]}})))
+  assert.deepEqual(fourRead(box).slice(4),[['head','Can’t reach first',false],['sc-four is-out','JC','4th','1–3','','3 back'],['sc-four is-out','DJS','5th','0–4','','4 back']]);assert.deepEqual(cells(),['Thaddeus 41 3 off','D.C. 66 22 off','JC 51 7 off','1st 47 3 off'])
+  // The four alone, as Week 1 was published: why there are no places in the pool, no end zone, no heading and no list of
+  // entries; the four with their places among themselves, and their own guesses with the total.
+  p.tell(sceneOf(week({published:false})))
+  assert.deepEqual([p.$('standWait').hidden,p.seen('standWait'),p.$('standEntries').hidden],[false,'The whole pool’s picks are not published for this week, so there are no places in the pool to show.',true])
+  assert.deepEqual(fourRead(box),[['sc-four','D.C.','tied 1st of 4','2–0','','2 games left'],['sc-four','DJS','tied 1st of 4','2–0','','2 games left'],['sc-four','JC','tied 3rd of 4','1–1','','2 games left'],['sc-four','Thaddeus','tied 3rd of 4','1–1','','2 games left']])
+  assert.deepEqual([cells(),p.seen('tbFact'),p.$('tbAlt').textContent],[['D.C. 66 22 off','DJS 45 1 off','JC 51 7 off','Thaddeus 41 3 off'],'JAX–TEN total so far: 44','Tiebreak guesses: D.C. 66, DJS 45, JC 51, Thaddeus 41. The total so far is 44.'])
+  // The pure parts, with nothing to say.
+  assert.deepEqual([whatIfSub(null),whatIfFact(null),standNote(null),entriesFact(null),tiebreakAlt(null),tiebreakPlan(null)],['','','','','',null])
   assert.equal(entriesFact({field:{size:264,withPicks:262}}),'264 entries · 262 with picks');assert.equal(whatIfSub(sceneOf(week({...chase,games:[GAMES[0],GAMES[1],{...GAMES[2],state:'final'},GAMES[3]]}))),'Pick the last winner and see where your four land')
+  assert.deepEqual([1,2,3,4].map(n=>whatIfFact({open:Array(n).fill(0),withheld:''})),['2 ways it can end','4 ways it can end','8 ways it can end','4 games open'])
+})
+test('while games are on the list of the four never gets lower: when one of them takes first place, or two headings become one, the room they had is kept under it, for this week only',async()=>{
+  const p=await page('standings'),box=p.$('standFour'),kept=()=>[box.style.getPropertyValue('--sc-rows'),box.style.getPropertyValue('--sc-heads')],shape=()=>[box.children.filter(r=>r.tag!=='h3'&&!r.classList.contains('is-zone')).length,box.querySelectorAll('h3').length]
+  const ours={field:0,others:[{name:'field-0001',picks:['CHI','DAL','IND','JAX'],guess:40}]}
+  // Four rows under two headings; then one of the four takes first place and lies in the end zone: three rows, and one row's room is kept.
+  p.tell(sceneOf(week(chase)));assert.deepEqual([shape(),kept()],[[4,2],['','']])
+  p.tell(sceneOf(week(ours)));assert.deepEqual([shape(),kept()],[[3,2],['1','']])
+  // A game goes on hold: one heading for all, and the second heading's room is kept too.
+  p.tell(sceneOf(week({...chase,games:game(2,{state:'hold'})})));assert.deepEqual([shape(),kept()],[[4,1],['','1']])
+  p.tell(sceneOf(week(chase)));assert.deepEqual([shape(),kept()],[[4,2],['','']],'and when all are back nothing is kept beside them')
+  // When the week is over nothing changes any more, so no room is left empty; and another week starts with none.
+  p.tell(sceneOf(week(ours)));assert.deepEqual(kept(),['1','']);p.tell(sceneOf(week({...ours,games:FINAL})));assert.deepEqual([shape(),kept()],[[3,0],['','']])
+  p.tell(sceneOf(week(chase)));p.tell(sceneOf(week({...ours,revision:2})));assert.deepEqual(kept(),['',''],'the room of one sheet is not kept for the next')
+  // The sheet counts the room in the rows' and headings' own heights.
+  const sheet=read('screens.css');assert.match(sheet,/\n\.sc-fours\{--four-ball:5\.6em;--four-long:max\(var\(--four-ball\),var\(--sc-ball,0px\)\);--four-row:calc\(var\(--four-long\)\*\.58 \+ 21px\);--four-head:2\.4em;font-size:15px;\n  padding-bottom:calc\(var\(--sc-rows,0\)\*var\(--four-row\) \+ var\(--sc-heads,0\)\*var\(--four-head\)\)\}\n/)
+  assert.match(sheet,/\n\.sc-four\{[^}]*min-height:var\(--four-row\);padding:10px 0;border-bottom:1px solid var\(--pc-hair\)\}\n/);assert.match(sheet,/\n\.sc-four-head\{[^}]*min-height:calc\(var\(--four-head\)\*15\/13\);[^}]*font:700 13px\/1\.3 var\(--pc-text\)/,'a heading is as tall as the room kept for it: the same length, said in its own letters')
 })
 test('More: every row is there and says its fact; This week’s sheet says what was published and when',async()=>{
   const p=await page('more');p.tell(sceneOf(week(chase)))
   const rows=p.panel('more').querySelectorAll('.sc-row').filter(r=>!r.hidden).map(r=>[r.tag,r.dataset.viewTarget||r.getAttribute('href')||'customize',r.seen])
   assert.deepEqual(rows,[['a','season','Season record Your four over the whole season'],['a','whatif','What if? Pick the last two winners'],['a','compare','Compare entries Set any entry beside your four'],['a','report','Field Report How the whole pool picked and is spread'],['a','survivor','Survivor archive Over for your group'],
-    ['a','alerts','Pool alerts Week 13 picks came out Dec 3, 9:00 AM'],['a','alerts','Phone alerts How to get them on your phone'],['button','customize','Customize Home Choose what Home shows, and in what order'],['a','share','Share a picture Standings, results or the week as a card'],['a','how','How it works Places, the tiebreak and what counts'],
+    ['a','alerts','Pool alerts Week 13 picks came out Dec 3, 9:00 AM'],['a','alerts','Phone alerts How to get them on your phone'],['button','customize','Customize Home Choose what Home shows, and in what order'],['a','share','Share a picture Standings, results or the week as a card'],['a','how','How it works The field, the tiebreak and what counts'],
     ['a','rules','Rules and rulings None this week'],['a','sheet','This week’s sheet Revision 1, published Dec 3, 2026'],['a','admin/','Admin']])
   // Install is a row only once the browser offers it; the appearance is chosen in place.
   const install=p.panel('more').querySelector('[data-install-app]');assert.deepEqual([install.tag,install.hidden],['button',true])
@@ -296,43 +366,45 @@ test('a record or a score in a sentence is never broken at its dash; one that st
   assert(texts.some(t=>/\d–\u2060\d/.test(t))&&alone.length>=4,'the week on screen has both');assert.deepEqual(broken,[],'a record in a sentence without the joiner')
 })
 
-test('a long first name is whole on its plate in Your four, on Home, Standings, What if and Season, at every width, and the places still stand under each other',async()=>{
-  const {gothicWidth,nameNeeds,inEm}=await import('./parts.js'),LONG=['Bartholomew','Christopher','Wilhelmina','Maximilian']
-  // The rules: the name's column is 92px as drawn, 76px under 400px, or what the list says its names need where that is more.
-  // The plate may fill it but for what parts it from the place. The room is said in the row's own letters, 15px.
-  assert.equal(ruleOf(sheet,'.sc-fours>.sc-four'),'grid-template-columns:max(92px,var(--sc-name,0px)) minmax(0,1fr) auto;font-size:15px');assert.match(ruleOf(sheet,'.sc-four>.sc-plate'),/^justify-self:start;max-width:calc\(100% - 8px\);height:26px;font-size:18px;/)
-  assert.match(ruleOf(sheet,'.sc-plate'),/;overflow:hidden;[^}]*font:400 17px\/1 var\(--pc-display\);letter-spacing:\.01em;/,'a plate that is too narrow cuts its name, so none may be')
-  const column=(narrow,said)=>Math.max(narrow?76:92,parseFloat(said||0)*15),most=(narrow,said)=>column(narrow,said)-(narrow?6:8),plate=(name,letters=18)=>gothicWidth(name,letters,.01)+12
-  // As it was: 84px, and 70px on a small phone. BARTHOLOMEW needs 88.8px, so it was cut at every width; the other three under 400px.
-  assert.deepEqual(LONG.map(n=>[n,Math.round(plate(n)*10)/10,plate(n)>84,plate(n)>70]),[['Bartholomew',88.8,true,true],['Christopher',81.1,false,true],['Wilhelmina',76,false,true],['Maximilian',74.5,false,true]])
-  // The four's own names say less than the column as drawn, so their rows stand exactly as they did.
-  const p=await page('home');p.tell(sceneOf(week(chase)));const own=p.$('homeFour').style.getPropertyValue('--sc-name')
-  assert.equal(own,'4.9334em');assert.deepEqual([column(false,own),column(true,own),most(false,own),most(true,own)],[92,76,84,70])
-  // Four long names: every list of the four says the same room, each plate is whole in it at both sizes of phone, and the
-  // place beside it keeps its line at 320px (NO PLACE YET, the longest, is 98px; the widest thing at the right, "13 games left", 90px).
-  const four=Object.fromEntries(LONG.map((n,i)=>[n,Object.values(FOUR)[i]])),scene=sceneOf(week({...chase,four})),needs=nameNeeds(LONG)
-  assert.equal(needs,97);assert.equal(inEm(needs,15),'6.4667em')
-  const lists=[],home=await page('home');home.tell(scene);lists.push(home.$('homeFour'))
-  const st=await page('standings');st.tell(scene);lists.push(st.$('standFour'))
-  const wi=await page('whatif');wi.tell(scene);wi.$('whatifGames').querySelectorAll('button')[0].click();assert.equal(wi.$('whatifResult').hidden,false);lists.push(wi.$('whatifFour'))
+test('a name of any length is whole on its football in Your four, on Home, Standings, What if and Season, at every width; its letters are never under 11px, and the place and the record keep their line at 320px',async()=>{
+  const {gothicWidth,ballNeeds,inEm,LEAST,BALL_TEXT}=await import('./parts.js'),{letters,lettering,BELLY,WIDE,LETTER}=await import('./football.js'),{face}=await import('./test-support/font-width.mjs'),sans=face('public-sans')
+  const LONG=['Bartholomew','Christopher','Wilhelmina','Maximilian'],VERY=['Wolfeschlegelstein','Bartholomew','Jo','Al']
+  // The rules: a ball in a list of the four is 84px long as drawn, 78px under 400px and 96px from 480px, or as long as the
+  // list says its names need where that is more. All of it is said in the row's own letters, 15px, so it grows with them.
+  assert.deepEqual([LEAST,BALL_TEXT],[11,15]);assert.equal(ruleOf(sheet,'.sc-four>.fb'),'--fb:var(--four-long);grid-row:1/3')
+  assert.match(sheet,/\n\.sc-fours\{--four-ball:5\.6em;--four-long:max\(var\(--four-ball\),var\(--sc-ball,0px\)\);/);assert(sheet.includes('\n@media(max-width:399px){.sc-fours{--four-ball:5.2em}}\n@media(min-width:480px){.sc-fours{--four-ball:6.4em}}\n'))
+  const drawn=width=>(width<400?5.2:width>=480?6.4:5.6)*15,long=(width,said)=>Math.max(drawn(width),parseFloat(said||0)*15)
+  // On a ball the name is set as large as the ball allows and no larger than .172 of its length, and never wider than .6 of
+  // it between its stripes, or .74 on a ball without them (football.js): so it is whole whatever its length, and what a list asks for is the length at which it is 11px.
+  const size=(name,ball)=>ball*letters(name),whole=(name,ball)=>gothicWidth(name,size(name,ball),.02)<=ball*(lettering(name).plain?WIDE:BELLY)+.05
+  for(const name of [...Object.keys(FOUR),...LONG,...VERY])for(const ball of [60,64,78,84,96,120,168])assert(whole(name,ball)&&letters(name)<=LETTER,`${name} on a ball of ${ball}px`)
+  // The four's own names are 11px or more on the ball as drawn (THADDEUS is 14.4px on 84), so their lists ask for less than it has.
+  const p=await page('home');p.tell(sceneOf(week(chase)));const own=p.$('homeFour').style.getPropertyValue('--sc-ball')
+  assert.equal(own,'4.2667em');assert.deepEqual([320,412,485].map(w=>long(w,own)),[78,84,96]);for(const name of Object.keys(FOUR))assert(size(name,78)>=13,name)
+  // Four long names, and four with one of eighteen letters: every list of the four says the same length, each name is whole
+  // on its ball in letters of 11px or more at every size of phone, and what stands beside the ball keeps its line at 320px:
+  // the longest place the pool can give (TIED 224TH), 10px, how far first is (5 back), 10px and the record.
   const season=await import('./test-support/season-fixture.mjs')
-  const se=await page('season',{summary:season.summaryOf(season.BY,{names:LONG})});se.tell(scene);lists.push(se.$('seasonFour'))
-  for(const box of lists){
-    const said=box.style.getPropertyValue('--sc-name'),names=box.children.filter(r=>!r.className.includes('is-lead')).map(r=>r.children[0].textContent)
-    assert.equal(said,'6.4667em',box.id);assert.deepEqual([...names].sort(),[...LONG].sort(),box.id+' writes the names whole')
-    for(const narrow of [true,false])for(const name of names)assert(plate(name)<=most(narrow,said),`${box.id}: ${name} needs ${plate(name).toFixed(1)}px and has ${most(narrow,said)}px`)
-    assert(288-column(true,said)-90>=98,'the place keeps its line on the narrowest phone')
-    // With only the letters doubled the room doubles with them, and the name, twice as large with the same 12px, is whole.
-    for(const name of names)assert(plate(name,36)<=parseFloat(said)*30-8,`${name} at twice the letters`)
+  for(const [names,needs,said] of [[LONG,73,'4.8667em'],[VERY,96,'6.4em']]){
+    assert.deepEqual([ballNeeds(names),inEm(needs,15)],[needs,said])
+    const four=Object.fromEntries(names.map((n,i)=>[n,Object.values(FOUR)[i]])),scene=sceneOf(week({...chase,four}))
+    const lists=[],home=await page('home');home.tell(scene);lists.push(home.$('homeFour'))
+    const st=await page('standings');st.tell(scene);lists.push(st.$('standFour'))
+    const wi=await page('whatif');wi.tell(scene);wi.$('whatifGames').querySelectorAll('button')[0].click();assert.equal(wi.$('whatifResult').hidden,false);lists.push(wi.$('whatifFour'))
+    const se=await page('season',{summary:season.summaryOf(season.BY,{names})});se.tell(scene);lists.push(se.$('seasonFour'))
+    for(const box of lists){
+      const balls=box.querySelectorAll('.fb');assert.equal(box.style.getPropertyValue('--sc-ball'),said,box.id);assert.deepEqual(balls.map(b=>b.textContent).sort(),[...names].sort(),box.id+' writes the names whole')
+      for(const b of balls)assert.equal(b.style.getPropertyValue('--fb-l'),String(letters(b.textContent)),'each ball is told how large its own letters are')
+      for(const width of [320,360,412,485])for(const name of names){const ball=long(width,said);assert(size(name,ball)>=LEAST-.01&&whole(name,ball),`${box.id}: ${name} on ${ball}px at ${width}px is ${size(name,ball).toFixed(1)}px`)}
+      const beside=gothicWidth('TIED 224TH',28,.01)+10+sans.width('5 back',13,{weight:500})+10+gothicWidth('10–6',28,.01);assert(beside<=288-long(320,said)-10||names===VERY,`the place keeps its line beside a ball of ${long(320,said)}px: ${beside.toFixed(1)}px in ${288-long(320,said)-10}px`)
+      // With only the letters doubled the ball is twice as long, and its name twice as large.
+      for(const name of names)assert(size(name,2*long(412,said))>=2*LEAST-.01)
+    }
   }
-  // In pixels the column did not grow: THADDEUS at twice the letters needs 118px and had 84px.
-  assert(plate('Thaddeus',36)>84&&plate('Thaddeus',36)<=parseFloat(own)*30-8)
-  // The tour's small plates: as wide as THADDEUS, or as their own name where that is wider (MARGARET is 53.1px).
-  assert.equal(ruleOf(sheet,'.sc-tour-row .sc-plate'),'min-width:52px');assert.match(ruleOf(sheet,'.sc-tour-grid'),/^display:grid;grid-template-columns:minmax\(52px,max-content\) repeat\(4,14px\);/)
-  const small=name=>gothicWidth(name,14,.01)+10;assert(small('Thaddeus')<=52&&small('Margaret')>52&&small('Mohammed')>52)
-  assert.doesNotMatch(sheet,/\.sc-plate\{[^}]*(?<![-\w])(?:max-)?width:\d+px/,'no plate has a width in pixels that its name could be wider than')
+  // Beside the longest ball (118px) the place may take two lines; it is never cut, because its column is what is left and may wrap.
+  assert.match(ruleOf(sheet,'.sc-four'),/grid-template-columns:auto minmax\(0,1fr\) auto auto;column-gap:10px;/);assert.doesNotMatch(ruleOf(sheet,'.sc-four-place,.sc-four-rec'),/nowrap|overflow|ellipsis/);assert.match(ruleOf(sheet,'.sc-four-name'),/overflow-wrap:anywhere$/,'and first place\'s name in the end zone goes on to a second line')
+  assert.doesNotMatch(sheet,/text-overflow:ellipsis[^}]*\}\n\.sc-four|\.sc-four[^{]*\{[^}]*ellipsis/,'nothing in a row of the four is cut')
 })
-
 test('at 320, 340 and 360px the longest words of a row or a column have their room: none runs into the next, and none is broken in the middle',async()=>{
   // Measured in the typefaces the page ships (test-support/font-width.mjs reads the font files), in the sizes, weights and
   // letter-spacing the stylesheet gives. The page has 16px at each side. Each case says what it holds and how much is over.
@@ -383,7 +455,7 @@ test('at 320, 340 and 360px the longest words of a row or a column have their ro
 })
 
 test('layout: a section head keeps its heading on one line, a game keeps its scores in a column, Your four keeps its line, and text has the weight of the pictures',async()=>{
-  const {gothicWidth,plateWidth}=await import('./parts.js')
+  const {gothicWidth}=await import('./parts.js')
   // Running text is 500, as every sentence of the approved pictures is drawn.
   assert.match(ruleOf(systemSheet,'body'),/;font-size:15px;font-weight:500;line-height:1\.45;/)
   // A heading never shrinks or breaks; the quiet fact beside it is what wraps.
@@ -393,18 +465,17 @@ test('layout: a section head keeps its heading on one line, a game keeps its sco
   const widest=size=>Math.max(...['WAS','WSH','MIN','NYG','HOU'].map(code=>gothicWidth(code,size,.01)))
   assert.match(ruleOf(sheet,'.sc-team'),/^min-width:44px;font:400 30px\/1 /);assert(widest(30)<=44,String(widest(30)));assert.match(sheet,/\n  \.sc-game\.is-big \.sc-team\{min-width:52px;font-size:34px\}\n/);assert(widest(34)<=52)
   assert.equal(ruleOf(sheet,'.sc-game-top>.sc-team:last-child'),'text-align:right')
-  // Your four on a small phone: the longest plate (THADDEUS at 18px) fits the narrower name column.
-  assert.match(sheet,/\n@media\(max-width:399px\)\{\.sc-four,\.sc-fours>\.sc-four\{grid-template-columns:max\(76px,var\(--sc-name,0px\)\) minmax\(0,1fr\) auto\}\.sc-four>\.sc-plate\{max-width:calc\(100% - 6px\)\}\}\n/);assert(plateWidth('Thaddeus',18,6)<=76-6)
-  // The tiebreak line cuts nothing: a label at an end may reach into the gutter.
-  assert.doesNotMatch(ruleOf(sheet,'.sc-tb'),/overflow/)
-  // Field Report: a column's heading stands over its numbers. Season: every plate starts 6px after its line.
+  // Your four on a small phone: the ball is 78px long, and THADDEUS is whole on it in letters of 13px (football.test: the name fills .6 of a ball at most).
+  assert(sheet.includes('\n@media(max-width:399px){.sc-fours{--four-ball:5.2em}}\n'));assert(gothicWidth('Thaddeus',78*.172,.02)<=78*.6&&78*.172>=13)
+  // Field Report: a column's heading stands over its numbers. Season: every name at a line's end starts 6px after its line.
   assert.match(sheet,/\n\.sc-grain td,\.sc-if-table td,\.sc-grain thead th:not\(:first-child\),\.sc-if-table thead th:not\(:first-child\)\{padding-left:10px;text-align:right\}\n/)
-  assert.match(ruleOf(sheet,'.se-ends .sc-plate'),/^position:absolute;left:6px;/);assert.match(read('screen-season.js'),/gutter:Math\.max\(\.\.\.ends\.map\(e=>e\.width\)\)\+6,/,'and the gutter has those 6px')
+  assert.match(ruleOf(sheet,'.se-ends .fb-mark'),/^position:absolute;left:6px;/);assert.match(read('screen-season.js'),/gutter:Math\.max\(\.\.\.ends\.map\(e=>e\.width\)\)\+6,/,'and the gutter has those 6px')
   // What if: with a few games the line of what is picked stands after the switches; with many it stays in sight where it is.
   assert.equal(ruleOf(sheet,'#whatifBody'),'display:flex;flex-direction:column');assert.equal(ruleOf(sheet,'.wi-bar:not(.is-sticky)'),'order:2;margin:0;border-top:0')
-  // Loading: Your four has its room (a 47px head, the gold line of 44px and four rows of 60px) on Home and on Standings.
-  assert.equal(ruleOf(sheet,'body[data-pool-state="loading"] [data-dash-section="four"]'),'min-height:'+(3+44+44+4*60)+'px');assert.equal(ruleOf(sheet,'body[data-pool-state="loading"] #standFour:empty'),'display:block;min-height:'+(44+4*60)+'px')
-  assert.match(ruleOf(sheet,'.sc-four'),/;min-height:60px;/);assert.match(ruleOf(sheet,'.sc-four.is-lead'),/^min-height:44px;/)
+  // Loading: Your four has its room on Standings, the end zone and four rows: a row is its ball (84px long at 412px, 0.58 of
+  // that tall) and 21px, with its hairline; the end zone is 14px more, with its 3px rule.
+  const row=84*.58+21;assert.equal(ruleOf(sheet,'body[data-pool-state="loading"] #standFour:empty'),'display:block;min-height:'+Math.round(row+14+3+4*(row+1))+'px')
+  assert.match(ruleOf(sheet,'.sc-four'),/;min-height:var\(--four-row\);padding:10px 0;/);assert.match(ruleOf(sheet,'.sc-four.is-zone'),/;min-height:calc\(var\(--four-row\) \+ 14px\);[^}]*border-bottom:3px solid var\(--pc-rule\);/)
 })
 test('layout: the low findings: the base rules are the screens\' own, sheets come up from the foot, sixteen squares keep the count beside them, and a wide window keeps its parts together',()=>{
   // The four rules of the old sheets the new look stands on are in screens.css itself.
@@ -435,85 +506,36 @@ test('layout: the low findings: the base rules are the screens\' own, sheets com
   // Wider than a phone: marks near their scores, the tabs under the column, and in the head level with the nameplate.
   assert(sheet.includes('\n@media(min-width:761px){\n  .gm-list,.pk{max-width:560px}\n}\n'));assert(systemSheet.includes('\n@media(min-width:761px) and (max-width:1023px){\n  .bottom-nav{padding-inline:calc(50% - 360px + var(--pc-gutter))}\n}\n')&&systemSheet.indexOf('.bottom-nav{padding-inline')>systemSheet.indexOf('\n.bottom-nav{left:0;'),'said after the tab bar\'s own rule, in the sheet that has the last word')
   assert.match(systemSheet,/\n  \.bottom-nav\{position:absolute;top:9px;bottom:auto;/);assert(systemSheet.includes('\n.release-notice .pa-tag{flex:0 0 auto;margin-left:0}\n'))
-  // The race beside the new parts: its LIVE is the size of the status line's, its plates the colour and tracking of every plate.
-  const board=read('field-board.css');assert.match(ruleOf(board,'.rt-state'),/^flex:none;padding:2\.5px 5px;border:1px solid currentColor;[^}]*letter-spacing:\.06em;/);assert.equal(2*2.5+11+2,18)
-  assert.match(ruleOf(board,'.rt-tag>b'),/;color:var\(--pc-bg,Canvas\);font:400 20px\/1 var\(--pc-display,inherit\);letter-spacing:\.01em;/)
 })
-test('the tiebreak drawing keeps its height while the week is played: the room for the gold tag is there from the first score to the last, a row once needed is kept, and before the first score and after the last nothing is left empty',async()=>{
-  const {tiebreakLine}=await import('./scene.js'),{lineRoom,ROW,LEAD_ROOM}=await import('./screen-standings.js'),{plateWidth}=await import('./parts.js')
-  // One numbered entry alone in first has the gold tag; three of them level have none. Same week, same games, same four.
-  const first=(n,guess=47)=>({field:0,others:Array.from({length:n},(_,i)=>({name:'field-014'+i,picks:['DET','NYG','HOU','TEN'],guess}))})
-  const high=(w,width)=>{const g=tiebreakLine(sceneOf(week(w)).tiebreak,{width,plateWidth:t=>plateWidth(t,15,6)});return(g.lead?LEAD_ROOM:0)+g.rows*ROW+6+46}
-  // The fault, by the numbers, as the drawing was sized before: with the tag it is 26px taller, and where the tag's guess
-  // widens the scale a plate goes up a row as well, 28px more. Lines of 288, 328, 358 and 379px are phones of 320 to 411px.
-  assert.deepEqual([LEAD_ROOM,ROW],[26,28])
-  assert.deepEqual([288,328,358,379].map(width=>high(first(1),width)-high(first(3),width)),[26,26,26,26]);assert.deepEqual([288,379].map(width=>high(first(1,95),width)-high(first(3,95),width)),[54,54])
-  // The room, as a rule. Not being played: what stands on the line and no more. Being played: the tag's room always, and never fewer rows than before.
-  assert.deepEqual([lineRoom({rows:1,lead:null}),lineRoom({rows:1,lead:{}}),lineRoom({rows:2,lead:null},false,3)].map(r=>r.top),[ROW+6,LEAD_ROOM+ROW+6,2*ROW+6])
-  assert.deepEqual([lineRoom({rows:1,lead:null},true),lineRoom({rows:1,lead:{}},true),lineRoom({rows:1,lead:null},true,2),lineRoom({rows:3,lead:{}},true,2)].map(r=>[r.rows,r.top]),[[1,60],[1,60],[2,88],[3,116]])
-  // On the page (its line is 380px): games on, three level in first, then one alone, then three again. Nothing changes height.
-  const p=await page('standings'),tall=()=>p.$('tbLine').style.height,tag=()=>p.$('tbMarks').children.some(n=>n.dataset.key==='lead')
-  const seen=[];for(const n of [3,1,3,1]){p.tell(sceneOf(week(first(n))));seen.push([tag(),tall()])}
-  assert.deepEqual(seen,[[false,'106px'],[true,'106px'],[false,'106px'],[true,'106px']])
-  // A leader whose guess is far off (95) widens the scale and puts a plate up a row: the drawing grows once, by that row, and
-  // keeps it when first place is shared again, where it went from 80px to 134px and back.
-  const far=[];for(const n of [3,1,3]){p.tell(sceneOf(week(first(n,95))));far.push([tag(),tall(),p.$('tbLine').getAttribute('data-rows')])}
-  assert.deepEqual(far,[[false,'106px','1'],[true,'134px','2'],[false,'134px','1']])
-  // The tag stands on the rows that are there, so its stem is no longer than it was.
-  p.tell(sceneOf(week(first(1))));assert.equal(p.$('tbMarks').children.find(n=>n.dataset.key==='lead').style.bottom,46+6+ROW+'px')
-  // Before the first score nobody leads and there is no tag to wait for; when every game is over nothing changes any more.
-  // Both are as tall as what stands on them: one row of plates, and the tag only where there is one.
-  p.tell(sceneOf(week({...first(3),games:PRE})));assert.deepEqual([tag(),tall()],[false,'80px'])
-  p.tell(sceneOf(week({...first(3),games:FINAL})));assert.deepEqual([tag(),tall()],[false,'80px']);p.tell(sceneOf(week({...first(1),games:FINAL})));assert.deepEqual([tag(),tall()],[true,'106px'])
-  // Another week starts from what it needs itself: the row kept for the last one is not carried over.
-  p.tell(sceneOf(week(first(1,95))));assert.equal(tall(),'134px');p.tell(sceneOf(week({...first(3),revision:2})));assert.equal(tall(),'106px')
-})
-// Two faults of one kind, found in a browser: with a highest guess of 43, 48 or 53 the last number of the line stands at its very
-// end, and the box around it made the page 4px wider than the screen; and at 0 to 0 the label under the line began 17px off the
-// screen, so "0 so far" read "so far". The made-up weeks had a highest guess of 47 and never a total of 0. So every highest
-// guess from 30 to 60 is drawn here, and totals from 0 to 100 on every phone, and each label is measured where the page and its
-// stylesheet put it.
-test('the tiebreak line on every phone: whatever the guesses and the total, every number and label stands on the screen, and the arrow under the line points at the total',async()=>{
-  const {face}=await import('./test-support/font-width.mjs'),{gothicWidth}=await import('./parts.js'),sans=face('public-sans'),css=read('screens.css'),gutter=Number(/--pc-gutter:(\d+)px/.exec(read('pool-center.css'))[1])
-  const said=(selector,prop)=>ruleOf(css,selector).split(';').find(d=>d.startsWith(prop+':')).slice(prop.length+1)
-  // A length as the stylesheet or the page says it, with the label's own width (or the line's) for its 100%.
-  const px=(value,of,vars={},em=0)=>Function('min','clamp',`return ${value.replace(/var\((--\w+),([^()]*)\)/g,(_,name,or)=>'('+(vars[name]??or)+')').replaceAll('calc','').replace(/([\d.]+)em/g,(_,n)=>n*em).replace(/([\d.]+)%/g,(_,n)=>n*of/100).replace(/([\d.]+)px/g,'$1')}`)(Math.min,(a,b,c)=>Math.max(a,Math.min(b,c)))
-  const box=px(said('.sc-tb-tick','width'),0),half=-px(said('.sc-tb-tick','margin-left'),0),moved=/^translateX\((.*)\)$/.exec(said('.sc-tb-total','transform'))[1],arrow=said('.sc-tb-total::before','left')
-  assert.equal(half,box/2,'a number is centred on its place');assert(sans.width('100',11,{weight:500})<=box,'three digits fit their box')
-  const widths=new Map(),tag=(text,size)=>{const key=size+text;if(!widths.has(key))widths.set(key,sans.width(text,size,{weight:700,spacing:.06,upper:true})+10);return widths.get(key)}
-  const p=await page('standings'),scenes=[],away=new Set(),drawn=p.$('tbMarks'),was={wide:0,left:0},highest=[...Array.from({length:31},(_,i)=>30+i),75,100,113]
-  // Two whole weeks, before kickoff and with the tiebreak game on; the guesses and the total are then changed in what they say of the
-  // tiebreak alone, which is all this drawing is made from.
-  const four={A:['DET','NYG','HOU','TEN',48],B:['DET','NYG','HOU','TEN',29]},alone=[{name:'field-0147',picks:['DET','NYG','HOU','TEN'],guess:47}],[before,on]=[PRE,GAMES].map(games=>sceneOf(week({field:0,four,others:alone,games})))
-  assert.deepEqual([before.tiebreak.total,before.tiebreak.lead,on.tiebreak.total,on.tiebreak.lead.guess,on.tiebreak.mine.map(m=>m.guess).sort()],[null,null,44,47,[29,48]])
-  for(const [most,total] of [...highest.map(most=>[most,null]),...[48,57].flatMap(most=>[0,2,4,10,16,20,44,58,63,68,77,80,100].map(total=>[most,total])),[100,44],[113,44]]){
-    const base=total===null?before:on,tb=base.tiebreak
-    scenes.push([most,total,Object.create(base,{tiebreak:{value:{...tb,total,mine:tb.mine.map(m=>m.guess===48?{...m,guess:most}:m),lead:tb.lead&&{...tb.lead,guess:most}}}})])
-  }
-  for(const phone of [320,344,360,375,384,390,411,412,430]){
-    const line=p.doc.width=phone-2*gutter
-    // The numbers stand the same on every phone, so the guesses without a total are drawn on the smallest and the widest.
-    for(const [most,total,scene] of scenes)if(total!==null||phone===320||phone===430){
-      p.tell(scene);const marks=drawn.children,say=(n,from,to)=>{if(from< -gutter||to>line+gutter)away.add(`${phone}px, highest guess ${most}, total ${total}: "${n.textContent}" stands from ${(from+gutter).toFixed(1)} to ${(to+gutter).toFixed(1)}`)}
-      assert.equal(marks.some(n=>n.dataset.key==='total'),total!==null)
-      for(const n of marks){
-        const kind=/sc-tb-(\w+)/.exec(n.className)[1]
-        if(kind==='tick'){const at=px(n.style.left);say(n,at-half,at-half+box);was.wide=Math.max(was.wide,at+20-line-gutter)}
-        else if(kind==='total'){
-          const wide=tag(n.textContent,11),at=px(n.style.left),vars={'--at':n.style.getPropertyValue('--at'),'--rest':n.style.getPropertyValue('--rest')},from=at+px(moved,wide,vars)
-          assert.equal(px(vars['--at']),at);assert(Math.abs(at+px(vars['--rest'])-line)<.01)
-          say(n,from,from+wide);assert(Math.abs(from+px(arrow,wide,vars)-at)<.01,`${phone}px: the arrow of "${n.textContent}" points at its number`)
-          if(at>wide/2&&at<line-wide/2)assert(Math.abs(from+wide/2-at)<.01,'away from the ends it is centred on its number')
-          was.left=Math.max(was.left,wide/2-at-gutter)
-        }else{const lead=kind==='lead',from=px(n.style.left,line,{},lead?12:15);say(n,from,from+(lead?tag(n.textContent,12):gothicWidth(n.textContent,15,.01)+12))}
-      }
-    }
-  }
-  assert.deepEqual([...away].slice(0,8),[])
-  // The weeks drawn here do hold both faults: with a box of 40px, and with the label simply centred, these were off the screen.
-  assert.equal(was.wide,4);assert(was.left>16&&was.left<18,String(was.left))
-  // An old page beside this stylesheet does not say --at and --rest: the label is then centred, as it was.
-  assert.equal(px(moved,66),-33);assert.equal(px(arrow,66),33)
+test('the tiebreak guesses on every phone: a cell is never narrower than its name, the cells go on in a second row where they do not all fit, and a total that arrives moves nothing under them',async()=>{
+  const {gothicWidth,inEm}=await import('./parts.js'),{face}=await import('./test-support/font-width.mjs'),gothic=face('league-gothic')
+  // The rules: the cells stand side by side and may wrap; each takes an equal share and at least its name's room, which the
+  // page says in the cells' own letters (13px); the name is one line; the box cuts only the hairline before each row's first cell.
+  assert.equal(ruleOf(sheet,'.sc-tbg'),'display:flex;flex-wrap:wrap;gap:12px 0;margin:2px 0 10px -10px;overflow:hidden;font-size:13px')
+  assert.equal(ruleOf(sheet,'.sc-tbg-cell'),'flex:1 1 max(4.9em,var(--sc-cell,0px));min-width:0;margin-left:-1px;padding:0 10px;border-left:1px solid var(--pc-hair)')
+  assert.match(ruleOf(sheet,'.sc-tbg-cell>b'),/font:400 13px\/1\.25 var\(--pc-display\);letter-spacing:\.03em;text-transform:uppercase;white-space:nowrap$/);assert.equal(CELL_TEXT,13)
+  // What the page says a cell needs is its widest name in the typeface's own widths, with the 10px each side of it.
+  const need=names=>cellNeeds(names.map(name=>({name})))
+  for(const name of ['DJS','D.C.','JC','Thaddeus','1st','Bartholomew','Wolfeschlegelstein']){const real=gothic.width(name.toUpperCase(),13,{spacing:.03});assert(need([name])>=real+20&&need([name])<real+21.01,`${name}: ${need([name])}px for ${real.toFixed(1)}px of letters`)}
+  assert.deepEqual([need(['DJS','D.C.','JC','Thaddeus','1st']),need(['Bartholomew']),need([])],[61,79,0])
+  // On the page: the four and first place's guess. The box is the page's width and the 10px it reaches to the left.
+  const p=await page('standings');p.tell(sceneOf(week(chase)));const box=p.$('tbGuesses');assert.equal(box.style.getPropertyValue('--sc-cell'),inEm(61,13))
+  const rows=(width,cells,least)=>{const each=Math.max(4.9*13,least),per=Math.max(1,Math.min(cells,Math.floor((width+10+.01)/each)));return{per,rows:Math.ceil(cells/per),wide:(width+10)/per}}
+  // Five cells: four in a row and first place's under them on phones of 320 and 340px, all five side by side from 360px.
+  assert.deepEqual([288,308,328,380].map(w=>rows(w,5,61).per),[4,4,5,5]);assert.deepEqual([288,328,380].map(w=>rows(w,4,61).per),[4,4,4],'the four alone are always one row')
+  for(const width of [288,308,328,380,688])for(const n of [4,5]){const r=rows(width,n,61);assert(r.wide>=61-.01,`${n} cells at ${width}: each ${r.wide.toFixed(1)}px`);assert(r.rows<=2)}
+  // A long name: its cell is as wide as it needs, so fewer stand in a row and none is cut.
+  const long=need(['Wolfeschlegelstein','Bartholomew','Jo','Al']);assert.equal(long,106);assert.deepEqual([rows(288,4,long).per,rows(288,4,long).rows,rows(380,4,long).per],[2,2,3])
+  // With only the letters doubled the room a cell asks for doubles with them (it is said in em), and the cells take more rows.
+  assert.equal(parseFloat(inEm(61,13))*26>=2*61-.01,true)
+  // Before the game has a total no cell has a line for "off"; from the first score to the last every cell keeps that line,
+  // so nothing under the cells moves when the total arrives or changes.
+  assert.equal(ruleOf(sheet,'.sc-tbg.is-counted .sc-tbg-cell>small'),'min-height:1.35em')
+  p.tell(sceneOf(week({...chase,games:PRE})));assert.equal(box.classList.contains('is-counted'),false);p.tell(sceneOf(week(chase)));assert.equal(box.classList.contains('is-counted'),true)
+  const plan=tiebreakPlan(sceneOf(week(chase)));assert.deepEqual([plan.counted,plan.head,plan.cells.map(c=>[c.key,c.guess,c.off,c.gold].join())],[true,'JAX–TEN total so far: 44',['nDJS,45,1 off,false','nThaddeus,41,3 off,false','nJC,51,7 off,false','nD.C.,66,22 off,false','~first,47,3 off,true']])
+  // How far off a guess is is the model's own number, never worked out on the page.
+  const scene=sceneOf(week(chase));for(const c of plan.cells.slice(0,4))assert.equal(c.off,scene.model.rows.find(r=>r.name===c.name).diff+' off');assert.equal(plan.cells[4].off,scene.model.leaders[0].diff+' off')
+  assert.doesNotMatch(read('screen-standings.js'),/Math\.abs|total\s*-|-\s*tb\.total/)
 })
 test('Every entry: the choice of which entries to show has the page\'s own paper and a small arrow in every browser, is 44px tall with 16px letters, and its longest words are whole beside the search at 320px',async()=>{
   const board=read('field-board.css'),{face}=await import('./test-support/font-width.mjs'),sans=face('public-sans')

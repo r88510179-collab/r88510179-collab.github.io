@@ -1,15 +1,16 @@
 // One instance per authorized snapshot. Never persist pool identifiers or selections.
-// What it draws: the race (field-track.js) on Standings, the same race small on Home, and every entry as a list to search,
-// filter and follow. Every word and place comes from the model; this file only decides where each is put.
+// What it draws: every entry as a list to search, filter and follow, on Standings. (The picture of the whole pool is the
+// football field on Home: football-field.js.) Every word and place comes from the model; this file only decides where each is put.
 // Following an entry lasts for this visit and this week only: field numbers change every week, so none is ever stored.
-import {raceTrack,raceMotion,racePrint,tiesOf,entrySentence,unbroken} from './field-track.js?v=2'
-import {rowWords} from './scene.js?v=2'
+import {racePrint,tiesOf,entrySentence,unbroken} from './field-track.js?v=3'
+import {rowWords} from './scene.js?v=3'
 import {changed,takeoff,play,welcome} from './motion.js?v=1'
+import {mark} from './football.js?v=1'
 export const FIRST_ROWS=8
 const FILTERS=['All entries','Following','','In first place']
 const cap=s=>s?s[0].toUpperCase()+s.slice(1):s
-// race: where the full race goes. list: where Every entry goes (its section and heading are the page's). home: the small race.
-export function fieldBoard({race:pane,list:box,home=null,group='Your four'}) {
+// list: where Every entry goes (its section and heading are the page's). group: what the four are called in the choice.
+export function fieldBoard({list:box,group='Your four'}) {
   const doc=box.ownerDocument
   const el=(tag,text,cls)=>{
     const n=doc.createElement(tag)
@@ -25,8 +26,8 @@ export function fieldBoard({race:pane,list:box,home=null,group='Your four'}) {
   more.type='button';count.setAttribute('role','status')
   controls.append(input,filter)
   box.append(controls,count,list,more,note)
-  let model=null,chosen=null,live=null,print='',all=false,told=''
-  const stars=new Set(), nodes=new Map(), ifs=new Map()
+  let model=null,print='',all=false,told=''
+  const stars=new Set(), nodes=new Map()
   // The row pressed last, for as long as nothing else has been pressed or given the focus. Safari does not give a pressed button
   // the focus, so the focus alone cannot say which row is under the finger (draw, below).
   let pressed=null
@@ -39,25 +40,7 @@ export function fieldBoard({race:pane,list:box,home=null,group='Your four'}) {
   // Safari sends no click for a tap on something that takes none (an empty edge, a line of words). The finger that is lifted
   // says it there; one that scrolled the page is not lifted in this sense (pointercancel), so scrolling lets no row go.
   doc.addEventListener?.('pointerup',({target})=>{if(rowOf(target)!==pressed)pressed=null},true)
-  // Motion is paused for both pictures at once, for this visit: the track, a score being told and the tour each of them makes
-  // of itself, by the one control.
-  const motion=raceMotion(doc.defaultView||{},()=>{track.flow();mini?.flow()})
-  // What can stand over either picture: the tabs, which on a phone stay at the foot of the screen. The tour asks before each
-  // stop, so that its words are never set under them (field-track.js).
-  const covers=()=>[doc.querySelector?.('.bottom-nav')]
-  // Pressing a lane or a pile explains it under the race; pressing it again, or another, lets it go.
-  const track=raceTrack(doc,{motion,covers,focus:next=>{chosen=chosen&&chosen.id===next.id&&chosen.col===next.col?null:next;draw()}})
-  pane.append(track.root)
-  // Home has the same picture, smaller and all of a piece: it explains nothing itself.
-  const mini=home?raceTrack(doc,{compact:true,motion,covers}):null
-  if(home)home.append(mini.root)
   const update=(n,s)=>{if(n.textContent!==s)n.textContent=s}
-  // Asked once for each state of the race: the same model with one game ended one way (weekly-field.js).
-  const whatIf=(i,side)=>{
-    const key=i+side
-    if(!ifs.has(key))ifs.set(key,live?.whatIf?.(i,side)??null)
-    return ifs.get(key)
-  }
   // Who is followed, for the screens that set an entry beside the four (Compare). Told when it changes; names only.
   const following=()=>model?model.rows.filter(r=>stars.has(r.id)).map(r=>r.name):[]
   const tell=()=>{
@@ -70,9 +53,6 @@ export function fieldBoard({race:pane,list:box,home=null,group='Your four'}) {
   function draw(scored=false) {
     if(!model) return
     const {rows}=model, ties=tiesOf(model)
-    // The full race is handed the games and "what if", which its tour asks of the games being played, to say on each plate
-    // what a win would do; Home has no room to show that.
-    track.draw(model,{chosen,stars,print,kick:live?.kick||'',games:live?.games,whatIf:live?.whatIf?whatIf:null});mini?.draw(model,{print,kick:live?.kick||'',games:live?.games})
     const q=input.value.trim().toLowerCase(), f=filter.selectedIndex
     const matches=rows.filter(r=>r.name.toLowerCase().includes(q)&&
       (!f||f===1&&stars.has(r.id)||f===2&&r.mine||f===3&&r.lead))
@@ -99,11 +79,11 @@ export function fieldBoard({race:pane,list:box,home=null,group='Your four'}) {
         // Place, who, record; under them whether first is still possible and the distance from it. A followed entry is then
         // said in full, where the rest lives: the tiebreak guess and how far off it is, the record in final games alone.
         node.append(el('span',null,'ff-place'),el('span',null,'ff-who'),el('span',null,'ff-rec'),el('span',null,'ff-sub'),el('span',null,'ff-full'))
-        node.children[1].append(el(r.mine?'b':'span',r.name,r.mine?'sc-plate':'ff-name'),el('i'))
+        // One of the four has its small football beside its name, as on every screen.
+        node.children[1].append(r.mine?mark(r.name,'',doc):el('span',r.name,'ff-name'),el('i'))
         node.children[3].append(el('span',null,'ff-out'),el('span',null,'ff-gap'))
         node.onclick=()=>{
-          if(stars.has(r.id)){stars.delete(r.id);if(chosen?.id===r.id)chosen=null}
-          else {stars.add(r.id);chosen={id:r.id}}
+          if(stars.has(r.id))stars.delete(r.id);else stars.add(r.id)
           draw();tell()
           if(!node.isConnected)filter.focus()
         }
@@ -112,6 +92,7 @@ export function fieldBoard({race:pane,list:box,home=null,group='Your four'}) {
       const on=stars.has(r.id),w=rowWords(r,model,ties),[place,who,record,sub,full]=node.children,[out,gap]=sub.children
       node.setAttribute('aria-pressed',String(on))
       node.classList.toggle('first',!!r.lead)
+      if(r.mine)who.children[0].classList.toggle('is-gold',!!r.lead)
       // An entry with no place yet (nothing has counted, or it has no picks) has none drawn: no mark stands in for a place.
       update(place,w.place);update(who.children[1],on?'Following':'');update(record,w.record)
       update(out,cap(w.outlook.text));out.className='ff-out'+(w.outlook.tone==='win'?' is-win':'')
@@ -132,21 +113,17 @@ export function fieldBoard({race:pane,list:box,home=null,group='Your four'}) {
   }
   input.oninput=filter.onchange=()=>draw()
   more.onclick=()=>{all=true;draw();given=list.children[FIRST_ROWS]??null;given?.focus?.({preventScroll:true})}
-  // extra: what weekly-field.js knows beside the model: the games, its "what if" and the first kickoff in words (all optional).
-  return (next,extra=null)=>{
+  return next=>{
     if(!next||model?.key!==next.key){
-      stars.clear();nodes.clear();list.replaceChildren();input.value='';filter.selectedIndex=0;chosen=null;all=false
+      stars.clear();nodes.clear();list.replaceChildren();input.value='';filter.selectedIndex=0;all=false
     }
     const now=next?racePrint(next):''
-    if(now!==print)ifs.clear()
-    // The same picture as last time: nothing is laid out, written or asked again. The race still hears of it, because the
-    // line that fills until the next score check starts again with every check.
+    // The same picture as last time: nothing is laid out or written again.
     const same=!!next&&now===print&&model?.key===next.key
-    model=next;live=extra;print=now
-    pane.hidden=box.hidden=!next
-    if(home)home.hidden=!next
-    if(!next){track.draw(null);mini?.draw(null);tell();return}
-    if(same){track.draw(model,{chosen,stars,print,kick:live?.kick||'',games:live?.games,whatIf:live?.whatIf?whatIf:null});mini?.draw(model,{print,kick:live?.kick||'',games:live?.games});return}
+    model=next;print=now
+    box.hidden=!next
+    if(!next){tell();return}
+    if(same)return
     draw(true);tell()
   }
 }

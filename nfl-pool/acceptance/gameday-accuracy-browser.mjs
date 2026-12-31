@@ -2,9 +2,10 @@
 // phone and at desktop width. The real files of a checkout are served at the production origin through request interception, and
 // Neon, the score feed and the logos are answered from synthetic-week.mjs. For each state (not started; some games final and none
 // being played; a game being played beside a suspended and a postponed one; a game last seen in progress that the page can no
-// longer verify; every game final) it checks the top line, the race, Home, Games, Picks and the picture that is shared, that
-// nothing is called live when nothing is, and that no word is cut off. The words are page-reads.mjs's STATES, which
-// acceptance-reads.test.mjs holds to the same page in Node.
+// longer verify; every game final) it checks the top line, the football field on Home (its answer, how its places are to be read,
+// and that nothing on it lies over anything), Standings, Games, Picks and the picture that is shared, that nothing is called live
+// when nothing is, and that no word is cut off. The words are page-reads.mjs's STATES, which acceptance-reads.test.mjs holds to
+// the same page in Node. Less motion is asked for, so the field is at rest; how it moves is live-field-browser.mjs's.
 //
 //   node nfl-pool/acceptance/gameday-accuracy-browser.mjs [--root <checkout>] [--screenshots <dir>] [--axe <axe.min.js>]
 //
@@ -17,7 +18,7 @@ import {mkdirSync, readFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {ORIGIN, FEEDS, serveSite} from './synthetic-week.mjs';
-import {PARTS, READS, SCREENS, SHARED, STATES, measure, saysLive} from './page-reads.mjs';
+import {PARTS, READS, SCREENS, SHARED, STATES, fieldBoxes, fieldFaults, measure, saysLive} from './page-reads.mjs';
 
 const require = createRequire(import.meta.url);
 const {chromium} = require('playwright');
@@ -43,7 +44,10 @@ async function open(browser, {feed, device = PHONE, theme = 'light'}) {
   page.on('pageerror', e => errors.push(String(e.message || e)));
   await page.goto(`${ORIGIN}/nfl-pool/?view=home`, {waitUntil: 'load'});
   await page.waitForFunction(READS.ready, null, {timeout: 30000});
-  const go = async view => { for (const to of [SCREENS[view], view].filter(Boolean)) await page.locator(`[data-view-target="${to}"]:visible`).first().click(); assert.equal(await page.locator('body').getAttribute('data-view'), view); await page.waitForTimeout(250); };
+  // The field on Home lays itself out a frame after Home comes into sight (football-field.js, resize): it is awaited there.
+  const laid = () => page.waitForFunction(READS.laid, null, {timeout: 8000});
+  await laid();
+  const go = async view => { for (const to of [SCREENS[view], view].filter(Boolean)) await page.locator(`[data-view-target="${to}"]:visible`).first().click(); assert.equal(await page.locator('body').getAttribute('data-view'), view); await page.waitForTimeout(250); if (view === 'home') await laid(); };
   const refresh = async next => { phase.feed = next; await go('games'); await page.click(PARTS.games.refresh); await page.waitForTimeout(1200); };
   return {context, page, errors, refresh, go};
 }
@@ -60,7 +64,7 @@ console.log(`Gameday accuracy browser pass (Chromium ${browser.version()}), file
 
 // ---- Each state, as page-reads.mjs has it in words: on a phone in light, and at desktop width in dark.
 for (const [device, theme, where] of [[PHONE, 'light', 'phone'], [DESKTOP, 'dark', 'desktop, dark']]) for (const [name, want] of Object.entries(STATES)) {
-  await check(`${name}, ${where}: the top line, the race, Home, Games and Picks say this state of the week and no other`, async () => {
+  await check(`${name}, ${where}: the top line, the field on Home, Standings, Games and Picks say this state of the week and no other`, async () => {
     const {context, page, errors, refresh, go} = await open(browser, {feed: name === 'duplicate' ? 'live' : name, device, theme});
     if (name === 'duplicate') await refresh('duplicate');
     const screen = async view => {
@@ -71,8 +75,10 @@ for (const [device, theme, where] of [[PHONE, 'light', 'phone'], [DESKTOP, 'dark
     };
     await screen('home');
     assert.match(await page.evaluate(READS.status), want.status); assert.equal(await page.evaluate(READS.live), want.live); assert.equal(await page.evaluate(READS.progress), want.progress);
+    const field = await page.evaluate(READS.field); assert.deepEqual([field.answer, field.stands, field.tour, field.balls.length], [...want.field, 'off', 4], 'the field on Home');
+    assert.deepEqual(fieldFaults(await page.evaluate(fieldBoxes)), [], 'the field on Home');
     await screen('standings');
-    const race = await page.evaluate(READS.race); assert.equal(race.state, want.race[0]); assert.match(race.first, want.race[1]); assert.match(race.note, want.race[2]);
+    const stand = await page.evaluate(READS.stand); assert.equal(stand.zone, want.stand[0]); assert.match(stand.first, want.stand[1]); assert.match(stand.note, want.stand[2]); assert.match(stand.why, want.stand[3]);
     await screen('games');
     const games = await page.evaluate(READS.games); assert.deepEqual([games.now.length, games.soon, games.final, games.live], [...want.games, want.live]);
     await screen('picks');

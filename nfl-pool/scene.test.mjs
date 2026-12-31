@@ -5,8 +5,7 @@ process.env.TZ='America/New_York'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {buildScene,statusText,agoWords,whenWords,dayWords,clockWords,weekDates,shortName,listed,rowWords,outlookWords,behindWords,whatIfRace,bestCase,BEST_MAX,tiebreakLine,seasonLead,FRESH} from './scene.js'
-import {plateWidth,gothicWidth} from './parts.js'
+import {buildScene,statusText,agoWords,whenWords,dayWords,clockWords,weekDates,shortName,listed,rowWords,outlookWords,behindWords,whatIfRace,bestCase,BEST_MAX,seasonLead,FRESH} from './scene.js'
 import {week,sceneOf,NOW,iso,GAMES,FOUR} from './test-support/scene-fixture.mjs'
 
 const line=(w,o)=>statusText(sceneOf(w,o),o?.now??NOW)
@@ -160,29 +159,6 @@ test('the tiebreak: its facts and one or two sentences, in every state of its ga
   const off=sceneOf(week({...chase,games:game(3,{state:'void'})})).tiebreak;assert.deepEqual([off.state,off.total,off.mine,off.lead,off.says],['void',null,[],null,['JAX–TEN was called off, so there is no tiebreak this week. Entries level on wins share their place.']])
   const held=sceneOf(week({...chase,games:game(3,{state:'hold'})})).tiebreak;assert.deepEqual([held.state,held.total,held.says[1]],['held',null,'That game is on hold, so its total is not used yet.'])
 })
-test('the line of guesses: equal guesses share a plate, near ones go up a row, far ones stay on the line, and nothing is drawn without a guess',()=>{
-  const tb=(guesses,o={})=>({state:'live',match:'A–B',total:44,lead:null,mine:guesses.map((guess,i)=>({name:['D.C.','JC','DJS','Thaddeus','Eve'][i],guess,diff:Math.abs(44-guess)})),says:[],...o})
-  const wide=text=>plateWidth(text,15,6),picture=tiebreakLine(tb([66,51,45,41],{lead:{name:'field-0147',guess:47}}),{width:380,plateWidth:wide})
-  assert.deepEqual([Math.round(gothicWidth('THADDEUS',18)*10)/10,Math.round(gothicWidth('10–8',25)*10)/10,plateWidth('THADDEUS 41',15,6)],[51.8,33.2,67],'the widths are the font\'s own (the kit that drew the pictures measures the same)')
-  assert.deepEqual(picture.plates.map(p=>[p.text,p.row]),[['Thaddeus 41',0],['DJS 45',0],['JC 51',0],['D.C. 66',0]],'as the approved picture: one row');assert.equal(picture.rows,1)
-  assert(picture.plates.every((p,i,a)=>p.left<=p.x-6&&p.left+p.width>=p.x+6&&(!i||p.left>=a[i-1].left+a[i-1].width+4)),'DJS stands a few pixels aside so that THADDEUS is whole: no two touch, and each stem is under its own plate')
-  assert.deepEqual([picture.total,picture.lead.guess],[{value:44,x:picture.total.x,final:false},47]);assert(picture.plates.every(p=>p.left>=0&&p.left+p.width<=380),'every plate is inside the line')
-  assert(picture.ticks.length>=3&&picture.ticks.every(t=>t.value%5===0&&t.x>=0&&t.x<=380))
-  // One to five equal guesses: one plate with every name, never a pile of plates on one spot.
-  for(let n=1;n<=5;n++){const g=tiebreakLine(tb(Array(n).fill(45)),{width:288,plateWidth:wide});assert.deepEqual([g.plates.length,g.rows,g.plates[0].names.length],[1,1,n]);assert(g.plates[0].left>=0&&g.plates[0].left+g.plates[0].width<=288,n+' names fit the narrowest phone')}
-  assert.equal(tiebreakLine(tb([45,45,45])).plates[0].text,'D.C. · JC · DJS 45')
-  // Four guesses a point apart and nothing else on the scale: they step aside a little and stay on the line.
-  assert.equal(tiebreakLine(tb([44,45,46,47]),{width:288,plateWidth:wide}).rows,1)
-  // With a far one on the scale too they cannot stand side by side: they go up a row, and the box is told how many rows there are.
-  const close=tiebreakLine(tb([41,43,46,60]),{width:288,plateWidth:wide});assert.equal(close.rows,2,'two rows are enough on a narrow phone');assert.deepEqual(close.plates.map(p=>p.row),[0,1,0,0])
-  for(const row of [0,1]){const on=close.plates.filter(p=>p.row===row).sort((a,b)=>a.left-b.left);for(let i=1;i<on.length;i++)assert(on[i].left>=on[i-1].left+on[i-1].width)}
-  // Far apart: the scale stretches, the ticks thin out, and the far one is still on it.
-  const far=tiebreakLine(tb([3,45,120,300]),{width:320,plateWidth:wide});assert(far.hi>=300&&far.lo<=3);assert(far.ticks.length<=8,'no forest of ticks');assert.deepEqual(far.plates.map(p=>p.guess),[3,45,120,300]);assert(far.plates.every(p=>p.left>=0&&p.left+p.width<=320))
-  // Before the game there is no total; after it the total is final; without a guess or a tiebreak there is no line at all.
-  assert.equal(tiebreakLine(tb([41,45],{state:'pre',total:null})).total,null);assert.equal(tiebreakLine(tb([41,45],{state:'final'})).total.final,true)
-  assert.deepEqual([tiebreakLine(tb([])),tiebreakLine(null),tiebreakLine({state:'void',mine:[],total:null,lead:null})],[null,null,null])
-})
-
 test('what if: the same projection asked again with chosen games over; the tiebreak game’s own result is asked without its total',()=>{
   const w=week(chase),s=sceneOf(w)
   const after=s.ask({2:'home',3:'away'}),places=m=>Object.fromEntries(m.rows.map(r=>[r.name,[r.rank,r.w+'–'+r.l]]))

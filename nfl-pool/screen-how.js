@@ -3,16 +3,18 @@
 // how often scores are looked for): change the rule and the sentence has to change with it. Nothing here grades, ranks or
 // fetches. One thing is stored: that the tour was seen (TOUR_KEY), read and written so that a browser which refuses storage
 // neither breaks nor shows the tour again and again.
-import {el,set,show,attr,plate,screen,currentView} from './parts.js?v=1'
-import {shortName} from './scene.js?v=2'
+import {el,set,show,attr,ball,mark,screen,currentView} from './parts.js?v=2'
+import {shortName} from './scene.js?v=3'
 
 // ---- How it works: a heading and one to three sentences each.
 export const ANSWERS=[
+  {id:'field',title:'The field',text:'The app opens on Home, and Home is a football field. The gold end zone is first place, each line back from it is one more win behind, and your four are the footballs.'},
+  {id:'onfield',title:'On the field',text:'The chalk over a football says which team it needs. A football that can no longer be first lies on the bench under the field. Tap a football for its place and record, and press Pause to hold the field still.'},
   {id:'places',title:'Places',text:'Entries are ranked by wins, and with the same wins the one with fewer losses comes first. Entries that are still level share a place, so you may read tied 5th, and the place after them skips ahead.'},
-  {id:'behind',title:'Wins behind',text:'2 behind means two wins fewer than first place as things stand. Level on wins means the same wins as first place, with the losses or the tiebreak putting somebody else in front.'},
+  {id:'behind',title:'Wins behind',text:'2 back means two wins fewer than first place as things stand, and on the field it is the second line from the end zone. Level on wins means the same wins as first place, with the losses or the tiebreak putting somebody else in front.'},
   {id:'tiebreak',title:'The tiebreak',text:'Every entry guesses the total points of the week\u2019s tiebreak game. Among entries level on wins and losses the guess closest to the real total comes first, and it makes no difference whether it is over or under. Guesses that are equally close share the place, and an entry without a guess comes after every entry with one.'},
-  {id:'live',title:'While games are on',text:'A game being played counts as it stands: the side in front has the win for now, and a game that is level counts for nobody yet. \u201cFinals\u201d under a name is the record from finished games alone. Only final NFL results are official.'},
-  {id:'first',title:'Can still finish first',text:'It means the games still to be decided can end in a way that puts that entry in first place. Out of first means no ending does. While scores are old or a game is on hold the app says neither.'},
+  {id:'live',title:'While games are on',text:'A game being played counts as it stands: the side in front has the win for now, and a game that is level counts for nobody yet. Footballs move as the scores do. Only final NFL results are official.'},
+  {id:'first',title:'Can still finish first',text:'It means the games still to be decided can end in a way that puts that entry in first place. Can\u2019t reach first means no ending does. While scores are old or a game is on hold the app says neither.'},
   {id:'tie',title:'A tied NFL game',text:'A game that ends tied is a loss for both sides.'},
   {id:'nopick',title:'A game without a pick',text:'A game with no pick counts as a loss once it has a winner. An entry that sent in nothing at all is listed, and it can never be first.'},
   {id:'void',title:'A game called off or on hold',text:'A game the organizer calls off counts for nobody, neither as a win nor as a loss, and if it was the tiebreak game there is no tiebreak that week. A game on hold is not counted until the organizer has ruled.'},
@@ -23,10 +25,10 @@ export const ANSWERS=[
 
 // ---- The tour: four cards. picture names one of the small drawings below.
 export const TOUR=[
-  {picture:'race',title:'The race',text:'The whole pool on one track. Your four are the plates, and they move while games are on.'},
-  {picture:'four',title:'Your four',text:'Each of your four with its place, its record and how far first place is. Green words mean first is still possible.'},
-  {picture:'root',title:'Who to root for, and What if',text:'Home shows the games that matter to your four and which side each one needs. What if lets you pick the winners and see where your four would land.'},
-  {picture:'picks',title:'Picks, Compare and More',text:'Picks shows every pick side by side, and Compare sets any other entry beside your four. Everything else is under More, the last of the tabs.'}]
+  {picture:'field',title:'The field',text:'The app opens on Home, a football field. The gold end zone is first place, and each line back from it is one more win behind.'},
+  {picture:'bench',title:'Your four',text:'Each of your four is a football. It moves when a score changes, and one that can no longer be first goes to the bench.'},
+  {picture:'chalk',title:'What they need',text:'The chalk over a football says which team it needs. Tap a football for its place and record, and press Pause to hold the field still.'},
+  {picture:'picks',title:'Standings, Picks and More',text:'Standings has every entry and the tiebreak, and Picks shows every pick side by side. Everything else is under More, the last of the tabs.'}]
 export const TOUR_KEY='poolcenter.tour.v1'
 export const MAIN_VIEWS=['home','standings','games','picks','more']
 
@@ -46,21 +48,26 @@ export function tourDue(storage){
 // A link that opens a screen under a tab (What if, the sheet) is therefore never covered.
 export function tourFits({scene,view,open=false,visible=true}){return!!scene&&MAIN_VIEWS.includes(view)&&!open&&visible}
 
-// The drawings: a few of the app's own parts, with the four's names where there are plates, and bars where numbers would
-// be, so that nothing in a picture can be read as a real place or score. Hidden from screen readers: the sentence says it.
-const bar=w=>{const i=el('i','sc-tour-bar');i.style.width=w+'px';return i}
+// The drawings: a few of the app's own parts, with the four's names on the footballs, and bars where numbers would be, so
+// that nothing in a picture can be read as a real place or score. Hidden from screen readers: the sentence says it.
 function picture(kind,names){
-  const box=el('div','sc-tour-pic is-'+kind),four=names.length?names.slice(0,4):['One','Two','Three','Four']
+  const box=el('div','sc-tour-pic is-'+kind),four=(names.length?names.slice(0,4):['One','Two','Three','Four']).map(shortName)
   box.setAttribute('aria-hidden','true')
-  if(kind==='race')four.forEach((name,i)=>{const lane=el('span','sc-tour-lane'),p=plate(shortName(name),i?'':'gold');p.style.marginLeft=[72,48,55,20][i]+'%';lane.append(p);box.append(lane)})
-  else if(kind==='four')four.slice(0,3).forEach((name,i)=>{const row=el('span','sc-tour-row');row.append(plate(shortName(name)),bar(46),bar([58,44,50][i]));if(!i)row.lastChild.className+=' is-win';box.append(row)})
-  else if(kind==='root'){
-    const game=el('span','sc-tour-game'),seg=el('span','sc-tour-seg'),need=el('span','sc-tour-need')
-    seg.append(el('b','is-on','Away'),el('b',null,'Home'));game.append(el('b','sc-team','Away'),el('small',null,'at'),el('b','sc-team','Home'))
-    need.append(plate(shortName(four[0])),plate(shortName(four[1]??four[0])));box.append(game,need,seg)
+  // A line of the field with the footballs that lie on it.
+  const yard=(list,tone='')=>{const line=el('span','sc-tour-yard');for(const name of list)line.append(ball(name,tone));return line}
+  if(kind==='field'){
+    const turf=el('span','sc-tour-turf');turf.append(yard(four.slice(0,2)),yard(four.slice(2)))
+    box.append(el('b','sc-tour-zone','First place'),turf)
+  }else if(kind==='bench'){
+    const turf=el('span','sc-tour-turf'),bench=yard(four.slice(2),'out');bench.className='sc-tour-yard sc-tour-off'
+    turf.append(yard(four.slice(0,2)));box.append(turf,bench)
+  }else if(kind==='chalk'){
+    const turf=el('span','sc-tour-turf'),line=yard(four.slice(0,1)),pause=el('i','sc-tour-pause')
+    line.className+=' is-chalk';line.insertBefore(el('b','sc-tour-need','Need Home'),line.firstChild)
+    turf.append(pause,line);box.append(turf)
   }else{
     const grid=el('span','sc-tour-grid'),tabs=el('span','sc-tour-tabs')
-    four.slice(0,3).forEach((name,r)=>{grid.append(plate(shortName(name)));for(let c=0;c<4;c++)grid.append(el('i',(r+c)%3===1?'is-loss':'is-win'))})
+    four.slice(0,3).forEach((name,r)=>{grid.append(mark(name));for(let c=0;c<4;c++)grid.append(el('i',(r+c)%3===1?'is-loss':'is-win'))})
     for(const t of ['Home','Standings','Games','Picks','More'])tabs.append(el('b',t==='More'?'is-on':null,t))
     box.append(grid,tabs)
   }

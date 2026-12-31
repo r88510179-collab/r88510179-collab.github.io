@@ -1,0 +1,29 @@
+/* The football (football.js). --fb: its length; the height, the letters and the lines on it follow. A symbol takes the
+   custom properties of the place it is used in, so the marks' colours are set on the ball and read inside the drawing. */
+.fb{--fb:92px;--fb-cream:#fff6e2;--fb-mark:var(--fb-cream);--fb-stripes:1;position:relative;display:inline-block;flex:none;width:var(--fb);height:calc(var(--fb)*.58);color:var(--fb-cream);vertical-align:middle}
+.fb>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.fb>span{position:absolute;left:0;right:0;top:61%;transform:translateY(-50%);text-align:center;font:400 calc(var(--fb)*var(--fb-l,.172))/1 var(--pc-display);letter-spacing:.02em;text-transform:uppercase;white-space:nowrap;text-shadow:0 .06em .08em #28120699}
+.fb-sheet{position:absolute;width:0;height:0;overflow:hidden;pointer-events:none}
+/* Where the gradient cannot be painted the ball is still brown. */
+.fb-skin{fill:url(#fb-leather) #7a4120}
+.fb-seam{stroke:#2a1307;stroke-opacity:.7;stroke-width:.8}
+.fb-rim{stroke:#241005;stroke-opacity:.45;stroke-width:2.4}
+.fb-stripe{stroke:var(--fb-mark);stroke-width:3.6;stroke-opacity:var(--fb-stripes)}
+.fb-lace{stroke:var(--fb-mark);stroke-width:2.3;stroke-linecap:round}
+.fb-lace-shade{stroke:#241005;stroke-opacity:.4;stroke-width:2.3;stroke-linecap:round}
+/* The pencil ball: paper, an outline, and the marks only just there. */
+.fb-paper{fill:var(--pc-sunken,#E8E2D4)}
+.fb-edge{stroke:var(--pc-ink-3,#645C4F);stroke-width:1.5}
+.fb-line{stroke:var(--pc-ink-3,#645C4F);stroke-opacity:.6;stroke-width:.8}
+.fb-faint{stroke:var(--pc-track,#D3C9B5);stroke-width:2.3;stroke-linecap:round;stroke-opacity:.9}
+.fb-faint.fb-stripe{stroke-width:3.6;stroke-opacity:calc(.9*var(--fb-stripes))}
+.fb>svg>use+use,.fb-mark>svg>use+use{opacity:0}
+.fb.is-out>svg>use,.fb-mark.is-out>svg>use{opacity:0}
+.fb.is-out>svg>use+use,.fb-mark.is-out>svg>use+use{opacity:1}
+@media(prefers-reduced-motion:no-preference){.fb>svg>use{transition:opacity .3s ease}}
+.fb.is-gold,.fb-mark.is-gold{--fb-mark:#f4c85c}
+.fb.is-plain{--fb-stripes:0}
+.fb.is-out{color:var(--pc-ink-2)}
+.fb.is-out>span{text-shadow:none}
+.fb-mark{--fb-cream:#fff6e2;--fb-mark:var(--fb-cream);--fb-stripes:1;display:inline-flex;align-items:center;gap:4px;font:400 14px/1 var(--pc-display);letter-spacing:.02em;text-transform:uppercase;white-space:nowrap}
+.fb-mark>svg{width:1.45em;height:.84em;flex:none}

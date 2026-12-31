@@ -92,7 +92,7 @@ await group('the release notice at the top of Home is there only while the newes
     {getItem: () => null, setItem() {}}, {navigator: {}, location: {origin: 'https://x.example'}}));
   // The page carries the notice first in Home, with a named dismiss control.
   const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
-  assert.match(html, /<section class="view-panel" data-view-panel="home">\n      <h1 class="pc-sr">Home<\/h1>\n      <aside class="release-notice" id="releaseNotice" aria-label="Official release" hidden>/, 'only the heading a screen reader hears stands before it');
+  assert.match(html, /<div class="home-field" id="homeField"><\/div>\n          <p class="sc-lede" id="homeWait" hidden><\/p>\n          <p class="sc-note" id="homeFourNote" hidden><\/p>\n          <aside class="release-notice" id="releaseNotice" aria-label="Official release" hidden>/, 'the answer and the field come first, the notice right under them');
   assert.match(html, /<a class="rn-text" id="releaseNoticeLink"><b id="releaseNoticeTitle"><\/b><span id="releaseNoticeMeta"><\/span><\/a>/, 'the notice itself is the one link to the picks');
   assert.match(html, /<button type="button" class="rn-dismiss" id="releaseNoticeDismiss" aria-label="Dismiss this notice">/);
 });
