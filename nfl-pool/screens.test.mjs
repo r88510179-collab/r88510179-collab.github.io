@@ -466,6 +466,53 @@ test('the tiebreak drawing keeps its height while the week is played: the room f
   // Another week starts from what it needs itself: the row kept for the last one is not carried over.
   p.tell(sceneOf(week(first(1,95))));assert.equal(tall(),'134px');p.tell(sceneOf(week({...first(3),revision:2})));assert.equal(tall(),'106px')
 })
+// Two faults of one kind, found in a browser: with a highest guess of 43, 48 or 53 the last number of the line stands at its very
+// end, and the box around it made the page 4px wider than the screen; and at 0 to 0 the label under the line began 17px off the
+// screen, so "0 so far" read "so far". The made-up weeks had a highest guess of 47 and never a total of 0. So every highest
+// guess from 30 to 60 is drawn here, and totals from 0 to 100 on every phone, and each label is measured where the page and its
+// stylesheet put it.
+test('the tiebreak line on every phone: whatever the guesses and the total, every number and label stands on the screen, and the arrow under the line points at the total',async()=>{
+  const {face}=await import('./test-support/font-width.mjs'),{gothicWidth}=await import('./parts.js'),sans=face('public-sans'),css=read('screens.css'),gutter=Number(/--pc-gutter:(\d+)px/.exec(read('pool-center.css'))[1])
+  const said=(selector,prop)=>ruleOf(css,selector).split(';').find(d=>d.startsWith(prop+':')).slice(prop.length+1)
+  // A length as the stylesheet or the page says it, with the label's own width (or the line's) for its 100%.
+  const px=(value,of,vars={},em=0)=>Function('min','clamp',`return ${value.replace(/var\((--\w+),([^()]*)\)/g,(_,name,or)=>'('+(vars[name]??or)+')').replaceAll('calc','').replace(/([\d.]+)em/g,(_,n)=>n*em).replace(/([\d.]+)%/g,(_,n)=>n*of/100).replace(/([\d.]+)px/g,'$1')}`)(Math.min,(a,b,c)=>Math.max(a,Math.min(b,c)))
+  const box=px(said('.sc-tb-tick','width'),0),half=-px(said('.sc-tb-tick','margin-left'),0),moved=/^translateX\((.*)\)$/.exec(said('.sc-tb-total','transform'))[1],arrow=said('.sc-tb-total::before','left')
+  assert.equal(half,box/2,'a number is centred on its place');assert(sans.width('100',11,{weight:500})<=box,'three digits fit their box')
+  const widths=new Map(),tag=(text,size)=>{const key=size+text;if(!widths.has(key))widths.set(key,sans.width(text,size,{weight:700,spacing:.06,upper:true})+10);return widths.get(key)}
+  const p=await page('standings'),scenes=[],away=new Set(),drawn=p.$('tbMarks'),was={wide:0,left:0},highest=[...Array.from({length:31},(_,i)=>30+i),75,100,113]
+  // Two whole weeks, before kickoff and with the tiebreak game on; the guesses and the total are then changed in what they say of the
+  // tiebreak alone, which is all this drawing is made from.
+  const four={A:['DET','NYG','HOU','TEN',48],B:['DET','NYG','HOU','TEN',29]},alone=[{name:'field-0147',picks:['DET','NYG','HOU','TEN'],guess:47}],[before,on]=[PRE,GAMES].map(games=>sceneOf(week({field:0,four,others:alone,games})))
+  assert.deepEqual([before.tiebreak.total,before.tiebreak.lead,on.tiebreak.total,on.tiebreak.lead.guess,on.tiebreak.mine.map(m=>m.guess).sort()],[null,null,44,47,[29,48]])
+  for(const [most,total] of [...highest.map(most=>[most,null]),...[48,57].flatMap(most=>[0,2,4,10,16,20,44,58,63,68,77,80,100].map(total=>[most,total])),[100,44],[113,44]]){
+    const base=total===null?before:on,tb=base.tiebreak
+    scenes.push([most,total,Object.create(base,{tiebreak:{value:{...tb,total,mine:tb.mine.map(m=>m.guess===48?{...m,guess:most}:m),lead:tb.lead&&{...tb.lead,guess:most}}}})])
+  }
+  for(const phone of [320,344,360,375,384,390,411,412,430]){
+    const line=p.doc.width=phone-2*gutter
+    // The numbers stand the same on every phone, so the guesses without a total are drawn on the smallest and the widest.
+    for(const [most,total,scene] of scenes)if(total!==null||phone===320||phone===430){
+      p.tell(scene);const marks=drawn.children,say=(n,from,to)=>{if(from< -gutter||to>line+gutter)away.add(`${phone}px, highest guess ${most}, total ${total}: "${n.textContent}" stands from ${(from+gutter).toFixed(1)} to ${(to+gutter).toFixed(1)}`)}
+      assert.equal(marks.some(n=>n.dataset.key==='total'),total!==null)
+      for(const n of marks){
+        const kind=/sc-tb-(\w+)/.exec(n.className)[1]
+        if(kind==='tick'){const at=px(n.style.left);say(n,at-half,at-half+box);was.wide=Math.max(was.wide,at+20-line-gutter)}
+        else if(kind==='total'){
+          const wide=tag(n.textContent,11),at=px(n.style.left),vars={'--at':n.style.getPropertyValue('--at'),'--rest':n.style.getPropertyValue('--rest')},from=at+px(moved,wide,vars)
+          assert.equal(px(vars['--at']),at);assert(Math.abs(at+px(vars['--rest'])-line)<.01)
+          say(n,from,from+wide);assert(Math.abs(from+px(arrow,wide,vars)-at)<.01,`${phone}px: the arrow of "${n.textContent}" points at its number`)
+          if(at>wide/2&&at<line-wide/2)assert(Math.abs(from+wide/2-at)<.01,'away from the ends it is centred on its number')
+          was.left=Math.max(was.left,wide/2-at-gutter)
+        }else{const lead=kind==='lead',from=px(n.style.left,line,{},lead?12:15);say(n,from,from+(lead?tag(n.textContent,12):gothicWidth(n.textContent,15,.01)+12))}
+      }
+    }
+  }
+  assert.deepEqual([...away].slice(0,8),[])
+  // The weeks drawn here do hold both faults: with a box of 40px, and with the label simply centred, these were off the screen.
+  assert.equal(was.wide,4);assert(was.left>16&&was.left<18,String(was.left))
+  // An old page beside this stylesheet does not say --at and --rest: the label is then centred, as it was.
+  assert.equal(px(moved,66),-33);assert.equal(px(arrow,66),33)
+})
 test('Every entry: the choice of which entries to show has the page\'s own paper and a small arrow in every browser, is 44px tall with 16px letters, and its longest words are whole beside the search at 320px',async()=>{
   const board=read('field-board.css'),{face}=await import('./test-support/font-width.mjs'),sans=face('public-sans')
   // No browser's own look: Safari drew its grey paper and its own arrow under the page's colours.

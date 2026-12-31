@@ -26,7 +26,7 @@ const lineWidth=text=>plateWidth(text,15,6)
 // Where a plate or the leader's tag is told to stand: at its place in pixels, and never further right than leaves it its own
 // width, which is said in the size of its letters. As drawn that is the place itself; with only the letters made larger the
 // label grows, stays whole and stays on the page. size: the label's letters (15px on a plate, 12px on the gold tag).
-export const LEAD_WIDE=110
+export const LEAD_WIDE=110,leadWide=guess=>LEAD_WIDE+(guess>99?9:0) // a third digit is 9px more
 export const heldLeft=(left,wide,size)=>'min('+left+'px,calc(100% - '+inEm(wide,size)+'))'
 // The line read as a sentence, for a screen reader and for a browser that cannot place the plates.
 export function tiebreakAlt(tb){
@@ -77,14 +77,16 @@ function boot(){
     line.style.height=top+46+'px'
     const marks=[]
     for(const p of geo.plates)marks.push({key:'p'+p.guess,kind:'plate',left:p.left,held:heldLeft(p.left,p.width,15),bottom:46+6+p.row*ROW,text:p.text,stem:p.x,stemHeight:6+p.row*ROW})
-    if(geo.lead){const left=Math.max(0,Math.min(geo.lead.x-14,geo.width-LEAD_WIDE));marks.push({key:'lead',kind:'lead',left,held:heldLeft(left,LEAD_WIDE,12),bottom:46+6+geo.rows*ROW,text:'1st guessed '+geo.lead.guess,stem:geo.lead.x,stemHeight:6+geo.rows*ROW})}
+    if(geo.lead){const wide=leadWide(geo.lead.guess),left=Math.max(0,Math.min(geo.lead.x-14,geo.width-wide));marks.push({key:'lead',kind:'lead',left,held:heldLeft(left,wide,12),bottom:46+6+geo.rows*ROW,text:'1st guessed '+geo.lead.guess,stem:geo.lead.x,stemHeight:6+geo.rows*ROW})}
     for(const t of geo.ticks)marks.push({key:'t'+t.value,kind:'tick',left:t.x,text:String(t.value)})
-    if(geo.total)marks.push({key:'total',kind:'total',left:geo.total.x,text:geo.total.final?'Final '+geo.total.value:geo.total.value+' so far'})
+    if(geo.total)marks.push({key:'total',kind:'total',left:geo.total.x,rest:geo.width-geo.total.x,text:geo.total.final?'Final '+geo.total.value:geo.total.value+' so far'})
     keyed($('tbMarks'),marks,m=>m.key,m=>{
 return el(m.kind==='plate'?'b':'span','sc-tb-'+m.kind+(m.kind==='plate'?' sc-plate':m.kind==='lead'?' sc-tag is-gold':m.kind==='total'?' sc-tag':''))
     },(node,m)=>{
       set(node,m.text);node.style.left=m.held||m.left+'px'
       if(m.bottom!==undefined)node.style.bottom=m.bottom+'px'
+      // Where the total stops at either end of the line, screens.css works out from the label's own width.
+      if(m.rest!==undefined){node.style.setProperty('--at',m.left+'px');node.style.setProperty('--rest',m.rest+'px')}
       cls(node,'is-final',m.kind==='total'&&geo.total.final)
     })
     // The stems: one thin line from each plate (and the leader's tag) down to its place on the line.

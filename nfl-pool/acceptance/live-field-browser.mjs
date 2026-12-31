@@ -109,7 +109,8 @@ try{
   for(const page of pages)for(const scheme of ['light','dark']){
     await rest(page,scheme)
     for(const width of [320,360,390,411,430,1280]){
-      await page.setViewportSize({width,height:844})
+      // The tiebreak is laid out in pixels and drawn again 150 ms after the width changed: it is looked at as it then stands.
+      await page.setViewportSize({width,height:844});await page.waitForTimeout(260)
       const {bad,look}=await page.evaluate(measure);assert.deepEqual(bad,[],`${width} px, ${scheme}`)
       for(const x of look)looked.add(x)
       const hint=await page.evaluate(part=>{

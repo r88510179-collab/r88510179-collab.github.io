@@ -26,6 +26,16 @@ export const FACTS={at44:played(['live',10,10],['live',20,24]),at47:played(['liv
   between:played(['final',10,17],['pre',0,0]),early:MATCHUPS.map(()=>['pre',0,0]),
   // The first six games are being played, so What if has its short switches with a score on them.
   sunday:MATCHUPS.map((_,g)=>g<6?['live',7+3*g,10]:['pre',0,0])}
+// Weeks whose tiebreak line is full to its ends, as [the highest guess of the whole pool, the total so far or null before kickoff]. With 43,
+// 48 or 53 before kickoff, and at some totals, a number stands at the very end of the line; a total of 0 stands at its very start, and
+// the others near an end. In every other made-up week here the highest guess of the four is 47 and no total is 0, so nothing stood at
+// either end, and two faults there passed every run.
+export const EDGES=[[43,null],[48,null],[53,null],[48,44],[48,0],[53,2],[48,18],[48,68],[48,77]]
+export function edge([most,total],size=264){
+  const config=weekConfig(size-4);[41,38,most,40].forEach((guess,i)=>{config.participants[i].tiebreak=guess})
+  for(const e of config.fieldEntries)e.tiebreak=Math.min(e.tiebreak,most)
+  return{config,facts:total===null?FACTS.early:played(['final',10,17],['live',0,total])}
+}
 export const feedOf=facts=>facts&&facts.map(([state,away,home],g)=>event(g,T[{held:'suspended',void:'canceled'}[state]??state],away,home))
 export const rulingsOf=facts=>(facts??[]).flatMap(([state],g)=>state!=='void'?[]:[{ruling_id:1,contest_id:'pool-center-2026-pickem',contest_type:'pickem',week:WEEK,away_team:MATCHUPS[g][0],
   home_team:MATCHUPS[g][1],policy_revision:1,chain_seq:1,parent_ruling_id:null,consequence:'void',incident_status:'STATUS_CANCELED',event_id:event(g,T.pre,0,0).id,
@@ -114,7 +124,7 @@ export const SHARED={pre:/NOT STARTED \u2014 0 of 14 games final\./,between:/IN 
 // A game nobody can be watching is never called live: the word may stand on the page only while a game is being played.
 export const saysLive=text=>text.split('\n').filter(line=>/\bLIVE\b/.test(line)||/games still being played/i.test(line))
 // The parts a script presses or types in; each is on the screen named with it (acceptance-reads.test.mjs).
-export const PARTS={standings:{all:'#everyEntry .ff-more',find:'#everyEntry input',filter:'#everyEntry select',row:'#everyEntry .ff-row',note:'#standRace .rt-note',race:'#standRace .rt'},games:{refresh:'#refresh'},
+export const PARTS={standings:{all:'#everyEntry .ff-more',find:'#everyEntry input',filter:'#everyEntry select',row:'#everyEntry .ff-row',note:'#standRace .rt-note',race:'#standRace .rt',total:'#tbMarks .sc-tb-total'},games:{refresh:'#refresh'},
   picks:{game:'#picksGrid .pk-game button'},whatif:{bar:'#whatifBar',side:'#whatifGames .wi-game button'},compare:{now:'.cp-now',find:'.cp-input'},share:{standings:'[data-share-card="pickem"]'}}
 export const TABS=['home','standings','games','picks','more']
 // Every screen and the tab it stands under. The way to one is its tab and then the link on it, as a person goes.
@@ -138,6 +148,8 @@ export const covered=()=>{
 // reaches past the screen. A page as it was opened: after a change of the window's width Safari's engine fits it again and hides
 // what a phone, which never changes its width, would show. ----
 export const pushed=()=>{const to=left=>scrollTo({left,top:scrollY,behavior:'instant'});to(200);const x=scrollX;to(0);return Math.max(x,document.documentElement.scrollWidth-innerWidth)}
+// The numbers and labels of the tiebreak line that reach past the screen, each with where its box stands.
+export const strayed=()=>[...document.querySelectorAll('#tbMarks>*')].map(n=>[n.textContent.trim(),n.getBoundingClientRect()]).filter(([,r])=>r.width&&(r.left<-.5||r.right>innerWidth+.5)).map(([words,r])=>`"${words}" stands from ${Math.round(r.left)} to ${Math.round(r.right)} of ${innerWidth}px`)
 // The words of the last column of Picks that stand on more than one line. The pool's side and its share are read as one.
 export const parted=()=>[...document.querySelectorAll('#picksGrid .pk-pool,#picksGrid thead .pk-last>:is(b,small)')].filter(n=>{
   const range=document.createRange();range.selectNodeContents(n);const lines=new Set([...range.getClientRects()].filter(r=>r.width>1).map(r=>Math.round(r.bottom)));return n.getClientRects().length>0&&lines.size>1

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {open,VIEWS} from './test-support/whole-page.mjs'
 import {FEEDS,answerTo,weekConfig} from './acceptance/synthetic-week.mjs'
-import {FACTS,FILTERS,PARTS,READS,SCREENS,SHARED,STATES,TABS,differences,feedOf,recount,rulingsOf,saysLive,week} from './acceptance/page-reads.mjs'
+import {EDGES,FACTS,FILTERS,PARTS,READS,SCREENS,SHARED,STATES,TABS,differences,edge,feedOf,recount,rulingsOf,saysLive,week} from './acceptance/page-reads.mjs'
 const LATER='2027-01-02T15:00:00Z',GAMEDAY='2026-12-07T03:00:00Z'
 
 for(const size of [264,512])test(`${size} entries: every row the page lists is the row counted from the picks and the scores, through ties, a suspended game, a void, scores that stop and the finals`,async()=>{
@@ -72,6 +72,18 @@ test('rulings that cannot be read when the app opens: the script waits for words
     const waits=READS.race();assert.deepEqual([waits.state,waits.first],['Waiting','First place: not known yet']);assert.match(waits.note,/^Nothing is counted yet\. The pool.s rulings cannot be read right now\./);assert.doesNotMatch(page.text(),/No scores yet|No game has started|Everyone is level|\b0\u20130\b/)
     unread=false;await page.advance(20000);await page.press(PARTS.standings.all);assert.deepEqual(differences(recount(config,FACTS.at47),READS.entries()),[])
   }finally{page.close()}
+})
+test('the weeks that fill the tiebreak line to its ends do fill it: a number at the very end, a total of 0 at the very start',async()=>{
+  const seen=[]
+  for(const ends of EDGES){
+    const {config,facts}=edge(ends),page=await open({now:GAMEDAY,answers:url=>answerTo(url,{events:()=>feedOf(facts),config})})
+    try{
+      const wide=page.find('#tbLine').clientWidth,at=n=>parseFloat(n.style.left),ticks=page.all('#tbMarks .sc-tb-tick').map(at),total=page.find(PARTS.standings.total);assert(page.find('#standTiebreak'));assert(wide>200)
+      assert.equal(total?.textContent??null,ends[1]===null?null:ends[1]+' so far');seen.push([ends.join(' '),Math.max(...ticks)===wide,total?Math.round(100*at(total)/wide):null]);assert.deepEqual(page.problems,[])
+    }finally{page.close()}
+  }
+  assert.deepEqual(seen.filter(([,full])=>!full).map(([ends])=>ends),['48 0','53 2'],'in every other week the last number stands at the very end');assert.equal(seen.find(([ends])=>ends==='48 0')[2],0)
+  for(const [ends,,part] of seen)if(part!==null&&ends!=='48 44')assert(part<12||part>88,`${ends}: ${part}% along the line`)
 })
 test('a count that is wrong anywhere is told: the comparison is not empty by itself',async()=>{
   const config=week(264),page=await open({now:GAMEDAY,answers:url=>answerTo(url,{events:()=>feedOf(FACTS.at47),config})})
