@@ -331,6 +331,55 @@ test('a long first name is whole on its plate in Your four, on Home, Standings, 
   assert.doesNotMatch(sheet,/\.sc-plate\{[^}]*(?<![-\w])(?:max-)?width:\d+px/,'no plate has a width in pixels that its name could be wider than')
 })
 
+test('at 320, 340 and 360px the longest words of a row or a column have their room: none runs into the next, and none is broken in the middle',async()=>{
+  // Measured in the typefaces the page ships (test-support/font-width.mjs reads the font files), in the sizes, weights and
+  // letter-spacing the stylesheet gives. The page has 16px at each side. Each case says what it holds and how much is over.
+  const {face}=await import('./test-support/font-width.mjs'),{gothicWidth}=await import('./parts.js'),sans=face('public-sans'),gothic=face('league-gothic')
+  const text=(t,size,weight=500,spacing=0,upper=false)=>sans.width(t,size,{weight,spacing,upper}),display=(t,size,spacing=0)=>gothic.width(String(t).toUpperCase(),size,{spacing})
+  const spare=[],fits=(what,needs,has,least=1)=>{spare.push(`${what}: ${needs.toFixed(1)} in ${has.toFixed(1)}`);assert(has-needs>=least,`${what}: ${needs.toFixed(1)}px in ${has.toFixed(1)}px`)}
+  // The widths parts.js lays plates out with are the typeface's own, and so are the few screen-whatif.js keeps of the text face.
+  for(const c of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 .,–-\'&·')assert.equal(Math.round(gothicWidth(c,1000)),gothic.units(c),'League Gothic '+c)
+  assert.deepEqual(['0','t','i','e','d','n','r','h'].map(c=>sans.units(c,600)),[630,404,258,572,603,586,402,585]);assert(Math.abs(text('Remaining',11,700,.06,true)-71)<.1,'as the browser run of 30 December 2026 measured it')
+  const CODES=['WAS','NYG','MIN','JAX','NE','TB'],TAGS=['Being played','Wed 12:30 PM','Sun 10:25 PM','Not checked','Last known','Final, tied','End of 3rd','Postponed','Suspended']
+  assert.match(ruleOf(sheet,'.sc-tag'),/padding:0 5px;[^}]*font:700 11px\/1 var\(--pc-text\);letter-spacing:\.06em;text-transform:uppercase;white-space:nowrap$/)
+  assert.match(ruleOf(sheet,'.sc-game-top'),/^display:grid;grid-template-columns:auto auto minmax\(0,1fr\) auto auto;align-items:baseline;column-gap:10px;/)
+  const tag=t=>text(t,11,700,.06,true)+10
+  for(const width of [320,340,360]){
+    const page=width-32,at=`at ${width}px`
+    // A game on Home, and on Games (larger from 360px): two teams, two scores of two figures, and the tag between them.
+    for(const [teamMin,team,score,where] of [[44,30,40,'Home'],...(width>=360?[[52,34,52,'Games']]:[])]){
+      const side=Math.max(teamMin,...CODES.map(c=>display(c,team,.01))),room=page-4*10-2*side-2*display('00',score)
+      for(const t of TAGS)fits(`${where} ${at}: the tag ${t.toUpperCase()} between two scores`,tag(t),room)
+      assert.equal(side,teamMin,'no team is wider than its column')
+    }
+    // A final on Games: the four marks keep 36px each, the teams 40px each, and each score what is left, never under 26px.
+    const score=(page-4*36-8-2*40)/2;fits(`Games ${at}: a final's score of three figures`,display('100',21,.01),score);assert(score>=26&&score<=56)
+    // A game to come on Games: the two teams and, at the right, when it starts and how the pool leans.
+    fits(`Games ${at}: WAS at MIN beside the longest fact`,display('WAS',21,.01)+7+text('at',12)+7+display('MIN',21,.01),page-8-10-text('Wed 12:30 PM · WAS 100%',12,600))
+    // Picks: the game's column is what the four picks and the last column leave. TIEBREAK at the foot is one word; a word
+    // that does not fit is broken in the middle there (overflow-wrap:anywhere), so it has to fit.
+    const pick=width<350?40:width<370?44:Math.max(40,Math.min((width-210)/4,50)),game=page-4*pick-66,spacing=width<350?0:.03
+    for(const word of ['TIEBREAK','GUESS','RIGHT'])fits(`Picks ${at}: ${word} at the foot`,text(word,11,700,spacing),game-4,2)
+    fits(`Picks ${at}: "most picked" over the last column`,text('most picked',11,500),66-1);fits(`Picks ${at}: a record over a pick's column`,text('13–1',12,700),pick)
+    fits(`Picks ${at}: a pick and its mark`,display('WAS',18,.01)+2+12,pick);fits(`Picks ${at}: a side of a game`,27+display('48',18,.01),55)
+    fits(`Picks ${at}: the switch's longer side`,display('Where they differ 14',16,.03)+12,(page-1)/2)
+    // What if with many games: two switches to a row, two sides to a switch.
+    fits(`What if ${at}: a side with its score`,display('WAS 48',18,.03)+8,(page-8)/4)
+    // Your four: the place keeps one line beside the widest thing at the right.
+    fits(`Your four ${at}: NO PLACE YET beside "level on wins"`,display('No place yet',25,.01),page-76-(text('level on wins',12)+10))
+    // A section's head: the heading and its fact on one line where the fact is the longest there is.
+    for(const [head,fact] of [['Who to root for','next: Wed 12:30 PM'],['All four endings','tap one to pick it'],['Every entry','1500 entries · 1498 with picks']])fits(`${at}: ${head} and "${fact}"`,display(head,24,.015)+12+text(fact,12),page)
+    // The head of the page.
+    fits(`${at}: POOL CENTER and WEEK 18`,11+display('Pool Center',27,.015)+12+10+display('Week 18',20,.02)+7+8,page)
+    // Survivor's chart with ten bars (the group's archive): START in bold capitals is wider than its bar, and stops short of W1.
+    const bar=page/10;fits(`Survivor ${at}: START beside W1`,bar/2+text('START',11,700)/2,bar+(bar-text('W1',11,600))/2)
+  }
+  // Under 350px the word at the foot of Picks had a fifth of a pixel: it has room now.
+  assert.equal(ruleOf(sheet,'.pk-sum th').match(/letter-spacing:([.\d]+)em/)[1],'.03');assert(sheet.includes('\n@media(max-width:349px){.pk-sum th{letter-spacing:0}}\n'))
+  const was=58-text('TIEBREAK',11,700,.03),now=58-text('TIEBREAK',11,700,0);assert(was>0&&was<.25&&now>2.5,`${was.toFixed(2)}px before, ${now.toFixed(2)}px now`)
+  assert(spare.length>80)
+})
+
 test('layout: a section head keeps its heading on one line, a game keeps its scores in a column, Your four keeps its line, and text has the weight of the pictures',async()=>{
   const {gothicWidth,plateWidth}=await import('./parts.js')
   // Running text is 500, as every sentence of the approved pictures is drawn.

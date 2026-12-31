@@ -355,6 +355,9 @@ body[data-pool-state="loading"] #standFour:empty{display:block;min-height:284px}
 .pk-sum td.pk-fact{color:var(--pc-ink-2);font:600 12px/1.3 var(--pc-text)}
 .pk tfoot tr:last-child>*{border-bottom:2px solid var(--pc-rule)}
 [data-view-panel="picks"]>.sc-rows{margin-top:-18px;border-top:0}
+/* Under 350px the game's column is 62px, and TIEBREAK at the foot filled the 58px it has there to a fifth of a pixel.
+   Without the space between its letters it has nearly 3px to spare, so it is never broken in the middle. */
+@media(max-width:349px){.pk-sum th{letter-spacing:0}}
 @media(min-width:350px) and (max-width:369px){
   .pk-col{width:44px}
   .pk-col .sc-plate{font-size:13px}
