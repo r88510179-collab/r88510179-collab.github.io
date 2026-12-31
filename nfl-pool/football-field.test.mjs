@@ -14,6 +14,8 @@ import {gothicWidth} from './parts.js'
 import {TOUR,STEPS,CHECK} from './field-track.js'
 import {face} from './test-support/font-width.mjs'
 
+const {drawnAt}=await import('./football.js?v=1') // the copy the field itself uses
+
 // ---- Made-up weeks, as answer.js would hand them over. balls: [name, wins back, flags, place]; f first, o out, n no picks.
 const ord=n=>{const t=n%100,o=n%10;return n+(t>=11&&t<=13?'th':o===1?'st':o===2?'nd':o===3?'rd':'th')}
 const IDS={DJS:0,'D.C.':1,JC:2,Thaddeus:3}
@@ -796,9 +798,26 @@ test('a ball that is tapped while the camera is close opens its words; what has 
 })
 test('letters that are small on the page are measured too: a browser may make those larger and leave the large ones alone',()=>{
   const p=page();p.world.little=1.3;p.draw?.(LIVE)??p.field.draw(LIVE);assert.equal(p.field.plan.k,1.3)
-  const q=page({glyph:.8});q.field.draw(LIVE);assert.equal(q.field.plan.k,.8)
+  const q=page({glyph:.8});q.field.draw(LIVE);assert.equal(q.field.plan.k,.8);assert.equal(drawnAt(),.8,'and the first-visit cards write their names by it')
+  p.field.draw(LIVE);page().field.draw(LIVE);assert.equal(drawnAt(),1)
 })
 
+test('before kickoff on a busy Sunday the card about the kickoff has its own room: what every one of them needs stays over it, the words and the teams, and every ball under it',()=>{
+  const many=(n,letters)=>['BUF','MIA','SEA','LAR','PHI','MIN','ATL','NO'].slice(0,n),line='First kickoff. All 264 entries stand level.'
+  let tight=0
+  for(const label of ['All three need','All four need'])for(const n of [1,2,4,8])for(const names of [['D.C.','JC','DJS','Thaddeus'],['Bartholomew','Wilhelmina','Al','Montgomery']])for(const own of [[],[{names:names.slice(0,2),teams:['KC']}],names.map((x,i)=>({names:[x],teams:['KC','GB','CHI','DET'].slice(i)}))]){
+    const view={...made({started:false,state:'pre',first:{small:'',name:'First place',record:'',count:0,mine:0},balls:names.map((x,i)=>[x,0,label==='All three need'&&i===3?'n':'']),needs:{kind:'next',label,all:many(n),by:own.map(g=>({...g,names:g.names.filter((x,i)=>label!=='All three need'||x!==names[3])})).filter(g=>g.names.length)}})}
+    view.stops=[{key:'start',id:null,name:'8 games',fact:'Sun 1:00 PM',line},...view.stops.filter(s=>s.id!=null)]
+    for(const width of [320,360,375,412,430,768])for(const letters of [.8,1,1.3,2])for(const room of [0,281,380,431,584]){
+      const plan=fieldPlan(view,{width,letters,room}),shot=fieldShot(plan,null,{keep:plan.balls.map(b=>b.id),high:ownCard(plan,line)}),at=`${label}, ${n} teams, ${names[0]}, ${own.length} of their own, ${width}px, letters ${letters}, room ${room}`
+      assert(shot,at);assert.deepEqual(shot.fade.filter(k=>/^(all|ball|place|zone)/.test(k)),[],at);assert(plan.all,at);tight+=plan.tight<1
+      const top=Math.max(...plan.parts.filter(p=>/^all/.test(p.key)).map(p=>p.y+p.h)),card=shot.card;assert(card.y>=top-.5,at+': the card starts under the teams')
+      // On a phone of today it still fits the room the screen leaves it.
+      if(room>=431&&width<=430&&letters<=1&&names[0]==='D.C.')assert(plan.H<=room,`${at}: ${plan.H}`)
+    }
+  }
+  assert(tight>100,'low screens are among them')
+})
 test('before kickoff the first words are about the kickoff, over the whole field: no camera, no light, every ball there',()=>{
   const view={...PRE,stops:[{key:'start',id:null,name:'DET at CHI',fact:'Mon 8:20 PM',line:'First kickoff. All 264 entries stand level.'},...PRE.stops.filter(s=>s.id!=null)]},p=watched(view)
   p.until('hold');assert.deepEqual([p.one('.fbf-who').textContent,p.attr('data-mark'),p.all('.is-dim').length,p.all('.is-cut').filter(n=>/^(ball|place)/.test(n.getAttribute('data-part'))).length],['DET at CHI','off',0,0]);assert.deepEqual([p.root.style['--fbf-s'],p.root.style['--fbf-x'],p.root.style['--fbf-y']],['1','0px','0px'])

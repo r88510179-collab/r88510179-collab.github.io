@@ -24,6 +24,9 @@ export function lettering(name,length=HOME,scale=1){
   const size=plain?Math.min(most,WIDE*length/units):striped
   return{size,plain,share:Math.round(size/(length*scale)*1e4)/1e4}
 }
+// How large the reader's browser draws letters, as the field on Home last measured it (football-field.js); 1 until it has.
+let seen=1
+export const drawnAt=scale=>{if(scale>0)seen=scale;return seen}
 // The size of the letters on a ball, in shares of its length.
 export const letters=name=>lettering(name).share
 const SVG='http://www.w3.org/2000/svg'

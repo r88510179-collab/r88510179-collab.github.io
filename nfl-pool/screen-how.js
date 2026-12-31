@@ -4,6 +4,7 @@
 // fetches. One thing is stored: that the tour was seen (TOUR_KEY), read and written so that a browser which refuses storage
 // neither breaks nor shows the tour again and again.
 import {el,set,show,attr,ball,mark,screen,currentView} from './parts.js?v=2'
+import {nameBall,drawnAt} from './football.js?v=1'
 import {shortName} from './scene.js?v=3'
 
 // ---- How it works: a heading and one to three sentences each.
@@ -50,11 +51,13 @@ export function tourFits({scene,view,open=false,visible=true}){return!!scene&&MA
 
 // The drawings: a few of the app's own parts, with the four's names on the footballs, and bars where numbers would be, so
 // that nothing in a picture can be read as a real place or score. Hidden from screen readers: the sentence says it.
+// A football there is LONG px (screens.css), and its name is written for that length, so it is as easy to read as on the field.
+export const LONG=70
 function picture(kind,names){
   const box=el('div','sc-tour-pic is-'+kind),four=(names.length?names.slice(0,4):['One','Two','Three','Four']).map(shortName)
   box.setAttribute('aria-hidden','true')
   // A line of the field with the footballs that lie on it.
-  const yard=(list,tone='')=>{const line=el('span','sc-tour-yard');for(const name of list)line.append(ball(name,tone));return line}
+  const yard=(list,tone='')=>{const line=el('span','sc-tour-yard');for(const name of list)line.append(nameBall(ball(name,tone),name,LONG,drawnAt()));return line}
   if(kind==='field'){
     const turf=el('span','sc-tour-turf');turf.append(yard(four.slice(0,2)),yard(four.slice(2)))
     box.append(el('b','sc-tour-zone','First place'),turf)

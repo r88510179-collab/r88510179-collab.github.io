@@ -107,6 +107,21 @@ async function run(){
         }
         const last=shown[n-1][0];if(want.includes(last))await pressed(last,'while the camera was on it');await pressed(want.find(name=>name!==last),'in the whole field')
       }
+      // The four cards of a first visit, as "Show me around again" opens them: every name on a football in letters of 13 px as they
+      // are seen, and whole on its ball.
+      if(moment==='pre'){
+        await inner.evaluate(()=>{window.fieldTour.stop=true;document.querySelector('[data-tour-open]').click()})
+        if(await wait(()=>!!document.querySelector('dialog.sc-tour')?.open,null,4000,'the cards of a first visit never opened'))for(let card=1;card<=4;card++){
+          await page.waitForTimeout(150);await shot(`v-first-visit-${card}`)
+          const names=await inner.evaluate(()=>{const range=document.createRange();return[...document.querySelectorAll('dialog.sc-tour .fb-name')].map(n=>{range.selectNodeContents(n);return[n.textContent,parseFloat(getComputedStyle(n).fontSize),range.getBoundingClientRect().width,n.parentElement.getBoundingClientRect().width]})})
+          if(names.length!==[4,4,1,0][card-1])say(`card ${card} of the first visit has ${names.length} footballs`)
+          for(const [name,size,wide,ball] of names){
+            if(size*letters<12.9)say(`card ${card} of the first visit: ${name} is in letters of ${Math.round(size*letters*10)/10}px as they are seen`)
+            if(wide>ball*.76)say(`card ${card} of the first visit: ${name} is ${Math.round(wide)}px wide on a ball of ${Math.round(ball)}px`)
+          }
+          await inner.locator('dialog.sc-tour .sc-btn.is-ink').click({timeout:4000})
+        }
+      }
       const end=await inner.evaluate(()=>{window.fieldTour.stop=true;return{...window.fieldTour,errors:window.pageErrors}}),note=await page.locator('#note').evaluate(n=>n.hidden?'':n.textContent)
       for(const x of end.faults)say(x)
       if(end.widths.length>1)say(`the picture was laid out at ${end.widths.join(', then ')}`)

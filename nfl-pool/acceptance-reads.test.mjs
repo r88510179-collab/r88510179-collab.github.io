@@ -8,7 +8,9 @@ import {readFileSync} from 'node:fs'
 import {open,VIEWS} from './test-support/whole-page.mjs'
 import {FEEDS,answerTo,weekConfig} from './acceptance/synthetic-week.mjs'
 import {deflateSync} from 'node:zlib'
-import {EDGES,FACTS,FILTERS,MOMENTS,PARTS,READS,SCREENS,SHARED,STATES,TABS,differences,edge,feedOf,fieldBoxes,fieldFaults,fieldFirst,fieldLetters,fieldLie,fieldMoving,fieldSeen,fieldWatch,headFaults,isLeather,leather,lettered,pixels,recount,rulingsOf,saysLive,week,tourWatch} from './acceptance/page-reads.mjs'
+import {fieldView} from './answer.js'
+import {fieldPlan,fieldShot,ownCard} from './football-field.js'
+import {EDGES,FACTS,FILTERS,MOMENTS,PARTS,READS,SCREENS,SHARED,STATES,TABS,differences,edge,feedOf,fieldBoxes,fieldFaults,fieldFirst,fieldLetters,fieldLie,fieldMoving,fieldSeen,fieldWatch,headFaults,isLeather,leather,lettered,pixels,recount,rulingsOf,saysLive,underOf,week,tourWatch} from './acceptance/page-reads.mjs'
 const LATER='2027-01-02T15:00:00Z',GAMEDAY='2026-12-07T03:00:00Z'
 
 for(const size of [264,512])test(`${size} entries: every row the page lists is the row counted from the picks and the scores, through ties, a suspended game, a void, scores that stop and the finals`,async()=>{
@@ -62,7 +64,10 @@ test('what a script presses is where it looks for it: following, the filters, th
     await page.visit('share');await page.press(PARTS.share.standings,{wait:2500});assert.equal(page.find('.share-dialog').open,true)
   }finally{page.close()}
   page=await open({now:GAMEDAY,answers,tour:true})
-  try{for(let card=1;card<5;card++){const d=page.find('dialog.sc-tour[open]');assert(d,`card ${card}`);assert.match(d.textContent,new RegExp(card+' of 4'));await page.press(d.querySelector('.sc-btn.is-ink'))}assert.equal(page.find('dialog.sc-tour[open]'),null)}finally{page.close()}
+  try{for(let card=1;card<5;card++){const d=page.find('dialog.sc-tour[open]');assert(d,`card ${card}`);assert.match(d.textContent,new RegExp(card+' of 4'));await page.press(d.querySelector('.sc-btn.is-ink'))}assert.equal(page.find('dialog.sc-tour[open]'),null)
+    // And again as field-tour-browser.mjs opens them, from any screen: the footballs it counts on each card.
+    page.find('[data-tour-open]').click();for(const n of [4,4,1,0]){const d=page.find('dialog.sc-tour[open]');assert.equal(d.querySelectorAll('.fb-name').length,n);await page.press(d.querySelector('.sc-btn.is-ink'))}assert.equal(page.find('dialog.sc-tour[open]'),null)
+  }finally{page.close()}
 })
 test('the head with larger letters: a week that is cut, a page that is wider and half a word of the name are each told, and a word that has left whole is not',()=>{
   // 320px at twice the size, as worked out in screens.test.mjs: "Pool" stays, " Center" stands on the line below, the week ends at the gutter.
@@ -96,6 +101,18 @@ test('the weeks with the tiebreak guesses furthest apart, a total of 0 and no to
   }
   assert(seen.includes('48 0')&&seen.length===EDGES.length)
 })
+test('every screen is reached the way field-browser.mjs goes, while games are on and when the week is over, and the total of the tiebreak game is empty before kickoff',async()=>{
+  const config=weekConfig(260)
+  for(const feed of ['live','final']){
+    const page=await open({now:GAMEDAY,answers:url=>answerTo(url,{events:()=>FEEDS[feed](),config})})
+    try{
+      await page.visit('home')
+      for(const view of Object.keys(SCREENS)){for(const to of [underOf(view,feed==='final'),view].filter(Boolean)){const way=page.visible(`[data-view-target="${to}"]`)[0];assert(way,`${feed}: a way to ${to}, for ${view}`);await page.press(way)}assert.equal(page.view,view,feed)}
+      await page.visit('standings');assert.equal(page.visible('.view-panel:not([hidden]) [data-view-target="whatif"]').length,feed==='final'?0:1,feed+': Standings offers What if only while there is something left to pick')
+    }finally{page.close()}
+  }
+  for(const ends of [EDGES[0],EDGES[3]]){const {config,facts}=edge(ends),page=await open({now:GAMEDAY,view:'standings',answers:url=>answerTo(url,{events:()=>feedOf(facts),config})});try{assert.equal(page.all(PARTS.standings.total).length,1);assert.equal(page.find(PARTS.standings.total).textContent.trim()==='',ends[1]===null)}finally{page.close()}}
+})
 test('a count that is wrong anywhere is told: the comparison is not empty by itself',async()=>{
   const config=week(264),page=await open({now:GAMEDAY,view:'standings',answers:url=>answerTo(url,{events:()=>feedOf(FACTS.at47),config})})
   try{
@@ -123,6 +140,16 @@ for(const now of [GAMEDAY,LATER])test(`the words of each state of a week, looked
 })
 
 // ---- The field on Home, as the browser scripts read it (READS.field) and measure it (fieldBoxes and the rest).
+test('before kickoff, in the week the browser looks at: the card about the kickoff lies on none of the balls and not on the teams all three need, at every width of that look',async()=>{
+  const config=week(264),page=await open({now:GAMEDAY,answers:url=>answerTo(url,{events:()=>feedOf(FACTS.early),config,rulings:()=>[]})})
+  try{
+    const asked={};document.dispatchEvent(new CustomEvent('poolcenter:scene-ask',{detail:asked}));const view=fieldView(asked.scene),start=view.stops[0]
+    assert.deepEqual([start.key,start.name,view.needs.label,view.needs.all.length>0],['start','8 games','All three need',true])
+    for(const [width,room] of [[320,281],[320,557],[360,380],[360,584],[412,431],[412,584],[768,584]])for(const letters of [.8,1]){
+      const plan=fieldPlan(view,{width,room,letters}),shot=fieldShot(plan,null,{keep:plan.balls.map(b=>b.id),high:ownCard(plan,start.line)});assert.deepEqual(shot.fade.filter(k=>!/^chalk/.test(k)),[],`${width}px, room ${room}, letters ${letters}`)
+    }
+  }finally{page.close()}
+})
 test('the field on Home in the four moments a browser looks at it in, and one score later: the answer, the end zone, each ball with its place and whether it is pencil, the tour, the strip and the sentences are the count\'s and the page\'s',async()=>{
   const config=week(264),pool={facts:FACTS.early},H=PARTS.home
   const page=await open({now:GAMEDAY,answers:url=>answerTo(url,{events:()=>feedOf(pool.facts),config,rulings:()=>rulingsOf(pool.facts)})})
@@ -230,13 +257,14 @@ test('the watch of the tour tells what a person would: a cut ball, a card over a
     win.clientWidth=412;pic.style.width='412px';pic.move='none';f.dataset={tour:'rest',step:''};card.children=[who,node('fbf-fact','tied 5th',box(16,375,80,40))]
     const djs=node('fbf-ball is-turf','DJS',box(120,250,83,48),1,'ball:djs'),dc=node('fbf-ball is-turf','D.C.',box(210,250,83,48),1,'ball:dc'),need=node('fbf-chalk','NEED IND',box(150,215,110,22),1,'chalk:djs'),stands=node('fbf-stands','AS IT STANDS NOW',box(6,365,70,12),1,'stands'),parts=[djs,dc,need,stands]
     const first=node('fbf-word','FIELD-0147',box(130,110,120,29),1,'zone:words'),bench=node('fbf-bench','',box(0,350,412,640),1),band=node('fbf-band','',box(0,150,412,300)),strip=node('fbf-strip','HOU 14 IND 10',box(0,450,412,44)),nav=node('bottom-nav','',box(0,500,412,58)),jc=node('fbf-ball is-bench','JC',box(320,380,83,48),0,'ball:jc');parts.push(first,jc)
+    const teams=node('fbf-teams','BUF SEA SF',box(100,160,200,24),1,'all:teams');parts.push(teams)
     for(const n of [card,bench,band,...parts])n.parentElement=n===card?win:pic;pic.parentElement=win
-    card.querySelector=()=>who;f.querySelector=q=>({'.fbf-win':win,'.fbf-pic':pic,'.fbf-card':card,'.fbf-strip':strip})[q];pic.querySelectorAll=q=>q==='[data-part]'?parts:q==='.fbf-ball'?[djs,dc]:q==='.fbf-small,.fbf-word'?[first]:q==='.fbf-band'?[band]:[]
+    card.querySelector=()=>who;f.querySelector=q=>({'.fbf-win':win,'.fbf-pic':pic,'.fbf-card':card,'.fbf-strip':strip})[q];pic.querySelectorAll=q=>q==='[data-part]'?parts:q==='.fbf-ball'?[djs,dc]:q==='.fbf-small,.fbf-word'?[first]:q==='.fbf-need,.fbf-teams'?[teams]:q==='.fbf-band'?[band]:[]
     let sits=true;pic.querySelector=q=>q==='.fbf-bench'?bench:q==='.fbf-ball.is-bench'&&sits?jc:null;put('innerHeight',558);put('scrollY',0)
     let next=null
     put('document',{querySelector:q=>q==='.bottom-nav'?nav:f,createRange:()=>({selectNodeContents(n){this.n=n},getBoundingClientRect(){return this.n.rect}}),body:{dataset:{view:'home'}},documentElement:{clientWidth:412}});put('window',globalThis);put('getComputedStyle',n=>({opacity:String(n.seen),transform:n.move??'none'}));put('requestAnimationFrame',run=>{next=run})
     tourWatch();const frame=()=>{const run=next;next=null;run()}
-    return{first,bench,band,strip,stand(){sits=false;bench.seen=0},f,win,pic,card,who,djs,dc,need,stands,frame,faults:()=>globalThis.fieldTour.faults,stops:()=>globalThis.fieldTour.stops,stop(){globalThis.fieldTour.stop=true}}
+    return{teams,first,bench,band,strip,stand(){sits=false;bench.seen=0},f,win,pic,card,who,djs,dc,need,stands,frame,faults:()=>globalThis.fieldTour.faults,stops:()=>globalThis.fieldTour.stops,stop(){globalThis.fieldTour.stop=true}}
   }
   // One whole stop as it should be: light on DJS, what the card would cover goes, the camera moves, and then the card is up.
   const good=s=>{s.frame();s.f.dataset.tour='pick';s.dc.seen=.34;s.frame();s.stands.seen=0;s.frame();s.f.dataset.tour='go';for(const m of ['a','b','c']){s.pic.move=m;s.frame()}s.f.dataset.tour='hold';s.frame();s.card.seen=1;s.frame();s.frame()}
@@ -250,6 +278,7 @@ test('the watch of the tour tells what a person would: a cut ball, a card over a
     one(s=>{s.djs.seen=.34;s.dc.seen=1},/the card names DJS, and what is bright is D\.C\./)
     // What the first run in real browsers saw and this watch did not tell: each of these is a picture somebody had to find.
     one(s=>{Object.assign(s.f.dataset,{step:'game',cam:'home'});s.first.seen=0},/"FIELD-0147" in the end zone is gone while the card says/)
+    one(s=>{Object.assign(s.f.dataset,{mark:'off',cam:'home'});s.teams.seen=0},/"BUF SEA SF" is gone while the card says/)
     one(s=>{s.stand();s.bench.seen=1;s.bench.rect=box(0,364,412,640)},/an empty bench lies 86px high under the turf/)
     one(s=>{s.stand();s.band.rect=box(0,150,412,250)},/the ground ends 50px over the foot of the window/)
     one(s=>{s.strip.rect=box(0,486,412,44)},/the games strip is 30px under the tabs/)

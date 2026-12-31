@@ -49,6 +49,8 @@ const fielded=(page,want,words='the field')=>page.waitForFunction(`(want=>{const
 // fifteen before it goes on.
 const touring=(page,part,words='the field')=>page.waitForFunction(([field,part])=>document.querySelector(field)?.dataset.tour===part,[H.field,part],{timeout:25000,polling:50})
   .catch(async()=>assert.fail(`${words}: the tour was awaited at "${part}"; the field says ${JSON.stringify(tourOf(await page.evaluate(READS.field)))}`))
+// The card of a stop, wholly up: it rises for a moment after the camera has come to rest, and only then has it its place.
+const cardUp=(page,words)=>page.waitForFunction(card=>{const n=document.querySelector(card);return parseFloat(getComputedStyle(n).opacity)>.97&&!n.getAnimations().length},H.card,{timeout:4000,polling:50}).catch(()=>assert.fail(words+': the card was to come up'))
 // While the camera of the tour is close it draws the picture larger than it is, on purpose and inside its own window: what the
 // window then leaves out is not a word cut off. What is on the picture is measured at rest.
 const CAMERA=/ is cut off by div\.fbf-win /,CRAWL=/ is cut off by a\.fbf-strip /
@@ -184,6 +186,17 @@ try{
           same(fieldLie(landed),fresh,`${words}: where each ball lies, and where a page opened afresh puts it`)
         })
 
+        // Before the first game the first card is about the kickoff and stands over the whole field: what every one of them
+        // needs stays in sight, the words and the teams, and so does every football, and the card lies on none of them.
+        if(name==='before kickoff')await part('the card about the kickoff',moment.facts,async words=>{
+          await moving(page,words);await touring(page,'hold',words);await cardUp(page,words)
+          const seen=await page.evaluate(([field,card])=>{
+            const c=document.querySelector(card).getBoundingClientRect(),all=[...document.querySelectorAll(field+' .fbf-need,'+field+' .fbf-teams,'+field+' .fbf-ball')].filter(n=>!n.hidden&&n.textContent.trim())
+            return{says:document.querySelector(card).firstElementChild.textContent,needs:all.filter(n=>!n.matches('.fbf-ball')).length,gone:all.filter(n=>{let o=1;for(let e=n;e&&e.matches(field+' *');e=e.parentElement)o*=parseFloat(getComputedStyle(e).opacity);return o<.9}).map(n=>n.textContent.trim()),
+              under:all.filter(n=>{const r=n.getBoundingClientRect();return Math.min(r.right,c.right)-Math.max(r.left,c.left)>1&&Math.min(r.bottom,c.bottom)-Math.max(r.top,c.top)>1}).map(n=>n.textContent.trim())}},[H.field,H.card])
+          same(seen,{says:'8 games',needs:2,gone:[],under:[]},words)
+        })
+
         // The tour: the answer line is outside the picture, and the camera never moves it. While the camera is close, Home
         // is no wider and nothing outside the field's own window is cut off (a strip that crawls cuts its own words, as meant).
         await part('the tour',moment.facts,async words=>{
@@ -258,6 +271,7 @@ try{
   const phone=await open(264,{facts:at44}),dark=await open(512,{width:375,scheme:'dark',facts:at44}),pages=[phone,dark]
   // The page asks the protected feed every ten seconds by itself; the clock is moved on past that moment.
   const play=async facts=>{for(const page of pages){page.pool.facts=facts;if(facts)page.pool.ruled=facts;await page.clock.fastForward(20000)}}
+  const fetched=page=>page.waitForFunction(refresh=>!document.querySelector(refresh).disabled,PARTS.games.refresh,{timeout:8000}).catch(()=>assert.fail('a refresh of the scores was to end'))
   const all=async(facts,said,words,options)=>{let want;for(const page of [...pages].reverse()){await stands(page,said);want=await agrees(page,facts,options,`${page.pool.config.competitionSize} entries, ${words}`)}return want}
 
   assert.deepEqual([await phone.locator('body').getAttribute('data-view'),await phone.locator(P.row).first().isVisible()],['standings',true])
@@ -320,7 +334,8 @@ try{
     await page.setViewportSize({width:375,height:844});await tab(page,'home');await page.evaluate(()=>scrollTo(0,0))
     for(const part of ['go','hold','back']){
       await touring(page,part,`${page.pool.config.competitionSize} entries, 375 px`)
-      assert.deepEqual((await page.evaluate(measure)).bad.filter(x=>!CAMERA.test(x)),[],`Home, the tour at "${part}"`)
+      const crawls=(await page.evaluate(READS.field)).crawl==='on'
+      assert.deepEqual((await page.evaluate(measure)).bad.filter(x=>!CAMERA.test(x)&&!(crawls&&CRAWL.test(x))),[],`Home, the tour at "${part}"`)
     }
     await page.setViewportSize({width:390,height:844});await tab(page,'standings')
   }
@@ -332,7 +347,9 @@ try{
   await play(voided);await all(voided,live(47),'a voided game')
   passed('a suspended game counts for nobody and withholds the paths to first; a voided game is no game and withholds nothing')
 
-  await play(null);for(const page of pages)await page.clock.fastForward(20000)
+  // The clock is moved on a second time only when the refresh that the first time started has ended: a refresh that is still
+  // waiting would be broken off by the jump, and then says nothing.
+  await play(null);for(const page of pages){await fetched(page);await page.clock.fastForward(20000)}
   await all(voided,{note:whole(OLD),total:' total so far: 47$'},'scores that stopped',{withheld:'old'})
   await play(at50);want=await all(at50,live(50),'the feed back')
   assert.deepEqual(want.leaders.map(e=>e.name),['field-0003'])
@@ -404,7 +421,7 @@ try{
   // it is whole above its card.
   const small=await open(264,{width:320,height:568,view:'',facts:at47}),stops=[];await fielded(small,{state:'live'},'320 x 568');await small.evaluate(()=>scrollTo({top:0,behavior:'instant'}))
   for(let stop=0;stop<3;stop++){
-    await touring(small,'hold','320 x 568, stop '+(stop+1))
+    await touring(small,'hold','320 x 568, stop '+(stop+1));await cardUp(small,'320 x 568, stop '+(stop+1))
     const seen=await small.evaluate(card=>{const words=document.querySelector(card).getBoundingClientRect(),menu=document.getElementById('tabs').getBoundingClientRect();return{name:document.querySelector(card).firstElementChild.textContent,shown:getComputedStyle(document.querySelector(card)).opacity,top:words.top,bottom:words.bottom,menu:menu.top,scrolled:scrollY,wide:document.documentElement.scrollWidth-innerWidth}},H.card)
     assert(seen.name&&seen.scrolled===0&&seen.wide<=0&&seen.top>=0&&seen.bottom<=seen.menu+1,`320 x 568, stop ${stop+1}: ${JSON.stringify(seen)}`);stops.push(seen.name)
     await small.waitForFunction(field=>document.querySelector(field).dataset.tour!=='hold',H.field,{timeout:20000,polling:50})

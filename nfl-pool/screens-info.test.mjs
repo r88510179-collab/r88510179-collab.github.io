@@ -104,7 +104,7 @@ test('nothing but who, the games, the guess and the time is ever written, and ne
 
 // ---- How it works and the tour (P5).
 import {readFileSync} from 'node:fs'
-import {ANSWERS,TOUR,TOUR_KEY,MAIN_VIEWS,tourDue,tourFits} from './screen-how.js'
+import {ANSWERS,LONG,TOUR,TOUR_KEY,MAIN_VIEWS,tourDue,tourFits} from './screen-how.js'
 import {fieldRace} from './field-race.js'
 import {scoreEntry,competitionRanks} from './public-math.js'
 const src=name=>readFileSync(new URL('./'+name,import.meta.url),'utf8')
@@ -495,22 +495,30 @@ test('the first visit: each of the four drawings is whole in its stage with air 
   // The stage: 132px with its two hairlines, so 130px of room, on every card. Nothing sets it by card, so Next never moves the buttons.
   const stage=px('.sc-tour-stage','height')[0]-2;assert.equal(stage,130);assert.match(rule('.sc-tour-stage'),/^display:flex;align-items:center;height:132px;margin-bottom:6px;overflow:hidden;border-top:1px solid var\(--pc-hair\);border-bottom:1px solid var\(--pc-hair\)$/)
   assert.equal([...sheet.matchAll(/\.sc-tour-stage[^{,]*\{/g)].length,1)
-  // The field: the end zone (22px) and two lines of 45px with their footballs. The bench: one line of the field and the paper
-  // under it (48px). The chalk: one piece of turf, 100px. A football there is 60px long and 0.58 of that tall, 35px: it has
+  // The field: the end zone (22px) and two lines of 50px with their footballs. The bench: one line of the field and the paper
+  // under it (50px). The chalk: one piece of turf, 100px. A football there is 70px long and 0.58 of that tall, 41px: it has
   // its room in a line, and under the chalk's words (16px letters, 4px and a 2px stroke under them, 5px to the ball).
   const zone=px('.sc-tour-zone','height')[0],yard=px('.sc-tour-yard','height')[0],off=px('.sc-tour-off','height')[0],turf=px('.sc-tour-yard.is-chalk','height')[0],ballLong=parseFloat(/--fb:(\d+)px/.exec(rule('.sc-tour-yard .fb'))[1]),ballTall=Math.ceil(ballLong*.58)
-  assert.deepEqual([zone,yard,off,turf,ballLong,ballTall],[22,45,48,100,60,35]);assert(ballTall<=yard-1-8&&ballTall<=off-1-8,'a ball has 4px over and under it in its line');assert(16+4+2+5+ballTall<=turf-16)
+  assert.deepEqual([zone,yard,off,turf,ballLong,ballTall],[22,50,50,100,70,41]);assert(ballTall<=yard-1-8&&ballTall<=off-1-8,'a ball has 4px over and under it in its line');assert(16+4+2+5+ballTall<=turf-16)
   const field=zone+2*yard,bench=yard+off,chalk=turf
   // Picks: three rows of a name with its small football beside squares of 14px, 7px apart, and the tabs (16px letters, 3px over
   // and under) under a 3px rule and 7px, 9px under the rows.
   const gap=px('.sc-tour-pic.is-picks','gap')[0],picks=3*14+2*px('.sc-tour-grid','gap')[0]+gap+(px('.sc-tour-tabs','padding-top')[0]+px('.sc-tour-tabs','border-top')[0]+16+2*px('.sc-tour-tabs b','padding')[0])
-  assert.deepEqual({field,bench,chalk,picks},{field:112,bench:93,chalk:100,picks:97})
+  assert.deepEqual({field,bench,chalk,picks},{field:122,bench:100,chalk:100,picks:97})
   for(const [name,high] of Object.entries({field,bench,chalk,picks}))assert(stage-high>=8,name+': '+high+'px in '+stage+', at least 4px of air over and under')
-  // A name of eight letters is whole on a ball of 60px in letters of 9px or more (the drawing is not read: the sentence says it).
-  const {letters}=await import('./football.js');for(const name of ['THADDEUS','WWWWWWW.'])assert(60*letters(name)>=9,name)
+  // A name there is as easy to read as on the field: 13px as the reader sees it, whole on its ball, also on a phone that draws
+  // every letter at 80% of what is asked, and never over the ball's edge where letters are drawn larger.
+  const {lettering,nameUnits,drawnAt,LEAST,WIDE}=await import('./football.js?v=1');assert.equal(LONG,ballLong,'the script writes the names for the length the sheet gives the ball')
   // The page draws exactly these: the end zone over two lines of the field with the four on them, and so on card by card.
   withStorage(store());const p=await page('home');p.tell(sceneOf(week({games:GAMES}),{now:NOW}));const tour=p.$('tour'),pic=()=>tour.querySelector('.sc-tour-pic')
   assert.deepEqual([pic().className,pic().children.map(n=>n.className),pic().querySelectorAll('.sc-tour-yard').map(y=>y.children.length),pic().parentNode.className],['sc-tour-pic is-field',['sc-tour-zone','sc-tour-turf'],[2,2],'sc-tour-stage'])
+  const named=()=>pic().querySelectorAll('.fb').map(b=>[b.textContent,parseFloat(b.style.getPropertyValue('--fb-l'))*ballLong])
+  for(const scale of [1,.8,1.3,2]){
+    drawnAt(scale);const next=text=>tour.querySelectorAll('button').find(b=>b.textContent===text)
+    tour.querySelector('.sc-x').click();p.doc.querySelector('[data-tour-open]').click()
+    for(let i=0;i<3;i++){const list=named();assert.equal(list.length,i<2?4:1);for(const [name,asked] of list){const is=asked*scale;assert(is>=LEAST-.05&&is*nameUnits(name)<=WIDE*ballLong+.05,`card ${i+1}, letters drawn at ${scale}: ${name} is ${is}px`);if(scale===1)assert(asked>=10.9,'and the browser check reads it so')}next('Next').click()}
+  }
+  drawnAt(1);tour.querySelector('.sc-x').click();p.doc.querySelector('[data-tour-open]').click()
   const drawn=[]
   const kinds=[];for(let i=0;i<TOUR.length;i++){kinds.push(pic().className.replace('sc-tour-pic is-',''));drawn.push([pic().querySelectorAll('.fb').map(b=>b.className).join(' '),pic().querySelectorAll('.fb-mark').length]);assert.equal(pic().parentNode,tour.querySelector('.sc-tour-stage'));tour.querySelectorAll('button').find(b=>/^(Next|Done)$/.test(b.textContent)).click()}
   assert.deepEqual(kinds,TOUR.map(c=>c.picture));assert.deepEqual(kinds,['field','bench','chalk','picks'])

@@ -15,7 +15,7 @@
 // Only transform and opacity are ever animated, the time is the browser's own animation clock, and nothing runs where the
 // phone asks for less motion, saves battery or data, or where nobody can see it.
 import {gothicWidth} from './parts.js?v=2'
-import {ball,nameBall,lettering,nameUnits,lean,RATIO,LEAST,WIDE} from './football.js?v=1'
+import {ball,nameBall,lettering,nameUnits,lean,drawnAt,RATIO,LEAST,WIDE} from './football.js?v=1'
 import {newsOf} from './answer.js?v=1'
 import {raceMotion,TOUR,STEPS,unbroken} from './field-track.js?v=3'
 
@@ -98,6 +98,10 @@ function wrapped(text,size,room){
   return n
 }
 
+// Words in the display face are written with lines as low as their letters (low: 1 to 1.04), and the box a browser gives those
+// letters is a little taller than that (its rise and its fall, each to a whole pixel). It is that box which has to be whole
+// and clear of a card, so that words have room there and are not only just not cut. How much of it stands over and under them.
+const airOf=(size,low=1)=>Math.max(0,(Math.ceil(.9675*size)+Math.ceil(.2325*size)-low*size)/2)
 // How tall a card is whose line takes so many lines: its edge, its padding, the name, the fact and the line (the sheet's own
 // numbers). A card over the whole field is only as tall as its own words, so that it lies on as little as it can.
 const cardTall=(card,lines)=>Math.ceil(3+13+card.name+2+card.fact+3+lines*card.line*1.38+11)
@@ -219,6 +223,12 @@ function planAt(view,{width=HOME,room=0,height=0,letters:k=1,lines:kept=0,order=
   const shared=!!block&&!stack&&started&&!level.length&&!onLine(1).length
   const A=block&&!shared?Math.ceil(8+block.h+6):0
 
+  // -- The card of a stop: a name, one large fact, a line. As tall as the longest line of this week's stops needs when its
+  // words are broken as a browser breaks them, at the size the reader's phone draws them.
+  const lineSize=14.5*Math.min(k,2),cardLines=Math.max(W<380?2:1,most((view.stops||[]).map(s=>wrapped(s.line||'',lineSize,W-2*M))))
+  const card={name:16*Math.min(k,1.5),fact:42*clamp(k,1,1.5),line:lineSize,lines:cardLines}
+  card.h=Math.max(cardKept||0,cardTall(card,cardLines))
+
   // -- How much room a line needs. above: from a line up to the top of the chalk over its balls. below: down to the foot of
   // the places under them. unit: a whole row, when rows stand over each other.
   const lined=turf.filter(b=>!started||b.line>0),above=bh/2+most(lined.map(b=>chalkAbove(b.line))),below=bh/2+placeH(turf)
@@ -226,11 +236,16 @@ function planAt(view,{width=HOME,room=0,height=0,letters:k=1,lines:kept=0,order=
   const level0=level.length?8+chalkAbove(0)+(subs(0)-1)*unit+bh+placeH(level)+5:0
   const least0=Math.max(44*z,lined.length?above+3:0,turf.length?below+3:0),told=shared?8+block.h+labelSize+10:0
   let spMin=Math.max(least0,told)
+  // Before the first kickoff a card is said over the whole field (the stop that is about nobody), and it stands between what
+  // every team needs and the balls: they are as far from each other as that card asks, so that it lies on neither.
+  const abouts=block&&!started&&turf.length?(view.stops||[]).filter(s=>s.id==null&&s.key!=='first').map(s=>cardTall(card,Math.max(1,wrapped(s.line||'',lineSize,W-2*M)))):[]
+  const clear=abouts.length?8+block.h+airOf(block.size,1.04)+2+most(abouts)+bh/2-A:0
   // Rows over each other: a line's second row hangs under its first, and the next line's chalk starts under that.
   const hang=stack?most(lined.map(b=>(subs(b.line)-1)*unit)):0
   if(stack)spMin=Math.max(spMin,hang+above+below+4)
   // The first stretch alone is as deep as the balls that are level with first need: they lie in it, over the first line.
   let reach=level0?level0+(stack?above:0):0
+  const lead=sp=>Math.max(0,reach-sp,clear-2*sp)
   const spMax=Math.max(spMin,Math.round(LINE*clamp(W/HOME,.86,1.15)))
   // As it stands now: at the foot of the turf, at the left. Where a ball lies there too it stands under the ball.
   const stands=view.stands?{text:up(view.stands)}:null
@@ -254,12 +269,6 @@ function planAt(view,{width=HOME,room=0,height=0,letters:k=1,lines:kept=0,order=
   }
   const bhE=bhOf(bwE),zoneRows=zone.rows.length*(bhE+6),wordsUnder=zoneWords.length&&!wordsBeside?wordSize:0
   const ez=Math.ceil(Math.max((zone.balls.length?88*u:wideScreen?58:54)*z,5+smallH+zoneRows+wordsUnder+(zone.balls.length?8:6)))
-
-  // -- The card of a stop: a name, one large fact, a line. As tall as the longest line of this week's stops needs when its
-  // words are broken as a browser breaks them, at the size the reader's phone draws them.
-  const lineSize=14.5*Math.min(k,2),cardLines=Math.max(W<380?2:1,most((view.stops||[]).map(s=>wrapped(s.line||'',lineSize,W-2*M))))
-  const card={name:16*Math.min(k,1.5),fact:42*clamp(k,1,1.5),line:lineSize,lines:cardLines}
-  card.h=Math.max(cardKept||0,cardTall(card,cardLines))
 
   // -- The bench: whoever cannot be first this week, right of the words that say so; under them where there is no room beside.
   // On the bench they keep the order they sat down in while games are on.
@@ -293,12 +302,12 @@ function planAt(view,{width=HOME,room=0,height=0,letters:k=1,lines:kept=0,order=
   // Across a break: room for what hangs under the line before it, the break itself, and what stands over the line after it.
   const y0=ez+A
   const walk=sp=>{
-    const at=new Map(),cuts=[];let y=y0+Math.max(0,reach-sp),prev=0
+    const at=new Map(),cuts=[];let y=y0+lead(sp),prev=0
     for(let i=1;i<=n;i++){
       if(hidden.has(i))continue
       if(prev===i-1)y+=sp
       else{
-        const under=Math.max((prev?held.has(prev):level.length>0)?Math.max(hang+below+4,sp/2):sp/2,prev?0:Math.max(shared?8+block.h+8:0,level0?level0+4-Math.max(0,reach-sp):0)),over=held.has(i)?Math.max(above+4,sp/2):sp/2
+        const under=Math.max((prev?held.has(prev):level.length>0)?Math.max(hang+below+4,sp/2):sp/2,prev?0:Math.max(shared?8+block.h+8:0,level0?level0+4-lead(sp):0)),over=held.has(i)?Math.max(above+4,sp/2):sp/2
         cuts.push({from:prev+1,to:i-1,y:r1(y+under),h:BREAK,text:(prev+1)+' TO '+(i-1)+' BACK'});y+=under+BREAK+over
       }
       at.set(i,r1(y));prev=i
@@ -381,10 +390,8 @@ function planAt(view,{width=HOME,room=0,height=0,letters:k=1,lines:kept=0,order=
   // the end zone's words are one, and of a break only its words are a part: the band behind them is ground.
   const box=(kind,o,more={})=>({kind,x:r1(o.x),y:r1(o.y),w:r1(o.w),h:r1(o.h),...more})
   chalk.forEach((c,i)=>{c.key='chalk:'+i;c.whole=union([c,...(c.bar?[{x:c.bar.x,y:c.bar.y-8,w:c.bar.w,h:15}]:[]),...(c.tick?[c.tick]:[])])})
-  // Words in the display face are written with lines as low as their letters (1 to 1.04), and the box a browser gives those
-  // letters is a little taller than that (its rise and its fall, each to a whole pixel). It is that box which has to be
-  // whole and clear of a card, so that words have room there and are not only just not cut.
-  const part=(key,o,size=0,low=1)=>{const e=size?Math.max(0,(Math.ceil(.9675*size)+Math.ceil(.2325*size)-low*size)/2):0;return{key,x:r1(o.x),y:r1(o.y-e),w:r1(o.w),h:r1(o.h+2*e)}}
+  // Words are as tall here as the box a browser gives their letters (airOf).
+  const part=(key,o,size=0,low=1)=>{const e=size?airOf(size,low):0;return{key,x:r1(o.x),y:r1(o.y-e),w:r1(o.w),h:r1(o.h+2*e)}}
   const balls=all.map(b=>({id:b.id,name:b.name,where:b.where,line:b.where==='turf'?b.line:null,tone:b.tone,x:r1(b.x),y:r1(b.y),w:b.w,h:r1(b.h),cy:r1(b.cy),place:b.says?{text:b.place,lines:b.says.lines,size:r2(b.says.size),x:r1(b.says.x),y:r1(b.says.y),w:r1(b.says.w),h:r1(b.says.h)}:null}))
   const boxes=[...balls.map(b=>box('ball',b,{id:b.id})),...balls.filter(b=>b.place).map(b=>box('place',b.place,{id:b.id})),
     ...chalk.map(c=>box('chalk',c,{ids:c.ids})),...chalk.filter(c=>c.bar).map(c=>box('bar',{x:c.bar.x,y:c.bar.y-8,w:c.bar.w,h:15},{ids:c.ids})),
@@ -610,6 +617,7 @@ export function footballField(doc,{covers=()=>[]}={}){
     return{W,room,tall,col:top.clientWidth||0,k:real>0?clamp(twentieth(real),.7,3):em>0?twentieth(em):1,ls:real>0&&em>0?Math.round(real/em*100)/100:1}
   }
   function lay(){
+    drawnAt(size.k)
     plan=fieldPlan(now,{width:size.W,room:size.room,letters:size.k,...(keep?{height:keep.H,lines:keep.n,order:keep.order,bench:keep.seats,card:keep.card,tight:keep.tight,floor:keep.floor}:{})})
     keep={H:plan.H,n:plan.n,order:plan.order,seats:plan.seats,card:plan.card.h,tight:plan.tight,floor:plan.bench?plan.bench.h:keep?.floor||0}
     put(root,'--fbf-ls',String(size.ls??1));stripFits()

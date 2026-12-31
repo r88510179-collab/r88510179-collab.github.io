@@ -173,6 +173,8 @@ export const PARTS={home:{field:'#homeField .fbf',answer:'#homeField .fbf-answer
 export const TABS=['home','standings','games','picks','more']
 // Every screen and the tab it stands under. The way to one is its tab and then the link on it, as a person goes.
 export const SCREENS={home:'',standings:'',games:'',picks:'',more:'',whatif:'standings',compare:'picks',season:'more',report:'more',rules:'more',alerts:'more',sheet:'more',how:'more',share:'more',survivor:'more'}
+// Once every game is over Standings has nothing left to ask and hides its link to What if (screen-standings.js); the link under More stays.
+export const underOf=(view,over)=>over&&view==='whatif'?'more':SCREENS[view]
 export const FILTERS=['All entries','Following','Your four','In first place']
 
 // ---- Measured in the page, so for a real browser only: what stands over the thing that has the focus, in words, or null. Two
@@ -338,6 +340,8 @@ export const tourWatch=()=>{
     }
     // A card over the whole field (a score, the first kickoff) never takes first place out of sight.
     if(shown>.06&&(f.dataset.step==='game'||f.dataset.mark==='off')&&f.dataset.cam==='home')for(const n of pic.querySelectorAll('.fbf-small,.fbf-word'))if(!n.hidden&&text(n)&&seen(n)<.5)fault('first place',`"${text(n)}" in the end zone is gone while the card says "${text(card)}"`)
+    // A card that is about nobody (the first kickoff) leaves what every one of them needs in sight, the words and the teams.
+    if(shown>.06&&!f.dataset.step&&f.dataset.mark==='off'&&f.dataset.cam==='home')for(const n of pic.querySelectorAll('.fbf-need,.fbf-teams'))if(!n.hidden&&text(n)&&seen(n)<.5)fault('what all need',`"${text(n)}" is gone while the card says "${text(card)}"`)
     // The ground: turf down to the foot of the window, or the bench where somebody sits on it. While balls travel it may be on its way.
     if(f.dataset.glide!=='on'){
       const bench=pic.querySelector('.fbf-bench'),b=bench?.getBoundingClientRect(),sat=!!pic.querySelector('.fbf-ball.is-bench'),turf=Math.max(...[...pic.querySelectorAll('.fbf-band')].map(n=>n.getBoundingClientRect().bottom))
@@ -411,14 +415,15 @@ export const measure=()=>{
   for(let node=walk.nextNode();node;node=walk.nextNode()){
     if(!node.data.trim()||!shown(node.parentElement)||node.parentElement.closest('.pc-sr,script,style,option')||dialog&&!dialog.contains(node))continue
     range.selectNodeContents(node);const r=range.getBoundingClientRect();if(r.width<1)continue
-    let moves=false
+    // A word that a box cuts off is told by that box; that it would also run off the screen without the box is not a second fault.
+    let moves=false,cut=false
     for(let box=node.parentElement;box&&box!==document.body;box=box.parentElement){
       const style=getComputedStyle(box),flow=style.overflowX,b=box.getBoundingClientRect()
       if(b.width<=1||b.height<=1){moves=true;break}
       if(flow==='auto'||flow==='scroll'){moves=true;break}
-      if((flow==='hidden'||flow==='clip')&&(r.right>b.right+1||r.left<b.left-1)){bad.add(`"${node.data.trim().slice(0,40)}" is cut off by ${say(box)} (${Math.round(r.width)}px in ${Math.round(b.width)}px)`);break}
+      if((flow==='hidden'||flow==='clip')&&(r.right>b.right+1||r.left<b.left-1)){bad.add(`"${node.data.trim().slice(0,40)}" is cut off by ${say(box)} (${Math.round(r.width)}px in ${Math.round(b.width)}px)`);cut=true;break}
     }
-    if(!moves&&(r.right>innerWidth+1||r.left<-1))bad.add(`"${node.data.trim().slice(0,40)}" runs off the screen`)
+    if(!moves&&!cut&&(r.right>innerWidth+1||r.left<-1))bad.add(`"${node.data.trim().slice(0,40)}" runs off the screen`)
   }
   // A name on its football, or beside its small one, is in the display face, in letters that can be read (11px or more),
   // and whole on the ball: no wider than the ball itself.
@@ -432,7 +437,8 @@ export const measure=()=>{
   for(const n of document.querySelectorAll('button,a[href],input,select,summary,[role=button]')){
     if(!shown(n)||n.closest('.pc-sr')||dialog&&!dialog.contains(n))continue
     const r=n.getBoundingClientRect();if(r.width<=1||r.height<=1)continue
-    if(r.right>innerWidth+.5||r.left<-.5)bad.add(`${say(n)} stands off the screen`)
+    // A football that the camera of the tour has left out is faded and cannot be pressed until the camera is home again (football-field.css, .is-cut).
+    if((r.right>innerWidth+.5||r.left<-.5)&&!(n.matches('.fbf-ball.is-cut')&&getComputedStyle(n).pointerEvents==='none'))bad.add(`${say(n)} stands off the screen`)
     // A football can be pressed a little over and under itself too (football-field.css, .fbf-ball::after).
     const more=n.matches('.fbf-ball')?getComputedStyle(n,'::after'):null,reach=more?Math.max(0,-parseFloat(more.top)||0)+Math.max(0,-parseFloat(more.bottom)||0):0,tall=r.height*(1+reach/(n.offsetHeight||1))
     if(tall<43.5)(n.closest('p,li')||n.type==='checkbox'||n.localName==='a'&&!n.matches('.sc-row,.sc-back')?look:bad).add(`${say(n)} is ${Math.round(tall*10)/10}px tall`)

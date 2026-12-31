@@ -10,7 +10,7 @@ import {mkdirSync} from 'node:fs'
 import {createRequire} from 'node:module'
 import {join,resolve} from 'node:path'
 import {ORIGIN,serveSite} from './synthetic-week.mjs'
-import {EDGES,PARTS,READS,SCREENS,edge,feedOf,fieldBoxes,fieldFaults,headFaults,lettered,measure,parted,pushed,strayed} from './page-reads.mjs'
+import {EDGES,PARTS,READS,SCREENS,edge,feedOf,fieldBoxes,fieldFaults,headFaults,lettered,measure,parted,pushed,strayed,underOf} from './page-reads.mjs'
 const arg=name=>{const i=process.argv.indexOf('--'+name);return i<0?null:process.argv[i+1]},engine=arg('engine')||'chromium',shots=arg('screenshots')&&resolve(arg('screenshots'))
 assert(['chromium','webkit'].includes(engine),'--engine is chromium or webkit')
 if(shots)mkdirSync(shots,{recursive:true})
@@ -28,8 +28,8 @@ try{
   const page=await context.newPage(),errors=[]
   page.on('pageerror',e=>errors.push(e.message))
   await page.goto(ORIGIN+'/nfl-pool/?view=home');await ready(page)
-  for(const [view,under] of Object.entries(SCREENS)){
-   for(const to of [under,view].filter(Boolean))await page.locator(`[data-view-target="${to}"]:visible`).first().click()
+  for(const view of Object.keys(SCREENS)){
+   for(const to of [underOf(view,feed==='final'),view].filter(Boolean))await page.locator(`[data-view-target="${to}"]:visible`).first().click()
    assert.equal(await page.locator('body').getAttribute('data-view'),view)
    // Survivor's archive and the alerts are read after the screen opens; the rest is there at once.
    await page.waitForTimeout(view==='survivor'||view==='alerts'?800:200)
@@ -81,7 +81,10 @@ try{
   const page=await context.newPage(),words=`standings, highest guess ${ends[0]}, ${ends[1]===null?'before kickoff':'total '+ends[1]}`
   await page.goto(ORIGIN+'/nfl-pool/?view=standings');await page.locator(PARTS.standings.guesses+' .sc-tbg-cell').first().waitFor({timeout:15000});await page.evaluate(()=>document.fonts.ready)
   const by=await page.evaluate(pushed);if(by>0)faults.push(`${words}, opened at ${WIDTHS[0]}px: the page can be pushed ${by}px to the side`)
-  assert.equal(await page.locator(PARTS.standings.total).count(),ends[1]===null?0:1,words+': the label of the total')
+  // The place for the total is always on the page. Before kickoff nothing is written there; later it is, as soon as the scores are in.
+  const total=page.locator(PARTS.standings.total)
+  if(ends[1]===null)assert.equal((await total.textContent()).trim(),'',words+': no total before kickoff')
+  else await total.filter({hasText:new RegExp(' total so far: '+ends[1]+'$')}).waitFor({timeout:8000}).catch(async()=>assert.fail(`${words}: the label of the total says "${await total.textContent()}"`))
   for(const width of WIDTHS){
    await page.setViewportSize({width,height:844});await page.waitForFunction(width=>innerWidth===width,width,{timeout:8000})
    for(const x of [...(await page.evaluate(measure)).bad,...await page.evaluate(strayed)])faults.push(`${words}, ${width}px: ${x}`)
