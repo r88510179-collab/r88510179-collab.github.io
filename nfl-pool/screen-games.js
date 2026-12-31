@@ -204,7 +204,9 @@ function boot(){
     const item=el('div','gm-item'),row=el('button','gm-row gm-row-'+kind),id='gamesDetail'+r.g.index
     row.type='button';row.setAttribute('aria-controls',id);row.addEventListener('click',()=>toggle(r.g.index))
     if(kind==='final'){
-      const line=el('span','gm-line');line.append(el('b'),el('span'),el('b'),el('span'));row.append(line,el('span','gm-marks'))
+      // A space stands between the four parts, so each is a word of its own to whoever reads the page and not the screen
+      // ("DEN 27 KC 20", as the row's name begins). In a row of boxes a space takes no room.
+      const line=el('span','gm-line');line.append(el('b'),' ',el('span'),' ',el('b'),' ',el('span'));row.append(line,el('span','gm-marks'))
     }else{
       const teams=el('span','gm-teams');teams.append(el('b'),el('i',null,'at'),el('b'))
       const need=el('span','gm-need')

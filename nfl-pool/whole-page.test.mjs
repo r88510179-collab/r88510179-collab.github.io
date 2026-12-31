@@ -39,8 +39,17 @@ const leadOf=(page,id)=>{const r=page.find(`#${id} .sc-four.is-lead`);return r?f
 const sceneOf=page=>{const asked={};page.doc.dispatchEvent(new CustomEvent('poolcenter:scene-ask',{detail:asked}));return asked.scene}
 // Whoever says what they see can press it: a control with a name of its own has the words on it in that name, in their order.
 const plain=t=>t.replace(/\(sr: [^)]*\)|\(screen readers: [^)]*\)|\(picture: [^)]*\)/g,'').toLowerCase().replace(/[[\]*/]/g,' ').replace(/[^\p{L}\p{N} ]/gu,'').replace(/\s+/g,' ').trim()
+// And as a checker reads the control (axe, label-content-name-mismatch, which named the race's lanes on 30 December 2026): the
+// parts of one line of text run together unless the page itself puts a space between them, so "DEN" and "27" in two boxes
+// side by side were "DEN27", which no name holds. Only a part that is a block of its own is a word without one.
+const INLINE=new Set('a abbr b bdi bdo cite code data dfn em i kbd label mark q s samp small span strong sub sup time u var wbr'.split(' '))
+const bare=t=>t.replaceAll('\u2060','').toLowerCase().replace(/[^\p{L}\p{N} ]/gu,'').replace(/\s+/g,' ').trim()
+const onIt=(page,n)=>n.nodeType===3?n.data:n.nodeType!==1||!page.shown(n)?'':n.childNodes.map(c=>{const t=onIt(page,c);return t&&c.nodeType===1&&!INLINE.has(c.localName)?` ${t} `:t}).join('')
 function named(page,defects,where){
-  for(const n of page.visible('button[aria-label],a[aria-label],[role="button"][aria-label]')){const on=plain(page.text(n)),name=plain(n.getAttribute('aria-label'));if(!name.includes(on))defects.push(`${where}: "${on}" is on a control named "${n.getAttribute('aria-label')}"`)}
+  for(const n of page.visible('button[aria-label],a[aria-label],[role="button"][aria-label]')){
+    const on=plain(page.text(n)),name=plain(n.getAttribute('aria-label'));if(!name.includes(on))defects.push(`${where}: "${on}" is on a control named "${n.getAttribute('aria-label')}"`)
+    const read=bare(onIt(page,n));if(!bare(n.getAttribute('aria-label')).includes(read))defects.push(`${where}: a checker reads "${read}" on a control named "${n.getAttribute('aria-label')}"`)
+  }
 }
 async function everyScreen(page,defects,moment,opts){
   for(const view of VIEWS){

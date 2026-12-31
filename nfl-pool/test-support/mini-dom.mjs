@@ -19,7 +19,8 @@ class El{
   get isConnected(){return this===this.ownerDocument.documentElement||!!this.parentNode?.isConnected} get clientWidth(){return this.ownerDocument.width??0}
   contains(n){for(;n;n=n.parentNode)if(n===this)return true;return false}
   insertBefore(node,next){this.ownerDocument.work++;node.remove(true);const at=next?this.children.indexOf(next):this.children.length;this.children.splice(at<0?this.children.length:at,0,node);node.parentNode=this;return node}
-  append(...nodes){for(const n of nodes)this.insertBefore(n,null)} appendChild(n){return this.insertBefore(n,null)}
+  // A space between two boxes is not a box: it is not kept here (the whole-page run keeps it). Any other loose text is refused.
+  append(...nodes){for(const n of nodes){if(typeof n==='string'){if(n.trim())throw new Error('mini-dom: loose text is not supported: '+n);continue}this.insertBefore(n,null)}} appendChild(n){return this.insertBefore(n,null)}
   remove(quiet){const list=this.parentNode?.children;if(list){if(!quiet)this.ownerDocument.work++;list.splice(list.indexOf(this),1)}this.parentNode=null}
   replaceChildren(...nodes){this.ownerDocument.work++;for(const c of this.children)c.parentNode=null;this.children=[];this.text='';this.append(...nodes)}
   addEventListener(type,fn){(this.listeners[type]||=[]).push(fn)} dispatchEvent(event){event.target??=this;for(const fn of this.listeners[event.type]||[])fn(event);return true}

@@ -216,7 +216,8 @@ function boot(){
         if(r.d){const td=el('td');td.append(detailBox(id+'Detail'+r.d.g.index));td.firstElementChild.hidden=false;tr.append(td);tr.hidden=true;return tr}
         const th=el('th','pk-game'),button=el('button'),i=r.r.g.index;th.scope='row'
         button.type='button';button.setAttribute('aria-controls',id+'Detail'+i);button.addEventListener('click',()=>toggle(i))
-        for(let k=0;k<2;k++){const side=el('span','pk-side');side.append(el('b'),el('span'));button.append(side)}
+        // A space between the parts, as on Games: the words on the button are words of their own, in the order of its name.
+        for(let k=0;k<2;k++){const side=el('span','pk-side');side.append(el('b'),' ',el('span'));button.append(side,' ')}
         button.append(el('small'));for(const node of button.children)node.setAttribute('aria-hidden','true')
         th.append(button);tr.append(th)
         return tr
