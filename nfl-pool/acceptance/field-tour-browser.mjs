@@ -1,7 +1,8 @@
 // The owner's test page in a real browser, as a phone shows it: the field on Home at rest, at every stop of its tour, while a
 // score is told and when a ball is pressed. This is the page the owner opens (test-support/test-page/make.mjs builds it here, from
 // this checkout), so what passes here is what they see. Every frame is looked at (page-reads.mjs, tourWatch): nothing cut by the
-// window or by the card, the card only while the camera stands, and the words, the light and the view on the same ball. A picture
+// window or by the card, the card only while the camera stands, the words, the light and the view on the same ball, first place in
+// sight while a score is said, turf down to the foot, and the games strip and the cards over the tabs. A picture
 // is kept of the field at rest, halfway to each stop, and at each stop, for a person to look at.
 //   node nfl-pool/acceptance/field-tour-browser.mjs [--engine webkit] [--screenshots <dir>] [--jobs 3]
 // SIMULATED, stated plainly: a phone is a viewport. Each width is looked at with letters as asked, on paper, and with letters drawn
@@ -75,8 +76,7 @@ async function run(){
         if(Math.abs(seen.left-seen.gutter)>3)say(`the answer starts at ${seen.left}px, not at the page's edge of ${seen.gutter}px`)
         if(Math.abs(seen.scale-letters)>.04)say(`the field takes its letters to be drawn at ${seen.scale} of what is asked; they are drawn at ${letters}`)
         if(seen.need!==seen.teams)say(`NEED is ${seen.need} and the teams beside it are ${seen.teams}`)
-        // On the smallest screen a full Sunday is as low as it can be drawn and may need a little more: that is told, and is no fault.
-        if(seen.foot>1)(width<400&&moment==='sunday'?x=>rows.push(`${words}: LOOK, ${x}`):say)(`the foot of the field is ${seen.foot}px under the tabs or the screen's edge`)
+        if(seen.foot>1)say(`the foot of the field is ${seen.foot}px under the tabs or the screen's edge`)
         if(seen.wide>seen.screen)say(`the page is ${seen.wide}px wide on a screen of ${seen.screen}px`)
       }
       // The menu of the test page: the chosen moment is written whole.
@@ -95,7 +95,7 @@ async function run(){
       const missing=every?want.filter(name=>!shown.some(s=>s[0]===name)):[];if(missing.length)say(`no stop was shown for ${missing.join(', ')} in ${most} s; shown: ${shown.map(s=>s[0]).join(', ')||'none'}`)
       if(!shown.length)say('the tour never came to a stop')
       // A score, by the button of the test page; and a ball pressed, and pressed again.
-      if(moment==='live'){await page.click('#lead');if(await wait(()=>document.querySelector('#homeField .fbf').dataset.step==='game'&&document.querySelector('#homeField .fbf').dataset.card==='up',null,9000)){await page.waitForTimeout(300);await shot('x-score')}else say('a score was asked for and never told on its card');await page.waitForTimeout(9000);await shot('y-after-the-score')}
+      if(moment==='live'){await page.click('#lead');if(await wait(()=>document.querySelector('#homeField .fbf').dataset.step==='game'&&document.querySelector('#homeField .fbf').dataset.card==='up',null,9000)){await page.waitForTimeout(300);await shot('x-score')}else say('a score was asked for and never told on its card');await page.waitForTimeout(11000);await shot('y-after-the-score')}
       // The ball the camera is on is tapped, as a person does who wants to read on: the camera comes home, and its own words come
       // and stay. A tap beside it puts them away. Then the first ball, in the whole field.
       if(moment==='final'&&n){
@@ -112,6 +112,8 @@ async function run(){
       if(end.widths.length>1)say(`the picture was laid out at ${end.widths.join(', then ')}`)
       for(const x of new Set([...errors,...end.errors,...await page.evaluate(()=>window.pageErrors)]))say('page error: '+x)
       if(note)say(`the test page says: "${note}"`)
+      if((moment==='live'||moment==='sunday')&&!end.news.length)say('no score was seen to be told')
+      for(const ms of end.news)if(ms<2000)say(`the card of a score stood for ${ms} ms, which is too short to read`)
       if(end.frames<60)say(`only ${end.frames} frames were looked at`)
       rows.push(`${words}: ${end.frames} frames, stops ${end.stops.map(s=>s.who).join(', ')}`)
     }catch(error){say(String(error?.message??error).split('\n')[0])}
@@ -121,6 +123,6 @@ async function run(){
   await browser.close();server.close();rmSync(root,{recursive:true,force:true})
   console.log(rows.sort().join('\n'))
   if(faults.length){console.error(`FAIL the field on the test page: ${faults.length} faults\n`+faults.join('\n'));process.exitCode=1}
-  else console.log(`PASS the field on the test page, ${looks.length} pages: as wide as the screen; at rest it is on the screen whole; on the way and at every stop nothing is cut; the card is only seen while the camera stands and names the one bright ball; no page error`)
+  else console.log(`PASS the field on the test page, ${looks.length} pages: as wide as the screen; at rest it is on the screen whole; on the way and at every stop nothing is cut; the card is only seen while the camera stands and names the one bright ball; a score's card leaves first place in sight and stands long enough to be read; turf down to the foot; the games strip over the tabs; no page error`)
 }
 if(process.argv[1]&&resolve(process.argv[1])===resolve(import.meta.filename))await run()

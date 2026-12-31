@@ -42,8 +42,11 @@
 .fbf-band{width:var(--fbf-w,100%);box-sizing:border-box;margin-top:-.75px;border-top:1.5px solid var(--fbf-line)}
 .fbf-band.is-odd{background:#00000014}
 .fbf-band.is-goal{border-top-color:#0000}
-.fbf-band::before,.fbf-band::after{content:"";position:absolute;top:0;bottom:0;left:0;width:6px;background:linear-gradient(var(--fbf-line) 0 1px,#0000 1px) 0 0/100% 25%}
-.fbf-band::after{left:auto;right:0}
+/* The marks at the left never stand beside words: not beside a line's number, which stands over the line below, and none
+   where it says how it stands. */
+.fbf-band::before,.fbf-band::after{content:"";position:absolute;top:0;bottom:0;right:0;width:6px;background:linear-gradient(var(--fbf-line) 0 1px,#0000 1px) 0 0/100% var(--fbf-q,25%)}
+.fbf-band::before{left:0;right:auto;bottom:22px}
+.fbf-band.is-told::before{display:none}
 .fbf .fbf-yd{position:absolute;left:6px;top:-3px;margin:0;transform:translateY(-100%);color:var(--fbf-chalk2);font:400 12px/1 var(--pc-display);letter-spacing:calc(.04em*var(--fbf-ls,1));white-space:nowrap}
 .fbf-break{width:var(--fbf-w,100%);height:28px;box-sizing:border-box;border:dashed var(--fbf-line);border-width:1.5px 0;background:#00000038;text-align:center}
 /* The words of a break. Their letters are given by class; that they stay on one line is said by where they stand. */
@@ -68,6 +71,7 @@
 .fbf .fbf-stands{margin:0;color:var(--fbf-chalk2);font:400 12px/1 var(--pc-display);letter-spacing:calc(.1em*var(--fbf-ls,1));text-transform:uppercase;white-space:nowrap}
 /* The bench: paper under the turf, for whoever cannot be first this week. */
 .fbf-bench{width:var(--fbf-w,100%);height:640px;box-sizing:border-box;border-top:3px solid var(--fbf-edge);background:var(--pc-bg)}
+.fbf-bench.is-none{opacity:0}
 .fbf .fbf-out{margin:0;color:var(--pc-ink-2);font:500 13px/18px var(--pc-text);text-align:left;white-space:pre}
 /* A ball: a button the size of the largest ball, made smaller by its transform where the field has less room. */
 .fbf-ball{width:var(--fbf-b,92px);height:calc(var(--fbf-b,92px)*.58);padding:0;border:0;border-radius:50%;background:none;transform-origin:0 0;cursor:pointer;-webkit-tap-highlight-color:transparent}

@@ -221,7 +221,7 @@ test('a screenshot of a ball is read for its leather: the sheet\'s own browns co
 })
 
 test('the watch of the tour tells what a person would: a cut ball, a card over a word, a card while the camera moves, words about another ball, a window that is not the screen; and a tour that is right is quiet',()=>{
-  const was=Object.fromEntries(['document','window','getComputedStyle','requestAnimationFrame'].map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)])),put=(k,value)=>Object.defineProperty(globalThis,k,{configurable:true,writable:true,value})
+  const was=Object.fromEntries(['document','window','getComputedStyle','requestAnimationFrame','innerHeight','scrollY'].map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)])),put=(k,value)=>Object.defineProperty(globalThis,k,{configurable:true,writable:true,value})
   const box=(left,top,wide,tall)=>({left,top,width:wide,height:tall,right:left+wide,bottom:top+tall})
   // A stage of plain things: the window, the picture, a card and the parts, each with its words, its box and how much of it is seen.
   function stage(){
@@ -229,12 +229,14 @@ test('the watch of the tour tells what a person would: a cut ball, a card over a
     const win=node('fbf-win','',box(0,100,412,350)),pic=node('fbf-pic','',box(0,100,412,350)),card=node('fbf-card','DJS tied 5th',box(0,350,412,100),0),who=node('fbf-who','DJS',box(16,360,30,13)),f=node('fbf','',box(0,0,412,500))
     win.clientWidth=412;pic.style.width='412px';pic.move='none';f.dataset={tour:'rest',step:''};card.children=[who,node('fbf-fact','tied 5th',box(16,375,80,40))]
     const djs=node('fbf-ball is-turf','DJS',box(120,250,83,48),1,'ball:djs'),dc=node('fbf-ball is-turf','D.C.',box(210,250,83,48),1,'ball:dc'),need=node('fbf-chalk','NEED IND',box(150,215,110,22),1,'chalk:djs'),stands=node('fbf-stands','AS IT STANDS NOW',box(6,365,70,12),1,'stands'),parts=[djs,dc,need,stands]
-    for(const n of [card,...parts])n.parentElement=n===card?win:pic;pic.parentElement=win
-    card.querySelector=()=>who;f.querySelector=q=>({'.fbf-win':win,'.fbf-pic':pic,'.fbf-card':card})[q];pic.querySelectorAll=q=>q==='[data-part]'?parts:q==='.fbf-ball'?[djs,dc]:[]
+    const first=node('fbf-word','FIELD-0147',box(130,110,120,29),1,'zone:words'),bench=node('fbf-bench','',box(0,350,412,640),1),band=node('fbf-band','',box(0,150,412,300)),strip=node('fbf-strip','HOU 14 IND 10',box(0,450,412,44)),nav=node('bottom-nav','',box(0,500,412,58)),jc=node('fbf-ball is-bench','JC',box(320,380,83,48),0,'ball:jc');parts.push(first,jc)
+    for(const n of [card,bench,band,...parts])n.parentElement=n===card?win:pic;pic.parentElement=win
+    card.querySelector=()=>who;f.querySelector=q=>({'.fbf-win':win,'.fbf-pic':pic,'.fbf-card':card,'.fbf-strip':strip})[q];pic.querySelectorAll=q=>q==='[data-part]'?parts:q==='.fbf-ball'?[djs,dc]:q==='.fbf-small,.fbf-word'?[first]:q==='.fbf-band'?[band]:[]
+    let sits=true;pic.querySelector=q=>q==='.fbf-bench'?bench:q==='.fbf-ball.is-bench'&&sits?jc:null;put('innerHeight',558);put('scrollY',0)
     let next=null
-    put('document',{querySelector:()=>f,createRange:()=>({selectNodeContents(n){this.n=n},getBoundingClientRect(){return this.n.rect}}),body:{dataset:{view:'home'}},documentElement:{clientWidth:412}});put('window',globalThis);put('getComputedStyle',n=>({opacity:String(n.seen),transform:n.move??'none'}));put('requestAnimationFrame',run=>{next=run})
+    put('document',{querySelector:q=>q==='.bottom-nav'?nav:f,createRange:()=>({selectNodeContents(n){this.n=n},getBoundingClientRect(){return this.n.rect}}),body:{dataset:{view:'home'}},documentElement:{clientWidth:412}});put('window',globalThis);put('getComputedStyle',n=>({opacity:String(n.seen),transform:n.move??'none'}));put('requestAnimationFrame',run=>{next=run})
     tourWatch();const frame=()=>{const run=next;next=null;run()}
-    return{f,win,pic,card,who,djs,dc,need,stands,frame,faults:()=>globalThis.fieldTour.faults,stops:()=>globalThis.fieldTour.stops,stop(){globalThis.fieldTour.stop=true}}
+    return{first,bench,band,strip,stand(){sits=false;bench.seen=0},f,win,pic,card,who,djs,dc,need,stands,frame,faults:()=>globalThis.fieldTour.faults,stops:()=>globalThis.fieldTour.stops,stop(){globalThis.fieldTour.stop=true}}
   }
   // One whole stop as it should be: light on DJS, what the card would cover goes, the camera moves, and then the card is up.
   const good=s=>{s.frame();s.f.dataset.tour='pick';s.dc.seen=.34;s.frame();s.stands.seen=0;s.frame();s.f.dataset.tour='go';for(const m of ['a','b','c']){s.pic.move=m;s.frame()}s.f.dataset.tour='hold';s.frame();s.card.seen=1;s.frame();s.frame()}
@@ -246,6 +248,14 @@ test('the watch of the tour tells what a person would: a cut ball, a card over a
     one(s=>{s.pic.move='d'},/the card is seen \(1\) while the camera moves/)
     one(s=>{s.dc.seen=1},/the card names DJS, and what is bright is DJS and D\.C\./)
     one(s=>{s.djs.seen=.34;s.dc.seen=1},/the card names DJS, and what is bright is D\.C\./)
+    // What the first run in real browsers saw and this watch did not tell: each of these is a picture somebody had to find.
+    one(s=>{Object.assign(s.f.dataset,{step:'game',cam:'home'});s.first.seen=0},/"FIELD-0147" in the end zone is gone while the card says/)
+    one(s=>{s.stand();s.bench.seen=1;s.bench.rect=box(0,364,412,640)},/an empty bench lies 86px high under the turf/)
+    one(s=>{s.stand();s.band.rect=box(0,150,412,250)},/the ground ends 50px over the foot of the window/)
+    one(s=>{s.strip.rect=box(0,486,412,44)},/the games strip is 30px under the tabs/)
+    one(s=>{s.win.rect=box(0,100,412,440);s.card.rect=box(0,440,412,100)},/the card \("DJS tied 5th"\) is 40px under the tabs/)
+    s=stage();good(s);s.stand();s.frame();globalThis.scrollY=200;s.strip.rect=box(0,486,412,44);s.frame();assert.deepEqual(s.faults(),[],'an empty bench nobody sees, and a page that was scrolled, are no faults');s.stop()
+    s=stage();good(s);s.f.dataset.step='game';s.frame();s.card.seen=0;s.frame();assert.equal(globalThis.fieldTour.news.length,0,'a stop\'s card that goes down as a score arrives is not the score\'s');s.card.classList={contains:c=>c==='is-news'};s.card.seen=1;s.frame();s.frame();s.card.seen=0;s.frame();assert.equal(globalThis.fieldTour.news.length,1,'how long a score stood is kept');s.stop()
     one(()=>{},/the window of the field stands 47 to 365 on a screen of 412px/,s=>{s.win.rect=box(47,100,318,350)})
     one(()=>{},/the picture is laid out for 557px in a window of 412px/,s=>{s.pic.style.width='557px'})
     one(()=>{},/"DJS" \(ball:djs\) is cut by the window/,s=>{s.win.rect=box(47,100,150,350)})

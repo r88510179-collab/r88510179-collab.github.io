@@ -312,12 +312,12 @@ export const fieldSeen=()=>{
 // A part counts as seen from an opacity of .06, and two pixels are no fault: a frame falls between two places.
 export const tourWatch=()=>{
   const f=document.querySelector('#homeField .fbf'),win=f.querySelector('.fbf-win'),pic=f.querySelector('.fbf-pic'),card=f.querySelector('.fbf-card'),range=document.createRange(),told=new Set()
-  const log=window.fieldTour={faults:[],stops:[],widths:[],frames:0,stop:false},from=performance.now(),text=n=>n.textContent.replace(/[\s\u2060]+/g,' ').trim(),same=(a,b)=>a.toLowerCase()===b.toLowerCase()
+  const log=window.fieldTour={faults:[],stops:[],news:[],widths:[],frames:0,stop:false},from=performance.now(),text=n=>n.textContent.replace(/[\s\u2060]+/g,' ').trim(),same=(a,b)=>a.toLowerCase()===b.toLowerCase()
   const at=()=>`${Math.round((performance.now()-from)/100)/10} s, ${f.dataset.tour}${f.dataset.step?' '+f.dataset.step:''}`,fault=(key,words)=>{if(told.has(key)||log.faults.length>=60)return;told.add(key);log.faults.push(`${words} (${at()})`)}
   const seen=n=>{let o=1;for(let e=n;e&&e!==win;e=e.parentElement)o*=parseFloat(getComputedStyle(e).opacity);return o}
   const place=n=>{if(n.classList.contains('fbf-ball')||!text(n))return n.getBoundingClientRect();range.selectNodeContents(n);return range.getBoundingClientRect()}
   const px=v=>Math.round(v*10)/10,on=r=>`${px(r.left)} to ${px(r.right)} across, ${px(r.top)} to ${px(r.bottom)} down`
-  let camera=null,up=false
+  let camera=null,up=false,since=null
   const look=()=>{
     if(log.stop)return
     requestAnimationFrame(look)
@@ -336,6 +336,24 @@ export const tourWatch=()=>{
       if(r.left<w.left-2||r.right>w.right+2||r.top<w.top-2||r.bottom>w.bottom+2)fault('cut '+p.key,`${what} (${p.key}) is cut by the window: it stands ${on(r)}, the window ${on(w)}`)
       if(shown>.06&&Math.min(r.right,c.right)-Math.max(r.left,c.left)>2&&Math.min(r.bottom,Math.min(c.bottom,w.bottom))-Math.max(r.top,c.top)>2)fault('under '+p.key,`the card ("${text(card)}") lies over ${what} (${p.key}): it stands ${on(r)}, the card ${on(c)}`)
     }
+    // A card over the whole field (a score, the first kickoff) never takes first place out of sight.
+    if(shown>.06&&(f.dataset.step==='game'||f.dataset.mark==='off')&&f.dataset.cam==='home')for(const n of pic.querySelectorAll('.fbf-small,.fbf-word'))if(!n.hidden&&text(n)&&seen(n)<.5)fault('first place',`"${text(n)}" in the end zone is gone while the card says "${text(card)}"`)
+    // The ground: turf down to the foot of the window, or the bench where somebody sits on it. While balls travel it may be on its way.
+    if(f.dataset.glide!=='on'){
+      const bench=pic.querySelector('.fbf-bench'),b=bench?.getBoundingClientRect(),sat=!!pic.querySelector('.fbf-ball.is-bench'),turf=Math.max(...[...pic.querySelectorAll('.fbf-band')].map(n=>n.getBoundingClientRect().bottom))
+      if(!sat&&b&&b.top<w.bottom-1&&seen(bench)>.06)fault('ground',`an empty bench lies ${px(w.bottom-b.top)}px high under the turf`)
+      if((sat&&b?Math.max(b.bottom,turf):turf)<w.bottom-1)fault('foot',`the ground ends ${px(w.bottom-turf)}px over the foot of the window`)
+    }
+    // The page as it opens, not scrolled: the games strip stands over the tabs, and so does a card.
+    const nav=document.querySelector('.bottom-nav')?.getBoundingClientRect(),strip=f.querySelector('.fbf-strip'),edge=nav?.height>0?nav.top:innerHeight
+    if(!(window.scrollY>0)){
+      const s=strip&&!strip.hidden&&strip.getBoundingClientRect();if(s?.height>0&&s.bottom>edge+1)fault('strip',`the games strip is ${px(s.bottom-edge)}px under the tabs`)
+      if(shown>.06&&Math.min(c.bottom,w.bottom)>edge+1)fault('card under the tabs',`the card ("${text(card)}") is ${px(Math.min(c.bottom,w.bottom)-edge)}px under the tabs`)
+    }
+    // How long the card of a score stands there to be read. (A stop's card may still be going down as a score arrives.)
+    const news=shown>.97&&f.dataset.step==='game'&&card.classList.contains('is-news')
+    if(news&&since===null)since=performance.now()
+    if(!news&&since!==null){log.news.push(Math.round(performance.now()-since));since=null}
     // The words and the light. The card of a score names no ball.
     const whole=shown>.97&&!moves,naming=whole&&!f.dataset.step&&(f.dataset.tour==='hold'||f.dataset.tour==='show')
     if(naming){

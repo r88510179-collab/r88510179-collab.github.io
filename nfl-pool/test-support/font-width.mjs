@@ -66,6 +66,8 @@ export function face(name){
   }
   const one=(char,setting)=>{const g=glyphs.get(char.codePointAt(0))??0;return(advance(g)+added(g,setting))/unitsPerEm}
   return{axis,
+    // How far the box a browser gives a line of letters reaches over and under the line they stand on, in em.
+    rise:t.hhea.readInt16BE(4)/unitsPerEm,fall:-t.hhea.readInt16BE(6)/unitsPerEm,
     // In thousandths of an em, as parts.js keeps League Gothic's and screen-whatif.js a few of Public Sans's.
     units:(char,setting)=>Math.round(one(char,setting)*1000),
     // weight: for Public Sans (100 to 900). spacing: letter-spacing in em. upper: text-transform. Digits are tabular in Public Sans.
