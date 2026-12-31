@@ -5,7 +5,7 @@
 // to the screen only: nothing is stored, and a new week starts empty.
 // Pure functions first (what to offer, what to say, where the lanes stand); the part at the end writes them into the page in
 // place, and only while What if is on screen.
-import {el,set,show,attr,cls,keyed,plate,screen,gothicWidth,bootFailed} from './parts.js?v=1'
+import {el,set,show,attr,cls,keyed,plate,screen,gothicWidth,bootFailed,currentView} from './parts.js?v=1'
 import {hush,changed,takeoff,play,welcome} from './motion.js?v=1'
 import {rowWords,listed} from './scene.js?v=1'
 import {tiesOf,placeWords,racePrint} from './field-track.js?v=2'
@@ -16,6 +16,8 @@ const NUMBERS=['no','one','two','three','four']
 const match=g=>g.away+'–'+g.home
 // Up to this many open games each get the large switch of the approved picture; more get the compact ones, grouped by kickoff.
 export const FULL_MAX=4
+// The ring round what has the focus: 2px of line, 2px off the edge (pool-center.css).
+export const RING=4
 
 // ---- What can be asked.
 // The games somebody can still call: live or to come in the scene, and not over, called off or on hold in the race the
@@ -223,6 +225,20 @@ function boot(){
       return answers.map.get(k)
     }
   }
+  // What the keyboard brings into sight, going backwards above all, stops clear of the line that stays at the top: the page
+  // keeps room there as tall as the line is, with the ring round whatever has the focus, and below the notch, where the
+  // line itself stands. Only while the line stays in sight (many games) and What if is on screen: with a few games it stands
+  // after the switches, and on any other screen there is nothing at the top to clear. Its height is read when its size
+  // changes; whether it stays in sight can change while its size does not, so every drawing and every change of screen
+  // says it again.
+  const bar=$('whatifBar')
+  const room=()=>{
+    const tall=currentView()==='whatif'&&!bar.hidden&&bar.classList.contains('is-sticky')?bar.offsetHeight||0:0
+    css(document.documentElement,'scrollPaddingTop',tall?'calc(env(safe-area-inset-top, 0px) + '+(tall+RING)+'px)':'')
+  }
+  const Watch=globalThis.ResizeObserver
+  if(Watch)new Watch(room).observe(bar,{box:'border-box'})
+  document.addEventListener('poolcenter:viewchange',room)
   const gameNode=()=>{
     const node=el('div','wi-game'),seg=el('div','sc-seg wi-seg')
     node.setAttribute('role','group')
@@ -240,7 +256,7 @@ function boot(){
     set($('whatifWhy'),why);show($('whatifWhy'),!offered);show($('whatifLede'),offered)
     set($('whatifFact'),offered?many(plan.open,'game')+' open':'')
     // The line that stays in sight while a long list of switches is worked through, and Reset.
-    show($('whatifBar'),offered);cls($('whatifBar'),'is-sticky',plan.compact)
+    show(bar,offered);cls(bar,'is-sticky',plan.compact);room()
     set($('whatifSum'),offered?plan.picked+' of '+plan.open+' picked'+(end?' · '+end.headline:plan.picked?' · This can’t be worked out right now':''):'')
     cls($('whatifSum'),'is-gold',!!end?.gold)
     $('whatifReset').disabled=!plan.picked

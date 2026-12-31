@@ -290,7 +290,15 @@ test('layout: the low findings: the base rules are the screens\' own, sheets com
   // The four rules of the old sheets the new look stands on are in screens.css itself.
   for(const rule of ['[hidden]{display:none!important}','*{box-sizing:border-box}','button,select{font:inherit}','.bottom-nav{position:fixed;bottom:0;z-index:50}'])assert(sheet.includes('\n'+rule+'\n'),rule)
   // Keyboard: nothing stops under the tabs, a tab's ring is inside it, the sticky line of What if clears the notch.
-  assert(sheet.includes('\nhtml{scroll-padding-bottom:calc(72px + env(safe-area-inset-bottom))}\n.bottom-nav button:focus-visible{outline-offset:-4px!important}\n'));assert.match(ruleOf(sheet,'.wi-game'),/;scroll-margin-top:64px$/)
+  assert(sheet.includes('\nhtml{scroll-padding-bottom:calc(76px + env(safe-area-inset-bottom))}\n.bottom-nav button:focus-visible{outline-offset:-4px!important}\n'))
+  // The room over the tabs is the tabs with their rule, the edge of a field round its words (Safari brings the words of a search
+  // field into sight, not its box: 16px letters in a box of 44px, on Compare, Alerts and Every entry) and the ring round it.
+  const tabs=Number(/\n\.bottom-nav\{left:0;[^}]*height:calc\((\d+)px \+ env\(safe-area-inset-bottom\)\)/.exec(readFileSync(new URL('./pool-center.css',import.meta.url),'utf8'))[1]),raceSheet=readFileSync(new URL('./field-board.css',import.meta.url),'utf8')
+  for(const [css,field] of[[sheet,'.cp-input'],[sheet,'.pa-input'],[raceSheet,'.ff-tools :is(input,select)']]){const rule=ruleOf(css,field);assert.match(rule,/min-height:44px;/,field);assert.match(rule,/font(-size)?:[^;]*\b16px/,field)}
+  assert.equal(tabs+(44-16)/2+4,76,'the tabs, a field\'s edge and the ring')
+  // Nothing on the page asks for room of its own at the top: the one line that stays there is cleared by its own height
+  // (screen-whatif.js), and room given to a box does nothing for a button inside it.
+  assert.doesNotMatch(sheet,/scroll-margin/)
   // Every sheet over the page: from the foot on a phone, and the page behind it does not scroll.
   assert(sheet.includes('\n@media(max-width:560px){\n  .sc-dialog{width:100%;max-width:100%;margin:auto 0 0;border-width:3px 0 0}\n  .sc-dialog-sheet{padding-bottom:calc(16px + env(safe-area-inset-bottom))}\n}\n'));assert(sheet.includes('\nbody:has(dialog[open]){overflow:hidden}\n'))
   assert(sheet.includes('\n@media(max-width:340px){.sc-tour-text{min-height:105px}}\n'),'five lines of 21px on the narrowest phone');assert.equal(5*14*1.5,105)

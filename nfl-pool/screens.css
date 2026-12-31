@@ -18,8 +18,11 @@
 *{box-sizing:border-box}
 button,select{font:inherit}
 .bottom-nav{position:fixed;bottom:0;z-index:50}
-/* A control reached with Tab never stops under the tabs, and a tab's own ring is drawn inside it, where it is whole. */
-html{scroll-padding-bottom:calc(72px + env(safe-area-inset-bottom))}
+/* A control reached with Tab never stops under the tabs, and a tab's own ring is drawn inside it, where it is whole. The
+   tabs are 58px with their rule. Safari brings the words of a search field into sight and not its box, whose edge is up to
+   14px more (Every entry, Compare, Alerts), and round that there is the ring, 4px. Going backwards the same is kept at the
+   top for the one line that stays there, on What if, by screen-whatif.js, which knows how tall it is. */
+html{scroll-padding-bottom:calc(76px + env(safe-area-inset-bottom))}
 .bottom-nav button:focus-visible{outline-offset:-4px!important}
 /* A sheet over the page holds the page still behind it. */
 body:has(dialog[open]){overflow:hidden}
@@ -400,7 +403,7 @@ body[data-pool-state="loading"] #standFour:empty{display:block;min-height:284px}
 .wi-bar p:not(.is-gold){color:var(--pc-ink-2)}
 .wi-bar .sc-btn{flex:none}
 /* One game, one switch: what it is doing now, then the two sides. A chosen side is ink; tapped again it lets go. */
-.wi-game{min-width:0;margin:0 0 14px;scroll-margin-top:64px}
+.wi-game{min-width:0;margin:0 0 14px}
 .wi-now{margin:0 0 6px;color:var(--pc-ink-2);font-size:12px;font-weight:600;line-height:1.35}
 .wi-seg button{min-height:48px;font-size:21px}
 .wi-when{margin:12px 0 6px;color:var(--pc-ink-3);font:700 11px/1.2 var(--pc-text);letter-spacing:.06em;text-transform:uppercase}

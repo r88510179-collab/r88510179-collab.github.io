@@ -165,6 +165,31 @@ test('What if in every state of a week: loading, before kickoff with sixteen gam
   assert.doesNotMatch(p.panel('whatif').seen,BANNED)
 })
 
+test('by keyboard, backwards: the page keeps room at the top as tall as the line that stays there, and none when that line does not stay, is hidden, or another screen is open',async()=>{
+  // A watcher of the line's size, as a browser gives one: it is told when the size changes, and never when only a class does.
+  const watched=[];globalThis.ResizeObserver=class{constructor(run){this.run=run} observe(node,options){watched.push({node,options,run:this.run})}}
+  let p;try{p=await page('whatif')}finally{delete globalThis.ResizeObserver}
+  const bar=p.$('whatifBar'),top=()=>p.doc.documentElement.style.scrollPaddingTop
+  assert.deepEqual(watched.map(w=>[w.node===bar,w.options]),[[true,{box:'border-box'}]])
+  bar.offsetHeight=56
+  // Loading: the line is hidden.
+  assert.equal(top(),'')
+  // Sixteen games: the line stays in sight, 56px tall, under the notch; 4px more is the ring round what has the focus.
+  const many=sceneOf(week({games:SIXTEEN,four:FOUR16,field:30}));p.tell(many)
+  assert.equal(bar.className,'wi-bar is-sticky');assert.equal(top(),'calc(env(safe-area-inset-top, 0px) + 60px)')
+  // The sentence beside Reset takes a second line on a small phone: the size changed, and the room follows it.
+  bar.offsetHeight=74;watched[0].run();assert.equal(top(),'calc(env(safe-area-inset-top, 0px) + 78px)')
+  // Another screen: the line is not on it, so no room is kept for it there. Back on What if it is.
+  p.go('standings');assert.equal(top(),'');p.go('whatif');assert.equal(top(),'calc(env(safe-area-inset-top, 0px) + 78px)')
+  // Two games on: the same line, as tall as before, stands after the switches and stays nowhere. No size changed.
+  p.tell(sceneOf(week(chase)));assert.equal(bar.className,'wi-bar');assert.equal(bar.hidden,false);assert.equal(top(),'')
+  p.tell(many);assert.equal(top(),'calc(env(safe-area-inset-top, 0px) + 78px)')
+  // Nothing left to pick: the line is hidden.
+  p.tell(sceneOf(week({...chase,games:FINAL})));assert.equal(bar.hidden,true);assert.equal(top(),'')
+  // The room a game's box once asked for did nothing for a button inside it, and is gone.
+  assert.doesNotMatch(read('screens.css'),/scroll-margin/)
+})
+
 test('What if when something cannot be verified, or nothing is left: it says why and offers no switch',async()=>{
   const p=await page('whatif')
   const cases=[
