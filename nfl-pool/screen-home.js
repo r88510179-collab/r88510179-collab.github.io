@@ -1,8 +1,12 @@
-// Home: the race (field-board.js draws it into #homeRace), your four, who to root for, what's next and three ways on.
+// Home: the football field with the answer over it (answer.js works it out, football-field.js draws it), and the ways on. Your
+// four as a list, who to root for in full and what's next are off until somebody turns them on (home-dashboard.js).
 // What each part says in each state of a week is worked out by the pure functions here from the scene (scene.js); the
 // part at the end writes it into the page, in place, and only while Home is on screen.
-import {el,set,show,cls,attr,keyed,fourList,gameBlock,fillGame,rowFact,screen} from './parts.js?v=1'
-import {listed,whenWords,seasonLead} from './scene.js?v=2'
+import {el,set,show,cls,attr,keyed,fourList,gameBlock,fillGame,rowFact,screen,bootFailed} from './parts.js?v=2'
+import {fieldView} from './answer.js?v=1'
+import {footballField} from './football-field.js?v=1'
+import {whatIfFact,WAYS_MAX} from './screen-standings.js?v=3'
+import {listed,whenWords,seasonLead} from './scene.js?v=3'
 
 const many=(n,one,more=one+'s')=>n+' '+(n===1?one:more)
 const NUMBERS=['no','one','two','three','four','five','six','seven','eight','nine']
@@ -22,12 +26,6 @@ export function fourFact(scene){
   const s=scene.model.state
   return s==='final'||s==='recorded'?'final':s==='provisional'?'not official yet':s==='delayed'?(scene.model.unchecked?'sheet not checked':'last known'):scene.model.playing!==false||scene.model.hold?'as it stands now':'so far'
 }
-// The note under the race: what the picture counts.
-export function raceNote(scene){
-  const s=scene?.model?.state
-  return s==='live'?(scene.model.playing!==false||scene.model.hold?'Games still being played count as they stand right now.':'No game is being played right now. Not official until every game is final.'):s==='delayed'?(scene.model.unchecked?'This week’s sheet could not be checked just now. The scores are current.':'Scores are old. This is the last known picture, not the current one.'):s==='provisional'?'Every game is over, but the result is not official yet.':''
-}
-
 // Who to root for. Games being played come first, large enough to read across a room. Between games it is the next ones your
 // four disagree on, short. After the last final it is how the week ended. A game that is waiting (on hold, not checked) is
 // shown as that and never as live; with old scores nothing is.
@@ -82,14 +80,19 @@ export function nextPlan(scene){
 function boot(){
   const $=id=>document.getElementById(id)
   if(!$('homeFour'))return
+  // The tabs stand over the foot of the screen on a phone: the field asks where they are for its height and its camera.
+  const field=footballField(document,{covers:()=>[document.querySelector('.bottom-nav')]});$('homeField').append(field.root)
   let summary=null
   const seasonRow=()=>rowFact(document.querySelector('[data-row="home-season"]'),{right:seasonLead(summary)})
   document.addEventListener('poolcenter:seasonrecord',event=>{summary=event.detail??null;seasonRow()})
   const asked={summary:null};document.dispatchEvent(new CustomEvent('poolcenter:seasonrecord-ask',{detail:asked}));summary=asked.summary
   screen('home',scene=>{
-    // The race itself is field-board.js's; here only what stands in for it when there is none, and the note under it.
-    set($('homeWait'),scene&&!scene.model?scene.withheld:'');show($('homeWait'),!!scene&&!scene.model)
-    set($('homeRaceNote'),raceNote(scene));show($('homeRaceNote'),!!raceNote(scene))
+    // The field with its answer, or one sentence that says why there is none. Then the four stand under it as a list,
+    // whatever Customize Home says of them, so that Home is never empty.
+    const bare=!!scene&&!scene.model
+    field.draw(fieldView(scene))
+    set($('homeWait'),bare?scene.withheld:!scene&&bootFailed()?'The field appears here once the week can be loaded.':'');show($('homeWait'),!!$('homeWait').textContent)
+    attr($('dashSections'),'data-bare',bare?'':null)
     // Your four.
     set($('homeFourFact'),fourFact(scene))
     if(scene)fourList($('homeFour'),scene)
@@ -110,7 +113,9 @@ function boot(){
     set($('homeNextCount'),next.count)
     keyed($('homeNextSays'),next.says,(s,i)=>i,()=>el('p'),(p,s)=>set(p,s))
     attr($('homeNextBar'),'aria-label',next.count)
-    // The ways on.
+    // The ways on. What if stands here while the last games can still end in a few ways.
+    const ways=scene?.open.length<=WAYS_MAX&&!scene.withheld?whatIfFact(scene):'',row=document.querySelector('[data-row="home-whatif"]')
+    show(row,!!ways);rowFact(row,{right:ways})
     seasonRow()
     rowFact(document.querySelector('[data-row="home-alerts"]'),{right:scene?.sheet.news||''})
     rowFact(document.querySelector('[data-row="home-survivor"]'),{right:document.body.dataset.survivorArchived==='true'?'Over for your group':''})

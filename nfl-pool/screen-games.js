@@ -3,8 +3,8 @@
 // What each part says in each state of a week is worked out by the pure functions here from the scene (scene.js). The part
 // at the end writes it into the page, in place, and only while Games is on screen. Nothing here grades or ranks: a right or
 // a wrong is the grade the engine gave that pick, a share is the engine's own count.
-import {el,set,show,cls,attr,keyed,plates,gameBlock,fillGame,rowFact,screen,bootFailed} from './parts.js?v=1'
-import {listed,shortName} from './scene.js?v=2'
+import {el,set,show,cls,attr,keyed,marks,gameBlock,fillGame,rowFact,screen,bootFailed} from './parts.js?v=2'
+import {listed,shortName} from './scene.js?v=3'
 
 const many=(n,one,more=one+'s')=>n+' '+(n===1?one:more)
 const stampOf=iso=>typeof iso==='string'?Date.parse(iso):NaN
@@ -210,7 +210,7 @@ function boot(){
     }else{
       const teams=el('span','gm-teams');teams.append(el('b'),el('i',null,'at'),el('b'))
       const need=el('span','gm-need')
-      for(let i=0;i<2;i++){const side=el('span');side.append(el('span'),el('span','sc-plates'));need.append(side)}
+      for(let i=0;i<2;i++){const side=el('span');side.append(el('span'),el('span','sc-marks'));need.append(side)}
       // The row is said in whole sentences (soonLabel), which begin with the words it begins with; the rest is for the eye.
       row.append(teams,el('span','gm-row-fact'),need,el('span','pc-sr'));for(const part of [...row.children].slice(0,3))part.setAttribute('aria-hidden','true')
     }
@@ -235,7 +235,7 @@ function boot(){
       const [teams,fact,need,said]=row.children
       set(teams.children[0],g.away);set(teams.children[2],g.home)
       set(fact,[r.group.when?'':g.when,mostPicked(g)].filter(Boolean).join(' · '))
-      ;[[g.away,g.need.away],[g.home,g.need.home]].forEach(([team,who],i)=>{const side=need.children[i];set(side.children[0],who.length?team:'');plates(side.children[1],who);show(side,who.length>0)})
+      ;[[g.away,g.need.away],[g.home,g.need.home]].forEach(([team,who],i)=>{const side=need.children[i];set(side.children[0],who.length?team:'');marks(side.children[1],who);show(side,who.length>0)})
       set(said,soonLabel(g))
     }
     attr(row,'aria-expanded',String(on))

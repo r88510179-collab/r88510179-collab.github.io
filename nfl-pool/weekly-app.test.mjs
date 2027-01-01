@@ -3073,8 +3073,8 @@ console.log('weekly V1.3 mobile UX regressions passed: the Picks snapshot is the
   assert(typeof (await two.next()).stamp==='string');const heard=[];two.v.doc.addEventListener('poolcenter:field',e=>heard.push([e.detail?.week,e.detail?.stamp]));
   two.v.setFailure(true);const pick=two.v.$('weekSelect');pick.value='2026-4';for(const fn of pick.listeners.change||[])fn();await flush();
   assert(heard.some(([w])=>w===4),'the other week is handed over');assert(heard.filter(([w])=>w===4).every(([,stamp])=>stamp===null),'with no time, because its scores have not arrived');
-  // No ?view opens the standings.
-  const landing=await view({weekConfig:week,initialScorePayload:{events:night(on)},search:''});assert.equal(landing.doc.body.dataset.view,'standings','the page opens on the full field');
+  // No ?view opens Home.
+  const landing=await view({weekConfig:week,initialScorePayload:{events:night(on)},search:''});assert.equal(landing.doc.body.dataset.view,'home','the page opens on Home, on the field with the answer over it');
   const small=structuredClone(week);delete small.fieldEntries;delete small.competitionSize;delete small.fullFieldEntryCount;small.fullFieldReady=false;
   assert.equal(await (await board({weekConfig:small})).next(),null,'a week published without its field has no board');
   // The group race is worked out for the games on screen and kept while nothing it is made of changes. Before kickoff that is

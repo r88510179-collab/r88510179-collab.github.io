@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#F3EFE6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#13110E" media="(prefers-color-scheme: dark)">
+<meta name="application-name" content="Pool Center">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Pool Center">
+<title>Pool Center</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preconnect" href="https://a.espncdn.com">
+<link rel="icon" href="assets/pool-center-icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/pool-center-touch-180.png">
+<link rel="stylesheet" href="style.css?v=premium-v3">
+<link rel="stylesheet" href="slate.css?v=slate-v1">
+<link rel="stylesheet" href="share.css?v=3">
+<link rel="preload" href="assets/fonts/league-gothic.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/public-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="field-board.css?v=3">
+<link rel="stylesheet" href="screens.css?v=2">
+<link rel="stylesheet" href="pool-center.css?v=4">
+<script>try{var t=localStorage.getItem("poolcenter.theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+</head>
+<body data-survivor-archived="true" data-pool-state="loading">
+<a class="pc-skip" href="#main">Skip to content</a>
+<a class="pc-skip" href="#tabs">Skip to the tabs</a>
+<main class="app-shell">
+  <header class="sc-head">
+    <a class="sc-name" href="./?view=home" data-view-target="home" aria-label="Pool Center home"><span class="sc-name-words"><span>Pool</span><span> Center</span></span></a>
+    <label class="sc-week"><span class="sc-week-now" id="weekNow" aria-hidden="true">Week</span><select id="weekSelect" class="sc-week-select" aria-label="Choose pool week"><option>Loading…</option></select></label>
+  </header>
+  <div class="sc-line"><span class="sc-tag" id="liveMark" hidden>Live</span><span class="sc-line-says"><span id="statusLine" role="status" aria-live="polite">Loading the week…</span><span id="statusAge"></span></span><span class="sc-line-dates" id="weekDates"></span></div>
+  <div class="pc-status" id="appStatus" role="status" aria-live="polite" hidden></div>
+
+  <div class="view-stack" id="main" tabindex="-1">
+    <section class="view-panel" data-view-panel="home">
+      <h1 class="pc-sr">Home</h1>
+      <aside class="release-notice" id="releaseNotice" aria-label="Official release" hidden>
+        <span class="pa-tag" id="releaseNoticeTag">New</span>
+        <a class="rn-text" id="releaseNoticeLink"><b id="releaseNoticeTitle"></b><span id="releaseNoticeMeta"></span></a>
+        <button type="button" class="rn-dismiss" id="releaseNoticeDismiss" aria-label="Dismiss this notice"><span aria-hidden="true">×</span></button>
+      </aside>
+      <div class="sc-home" id="dashSections">
+        <section class="sc-sec sc-sec-race" data-dash-section="race" aria-label="The race">
+          <div class="race-home" id="homeRace" hidden></div>
+          <p class="sc-note" id="homeRaceNote" hidden></p>
+          <p class="sc-lede" id="homeWait" hidden></p>
+        </section>
+        <section class="sc-sec" data-dash-section="four" aria-labelledby="homeFourTitle">
+          <div class="sc-sec-head"><h2 id="homeFourTitle">Your four</h2><span class="sc-fact" id="homeFourFact"></span></div>
+          <div class="sc-fours" id="homeFour"></div>
+          <p class="sc-lede" id="homeFourWait">Your four appear here once the week is on screen.</p>
+          <p class="sc-note" id="homeFourNote" hidden></p>
+        </section>
+        <section class="sc-sec" data-dash-section="root" aria-labelledby="homeRootTitle">
+          <div class="sc-sec-head"><h2 id="homeRootTitle">Who to root for</h2><span class="sc-fact" id="homeRootFact"></span></div>
+          <p class="sc-headline is-gold" id="homeRootHead" hidden></p>
+          <div class="sc-games" id="homeRoot"></div>
+          <div class="sc-says" id="homeRootSays"></div>
+          <p class="sc-best" id="homeBest" hidden><span id="homeBestText"></span><a class="sc-go" id="homeBestLink" href="./?view=whatif" data-view-target="whatif">What if</a></p>
+        </section>
+        <section class="sc-sec" data-dash-section="next" aria-labelledby="homeNextTitle">
+          <div class="sc-sec-head"><h2 id="homeNextTitle">What’s next</h2></div>
+          <div class="sc-progress"><span class="sc-squares" id="homeNextBar" role="img"></span><span class="sc-progress-count" id="homeNextCount" aria-hidden="true"></span></div>
+          <div class="sc-says is-quiet" id="homeNextSays"></div>
+        </section>
+        <nav class="sc-rows" data-dash-section="rows" aria-label="More about the pool">
+          <a class="sc-row" data-row="home-season" href="./?view=season" data-view-target="season"><span class="sc-row-main"><b>Season</b><small></small></span><span class="sc-row-fact"></span><i class="sc-chev" aria-hidden="true"></i></a>
+          <a class="sc-row" data-row="home-alerts" href="./?view=alerts" data-view-target="alerts"><span class="sc-row-main"><b>Alerts</b><small></small></span><span class="sc-row-fact"></span><i class="sc-chev" aria-hidden="true"></i></a>
+          <a class="sc-row" data-row="home-survivor" href="./?view=survivor" data-view-target="survivor"><span class="sc-row-main"><b>Survivor</b><small></small></span><span class="sc-row-fact"></span><i class="sc-chev" aria-hidden="true"></i></a>
+        </nav>
+      </div>
+      <p class="sc-note sc-foot">Only final NFL results are official. A tied NFL game is a loss for both sides. Scores from ESPN.</p>
+    </section>
+
+    <section class="view-panel" data-view-panel="standings" hidden>
+      <h1 class="pc-sr">Standings</h1>
+      <section class="sc-sec sc-sec-race" aria-label="The race">
+        <div id="standRace" hidden></div>
+        <p class="sc-lede" id="standWait" hidden></p>
+        <nav class="sc-rows" aria-label="What if">
+          <a class="sc-row" data-row="stand-whatif" href="./?view=whatif" data-view-target="whatif"><span class="sc-row-main"><b>What if?</b><small></small></span><span class="sc-row-fact"></span><i class="sc-chev" aria-hidden="true"></i></a>
+        </nav>
+      </section>
+      <section class="sc-sec" aria-labelledby="standFourTitle">
+        <div class="sc-sec-head"><h2 id="standFourTitle">Your four</h2><span class="sc-fact" id="standFourFact"></span></div>
+        <div class="sc-fours" id="standFour"></div>
+        <p class="sc-note" id="standFourNote" hidden></p>
+      </section>
+      <section class="sc-sec" id="standTiebreak" aria-labelledby="standTiebreakTitle" hidden>
+        <div class="sc-sec-head"><h2 id="standTiebreakTitle">The tiebreak</h2></div>
+        <p class="sc-lede" id="tbSays"></p>
+        <div class="sc-tb" id="tbLine" aria-hidden="true" hidden><div id="tbStems"></div><div id="tbMarks"></div><i class="sc-tb-axis"></i></div>
+        <p class="pc-sr" id="tbAlt"></p>
+      </section>
+      <section class="sc-sec" id="standEntries" aria-labelledby="standEntriesTitle" hidden>
+        <div class="sc-sec-head"><h2 id="standEntriesTitle">Every entry</h2><span class="sc-fact" id="standEntriesFact"></span></div>
+        <div class="ff" id="everyEntry" hidden></div>
+      </section>
+    </section>
+
+    <section class="view-panel" data-view-panel="games" hidden>
+      <h1 class="pc-sr">Games</h1>
+      <section class="sc-sec gm-top sc-waits" aria-labelledby="gamesTitle">
+        <div class="sc-sec-head"><div class="gm-title"><h2 id="gamesTitle">On now</h2><span class="sc-tag" id="gamesLive" hidden>Live</span></div><button id="refresh" class="gm-refresh" type="button">Refresh</button></div>
+        <div class="sc-says" id="gamesSays"><p data-key="0">The games appear here once the week is on screen.</p></div>
+        <div class="sc-wait" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="sc-games" id="gamesNow"></div>
+        <p class="sc-best" id="gamesBest" hidden><span id="gamesBestText"></span><a class="sc-go" id="gamesBestLink" href="./?view=whatif" data-view-target="whatif">What if</a></p>
+        <p class="sc-note" id="gamesNote" hidden></p>
+      </section>
+      <section class="sc-sec" id="gamesSoon" aria-labelledby="gamesSoonTitle" hidden>
+        <div class="sc-sec-head"><h2 id="gamesSoonTitle">Coming up</h2><span class="sc-fact" id="gamesSoonFact"></span></div>
+        <p class="sc-lede">How the pool picked, and who of your four needs which side. Tap a game for its details.</p>
+        <div class="gm-list" id="gamesSoonList"></div>
+      </section>
+      <section class="sc-sec" id="gamesFinal" aria-labelledby="gamesFinalTitle" hidden>
+        <div class="sc-sec-head"><h2 id="gamesFinalTitle">Final</h2><span class="sc-fact" id="gamesFinalFact"></span></div>
+        <p class="sc-lede">The winner stands out. Right or wrong for each of your four. Tap a game for its details.</p>
+        <div class="gm-list" id="gamesFinalList"></div>
+      </section>
+      <nav class="sc-rows" aria-label="Rulings">
+        <a class="sc-row" data-row="games-rulings" href="./?view=rules" data-view-target="rules"><span class="sc-row-main"><b>Rulings</b><small></small></span><span class="sc-row-fact"></span><i class="sc-chev" aria-hidden="true"></i></a>
+      </nav>
+      <p class="sc-note sc-foot">Only final NFL results are official. A tied NFL game is a loss for both sides. Scores from ESPN.</p>
+    </section>
+
+    <section class="view-panel" data-view-panel="picks" hidden>
+      <section class="sc-sec sc-waits" aria-labelledby="picksTitle">
+        <div class="sc-sec-head"><h1 id="picksTitle">Picks</h1><span class="sc-fact" id="picksFact"></span></div>
+        <p class="sc-lede" id="picksWait">The picks of your four appear here once the week is on screen.</p>
+        <div class="sc-wait" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <div id="picksGrid" hidden></div>
+        <p class="sc-note" id="picksFourNote" hidden></p>
+      </section>
+      <nav class="sc-rows" aria-label="Compare">
+        <a class="sc-row" data-row="picks-compare" href="./?view=compare" data-view-target="compare"><span class="sc-row-main"><b>Compare with another entry</b><small></small></span><span class="sc-row-fact"></span><i class="sc-chev" aria-hidden="true"></i></a>
+      </nav>
+      <p class="sc-note sc-foot">Tap a game for its details.</p>
+    </section>
+
+    <section class="view-panel" data-view-panel="more" hidden>
+      <section class="sc-sec" aria-labelledby="moreTitle">
+        <div class="sc-sec-head"><h1 id="moreTitle">More</h1></div>
+        <nav class="sc-rows" aria-labelledby="moreTitle">
+          <a class="sc-row" data-row="more-season" href="./?view=season" data-view-target="season"><span class="sc-row-main"><b>Season record</b><small>Your four over the whole season</small></span><span class="sc-row-fact"></span><i class="sc-chev" aria-hidden="true"></i></a>
+          <a class="sc-row" data-row="more-whatif" href="./?view=whatif" data-view-target="whatif"><span class="sc-row-main"><b>What if?</b><small>Pick winners and see where your four land</small></span><span class="sc-row-fact"></span><i class="sc-chev" aria-hidden="true"></i></a>
+          <a class="sc-row" data-row="more-compare" href="./?view=compare" data-view-target="compare"><span class="sc-row-main"><b>Compare entries</b><small>Set any entry beside your four</small></span><span class="sc-row-fact"></span><i class="sc-chev" aria-hidden="true"></i></a>
+          <a class="sc-row" data-row="more-report" href="./?view=report" data-view-target="report"><span class="sc-row-main"><b>Field Report</b><small>How the whole pool picked and is spread</small></span><span class="sc-row-fact"></span><i class="sc-chev" aria-hidden="true"></i></a>
+          <a class="sc-row" data-row="more-survivor" href="./?view=survivor" data-view-target="survivor"><span class="sc-row-main"><b>Survivor archive</b><small>Over for your group</small></span><span class="sc-row-fact"></span><i class="sc-chev" aria-hidden="true"></i></a>
+        </nav>
+      </section>
+      <section class="sc-sec" aria-labelledby="moreAlertsTitle">
+        <div class="sc-sec-head"><h2 id="moreAlertsTitle">Alerts</h2></div>
+        <nav class="sc-rows" aria-labelledby="moreAlertsTitle">
+          <a class="sc-row" data-row="more-alerts" href="./?view=alerts" data-view-target="alerts"><span class="sc-row-main"><b>Pool alerts</b><small>When the organizer publishes or corrects picks</small></span><span class="sc-row-fact"></span><i class="sc-chev" aria-hidden="true"></i></a>
+          <a class="sc-row" data-row="more-phone" href="./?view=alerts" data-view-target="alerts"><span class="sc-row-main"><b>Phone alerts</b><small>How to get them on your phone</small></span><span class="sc-row-fact"></span><i class="sc-chev" aria-hidden="true"></i></a>
+        </nav>
+      </section>
+      <section class="sc-sec" aria-labelledby="moreAppTitle">
+        <div class="sc-sec-head"><h2 id="moreAppTitle">This app</h2></div>
+        <div class="sc-setting" role="group" aria-labelledby="pcThemeLabel"><b id="pcThemeLabel">Light or dark</b><div class="sc-seg"><button type="button" data-theme-choice="system" aria-pressed="true">System</button><button type="button" data-theme-choice="light" aria-pressed="false">Light</button><button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button></div></div>
+        <nav class="sc-rows" aria-labelledby="moreAppTitle">
+          <button type="button" class="sc-row" data-install-app hidden><span class="sc-row-main"><b>Install Pool Center</b><small>Put it on your home screen</small></span><span class="sc-row-fact"></span><i class="sc-chev" aria-hidden="true"></i></button>
+          <button type="button" class="sc-row" data-dash-customize aria-haspopup="dialog"><span class="sc-row-main"><b>Customize Home</b><small>Choose what Home shows, and in what order</small></span><span class="sc-row-fact"></span><i class="sc-chev" aria-hidden="true"></i></button>
+          <a class="sc-row" data-row="more-share" href="./?view=share" data-view-target="share"><span class="sc-row-main"><b>Share a picture</b><small>Standings, results or the week as a card</small></span><span class="sc-row-fact"></span><i class="sc-chev" aria-hidden="true"></i></a>
+          <a class="sc-row" data-row="more-how" href="./?view=how" data-view-target="how"><span class="sc-row-main"><b>How it works</b><small>Places, the tiebreak and what counts</small></span><span class="sc-row-fact"></span><i class="sc-chev" aria-hidden="true"></i></a>
+          <a class="sc-row" data-row="more-rules" href="./?view=rules" data-view-target="rules"><span class="sc-row-main"><b>Rules and rulings</b><small></small></span><span class="sc-row-fact"></span><i class="sc-chev" aria-hidden="true"></i></a>
+          <a class="sc-row" data-row="more-sheet" href="./?view=sheet" data-view-target="sheet"><span class="sc-row-main"><b>This week’s sheet</b><small>What the organizer published</small></span><span class="sc-row-fact"></span><i class="sc-chev" aria-hidden="true"></i></a>
+          <a class="sc-row" data-row="more-admin" href="admin/"><span class="sc-row-main"><b>Admin</b><small></small></span><span class="sc-row-fact"></span><i class="sc-chev" aria-hidden="true"></i></a>
+        </nav>
+      </section>
+      <p class="sc-note sc-foot" id="moreAbout">Pool Center follows a few entries in a pool. Nobody signs in or picks here. Scores from ESPN.</p>
+    </section>
+
+    <section class="view-panel" data-view-panel="whatif" hidden>
+      <a class="sc-back" href="./?view=standings" data-view-target="standings">Standings</a>
+      <section class="sc-sec" aria-labelledby="whatifTitle">
+        <div class="sc-sec-head"><h1 id="whatifTitle">What if?</h1><span class="sc-fact" id="whatifFact"></span></div>
+        <div id="whatifBody">
+          <p class="sc-lede" id="whatifLede" hidden>Tap a winner for each game still open. Nothing here changes the real standings.</p>
+          <p class="sc-lede" id="whatifWhy">Loading the week…</p>
+          <div class="wi-bar" id="whatifBar" hidden><p id="whatifSum" aria-live="polite"></p><button class="sc-btn" id="whatifReset" type="button" disabled>Reset</button></div>
+          <p class="sc-note" id="whatifLeft" hidden></p>
+          <div class="wi-games" id="whatifGames"></div>
+        </div>
+      </section>
+      <section class="sc-sec" id="whatifThen" aria-labelledby="whatifThenTitle" hidden>
+        <div class="sc-sec-head"><h2 id="whatifThenTitle">Then it ends like this</h2></div>
+        <p class="sc-lede" id="whatifEmpty" hidden></p>
+        <div id="whatifResult" hidden>
+          <p class="sc-headline" id="whatifHead"></p>
+          <p class="sc-lede" id="whatifSays"></p>
+          <div class="wi-race" aria-hidden="true">
+            <p class="wi-lead" id="whatifLead"><span id="whatifLeadText"></span><b class="sc-tag is-gold" id="whatifLeadTag">1st</b></p>
+            <div class="wi-lanes" id="whatifLanes"><div class="wi-cols" id="whatifCols"></div><div id="whatifRows"></div></div>
+            <div class="wi-axis" id="whatifAxis"></div>
+            <p class="wi-cap">Wins behind first place.</p>
+          </div>
+          <p class="pc-sr" id="whatifAlt"></p>
+          <p class="sc-note" id="whatifOutlined" hidden>Outlined: where each one is now.</p>
+          <div class="sc-fours wi-fours" id="whatifFour"></div>
+        </div>
+      </section>
+      <section class="sc-sec" id="whatifEnds" aria-labelledby="whatifEndsTitle" hidden>
+        <div class="sc-sec-head"><h2 id="whatifEndsTitle">All four endings</h2><span class="sc-fact">tap one to pick it</span></div>
+        <table class="wi-ends" id="whatifTable"><thead><tr id="whatifEndsHead"></tr></thead><tbody id="whatifEndsBody"></tbody></table>
+        <p class="sc-note">Each ending is worked out from every published pick in the pool.</p>
+      </section>
+    </section>
+
+    <section class="view-panel" data-view-panel="compare" hidden>
+      <a class="sc-back" href="./?view=picks" data-view-target="picks">Picks</a>
+      <section class="sc-sec" aria-labelledby="compareTitle">
+        <div class="sc-sec-head"><h1 id="compareTitle">Compare</h1><span class="sc-fact" id="compareFact"></span></div>
+        <div id="compareBody">
+          <p class="sc-lede" id="compareWait">Set any entry of the pool beside your four. It appears here once the week is on screen.</p>
+          <div class="cp-pick" id="comparePick" hidden>
+            <button type="button" class="cp-now" id="compareNow" aria-expanded="false" aria-controls="compareChooser"><span class="sc-tag is-gold" id="compareNowTag" hidden>1st</span><span class="cp-now-main"><b id="compareNowName">Choose an entry</b><small id="compareNowFact"></small></span><span class="cp-now-do" id="compareNowDo"></span></button>
+            <div class="cp-chooser" id="compareChooser" hidden>
+              <label class="cp-find" for="compareFind">Find an entry by its number</label>
+              <input class="cp-input" id="compareFind" type="search" inputmode="numeric" autocomplete="off" enterkeyhint="search" placeholder="147">
+              <p class="sc-note" id="compareFound" role="status" hidden></p>
+              <div class="cp-list" id="compareResults"></div>
+              <p class="cp-head" id="compareQuickHead" hidden>Quick choices</p>
+              <div class="cp-list" id="compareQuick"></div>
+            </div>
+          </div>
+          <div class="sc-says" id="compareSays"></div>
+          <p class="sc-lede" id="compareDiff" hidden></p>
+          <div id="compareGrid" hidden></div>
+          <p class="sc-note" id="compareNote" hidden>Entries other than your four are shown by number only.</p>
+        </div>
+      </section>
+    </section>
+
+    <section class="view-panel" data-view-panel="season" hidden>
+      <a class="sc-back" href="./?view=more" data-view-target="more">More</a>
+      <section class="sc-sec" aria-labelledby="seasonTitle">
+        <div class="sc-sec-head"><h1 id="seasonTitle">Season</h1><span class="sc-fact" id="seasonFact"></span></div>
+        <p class="sc-headline" id="seasonHead" aria-live="polite">Loading the season…</p>
+        <p class="sc-lede" id="seasonSays"><span data-key="0">Your four over every week of the season show here. </span></p>
+        <div class="sc-fours se-fours" id="seasonFour"></div>
+      </section>
+      <section class="sc-sec" id="seasonGap" aria-labelledby="seasonGapTitle" hidden>
+        <div class="sc-sec-head"><h2 id="seasonGapTitle">How the gap grew</h2><span class="sc-fact">wins behind the leader, week by week</span></div>
+        <div class="se-chart" id="seasonChart" aria-hidden="true"></div>
+        <p class="pc-sr" id="seasonChartAlt"></p>
+        <p class="sc-note" id="seasonChartNote" hidden></p>
+      </section>
+      <section class="sc-sec" id="seasonWeeks" aria-labelledby="seasonWeeksTitle" hidden>
+        <div class="sc-sec-head"><h2 id="seasonWeeksTitle">Week by week</h2><span class="sc-fact">wins each week</span></div>
+        <div id="seasonGrid"></div>
+        <p class="sc-note" id="seasonLegend"></p>
+      </section>
+    </section>
+
+    <section class="view-panel" data-view-panel="report" hidden>
+      <a class="sc-back" href="./?view=more" data-view-target="more">More</a>
+      <section class="sc-sec" aria-labelledby="reportTitle">
+        <div class="sc-sec-head"><h1 id="reportTitle">Field Report</h1><span class="sc-fact" id="reportFact"></span></div>
+        <p class="sc-lede">How the whole pool stands, who went with it or against it, and what the games still open would do.</p>
+        <p class="sc-lede" id="reportWait">Getting the pool’s picks…</p>
+        <div id="reportBody" hidden>
+          <p class="sc-note" id="reportBasis" hidden></p>
+          <dl class="sc-facts" id="reportFacts"></dl>
+          <section class="sc-part" aria-labelledby="reportStandsTitle">
+            <div class="sc-sec-head"><h2 id="reportStandsTitle">Where the pool stands</h2></div>
+            <p class="sc-lede" id="reportThrough"></p>
+            <div class="sc-rung-head" aria-hidden="true"><span>Wins</span><span>Entries</span></div>
+            <ol class="sc-rungs" id="reportRungs"></ol>
+          </section>
+          <section class="sc-part" aria-labelledby="reportGrainTitle">
+            <div class="sc-sec-head"><h2 id="reportGrainTitle">With the pool, or against it</h2></div>
+            <p class="sc-lede" id="reportGrain"></p>
+            <table class="sc-table sc-grain"><caption class="pc-sr">How far each of your four went with the pool</caption><thead><tr><th scope="col">Entry</th><th scope="col">With the pool</th><th scope="col">Against it</th><th scope="col">Those picks</th></tr></thead><tbody id="reportEntries"></tbody></table>
+            <ul class="sc-lines" id="reportAgainst"></ul>
+          </section>
+          <section class="sc-part" aria-labelledby="reportOpenTitle">
+            <div class="sc-sec-head"><h2 id="reportOpenTitle">What the open games would do</h2></div>
+            <p class="sc-lede" id="reportOpenSays"></p>
+            <div id="reportGames"></div>
+          </section>
+        </div>
+      </section>
+    </section>
+
+    <section class="view-panel" data-view-panel="rules" hidden>
+      <a class="sc-back" href="./?view=more" data-view-target="more">More</a>
+      <section class="sc-sec" aria-labelledby="rulesTitle">
+        <div class="sc-sec-head"><h1 id="rulesTitle">Rules and rulings</h1><span class="sc-fact" id="rulesFact"></span></div>
+        <p class="sc-lede">What happens to a game that is stopped or called off, and what the organizer has ruled this week. A ruling changes the standings only once the organizer has confirmed it for that game.</p>
+        <div class="sc-rules" id="rulesPickem"></div>
+      </section>
+      <section class="sc-sec" aria-labelledby="rulesSurvivorTitle">
+        <div class="sc-sec-head"><h2 id="rulesSurvivorTitle">Survivor</h2><span class="sc-fact" id="rulesSurvivorFact"></span></div>
+        <div class="sc-rules" id="rulesSurvivor"></div>
+      </section>
+    </section>
+
+    <section class="view-panel" data-view-panel="alerts" hidden>
+      <a class="sc-back" href="./?view=more" data-view-target="more">More</a>
+      <section class="sc-sec" aria-label="Pool Alerts">
+        <div class="sc-sec-head"><h1 id="dash-alerts-title">Alerts</h1><a class="sc-go" id="poolAlertsLink" hidden>See the picks</a></div>
+        <div class="pa-lede"><h2 id="poolAlertsTitle" role="status">Checking for new picks…</h2><p class="sc-lede" id="poolAlertsNote">Looking for the organizer’s newest sheet.</p></div>
+        <div class="pa-body"></div>
+      </section>
+    </section>
+
+    <section class="view-panel" data-view-panel="sheet" hidden>
+      <a class="sc-back" href="./?view=more" data-view-target="more">More</a>
+      <section class="sc-sec" aria-labelledby="sheetTitle">
+        <div class="sc-sec-head"><h1 id="sheetTitle">This week’s sheet</h1></div>
+        <p class="sc-lede">What the organizer published for this week. Everybody outside your four is a number here, never a name.</p>
+        <p class="sc-lede" id="sheetWait">The sheet appears here once the week is on screen.</p>
+        <dl class="sc-facts" id="sheetFacts"></dl>
+        <section class="sc-part" id="sheetCorrections" aria-labelledby="sheetCorrectionsTitle" hidden><div class="sc-sec-head"><h2 id="sheetCorrectionsTitle">What was corrected</h2><span class="sc-fact" id="sheetCorrectionsFact"></span></div><p class="sc-lede" id="sheetCorrectionsNone" hidden>No corrections this week.</p><ul class="sc-lines" id="sheetCorrectionsList"></ul></section>
+        <table class="sc-table" id="sheetTable" hidden><caption class="pc-sr">The games on this week’s sheet</caption><thead><tr><th scope="col" class="pc-sr">Number</th><th scope="col">Game</th><th scope="col">Now</th></tr></thead><tbody id="sheetGames"></tbody></table>
+      </section>
+    </section>
+
+    <section class="view-panel" data-view-panel="how" hidden>
+      <a class="sc-back" href="./?view=more" data-view-target="more">More</a>
+      <section class="sc-sec" aria-labelledby="howTitle">
+        <div class="sc-sec-head"><h1 id="howTitle">How it works</h1></div>
+        <div id="howBody"><p class="sc-lede">Places, the tiebreak and what counts while games are on. The answers appear here in a moment.</p></div>
+      </section>
+    </section>
+
+    <section class="view-panel" data-view-panel="share" hidden>
+      <a class="sc-back" href="./?view=more" data-view-target="more">More</a>
+      <section class="sc-sec" aria-labelledby="sharePageTitle">
+        <div class="sc-sec-head"><h1 id="sharePageTitle">Share a picture</h1></div>
+        <p class="sc-lede">A card to send to the group: only your four by name, everybody else by number. You see the picture before anything is sent.</p>
+        <div class="sc-share" id="shareBody">
+        <button type="button" class="sc-row" data-share-card="pickem" hidden><span class="sc-row-main"><b>Standings</b><small>Your four, their records and places</small></span><i class="sc-chev" aria-hidden="true"></i></button>
+        <button type="button" class="sc-row" data-share-card="results" hidden><span class="sc-row-main"><b>This week’s results</b><small>How the week ended for your four</small></span><i class="sc-chev" aria-hidden="true"></i></button>
+        <button type="button" class="sc-row" data-share-card="swings" hidden><span class="sc-row-main"><b>Who to root for</b><small>The games your four disagree on</small></span><i class="sc-chev" aria-hidden="true"></i></button>
+        <button type="button" class="sc-row" data-share-card="survivor" hidden><span class="sc-row-main"><b>Survivor</b><small>Where your group stands</small></span><i class="sc-chev" aria-hidden="true"></i></button>
+        <button type="button" class="sc-row" data-share-card="dashboard" hidden><span class="sc-row-main"><b>Everything on one card</b><small>Standings, results and Survivor together</small></span><i class="sc-chev" aria-hidden="true"></i></button>
+        <button type="button" class="sc-row" data-share-link="dashboard" hidden><span class="sc-row-main"><b>Copy a link</b><small>A link to this app, with no picture</small></span><i class="sc-chev" aria-hidden="true"></i></button>
+        <p class="sc-note share-status" data-share-link-status role="status" aria-live="polite"></p>
+        </div>
+      </section>
+    </section>
+
+    <section class="view-panel" data-view-panel="survivor" hidden>
+      <a class="sc-back" href="./?view=more" data-view-target="more">More</a>
+      <section class="sc-sec" aria-labelledby="saTitle">
+        <div class="sc-sec-head"><h1 id="saTitle">Survivor</h1><span class="sc-fact" id="saFact"></span></div>
+        <p class="sa-says" id="saSays">Getting Survivor…</p>
+        <div class="sc-says is-quiet" id="saNotes" role="status" aria-live="polite"></div>
+        <div id="saChartBox" hidden>
+          <p class="sa-cap" id="saChartCap">Entries left in the pool</p>
+          <div class="sa-chart" id="saChart" role="img"></div>
+          <p class="sc-lede" id="saSum"></p>
+        </div>
+      </section>
+      <section class="sc-sec" id="saPicksBox" aria-labelledby="saPicksTitle" hidden>
+        <div class="sc-sec-head"><h2 id="saPicksTitle">Your group’s picks</h2><span class="sc-fact">one team a week, no repeats</span></div>
+        <div class="sa-scroll"><table class="sa-grid"><caption class="pc-sr">The team each of your group took in each week</caption><thead><tr id="saGridHead"></tr></thead><tbody id="saGridBody"></tbody></table></div>
+        <p class="sc-note" id="saLegend" hidden></p>
+      </section>
+      <section class="sc-sec" id="saWeekBox" aria-labelledby="saWeekTitle" hidden>
+        <div class="sc-sec-head"><h2 id="saWeekTitle">This week</h2><span class="sc-fact" id="saWeekFact"></span></div>
+        <p class="sc-lede" id="saWeekSays"></p>
+      </section>
+      <nav class="sc-rows" aria-label="More about Survivor">
+        <a class="sc-row" data-row="sa-rules" href="./?view=rules" data-view-target="rules"><span class="sc-row-main"><b>Rules and rulings</b><small></small></span><span class="sc-row-fact"></span><i class="sc-chev" aria-hidden="true"></i></a>
+      </nav>
+      <div class="sc-setting sa-week"><b id="saWeekLabel">Show another week</b><select id="survivorWeekSelect" class="week-select" aria-labelledby="saWeekLabel"><option>Loading…</option></select></div>
+      <p class="sc-note sc-foot" id="saClosing" hidden></p>
+    </section>
+  </div>
+</main>
+
+<dialog class="sc-dialog" id="dashPanel" aria-labelledby="dashPanelTitle">
+  <div class="sc-dialog-sheet">
+    <div class="sc-sec-head"><h2 id="dashPanelTitle">Customize Home</h2><button type="button" class="sc-x" data-dash-close aria-label="Close">✕</button></div>
+    <p class="sc-lede">Choose what Home shows, and in what order. This is saved in this browser only.</p>
+    <div class="sc-custom" id="dashPanelList"></div>
+    <p class="sc-note" id="dashPanelStorage" hidden></p>
+    <div class="sc-actions"><button type="button" class="sc-btn" data-dash-reset>Put it back as it was</button><button type="button" class="sc-btn is-ink" data-dash-close>Done</button></div>
+  </div>
+</dialog>
+
+<nav class="bottom-nav sc-tabs" id="tabs" tabindex="-1" aria-label="Primary">
+  <button type="button" data-view-target="home" aria-current="page"><span>Home</span></button>
+  <button type="button" data-view-target="standings"><span>Standings</span></button>
+  <button type="button" data-view-target="games"><span>Games</span></button>
+  <button type="button" data-view-target="picks"><span>Picks</span></button>
+  <button type="button" data-view-target="more"><span>More</span></button>
+</nav>
+
+<script src="score-feed-proxy.js?v=2"></script>
+<script type="module" src="weekly-field.js?v=4"></script>
+<script type="module" src="weekly-app.js?v=weekly-v33"></script>
+<script type="module" src="survivor-app.js?v=13"></script>
+<script type="module" src="shell.js?v=2"></script>
+<script type="module" src="screen-home.js?v=2"></script>
+<script type="module" src="screen-standings.js?v=2"></script>
+<script type="module" src="screen-games.js?v=2"></script>
+<script type="module" src="screen-picks.js?v=2"></script>
+<script type="module" src="screen-whatif.js?v=2"></script>
+<script type="module" src="screen-season.js?v=2"></script>
+<script type="module" src="screen-more.js?v=2"></script>
+<script type="module" src="screen-info.js?v=2"></script>
+<script type="module" src="screen-how.js?v=2"></script>
+<script type="module" src="share-ui.js?v=6"></script>
+<script type="module" src="home-dashboard.js?v=6"></script>
+<script type="module" src="season-record.js?v=2"></script>
+<script type="module" src="pool-alerts.mjs?v=4"></script>
+<script type="module" src="push-client.mjs?v=3"></script>
+<script type="module" src="insights.js?v=2"></script>
+<script type="module" src="theme.js?v=1"></script>
+<script type="module" src="app-status.js?v=3"></script>
+<script src="pwa.js?v=1" defer></script>
+</body>
+</html>

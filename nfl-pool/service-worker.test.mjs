@@ -9,7 +9,7 @@ import vm from 'node:vm';
 // copy of what f7c6a97 shipped, kept in test-support/shell-v47 (a path's slashes written as two underscores); of any other
 // file, from disk. Either way what they read is checked against the SHA-256 of that file at f7c6a97 (V47_SHA, which lists
 // every file of the app at that commit, tests aside), so the v47, v46, v45, v44, v43, v42, v41 and v40 assertions keep
-// testing their own historical bytes and behavior. The v48 bytes, and the current v49 ones, are tested at the very end.
+// testing their own historical bytes and behavior. The v48 and v49 bytes, and the current v50 ones, are tested at the very end.
 // A later change of this release to one more file needs that file's kept copy and nothing else here:
 //   git show f7c6a97:nfl-pool/<path> > nfl-pool/test-support/shell-v47/<path with / as __>.txt
 const V47_SHA={
@@ -160,10 +160,78 @@ const V47_SHA={
 
 const APP=String(new URL('./',import.meta.url));
 const keptV47=path=>new URL(`./test-support/shell-v47/${path.replaceAll('/','__')}.txt`,import.meta.url);
+// Shell v50 (the football field on Home) rewrites Home, Standings and the list of the four, so its files too cannot be had back
+// by undoing a few edits: of a file it changed, the v49 bytes are kept the same way, in test-support/shell-v49, and every layer
+// through v49 reads those. V49_SHA is every asset of the v49 shell, and the worker, as 992ca65 shipped them. To make a kept copy:
+//   git show 992ca65:nfl-pool/<path> > nfl-pool/test-support/shell-v49/<path with / as __>.txt
+const V49_SHA={
+  "app-status.js":'8ca5118a3c0612c3640cc9bbc23aaf05a682ac2b445cc8cd44143053eb2ee802',
+  "assets/fonts/league-gothic.woff2":'2190db40de7988ba883bfbd59c31f7d9a1fc5c5923e634d31b4aa3eba0bbf3e0',
+  "assets/fonts/public-sans.woff2":'5ed4d31c988e73b258894244f209069ebe77dc7e564861954b21198b6de90d68',
+  "assets/pool-alerts-badge-96.png":'e6544c443a6fcf90fa14c9c1a84e8aef1c51cb920f5c02f4f39edf43d0e6de20',
+  "assets/pool-alerts-icon-192.png":'cb93515b36174de3030f89d63d643713d6def4d0d6a7ab885be8865524cc1ff5',
+  "assets/pool-center-icon-192.svg":'7cbd4c5a5fc061fb572e4b6e284ced95310da3d8a46c538c5ba3717d2d8a86e9',
+  "assets/pool-center-icon-512.svg":'9fd6f65b0c367cee1988f3a573301279f1d11768577ef52ab1a72cf26d0604a3',
+  "assets/pool-center-icon.svg":'9fd6f65b0c367cee1988f3a573301279f1d11768577ef52ab1a72cf26d0604a3',
+  "assets/pool-center-touch-180.png":'001c23c8fc3663cdd8dccc1757d9ee52509e07993af0599a70bf00a93460cb3a',
+  "contest-rulings.js":'5422cd96a48333f4eceaaf0d6b300b30f0a09d24b34de42a619e20e8fc401a77',
+  "entry-marks.js":'31f1011c8badf19fac12937ed0bdb40ba7e0f8dd80b6f995d51f9863a67779d7',
+  "field-board.css":'ba927e74dd376dfda37a1f68686dd2c9cb355349ddfd6f26cc671f83e77312ef',
+  "field-board.js":'8d8c4437b4d428b21d344c3c19fbce864be11067f78bf0b31e67ab059652a7bd',
+  "field-race.js":'782feffb053a7f13c2cd8a5e324426dc5289358c568e12fb6cf9dc1678fc35a5',
+  "field-track.js":'2822fcbd857c76ecb0cf5e4e4b261646431a7cbb6333c7610ed1c013ea8049e2',
+  "home-dashboard.js":'be95a99bf1599424a3e84e957a1166a67337b1079f405bd1e02acdd886adfdc7',
+  "index.html":'78d2faf63e54e954b1bbacbe378e9afa0ef6a3a75fa888d9abefb1dbb50a968f',
+  "insights.js":'f8d872c26b5568ff63be86a42844ef275623f8ca0997a1d03464eed6f03edd34',
+  "manifest.webmanifest":'4cfa010d6e1fd51a8df1dca7b000fd3769b01ecb8bf0619a16cab95796e795f1',
+  "motion.js":'0721fe394501b7643d0a14aa78868cb442397876a2598d335c55a9d6e2c25b3a',
+  "parts.js":'6fcabf1c5059c5e8d8399fdfec3057e5e7e8be52c8c41862a981f93383d449b0',
+  "pool-alerts.mjs":'c4622abed14750aa1787b5751573f16b082b3918a588a0b62e1f26b5c32c749a',
+  "pool-center.css":'3d03b25d60f9030abaa80524cc4d4ca9fcb99477396a3ff195349ff6d2ecf67e',
+  "public-math.js":'9603a2703316bde8f223ff9e58389110b8851f6f95b588cd87254fab0c12c694',
+  "push-client.mjs":'28cb79dfadc5b05e0966dd38c742884ac28ccacf2d62550ce6c8163e62fc813d',
+  "pwa.js":'febf3af70464731d65d56beb3a88ee5f8587808eeebf52f97b06211d47bb34da',
+  "results-card.js":'946dafce2207516d30d27a2fc1ac233fbc576155a1c5765e0e6535980af90d90',
+  "scene.js":'90fcab73850506923804f8c556826ace2cf73889d32c40382412d8d796cc5416',
+  "score-channel.js":'22098dea73b98c9f623513c390a96dad042468a6cedb74d4409316a99afc6002',
+  "score-feed-proxy.js":'b13635d4706099c67272b8ae739e9a363b21342bb2a87af1581847dc936747b7',
+  "screen-games.js":'11138c09f9d09452f4059d4ee09914666c41c78d04384c7a3c158d71250806d9',
+  "screen-home.js":'585c7c384c09833624126b33c229747ba68a1ba25dc3ca321bfaa2462e8eb087',
+  "screen-how.js":'773da9c33c6bff28a8f6537b3febc574e7cd2e61b0b4bfc6dfa7adaf7af4d1ad',
+  "screen-info.js":'bb97469abad1077194e4fb7b4531a0c1f68685076d6cc9523b2c60d5271759c3',
+  "screen-more.js":'34e5875c1ddf4b53b04d362f812dc690221f607724bc804e810af6643c676fa4',
+  "screen-picks.js":'1d589de7ae012d4e79007ab24b88baf77a7274ed60c0603ecbb2c22ddb45503f',
+  "screen-season.js":'ded051169745e6301ce7efcfcc810788e17c37eef498bda9d38357276adb8595',
+  "screen-standings.js":'8f43e1f0b66e5f91c07dc6ea1f00b0d59b01eaaa2b722f4f9355fa13289a9edd',
+  "screen-whatif.js":'3b46f2e58fe253b39602040f6c52da612656e6e20179567921625d21dd45466b',
+  "screens.css":'077ff92fc2636b6e3647ff69feecaa36266e9856b018ed540662faab06328b78',
+  "season-record.js":'dbe61de1af788ff6ec7f673c722436b7583690cd61c60a55c295b2667bad2701',
+  "service-worker.js":'f176a3566472c1d6844a92496633f9baec08fe97285f5c38400de3f095f99d47',
+  "share-card.js":'e5653e8837ed9ab0df03d64d56c5390817913c89ba6e1ea531f1f87f5fb4ae83',
+  "share-render.js":'1b4e10f6ce21a9397b3fac453d48e1cc7dbd89f40a46223fcb02efb994ba3920',
+  "share-ui.js":'06094288f958f69019f1d984a0ed0cae5777004f4cd574cc1d499ace6bc903e8',
+  "share.css":'f02da1ae2f4651b663d605840e7197ab34550915970b541826feb7eccf0fc7a6',
+  "shell.js":'ba6fd1138eb89bc256bd6873ff2a5407b487e7b415c1c3297b7ed47d45c0036e',
+  "slate.css":'58f87ea913d974f98f9bab54c1c3d74bd608f723b47fe491128d96016937abdb',
+  "style.css":'83cce4ed122a251791d3f272b9cf5bed94c849dac9a0ad74d39bef784dcdf815',
+  "survivor-app.js":'05392b7012d39041febd3d1d8892a6b5e08725236878da0700f3786ee485aba5',
+  "survivor-math.js":'3aebca4ad08412658e7d0fc4b9f0207d829e2b9f718579f556594e13373b634f',
+  "swing-card.js":'8bcafe252ab5e30f40810995c747815700202e324db1063b2788363f4dad0555',
+  "theme.js":'69c72a5aca58efa1ab8c3d6d9df5e7905041815aaa4a3c9244b32c62a389b648',
+  "week-date-range.js":'2740000329a6a4792cf819b3b8dcdb6f935e2ab66d35a2554e2299a7fb5e4234',
+  "weekly-app.js":'c13b77a57dfcf672cb537cd59eed0bc7db2cb85e0eb0d2d87362695de253b99a',
+  "weekly-field.js":'c1f48b5dd8a65dbfcdc0a91ecc2b2d0f4e389c32cce780a88585e60a227990b1'
+};
+const keptV49=path=>new URL(`./test-support/shell-v49/${path.replaceAll('/','__')}.txt`,import.meta.url);
+function v49Bytes(path){
+  const kept=keptV49(path),bytes=realReadFileSync(existsSync(kept)?kept:new URL(`./${path}`,import.meta.url));
+  if(path in V49_SHA)assert.equal(createHash('sha256').update(bytes).digest('hex'),V49_SHA[path],`${path}: the layers through v49 read what 992ca65 shipped. This release changed the file, so keep its v49 bytes: git show 992ca65:nfl-pool/${path} > nfl-pool/test-support/shell-v49/${path.replaceAll('/','__')}.txt`);
+  return bytes;
+}
 function shippedReadFileSync(url,encoding){
   const href=String(url),path=href.startsWith(APP)?href.slice(APP.length):null;
   if(path===null||!(path in V47_SHA))return realReadFileSync(url,encoding);
-  const kept=keptV47(path),bytes=realReadFileSync(existsSync(kept)?kept:url);
+  const kept=keptV47(path),bytes=existsSync(kept)?realReadFileSync(kept):v49Bytes(path);
   assert.equal(createHash('sha256').update(bytes).digest('hex'),V47_SHA[path],`${path}: the layers through v47 read what f7c6a97 shipped. This release changed the file, so keep its v47 bytes: git show f7c6a97:nfl-pool/${path} > nfl-pool/test-support/shell-v47/${path.replaceAll('/','__')}.txt`);
   return encoding?bytes.toString(encoding):bytes;
 }
@@ -3622,7 +3690,7 @@ const V49_UNDO={
   ]
 };
 function v48Bytes(path){
-  const disk=realReadFileSync(new URL(`./${path}`,import.meta.url));
+  const disk=v49Bytes(path);
   if(!(path in V48_SHA))return disk;
   let bytes=disk;
   if(/\.(?:m?js|css|html)$/.test(path)){
@@ -3720,13 +3788,13 @@ function v48Bytes(path){
   console.log(`Shell v48: version discipline against v47 (${changed.length} changed files, each at a new version; ${DROPPED.length} assets dropped; fourteen new assets), scoring, rulings and the projection byte for byte, the page and every import at the precached versions, a worker that differs only in its cache name and list, and install and activation in a VM.`);
 }
 
-// ---- Shell v49: the actual current bytes, read from disk as shipped, judged against pool-center-shell-v48 (4df5323, by
+// ---- Shell v49: its own bytes (v49Bytes, above), judged against pool-center-shell-v48 (4df5323, by
 // V48_SHA). The same assets in the same order; one whose bytes changed is requested at a new version and one whose bytes did
 // not keeps its version; the shell cache rolls to v49; scoring, rulings and the projection did not move. The page and the
 // modules name every shell asset at exactly its precached version. The worker differs only in its cache name and its list.
 {
   const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
-  const shipped=path=>realReadFileSync(new URL(`./${path}`,import.meta.url));
+  const shipped=v49Bytes;
   const worker=shipped('service-worker.js').toString('utf8'),page=shipped('index.html').toString('utf8'),before=v48Bytes('service-worker.js').toString('utf8');
   const shellOf=text=>[.../const SHELL=\[([\s\S]*?)\n\];/.exec(text)[1].matchAll(/'([^']+)'/g)].map(m=>m[1]);
   const part=entry=>{const [path,version=null]=entry.slice(2).split('?v=');return{entry,path,version}};
@@ -3767,4 +3835,58 @@ function v48Bytes(path){
   listeners.activate({waitUntil:p=>{pending=p}});await pending;
   assert.deepEqual(deleted,['pool-center-shell-v47','pool-center-shell-v48'],'activation removes every earlier shell');
   console.log(`Shell v49: version discipline against v48 (${changed.length} changed files, each versioned one at a new version, the rest at their own), scoring, rulings, the projection and Pool Alerts byte for byte, the page and every import at the precached versions, a worker that differs only in its cache name and list, and install and activation in a VM.`);
+}
+
+// ---- Shell v50, the football field on Home: the actual current bytes, read from disk as shipped, judged against
+// pool-center-shell-v49 (992ca65, by V49_SHA and the kept copies). Nothing v49 precached is dropped and five files are new; one
+// whose bytes changed is requested at a new version and one whose bytes did not keeps its version; the shell cache rolls to v50;
+// scoring, rulings and the projection did not move. The page and the modules name every shell asset at exactly its precached
+// version. The worker differs only in its cache name and its list.
+{
+  const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
+  const shipped=path=>realReadFileSync(new URL(`./${path}`,import.meta.url));
+  const worker=shipped('service-worker.js').toString('utf8'),page=shipped('index.html').toString('utf8'),before=v49Bytes('service-worker.js').toString('utf8');
+  const shellOf=text=>[.../const SHELL=\[([\s\S]*?)\n\];/.exec(text)[1].matchAll(/'([^']+)'/g)].map(m=>m[1]);
+  const part=entry=>{const [path,version=null]=entry.slice(2).split('?v=');return{entry,path,version}};
+  const now=shellOf(worker),was=shellOf(before),changed=[];
+  assert.match(worker,/^const CACHE='pool-center-shell-v50';$/m);assert.match(before,/^const CACHE='pool-center-shell-v49';$/m);
+  const NEW=['answer.js','football-field.css','football-field.js','football.css','football.js'],kept=now.filter(entry=>!NEW.includes(part(entry).path));
+  assert.deepEqual(now.filter(entry=>NEW.includes(part(entry).path)).map(entry=>part(entry).path).sort(),NEW,'the field, the football and the answer are precached with it');
+  assert.deepEqual(kept.map(entry=>part(entry).path),was.map(entry=>part(entry).path),'nothing v49 precached is dropped, and the order stays');
+  for(const path of NEW)assert.equal(path in V49_SHA,false,`${path} is new`);
+  was.map(part).forEach((old,i)=>{
+    const current=part(kept[i]);if(old.path===''){assert.equal(current.entry,old.entry);return}
+    assert(V49_SHA[old.path],`${old.path}: the v49 bytes are known`);
+    const unchanged=sha(shipped(old.path))===V49_SHA[old.path];if(!unchanged)changed.push(old.path);
+    assert.equal(existsSync(keptV49(old.path)),!unchanged,`${old.path}: a kept v49 copy stands for a file whose bytes changed, and only for one`);
+    if(old.version===null||unchanged)assert.equal(current.entry,old.entry,`${old.path} ${unchanged?'did not change, so it keeps its version':'carries no version'}`);
+    else assert.notEqual(current.version,old.version,`${old.path} changed, so it is requested at a new version`);
+  });
+  assert.deepEqual(changed.sort(),['field-board.css','field-board.js','field-track.js','home-dashboard.js','index.html','parts.js','pool-center.css','scene.js','screen-games.js','screen-home.js','screen-how.js','screen-info.js','screen-more.js','screen-picks.js','screen-season.js','screen-standings.js','screen-whatif.js','screens.css','shell.js','weekly-app.js','weekly-field.js'],'exactly these changed: Home and the list of the four, every screen that names one of them, and their sheets');
+  for(const name of ['public-math.js','contest-rulings.js','survivor-math.js','survivor-app.js','season-record.js','field-race.js','score-channel.js','score-feed-proxy.js','pool-alerts.mjs','push-client.mjs'])
+    assert.equal(sha(shipped(name)),V49_SHA[name],`${name} is byte for byte what 992ca65 shipped`);
+  // The page and every import, at exactly the precached versions.
+  const loaded=[...page.matchAll(/<script[^>]*\ssrc="([^"]+)"|<link rel="(?:stylesheet|preload)" href="([^"]+)"/g)].map(m=>m[1]||m[2]);
+  assert(loaded.length>=20,'the page loads its assets by these tags');
+  for(const ref of loaded)assert(now.includes(`./${ref}`),`index.html loads ${ref}, which the worker precaches at that version`);
+  let imports=0;
+  for(const {path} of now.map(part).filter(x=>/\.m?js$/.test(x.path)))
+    for(const m of shipped(path).toString('utf8').matchAll(/(?:from|import)\s*\(?\s*['"]\.\/([^'"]+)['"]/g)){imports++;assert(now.includes(`./${m[1]}`),`${path} imports ${m[1]}, which is precached at that version`)}
+  assert(imports>=30,'the modules name their imports this way');
+  const plain=text=>text.replace(/const CACHE='pool-center-shell-v(?:49|50)';/,'CACHE').replace(/const SHELL=\[[\s\S]*?\n\];/,'SHELL');
+  assert.equal(plain(worker),plain(before),'the worker differs from v49 only in its cache name and its precache list');
+  // The shipped worker in a VM: install precaches exactly the v50 shell from the origin, and activation removes every earlier shell.
+  const origin='https://example.test',workerUrl=`${origin}/nfl-pool/service-worker.js`,listeners={},store=new Map(),deleted=[];
+  class Request{constructor(input,init={}){this.url=new URL(input,workerUrl).href;this.cache=init.cache??'default';this.method='GET'}}
+  const response=url=>({ok:true,type:'basic',url,clone(){return this}});
+  const cache={addAll:async requests=>{for(const r of requests){assert.equal(r.cache,'reload',`${r.url} is installed from the origin, not the HTTP cache`);store.set(r.url,response(r.url))}},put:async()=>{}};
+  const caches={open:async name=>{assert.equal(name,'pool-center-shell-v50');return cache},keys:async()=>['pool-center-shell-v48','pool-center-shell-v49','pool-center-shell-v50'],delete:async key=>{deleted.push(key);return true},match:async()=>undefined};
+  const self={location:{origin,href:workerUrl},clients:{claim:async()=>{}},skipWaiting:async()=>{},addEventListener(type,fn){listeners[type]=fn},registration:{},navigator:{}};
+  vm.runInNewContext(worker,{self,caches,fetch:async request=>response(request.url??String(request)),URL,Promise,console,Request,indexedDB:{},structuredClone,queueMicrotask});
+  let pending;
+  listeners.install({waitUntil:p=>{pending=p},addRoutes:()=>Promise.resolve()});await pending;
+  assert.deepEqual([...store.keys()].sort(),now.map(entry=>new URL(entry,workerUrl).href).sort(),'install precaches exactly the v50 shell');
+  listeners.activate({waitUntil:p=>{pending=p}});await pending;
+  assert.deepEqual(deleted,['pool-center-shell-v48','pool-center-shell-v49'],'activation removes every earlier shell');
+  console.log(`Shell v50: version discipline against v49 (${changed.length} changed files, each versioned one at a new version, the rest at their own), scoring, rulings, the projection and Pool Alerts byte for byte, the page and every import at the precached versions, a worker that differs only in its cache name and list, and install and activation in a VM.`);
 }

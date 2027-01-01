@@ -1,18 +1,17 @@
 // The full-field board: one event from weekly-app.js, one pure projection, one drawing. Nothing here grades, ranks or records an
-// official result, and nothing is sent anywhere. The drawing is the race on Standings, the same race small on Home and the list
-// of every entry (field-board.js). The same projection, with the engine's other answers, is the scene every screen reads
+// official result, and nothing is sent anywhere. The drawing is the list of every entry on Standings (field-board.js); the
+// football field on Home draws itself from the scene. The same projection, with the engine's other answers, is the scene every screen reads
 // (scene.js): it is built here after each answer and told with one event, poolcenter:scene, when its content changed.
 import {fieldRace} from './field-race.js?v=2'
-import {fieldBoard} from './field-board.js?v=4'
-import {raceGames} from './field-track.js?v=2'
-import {buildScene,FRESH} from './scene.js?v=2'
+import {fieldBoard} from './field-board.js?v=5'
+import {buildScene,FRESH} from './scene.js?v=3'
 import {scoreChannel} from './score-channel.js?v=1'
 // The public score channel both pool apps can share. It has no address in this release, so no connection is ever opened and the
 // board follows the protected score feed alone. An address that cannot be used is the same as none: the board never waits for it.
 const SCORE_CHANNEL_URL=''
 const mount=id=>document.getElementById(id)
-// A page without the race's places (a test page, an old cached page) still gets the scene.
-const render=mount('standRace')&&mount('everyEntry')?fieldBoard({race:mount('standRace'),list:mount('everyEntry'),home:mount('homeRace'),group:'Your four'}):()=>{}
+// A page without the list's place (a test page, an old cached page) still gets the scene.
+const render=mount('everyEntry')?fieldBoard({list:mount('everyEntry'),group:'Your four'}):()=>{}
 let pool=null,shared=null,slate='',leave=()=>{},expiry,scene=null,sceneExpiry
 
 // The channel is told which public games to match and nothing else, and only while one is left to decide. A published week keeps
@@ -58,8 +57,7 @@ function draw(){
   if(model&&!pool.settled&&(channel?!shared.stale:fed))model.unchecked=true
   // Between two windows of games the week is under way and nothing is being played: then no word on the page says live.
   if(model)model.playing=race.games.some(g=>!!g.live&&!g.final&&!g.void)
-  // Before the first game the sentence under the race says when it starts (field-track.js works that out of the games).
-  render(model,{games:race.games,whatIf:what(race),kick:model?.state==='pre'?raceGames(model,race.games).kick:''})
+  render(model)
   publish(race,model)
 }
 // The scene: the engine's answers and this projection as what the screens say. The engine answers each question at once and
@@ -83,17 +81,4 @@ function publish(race,model){
 document.addEventListener('poolcenter:scene-ask',event=>{if(event?.detail)event.detail.scene=scene})
 // Survivor taking the page, or giving it back, changes what the status line says and nothing else.
 document.addEventListener('poolcenter:viewchange',({detail})=>{if(detail?.view==='survivor'||detail?.previous==='survivor')draw()})
-// "And if this game ended that way?" is the same projection asked again: the same entries and games with that one game over and
-// won by that side, every other game as it stands. Only places and wins behind are read from the answer, so its paths to first
-// are left out. The tiebreak game's own result is asked without its total, which nobody can know: equal records then share a
-// place. Nothing is asked of a game that is over, void or on hold, or while paths to first are withheld (old scores, a hold).
-function what(race){
-  if(race.delayed||race.hold)return null
-  return(i,side)=>{
-    const g=race.games[i]
-    if(!g||g.final||g.void||g.hold||side!=='home'&&side!=='away')return null
-    return fieldRace({...race,paths:false,designated:i===race.designated?-1:race.designated,
-      games:race.games.map((x,j)=>j===i?{...x,live:false,final:true,home:Number(side==='home'),away:Number(side==='away')}:x)})
-  }
-}
 document.addEventListener('poolcenter:field',({detail})=>{pool=detail;follow();draw()})

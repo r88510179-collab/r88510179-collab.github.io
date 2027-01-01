@@ -104,7 +104,7 @@ test('nothing but who, the games, the guess and the time is ever written, and ne
 
 // ---- How it works and the tour (P5).
 import {readFileSync} from 'node:fs'
-import {ANSWERS,TOUR,TOUR_KEY,MAIN_VIEWS,tourDue,tourFits} from './screen-how.js'
+import {ANSWERS,LONG,TOUR,TOUR_KEY,MAIN_VIEWS,tourDue,tourFits} from './screen-how.js'
 import {fieldRace} from './field-race.js'
 import {scoreEntry,competitionRanks} from './public-math.js'
 const src=name=>readFileSync(new URL('./'+name,import.meta.url),'utf8')
@@ -116,7 +116,7 @@ const answerOf=id=>ANSWERS.find(a=>a.id===id).text
 test('How it works: short, plain answers under real headings, with the way back into the tour',async()=>{
   withStorage(store({start:{[TOUR_KEY]:'1'}}))
   const p=await page('how'),body=p.$('howBody'),parts=body.querySelectorAll('section.sc-answer')
-  assert.deepEqual(parts.map(s=>s.querySelector('h2').textContent),['Places','Wins behind','The tiebreak','While games are on','Can still finish first','A tied NFL game','A game without a pick','A game called off or on hold','Field numbers','Where scores come from','Alerts','What is stored on this phone'])
+  assert.deepEqual(parts.map(s=>s.querySelector('h2').textContent),['The field','On the field','Places','Wins behind','The tiebreak','While games are on','Can still finish first','A tied NFL game','A game without a pick','A game called off or on hold','Field numbers','Where scores come from','Alerts','What is stored on this phone'])
   for(const a of ANSWERS){
     const sentences=a.text.split(/(?<=[.!?])\s+/).filter(Boolean)
     assert(sentences.length>=1&&sentences.length<=3,`${a.title}: one to three sentences, has ${sentences.length}`)
@@ -191,7 +191,7 @@ test('the tour: four cards in a dialog, Next and Skip, a count, focus looked aft
   assert.deepEqual(say(),[TOUR[0].title,'1 of 4',TOUR[0].text]);assert.equal(p.doc.activeElement,btn('Next'),'focus starts on Next')
   assert.equal(tour().querySelector('.sc-tour-text').parentNode.getAttribute('aria-live'),'polite')
   // The drawing is the app's own parts with the four's names, hidden from screen readers, and no picture is loaded.
-  const pic=tour().querySelector('.sc-tour-pic');assert.equal(pic.getAttribute('aria-hidden'),'true');assert.deepEqual(pic.querySelectorAll('.sc-plate').map(x=>x.textContent).sort(),['D.C.','DJS','JC','Thaddeus']);assert.equal(tour().querySelectorAll('img').length,0)
+  const pic=tour().querySelector('.sc-tour-pic');assert.equal(pic.getAttribute('aria-hidden'),'true');assert.deepEqual(pic.querySelectorAll('.fb').map(x=>x.textContent).sort(),['D.C.','DJS','JC','Thaddeus'],'the four as footballs on the small field');assert.equal(pic.querySelector('.sc-tour-zone').textContent,'First place');assert.equal(tour().querySelectorAll('img').length,0)
   assert.equal(/\d/.test(pic.textContent),false,'no number in a drawing could be read as a real place or score')
   const seenCards=[say()];for(let i=1;i<4;i++){btn('Next').click();seenCards.push(say())}
   assert.deepEqual(seenCards.map(c=>c[0]),TOUR.map(c=>c.title));assert.deepEqual(seenCards.map(c=>c[1]),['1 of 4','2 of 4','3 of 4','4 of 4']);assert.equal(TOUR.length,4)
@@ -227,7 +227,8 @@ test('the tour: Skip and Escape close it at once; a link into a screen under a t
 test('the tour and How it works keep to the design rules: nothing moves, so less motion needs no switch; no shadow, no rounding, nothing small',()=>{
   const css=src('screens.css'),mine=css.slice(css.indexOf('==== How it works, and the tour'),css.indexOf('==== Share a picture'))
   assert.equal(/animation|transition|@keyframes/.test(mine),false,'nothing in the tour moves')
-  assert.equal(/box-shadow|gradient|blur|border-radius:(?!0)/.test(mine),false);for(const m of mine.matchAll(/font(?:-size)?:[^;}]*?(\d+(?:\.\d+)?)px/g))assert(Number(m[1])>=11,`nothing under 11px: ${m[0]}`)
+  // (One thing is round: Pause in the small field, which is a ring on the real one.)
+  assert.match(mine,/\n\.sc-tour-pause\{[^}]*border-radius:50%\}\n/);assert.equal(/box-shadow|gradient|blur|border-radius:(?!0)/.test(mine.replace(/\n\.sc-tour-pause\{[^}]*\}/,'')),false);for(const m of mine.matchAll(/font(?:-size)?:[^;}]*?(\d+(?:\.\d+)?)px/g))assert(Number(m[1])>=11,`nothing under 11px: ${m[0]}`)
   assert.match(mine,/\.sc-tour-stage\{[^}]*height:132px/);assert.match(mine,/\.sc-tour-text\{min-height:84px/)
   assert.equal(/--pc-[a-z0-9-]+\s*:/.test(css),false,'no token is declared outside pool-center.css')
 })
@@ -301,7 +302,7 @@ test('the archive is honest: nothing is said of in or out that the results do no
   for(const snap of [surv(),open,w8,surv({hold:true}),surv({loaded:false,failed:true})]){const x=archiveModel(snap,{archived:true});assert.equal(OLD_WORDS.test(JSON.stringify([x.says,x.notes,x.sum,x.week,x.legend,x.closing,x.fact])),false)}
 })
 
-test('the archive on the page: the sentence, the bars with a plate over each exit, the picks as a table, the week, and nothing redrawn when nothing changed',async()=>{
+test('the archive on the page: the sentence, the bars with a name over each exit, the picks as a table, the week, and nothing redrawn when nothing changed',async()=>{
   const {p,update}=await survivorPage(surv()),panel=p.panel('survivor')
   assert.equal(p.seen('saTitle'),'Survivor 2026');assert.equal(p.seen('saFact'),'archive');assert.equal(p.seen('saSays'),'Over for your group. DJS lasted longest, to Week 9. D.C. went out in Week 5 and Thaddeus in Week 7.')
   const chart=p.$('saChart'),cols=chart.querySelectorAll('.sa-col');assert.equal(chart.getAttribute('role'),'img');assert.match(chart.getAttribute('aria-label'),/^Entries left in the pool: 123 at the start, 96 after Week 1/)
@@ -400,7 +401,7 @@ test('Field Report on the page: facts, rungs with the four\u2019s plates, two ta
   assert.equal(p.seen('reportWait'),'Getting the pool\u2019s picks\u2026');assert.equal(p.$('reportBody').hidden,true)
   const scene=sceneOf(week({games:GAMES}),{now:NOW});p.tell(scene)
   assert.equal(p.$('reportWait').hidden,true);assert.equal(p.seen('reportFact'),'24 entries');assert.equal(p.seen('reportFacts'),'Most wins 2, by 3 of 24 entries The pool\u2019s favorites 1\u20131 in finished games Games your four disagree on 3 of 4, 2 still to be decided')
-  const rungs=p.$('reportRungs').children;assert.deepEqual(rungs.map(li=>[li.children[0].textContent,li.children[2].textContent,li.querySelectorAll('.sc-plate').map(x=>x.textContent).join('+'),li.classList.contains('is-mine')]),[['2','3','D.C.+DJS',true],['1','15','JC',true],['0','6','',false]])
+  const rungs=p.$('reportRungs').children;assert.deepEqual(rungs.map(li=>[li.children[0].textContent,li.children[2].textContent,li.querySelectorAll('.fb-mark').map(x=>x.textContent).join('+'),li.classList.contains('is-mine')]),[['2','3','D.C.+DJS',true],['1','15','JC',true],['0','6','',false]])
   assert.equal(rungs[0].children[1].getAttribute('aria-hidden'),'true');assert.equal(rungs[0].getAttribute('aria-label'),'two wins: three entries, with D.C. and DJS');assert.equal(rungs[1].children[1].children[0].style.width,'100%')
   assert.deepEqual(p.$('reportEntries').children.map(tr=>tr.children.map(c=>c.seen).join(' | ')),['D.C. Finals 2\u20130 · tied 1st | 61% | 0 | ','JC Finals 1\u20131 · tied 4th | 48% | 2 | 0\u20131, 1 not decided','DJS Finals 2\u20130 · tied 1st | 61% | 0 | ','Thaddeus no picks this week |  |  | '])
   assert.equal(p.$('reportEntries').children[0].children[0].getAttribute('scope'),'row');assert.equal(p.seen('reportAgainst'),'JC went against the pool twice: DAL over NYG (22%, lost) and HOU over IND (30%, not decided).')
@@ -485,7 +486,7 @@ test('none of these screens uses a card, a pill or an old word, and each keeps i
   }
   assert.equal(/svFeed|group-survivor-complete|survivor\.css|pool-alerts\.css/.test(html),false,'the old Survivor boxes and both dropped sheets are gone from the page')
   const css=src('screens.css'),mine=css.slice(css.indexOf('==== Field Report'),css.indexOf('==== Wider than a phone'))
-  assert.equal(/box-shadow|gradient|blur\(|border-radius:(?!0)|!important|transition|animation/.test(mine),false);for(const m of mine.matchAll(/font(?:-size)?:[^;}]*?(\d+(?:\.\d+)?)px/g))assert(Number(m[1])>=11,`nothing under 11px: ${m[0]}`)
+  assert.equal(/box-shadow|gradient|blur\(|border-radius:(?!0)|!important|transition|animation/.test(mine.replace(/\n\.sc-tour-pause\{[^}]*\}/,'')),false);for(const m of mine.matchAll(/font(?:-size)?:[^;}]*?(\d+(?:\.\d+)?)px/g))assert(Number(m[1])>=11,`nothing under 11px: ${m[0]}`)
   assert.equal(/#[0-9a-f]{3,8}\b|rgba?\(/i.test(mine),false,'every colour is a token')
 })
 test('the first visit: each of the four drawings is whole in its stage with air over and under it, the stage is as tall on every card, and the whole card with its buttons fits a 320 x 568 phone',async()=>{
@@ -494,24 +495,34 @@ test('the first visit: each of the four drawings is whole in its stage with air 
   // The stage: 132px with its two hairlines, so 130px of room, on every card. Nothing sets it by card, so Next never moves the buttons.
   const stage=px('.sc-tour-stage','height')[0]-2;assert.equal(stage,130);assert.match(rule('.sc-tour-stage'),/^display:flex;align-items:center;height:132px;margin-bottom:6px;overflow:hidden;border-top:1px solid var\(--pc-hair\);border-bottom:1px solid var\(--pc-hair\)$/)
   assert.equal([...sheet.matchAll(/\.sc-tour-stage[^{,]*\{/g)].length,1)
-  const plate=px('.sc-tour-pic .sc-plate','height')[0],gap=px('.sc-tour-pic','gap')[0];assert.deepEqual([plate,gap],[20,9])
-  // The race: four lanes. A lane lays its plate out as a box, so it is the plate, 3px and its 2px line, 25px; as a word in a
-  // line of text the plate made the lane a line of the page's text high (15px at 1.45: 21.75) and the drawing 134px.
-  assert.match(rule('.sc-tour-lane'),/^display:flex;/);const lane=plate+px('.sc-tour-lane','padding-bottom')[0]+px('.sc-tour-lane','border-bottom')[0],apart=px('.sc-tour-pic.is-race','gap')[0]
-  assert.deepEqual([lane,apart,4*(15*1.45+5)+3*9],[25,7,134]);const race=4*lane+3*apart
-  // Your four: three rows of a plate, 8px and a hairline. Root for: the two sides (22px letters, in a line of the 12px "at":
-  // 24px at most), the two plates and the switch (16px letters, 6px over and under, its border). Picks: three rows of plates
-  // 7px apart, and the tabs (16px letters, 3px over and under) under a 3px rule and 7px.
-  const four=3*(plate+px('.sc-tour-row','padding-bottom')[0]+px('.sc-tour-row','border-bottom')[0])+2*gap
-  const root=24+gap+plate+gap+(16+2*px('.sc-tour-seg b','padding')[0]+2*px('.sc-tour-seg b','border')[0])
-  const picks=3*plate+2*px('.sc-tour-grid','gap')[0]+gap+(px('.sc-tour-tabs','padding-top')[0]+px('.sc-tour-tabs','border-top')[0]+16+2*px('.sc-tour-tabs b','padding')[0])
-  assert.deepEqual({race,four,root,picks},{race:121,four:105,root:92,picks:115})
-  for(const [name,high] of Object.entries({race,four,root,picks}))assert(stage-high>=8,name+': '+high+'px in '+stage+', at least 4px of air over and under')
-  // The page draws exactly these: the race's four plates in four lanes, and the class the race's own spacing hangs on.
+  // The field: the end zone (22px) and two lines of 50px with their footballs. The bench: one line of the field and the paper
+  // under it (50px). The chalk: one piece of turf, 100px. A football there is 70px long and 0.58 of that tall, 41px: it has
+  // its room in a line, and under the chalk's words (16px letters, 4px and a 2px stroke under them, 5px to the ball).
+  const zone=px('.sc-tour-zone','height')[0],yard=px('.sc-tour-yard','height')[0],off=px('.sc-tour-off','height')[0],turf=px('.sc-tour-yard.is-chalk','height')[0],ballLong=parseFloat(/--fb:(\d+)px/.exec(rule('.sc-tour-yard .fb'))[1]),ballTall=Math.ceil(ballLong*.58)
+  assert.deepEqual([zone,yard,off,turf,ballLong,ballTall],[22,50,50,100,70,41]);assert(ballTall<=yard-1-8&&ballTall<=off-1-8,'a ball has 4px over and under it in its line');assert(16+4+2+5+ballTall<=turf-16)
+  const field=zone+2*yard,bench=yard+off,chalk=turf
+  // Picks: three rows of a name with its small football beside squares of 14px, 7px apart, and the tabs (16px letters, 3px over
+  // and under) under a 3px rule and 7px, 9px under the rows.
+  const gap=px('.sc-tour-pic.is-picks','gap')[0],picks=3*14+2*px('.sc-tour-grid','gap')[0]+gap+(px('.sc-tour-tabs','padding-top')[0]+px('.sc-tour-tabs','border-top')[0]+16+2*px('.sc-tour-tabs b','padding')[0])
+  assert.deepEqual({field,bench,chalk,picks},{field:122,bench:100,chalk:100,picks:97})
+  for(const [name,high] of Object.entries({field,bench,chalk,picks}))assert(stage-high>=8,name+': '+high+'px in '+stage+', at least 4px of air over and under')
+  // A name there is as easy to read as on the field: 13px as the reader sees it, whole on its ball, also on a phone that draws
+  // every letter at 80% of what is asked, and never over the ball's edge where letters are drawn larger.
+  const {lettering,nameUnits,drawnAt,LEAST,WIDE}=await import('./football.js?v=1');assert.equal(LONG,ballLong,'the script writes the names for the length the sheet gives the ball')
+  // The page draws exactly these: the end zone over two lines of the field with the four on them, and so on card by card.
   withStorage(store());const p=await page('home');p.tell(sceneOf(week({games:GAMES}),{now:NOW}));const tour=p.$('tour'),pic=()=>tour.querySelector('.sc-tour-pic')
-  assert.deepEqual([pic().className,pic().querySelectorAll('.sc-tour-lane').length,pic().parentNode.className],['sc-tour-pic is-race',4,'sc-tour-stage'])
-  const kinds=[];for(let i=0;i<TOUR.length;i++){kinds.push(pic().className.replace('sc-tour-pic is-',''));assert.equal(pic().parentNode,tour.querySelector('.sc-tour-stage'));tour.querySelectorAll('button').find(b=>/^(Next|Done)$/.test(b.textContent)).click()}
-  assert.deepEqual(kinds,TOUR.map(c=>c.picture))
+  assert.deepEqual([pic().className,pic().children.map(n=>n.className),pic().querySelectorAll('.sc-tour-yard').map(y=>y.children.length),pic().parentNode.className],['sc-tour-pic is-field',['sc-tour-zone','sc-tour-turf'],[2,2],'sc-tour-stage'])
+  const named=()=>pic().querySelectorAll('.fb').map(b=>[b.textContent,parseFloat(b.style.getPropertyValue('--fb-l'))*ballLong])
+  for(const scale of [1,.8,1.3,2]){
+    drawnAt(scale);const next=text=>tour.querySelectorAll('button').find(b=>b.textContent===text)
+    tour.querySelector('.sc-x').click();p.doc.querySelector('[data-tour-open]').click()
+    for(let i=0;i<3;i++){const list=named();assert.equal(list.length,i<2?4:1);for(const [name,asked] of list){const is=asked*scale;assert(is>=LEAST-.05&&is*nameUnits(name)<=WIDE*ballLong+.05,`card ${i+1}, letters drawn at ${scale}: ${name} is ${is}px`);if(scale===1)assert(asked>=10.9,'and the browser check reads it so')}next('Next').click()}
+  }
+  drawnAt(1);tour.querySelector('.sc-x').click();p.doc.querySelector('[data-tour-open]').click()
+  const drawn=[]
+  const kinds=[];for(let i=0;i<TOUR.length;i++){kinds.push(pic().className.replace('sc-tour-pic is-',''));drawn.push([pic().querySelectorAll('.fb').map(b=>b.className).join(' '),pic().querySelectorAll('.fb-mark').length]);assert.equal(pic().parentNode,tour.querySelector('.sc-tour-stage'));tour.querySelectorAll('button').find(b=>/^(Next|Done)$/.test(b.textContent)).click()}
+  assert.deepEqual(kinds,TOUR.map(c=>c.picture));assert.deepEqual(kinds,['field','bench','chalk','picks'])
+  assert.deepEqual(drawn,[['fb fb fb fb',0],['fb fb fb is-out fb is-out',0],['fb',0],['',3]],'the bench holds its two in pencil; the chalk stands over one ball; Picks has names with small footballs')
   // The whole card on a 320 x 568 phone, where it comes up from the foot, counted by hand: the sheet's rule (3) and padding (6),
   // the count and the cross (44), the stage and the 6px under it (138), the title on one line (6+26.4+2: the longest is
   // under the 288px there are), the sentence in its five lines (105+2), the buttons (8+44) and the padding under them (16).

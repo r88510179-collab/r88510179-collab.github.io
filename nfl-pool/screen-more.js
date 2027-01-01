@@ -1,10 +1,10 @@
 // More: everything that is not one of the four tabs, as rows (index.html writes them; this fills in their facts), and one
 // of its screens, This week's sheet: what the organizer published and when. The other screens under More have modules of
 // their own. Pure functions first; the page part writes in place and only while its screen is on.
-import {el,set,show,keyed,rowFact,screen} from './parts.js?v=1'
-import {seasonLead,dayWords,listed} from './scene.js?v=2'
-import {whatIfSub} from './screen-standings.js?v=2'
-import {survivorRowSub} from './screen-info.js?v=2'
+import {el,set,show,keyed,rowFact,screen} from './parts.js?v=2'
+import {seasonLead,dayWords,listed} from './scene.js?v=3'
+import {whatIfSub} from './screen-standings.js?v=3'
+import {survivorRowSub} from './screen-info.js?v=3'
 
 const NUMBERS=['no','one','two','three','four','five','six','seven','eight','nine']
 // The line at the foot of More: what this app is, with the pool's own numbers when they are known.

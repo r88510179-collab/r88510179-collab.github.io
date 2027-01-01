@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pool Center new look, test page</title>
+<meta name="claude:search" content="A test page for the new look of a football pool tracker, filled with a made-up season. A person looks through home, standings, games, picks and more on a phone, in light or dark, tries what-if results, compares entries, and presses a button that brings the next score. A slim teal bar at the top says that the data is a sample.">
+<style>
+:root{color-scheme:light dark;--bar:#0d5c63;--on:#fff;--line:#ffffff8c}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{display:flex;flex-direction:column;height:100vh;height:100dvh;background:var(--bar);color:var(--on);font:500 14px/1.25 system-ui,sans-serif;overflow:hidden}
+header{flex:none;display:flex;align-items:center;gap:8px;padding:6px 12px}
+h1{margin:0;font-size:14px;font-weight:700}
+h1 span{display:block;font-size:13px;font-weight:400}
+select,button{min-height:44px;border:1px solid var(--line);border-radius:6px;background:transparent;color:inherit;font:inherit;padding:0 10px}
+/* The chosen moment is always whole: the menu takes the room the other two leave, and its arrow is drawn here, so that its place is known. */
+h1{flex:none}
+select{flex:1 1 0;min-width:0;font-size:16px;padding:0 26px 0 10px;appearance:none;-webkit-appearance:none;background:linear-gradient(45deg,transparent 50%,currentColor 50%) calc(100% - 15px) 50%/5px 5px no-repeat,linear-gradient(135deg,currentColor 50%,transparent 50%) calc(100% - 10px) 50%/5px 5px no-repeat}
+button{flex:none}
+@media(max-width:350px){h1{display:none}}
+option{background:#0a4247;color:#fff}
+button{background:#fff;border-color:#fff;color:#0a4247;font-weight:700;white-space:nowrap}
+button:disabled{background:transparent;border-color:var(--line);color:inherit;font-weight:500;opacity:.7}
+:focus-visible{outline:3px solid #ffd23f;outline-offset:2px}
+p{flex:none;margin:0;padding:0 12px 8px;font-size:14px;overflow-wrap:anywhere}
+p[hidden]{display:none}
+iframe{display:block;flex:1 1 0;min-height:0;width:100%;border:0}
+</style>
+</head>
+<body>
+<header>
+  <h1>Sample data<span>made-up pool</span></h1>
+  <select id="state" aria-label="Which moment of the week to show">
+    <option value="pre">Before kickoff</option>
+    <option value="sunday">Full Sunday</option>
+    <option value="auto" selected>Two games left</option>
+    <option value="live">Step by step</option>
+    <option value="final">Week over</option>
+    <option value="blind">Rulings missing</option>
+  </select>
+  <button type="button" id="lead">Next score</button>
+</header>
+<p id="note" role="status" hidden></p>
+<iframe id="app" src="nfl-pool/index.html" title="Pool Center, new look, with sample data"></iframe>
+<script>
+{
+  const app = document.getElementById('app'), state = document.getElementById('state'), lead = document.getElementById('lead'), note = document.getElementById('note');
+  let clear, started = false, problem = '';
+  const say = (text, stay) => { note.textContent = text; note.hidden = !text; clearTimeout(clear); if (text && !stay) clear = setTimeout(() => say(''), 5000); };
+  const waiting = () => { started = false; setTimeout(() => { if (!started) say('The app has not started here. Please send a picture of this page.' + (problem && ` (${problem})`), true); }, 15000); };
+  const sync = () => { lead.disabled = !['sunday', 'live', 'auto'].includes(state.value); };
+  lead.addEventListener('click', () => app.contentWindow.postMessage({sampleDo: 'lead'}, '*'));
+  state.addEventListener('change', () => { sync(); app.contentWindow.postMessage({sampleState: state.value}, '*'); });
+  async function save(name, blob) {
+    try {
+      const downloads = await window.claude?.use?.('downloads');
+      if (!downloads) return say('Saving is not available here.');
+      await downloads.save({filename: name, data: blob});
+    } catch { say('The picture was not saved.'); }
+  }
+  addEventListener('message', event => {
+    if (event.source !== app.contentWindow) return;
+    const {sample} = event.data ?? {};
+    if (sample === 'open') { state.value = event.data.state; sync(); }
+    if (sample === 'ready') { started = true; if (!problem) say(''); }
+    if (sample === 'failed') { started = true; say('The app could not read the sample data. Please send a picture of this page.' + (problem && ` (${problem})`), true); }
+    if (sample === 'again') { waiting(); app.src = 'nfl-pool/index.html'; }
+    if (sample === 'admin') say('Admin is off on this test page.');
+    if (sample === 'save') save(event.data.name, event.data.blob);
+    if (sample === 'problem') { problem = String(event.data.text).slice(0, 140); say(`Something failed on this test page: ${problem}`, true); }
+  });
+  sync(); waiting();
+}
+</script>
+</body>
+</html>

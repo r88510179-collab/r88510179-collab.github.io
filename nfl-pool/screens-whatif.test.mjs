@@ -25,8 +25,9 @@ test('each of these screens opens with its heading and words under it, before a 
 import {readFileSync} from 'node:fs'
 import {fieldRace} from './field-race.js'
 import {tiesOf,placeWords} from './field-track.js'
-import {FULL_MAX,openGames,whyNot,raceKey,chosenKey,kept,leftWords,switchPlan,ending,cellWords,endingsPlan,lanesPlan,lanesAlt,sansWidth,laneWidth,lanePlace,LANE,MAX_COLS} from './screen-whatif.js'
-import {gothicWidth} from './parts.js'
+import {FULL_MAX,openGames,whyNot,raceKey,chosenKey,kept,leftWords,switchPlan,ending,cellWords,endingsPlan,lanesPlan,lanesAlt,sansWidth,laneBall,laneHeight,lanePlace,LANE_BALL,MAX_COLS} from './screen-whatif.js'
+import {gothicWidth,ballNeeds} from './parts.js'
+import {letters as lettersOf,lettering,BELLY,WIDE} from './football.js'
 import {FOUR,iso} from './test-support/scene-fixture.mjs'
 
 const read=path=>readFileSync(new URL('./'+path,import.meta.url),'utf8')
@@ -37,7 +38,9 @@ const BANNED=/T-\d|\bTB\b|PENDING|ALIVE|tracked entries|swing|revision|\bfeed\b|
 // The switches of the page: [[label of the game, [side, pressed]...]...], and a press on one of them.
 const switches=p=>p.$('whatifGames').querySelectorAll('.wi-game').map(g=>[g.getAttribute('aria-label'),...g.querySelectorAll('button').map(b=>[b.textContent,b.getAttribute('aria-pressed')])])
 const press=(p,team)=>p.$('whatifGames').querySelectorAll('button').find(b=>b.textContent.split(' ')[0]===team).click()
-const fourRows=p=>p.$('whatifFour').children.map(r=>[r.className,...r.children.map(c=>c.seen)])
+// A row of the four as it is read: its football's name, the place, the record, the line under the place, how far first is.
+const ROW=[0,1,3,4,2]
+const fourRows=p=>p.$('whatifFour').children.map(r=>[r.className,...ROW.map(i=>r.children[i].seen)])
 const cells=p=>p.$('whatifEndsBody').children.map(tr=>tr.children.map(c=>c.tag==='th'?c.seen:[c.className,c.children[0].getAttribute('aria-pressed'),...c.children[0].children.map(x=>x.seen)]))
 // A scene whose projection counts how often it is asked.
 const counted=scene=>{const ask=scene.ask;scene.asked=0;scene.ask=chosen=>{scene.asked++;return ask(chosen)};return scene}
@@ -65,8 +68,8 @@ test('What if as approved, two games on: a switch for each, the ending in gold w
   assert.equal(p.seen('whatifSays'),'They would be the only two at 4–0. The tiebreak total decides which of them is in front, and it is not known until JAX–TEN ends, so this says tied.')
   assert.deepEqual([p.seen('whatifLead'),p.$('whatifLead').className,p.$('whatifLeadTag').hidden],['D.C. and DJS · 4–0 1st','wi-lead is-gold',false])
   assert.deepEqual(fourRows(p),[['sc-four is-gold','D.C.','tied 1st','4–0','now 5th · up 4 places','tied for first'],['sc-four is-gold','DJS','tied 1st','4–0','now 2nd · up 1 place','tied for first'],
-    ['sc-four','JC','tied 3rd','2–2','now 4th · up 1 place','2 behind'],['sc-four','Thaddeus','tied 3rd','2–2','now 3rd · no change','2 behind']])
-  assert.deepEqual(p.$('whatifFour').children.map(r=>r.children[0].className),['sc-plate is-gold','sc-plate is-gold','sc-plate','sc-plate'])
+    ['sc-four','JC','tied 3rd','2–2','now 4th · up 1 place','2 back'],['sc-four','Thaddeus','tied 3rd','2–2','now 3rd · no change','2 back']])
+  assert.deepEqual(p.$('whatifFour').children.map(r=>r.children[0].className),['fb is-gold','fb is-gold','fb','fb'])
   assert.deepEqual(cells(p)[1][1].slice(0,2),['is-on','true'],'the ending that is picked is marked in the table');assert.equal(cells(p).flat().filter(c=>c[1]==='true').length,1)
   assert.equal(p.$('whatifAlt').textContent,'By wins behind first place: D.C. would be tied 1st, tied for first (now 5th); DJS would be tied 1st, tied for first (now 2nd); JC would be tied 3rd, 2 behind (now 4th); Thaddeus would be tied 3rd, 2 behind.')
   assert.equal(p.$('whatifLanes').parentNode.getAttribute('aria-hidden'),'true','the drawing is for the eye; the sentence and the rows say it')
@@ -91,7 +94,7 @@ test('every answer of What if is fieldRace itself: the places, records and dista
     // The same pool with those games final. The tiebreak game's picked result has no total, so it is ranked without one.
     const direct=week({field:40,others:chase.others,games:GAMES.map((g,i)=>i===2&&a?over(g,a):i===3&&b?over(g,b):g)})
     const model=b?fieldRace({...direct.race,designated:-1}):direct.model,ties=tiesOf(model)
-    const want=model.rows.filter(r=>r.mine).map(r=>[r.name,placeWords(r,ties),r.w+'–'+r.l,r.lead?(ties.get(1)>1?'tied for first':'in front'):r.back?r.back+' behind':'level on wins'])
+    const want=model.rows.filter(r=>r.mine).map(r=>[r.name,placeWords(r,ties),r.w+'–'+r.l,r.lead?(ties.get(1)>1?'tied for first':'in front'):r.back?r.back+' back':'level on wins'])
     assert.deepEqual(fourRows(p).map(r=>[r[1],r[2],r[3],r[5]]),want,`${a||'as it stands'} and ${b||'as it stands'}`)
     assert.deepEqual(fourRows(p).map(r=>r[0]==='sc-four is-gold'),model.rows.filter(r=>r.mine).map(r=>r.lead),'gold is first place in the pool and nothing else')
     assert.equal(p.$('whatifHead').classList.contains('is-gold'),model.leaders.some(r=>r.mine))
@@ -140,7 +143,7 @@ test('What if in every state of a week: loading, before kickoff with sixteen gam
   press(p,'A0');press(p,'H15')
   assert.deepEqual([p.seen('whatifSum'),p.seen('whatifHead'),p.$('whatifHead').className],['2 of 16 picked · B alone in 1st','B alone in 1st','sc-headline is-gold'])
   assert.equal(p.seen('whatifSays'),'B would be the only one at 2–0. Entries level on wins are shown tied, because the tiebreak total is not known until A15–H15 ends. The 14 games without a picked winner have not started, so they are not counted at all.')
-  assert.deepEqual(fourRows(p).map(r=>r.slice(1)),[['B','1st','2–0','no place yet','in front'],['A','tied 2nd','1–1','no place yet','1 behind'],['C','tied 2nd','1–1','no place yet','1 behind'],['D','tied 2nd','1–1','no place yet','1 behind']])
+  assert.deepEqual(fourRows(p).map(r=>r.slice(1)),[['B','1st','2–0','no place yet','in front'],['A','tied 2nd','1–1','no place yet','1 back'],['C','tied 2nd','1–1','no place yet','1 back'],['D','tied 2nd','1–1','no place yet','1 back']])
   assert.equal(p.$('whatifRows').querySelectorAll('.wi-ghost').filter(n=>!n.hidden).length,0,'nobody has a place now, so no outline is drawn');assert.equal(p.$('whatifOutlined').hidden,true,'and nothing is said of one')
   // First games on, more than four open: the games being played stand under "On now" with their scores.
   const on=SIXTEEN.slice(0,6).map((g,i)=>i===0?{...g,state:'final',as:20,hs:10}:i<3?{...g,state:'live',as:7*i,hs:3,clock:'5:00 - 2nd'}:{...g,tiebreak:i===5})
@@ -165,7 +168,7 @@ test('What if in every state of a week: loading, before kickoff with sixteen gam
   p.tell(sceneOf(week({...chase,games:[GAMES[0],{...GAMES[1],state:'live',clock:'2:00 - 4th'},GAMES[2],GAMES[3]]})));assert.deepEqual([switches(p).length,p.$('whatifEnds').hidden,p.$('whatifGames').className],[3,true,'wi-games'])
   // An entry that sent nothing is ranked with the pool as the model ranks it, and the row says it has no picks. One missing pick is a loss.
   p.tell(sceneOf(week({...chase,revision:2,four:{...FOUR,JC:['DET','DAL',null,'JAX',51],DJS:[null,null,null,null,null]}})));press(p,'IND');press(p,'JAX')
-  assert.deepEqual(fourRows(p).map(r=>r.slice(1)),[['D.C.','1st','4–0','now 3rd · up 2 places','in front'],['JC','tied 2nd','2–2','now 4th · up 2 places','2 behind'],['Thaddeus','tied 2nd','2–2','now 2nd · no change','2 behind'],['DJS','5th','0–4','no picks this week','4 behind']])
+  assert.deepEqual(fourRows(p).map(r=>r.slice(1)),[['D.C.','1st','4–0','now 3rd · up 2 places','in front'],['JC','tied 2nd','2–2','now 4th · up 2 places','2 back'],['Thaddeus','tied 2nd','2–2','now 2nd · no change','2 back'],['DJS','5th','0–4','no picks this week','4 back']])
   assert.match(p.$('whatifAlt').textContent,/DJS has no picks this week\.$/);assert.equal(p.seen('whatifSays'),'D.C. would be the only one at 4–0. Entries level on wins are shown tied, because the tiebreak total is not known until JAX–TEN ends.')
   assert.doesNotMatch(p.panel('whatif').seen,BANNED)
 })
@@ -280,7 +283,7 @@ test('entering from Home’s sentence starts with that sentence’s sides; enter
   assert.match(src,/document\.addEventListener\('click',event=>\{fromHome=!!event\?\.target\?\.closest\?\.\('#homeBestLink'\)\},true\)/,'the press is heard before the engine changes the view')
 })
 
-test('the lanes at 320, 360 and 412 px: every plate, outline, arrow and word stays inside the picture and off each other, for any picks, long names and far places',()=>{
+test('the lanes at 320, 360 and 412 px: every football, outline, arrow and word stays inside the picture and off each other, for any picks, long names and far places',()=>{
   // A week half played with a big pool, the four spread from first to far behind, one of them with the longest name.
   const games=SIXTEEN.map((g,i)=>i<9?{...g,state:'final',as:10+i,hs:i%3?3:24}:i<13?{...g,state:'live',as:7,hs:i,clock:'9:00 - 2nd'}:g)
   const four={THADDEUS:[...SIXTEEN.map((g,i)=>i%3?g.away:g.home),40],'D.C.':[...SIXTEEN.map((g,i)=>i<9?(i%3?g.home:g.away):g.home),44],JC:[...SIXTEEN.map((g,i)=>i%2?g.home:g.away),50],DJS:[...SIXTEEN.map(g=>g.home),38]}
@@ -291,36 +294,38 @@ test('the lanes at 320, 360 and 412 px: every plate, outline, arrow and word sta
     const chosen={};for(const i of open)if(rnd()<.6)chosen[i]=rnd()<.5?'away':'home'
     if(!Object.keys(chosen).length)chosen[open[0]]='home'
     const geo=lanesPlan(scene,scene.ask(chosen),{width})
-    assert(geo.n>=3&&geo.n<=MAX_COLS);assert.equal(geo.cols.length,geo.n);assert.equal(geo.cols.at(-1),'0');assert.equal(geo.height,4*LANE)
+    assert(geo.n>=3&&geo.n<=MAX_COLS);assert.equal(geo.cols.length,geo.n);assert.equal(geo.cols.at(-1),'0');assert.deepEqual([geo.ball,geo.lane,geo.height],[LANE_BALL,laneHeight(LANE_BALL),4*laneHeight(LANE_BALL)],'the same ball in every lane, and a lane as tall as it with 4px over and under')
     assert(Math.abs(geo.cw*geo.n-width)<1);assert.deepEqual(geo.lanes.map(l=>l.name),['THADDEUS','D.C.','JC','DJS'],'the sheet’s order, whatever the places')
     for(const l of geo.lanes){
       const inside=(b,what)=>assert(b.left>=-.05&&b.left+b.width<=width+.05,`${what} of ${l.name} at ${width}: ${JSON.stringify(b)}`)
-      inside(l,'the plate')
-      // As the page is told it: the plate's width in its own letters and its place centred on its column, held inside the picture.
-      // At the size it is drawn in (17px) that is the plan's own place and width. With only the letters doubled the plate is
-      // twice as wide, still inside the picture, and its name, which needs twice its letters and the same 12px, is whole.
+      inside(l,'the ball')
+      // As the page is told it: the ball's length in the lanes' own letters and its place centred on its column, held inside the
+      // picture. At the size it is drawn in (15px) that is the plan's own place and length. With only the letters doubled the
+      // ball is twice as long, still inside the picture, and the letters of its name, which football.js fits to it, are twice as large.
       const told=lanePlace(l),em=parseFloat(told.width),held=/^clamp\(0px,calc\(([\d.]+)px - ([\d.]+)em\),calc\(100% - ([\d.]+)em\)\)$/.exec(told.left)
       assert(held||l.none&&told.left==='0px',told.left);if(held)assert.equal(held[3]+'em',told.width)
-      for(const letters of [17,34]){
-        const wide=em*letters,left=held?Math.max(0,Math.min(held[1]-held[2]*letters,width-wide)):0,needs=gothicWidth(l.name,letters,.01)+12
-        assert(needs<=wide+.01,`${l.name} at ${letters}px letters needs ${needs.toFixed(1)}px and has ${wide.toFixed(1)}px`)
-        if(wide<=width)inside({left,width:wide},`the plate at ${letters}px letters`)
-        if(letters===17){assert(Math.abs(wide-l.width)<.01);assert(Math.abs(left-l.left)<.06,`${l.name} at ${width}: ${left} against ${l.left}`)}
+      for(const letters of [15,30]){
+        const wide=em*letters,left=held?Math.max(0,Math.min(held[1]-held[2]*letters,width-wide)):0,needs=ballNeeds([l.name])*letters/15
+        assert(needs<=wide+.01,`${l.name} at ${letters}px letters needs a ball of ${needs.toFixed(1)}px and has ${wide.toFixed(1)}px`)
+        if(wide<=width)inside({left,width:wide},`the ball at ${letters}px letters`)
+        if(letters===15){assert(Math.abs(wide-l.width)<.01);assert(Math.abs(left-l.left)<.06,`${l.name} at ${width}: ${left} against ${l.left}`)}
       }
-      if(l.ghost){outlines++;inside(l.ghost,'the outline');assert(l.ghost.width>=14);assert(apart(l.ghost,l),`the outline of ${l.name} is beside its plate, never under it (${width})`)}
+      if(l.ghost){outlines++;inside(l.ghost,'the outline');assert(l.ghost.width>=14);assert(apart(l.ghost,l),`the outline of ${l.name} is beside its ball, never under it (${width})`)}
       if(l.arrow){arrows++;backward+=l.arrow.back;assert(l.ghost);inside(l.arrow,'the arrow');assert(l.arrow.width>=8);assert(apart(l.arrow,l)&&apart(l.arrow,l.ghost),'the arrow runs between the two')}
-      if(l.label){words++;const w=sansWidth(l.label.text),box={left:l.label.left??width-l.label.right-w,width:w};inside(box,'the words');assert(apart(box,l),'the words are beside the plate');if(l.ghost)assert(apart(box,l.ghost))}
+      if(l.label){words++;const w=sansWidth(l.label.text),box={left:l.label.left??width-l.label.right-w,width:w};inside(box,'the words');assert(apart(box,l),'the words are beside the ball');if(l.ghost)assert(apart(box,l.ghost))}
     }
   }
   assert(outlines>100&&arrows>60&&words>200&&backward>0,`the cases were really drawn (${outlines} outlines, ${arrows} arrows, ${backward} of them backward, ${words} words)`)
-  // The longest first names, each on its own plate and whole: none is shortened here, and none is wider than a small phone.
-  for(const name of ['Bartholomew','Christopher','Wilhelmina','Maximilian']){const wide=laneWidth(name);assert(gothicWidth(name,17,.01)+12<=wide&&wide<=288,name);assert.equal(lanePlace({width:wide,at:100,none:false}).width,(Math.ceil(wide/17*1e4)/1e4)+'em')}
-  assert.deepEqual(lanePlace({width:63,at:254.5,none:false}),{width:'3.7059em',left:'clamp(0px,calc(254.5px - 1.853em),calc(100% - 3.7059em))'});assert.deepEqual(lanePlace({width:23,at:0,none:true}),{width:'1.353em',left:'0px'})
+  // The longest first names: the ball of the lanes is as long as the longest needs for letters of 11px, football.js fits the
+  // name to it whole, and no ball is longer than a small phone is wide. A name of sixteen letters still fits.
+  for(const name of ['Bartholomew','Christopher','Wilhelmina','Maximilian','Wolfeschlegelstein']){const long=laneBall([name,'JC']);assert(long>=LANE_BALL&&long<=288,name);assert(long*lettersOf(name)>=11-.01,`${name}: ${(long*lettersOf(name)).toFixed(1)}px letters on a ball of ${long}px`);assert(gothicWidth(name,long*lettersOf(name),.02)<=long*(lettering(name).plain?WIDE:BELLY)+.02,name+' is whole on the ball: between its stripes, or on a ball without them');assert.equal(lanePlace({width:long,at:100,none:false}).width,(Math.ceil(long/15*1e4)/1e4)+'em')}
+  assert.deepEqual([laneBall(['THADDEUS','D.C.','JC','DJS']),laneBall(['Bartholomew']),laneHeight(64),laneHeight(78)],[64,66,46,54])
+  assert.deepEqual(lanePlace({width:63,at:254.5,none:false}),{width:'4.2em',left:'clamp(0px,calc(254.5px - 2.1em),calc(100% - 4.2em))'});assert.deepEqual(lanePlace({width:23,at:0,none:true}),{width:'1.5334em',left:'0px'})
   // More than seven wins behind shares the last column, which says so.
   const behind=sceneOf(week({games:SIXTEEN.map((g,i)=>i<12?{...g,state:'final',as:20,hs:10}:g),four:{Top:[...SIXTEEN.map(g=>g.away),40],Z:[...SIXTEEN.map(g=>g.home),41]},field:3}))
-  const farOff=lanesPlan(behind,behind.ask({12:'away'}),{width:288});assert.deepEqual([farOff.n,farOff.cols,farOff.cw,farOff.lanes.map(l=>[l.name,l.left,!!l.ghost])],[8,['7+','6','5','4','3','2','1','0'],36,[['Top',254.5,false],['Z',9,false]]])
-  // The widest words and the widest plate, measured from the typefaces' own tables.
-  assert(sansWidth('tied 158th')<64&&sansWidth('tied 158th')>52);assert.deepEqual([lanesPlan(scene,scene.ask({[open[0]]:'home'}),{width:288}).lanes[0].width,laneWidth('THADDEUS'),laneWidth('JC')],[63,63,23],'62.3px in League Gothic, by the typeface’s own table')
+  const farOff=lanesPlan(behind,behind.ask({12:'away'}),{width:288});assert.deepEqual([farOff.n,farOff.cols,farOff.cw,farOff.lanes.map(l=>[l.name,l.left,!!l.ghost])],[8,['7+','6','5','4','3','2','1','0'],36,[['Top',224,false],['Z',0,false]]])
+  // The widest words, measured from the typeface's own table, and the ball every lane has.
+  assert(sansWidth('tied 158th')<64&&sansWidth('tied 158th')>52);assert.deepEqual(lanesPlan(scene,scene.ask({[open[0]]:'home'}),{width:288}).lanes.map(l=>l.width),[64,64,64,64])
   // As approved: D.C. moves from two behind to first, an outline where it is now, an arrow to the plate, its place now beside the outline.
   const live=sceneOf(week(chase)),after=live.ask({2:'home',3:'away'}),geo=lanesPlan(live,after,{width:380})
   assert.deepEqual(geo.cols,['2','1','0']);assert.deepEqual(geo.lanes.map(l=>[l.name,l.gold,!!l.ghost,!!l.arrow,l.label?.text]),[['D.C.',true,true,true,'5th'],['JC',false,false,false,'tied 3rd'],['DJS',true,true,true,'2nd'],['Thaddeus',false,false,false,'tied 3rd']])
@@ -345,7 +350,7 @@ test('the What if and Season rules of the stylesheet keep to the design: its tok
     assert.doesNotMatch(rules,/box-shadow|text-shadow|gradient|blur|filter|animation|transition|(?<!text-)transform|!important/,name)
     for(const m of rules.matchAll(/border-radius:([^;}]+)/g))assert(/^[0-3](px)?$/.test(m[1].trim()),m[0])
     for(const m of rules.matchAll(/font-size:([\d.]+)px|font:[^;}]*?\s([\d.]+)px/g))assert(Number(m[1]||m[2])>=11,`${name}: ${m[0]} is under 11px`)
-    for(const m of rules.matchAll(/var\(--([\w-]+)/g))assert(/^(pc-(bg|surface|sunken|ink|ink-2|ink-3|hair|rule|accent|accent-ink|on-accent|display|text)|ff-gold)$/.test(m[1]),`${name}: --${m[1]}`)
+    for(const m of rules.matchAll(/var\(--([\w-]+)/g))assert(/^(pc-(bg|surface|sunken|ink|ink-2|ink-3|hair|rule|accent|accent-ink|on-accent|display|text)|ff-gold|wi-lane|fb)$/.test(m[1]),`${name}: --${m[1]} (a token, or the two lengths the page says: a lane's height and a ball's length)`)
     assert.doesNotMatch(rules,/var\(--ff-gold\)/,`${name}: gold comes from the shared .is-gold, so the colour contract stays one list`)
   }
   const rule=sel=>{const at=css.indexOf('\n'+sel+'{');assert(at>0,sel);return css.slice(at+sel.length+2,css.indexOf('}',at))}
@@ -371,15 +376,15 @@ import {summaryOf,BY,NAMES} from './test-support/season-fixture.mjs'
 
 const PICTURE=()=>summaryOf(BY,{left:{13:5}})
 const tellSeason=(p,summary)=>p.doc.dispatchEvent(new CustomEvent('poolcenter:seasonrecord',{detail:summary}))
-const seasonRows=p=>p.$('seasonFour').children.map(r=>[r.children[0].className,...r.children.map(c=>c.seen)])
+const seasonRows=p=>p.$('seasonFour').children.map(r=>[r.children[0].className+(r.classList.contains('is-accent')?' is-accent':''),...ROW.map(i=>r.children[i].seen)])
 const gridOf=p=>p.$('seasonGrid').children.map(t=>({caption:t.children[0].seen,head:t.children[1].children[0].children.map(c=>c.seen),rows:t.children[2].children.map(tr=>tr.children.map(c=>c.seen+(c.classList.contains('is-best')?'*':'')).join(' '))}))
 
 test('Season as approved: the four ranked by season wins, the leader in slate, one sentence with the gaps, how the gap grew, and week by week with the best of each week',async()=>{
   const p=await page('season',{summary:PICTURE()})
   assert.deepEqual([p.seen('seasonFact'),p.seen('seasonHead'),p.$('seasonHead').className],['13 weeks','JC leads your four','sc-headline'],'the headline is ink: gold is first place in the pool, and this is not the pool')
   assert.equal(p.seen('seasonSays'),'JC is 6 wins clear of DJS and Thaddeus, who are level, and 13 clear of D.C. Week 13 counts its finished games only.')
-  assert.deepEqual(seasonRows(p),[['sc-plate is-accent','JC','1st','126–51','71.2% of picks right','leads your four'],['sc-plate','DJS','tied 2nd','120–57','67.8% of picks right','6 wins back'],
-    ['sc-plate','Thaddeus','tied 2nd','120–57','67.8% of picks right','6 wins back'],['sc-plate','D.C.','4th','113–64','63.8% of picks right','13 wins back']])
+  assert.deepEqual(seasonRows(p),[['fb is-accent','JC','1st','126–51','71.2% of picks right','leads your four'],['fb','DJS','tied 2nd','120–57','67.8% of picks right','6 wins back'],
+    ['fb','Thaddeus','tied 2nd','120–57','67.8% of picks right','6 wins back'],['fb','D.C.','4th','113–64','63.8% of picks right','13 wins back']])
   // Every total is the sum of that entry's weeks, and the share is wins over wins and losses, as season-record.js works it out.
   BY[0].forEach((_,k)=>{const wins=BY.reduce((t,row)=>t+row[k],0),row=seasonRows(p).find(r=>r[1]===NAMES[k]);assert.equal(row[3],wins+'–'+(13*14-5-wins));assert.equal(row[4],(Math.round(wins/(13*14-5)*1000)/10).toFixed(1)+'% of picks right')})
   // How the gap grew.
@@ -389,14 +394,16 @@ test('Season as approved: the four ranked by season wins, the leader in slate, o
   assert.equal(lines[3].getAttribute('points'),'0,1 1,0 2,0 3,0 4,0 5,0 6,0 7,0 8,0 9,0 10,0 11,0 12,0');assert.equal(lines.find(l=>l.dataset.key==='e0').getAttribute('points').split(' ').at(-1),'12,13')
   assert.deepEqual(chart.querySelector('.se-y').children.map(n=>[n.seen,n.style.top]),[['0','0%'],['4','25%'],['8','50%'],['12','75%'],['16','100%']])
   assert.deepEqual(chart.querySelector('.se-x').children.map(n=>[n.seen,n.style.left]),[['W1','0%'],['W4','25%'],['W7','50%'],['W10','75%'],['W13','100%']])
-  assert.deepEqual(chart.querySelector('.se-ends').children.map(n=>[n.seen,n.className,n.style.top]),[['JC','sc-plate is-accent','-10px'],['DJS · Thaddeus','sc-plate','40px'],['D.C.','sc-plate','97px']],'equal lines share one plate at their end')
-  // The room for the plates at the right is the widest of them and 6px: 73px, said in the plates' own letters (13px), which the
-  // drawing and the plates' box both have. With only the letters doubled the room is 146px and the widest plate, 129px with
-  // the 6px before it, is whole (it was cut at 73px).
-  const room=chart.querySelector('.se-ends').style.width,widest=Math.max(...chart.querySelector('.se-ends').children.map(n=>gothicWidth(n.seen,13,.01)))
-  assert.deepEqual([chart.querySelector('.se-plot').style.right,room],['5.6154em','5.6154em']);assert.equal(read('screens.css').match(/\n\.se-plot,\.se-ends\{font-size:13px\}\n/g)?.length,1)
-  for(const letters of [13,26]){const has=parseFloat(room)*letters,needs=6+widest*letters/13+10;assert(needs<=has&&(letters>13||has-needs<1),`${letters}px letters: ${needs.toFixed(1)}px in ${has.toFixed(1)}px`)}
-  assert(6+widest*2+10>73,'which is why 73px in pixels cut it')
+  assert.deepEqual(chart.querySelector('.se-ends').children.map(n=>[n.seen,n.className,n.style.top]),[['JC','fb-mark is-accent','-10px'],['DJS · Thaddeus','fb-mark','40px'],['D.C.','fb-mark','97px']],'equal lines share one small football and their names at their end')
+  // The room for the names at the right is the widest of them with its small football (the ball 1.45 of the letters, 4px, the
+  // name) and 6px: 88px, said in the names' own letters (13px), which the drawing and the names' box both have. With only the
+  // letters doubled the room is 176px and the widest, which then needs 160px with its ball and the 6px before it, is whole.
+  const room=chart.querySelector('.se-ends').style.width,widest=Math.max(...chart.querySelector('.se-ends').children.map(n=>gothicWidth(n.seen,13,.02)+1.45*13+4))
+  assert(widest>81&&widest<=82&&2*widest+6<=2*88,'82px as drawn');const {markWidth,MARK}=await import('./parts.js');assert.deepEqual([MARK,markWidth('DJS · Thaddeus',13)],[{ball:1.45,gap:4,track:.02},82]);assert.match(read('screens.css'),/\n\.se-ends \.fb-mark\{position:absolute;left:6px;height:20px;gap:4px;font-size:13px;letter-spacing:\.02em\}\n\.se-ends \.fb-mark>svg\{width:1\.45em\}\n/,'the sheet says the same three measures where the count is used')
+  assert.deepEqual([chart.querySelector('.se-plot').style.right,room],['6.7693em','6.7693em']);assert.equal(read('screens.css').match(/\n\.se-plot,\.se-ends\{font-size:13px\}\n/g)?.length,1)
+  // (The 4px between ball and name do not grow with the letters, so doubled it needs a little less than twice.)
+  for(const letters of [13,26]){const has=parseFloat(room)*letters,needs=6+(widest-4)*letters/13+4;assert(needs<=has&&(letters>13||has-needs<1),`${letters}px letters: ${needs.toFixed(1)}px in ${has.toFixed(1)}px`)}
+  assert(6+(widest-4)*2+4>88,'which is why a room said in pixels would cut it')
   assert.equal(p.seen('seasonChartNote'),'The top line is your four’s leader that week. JC has led or shared the lead since Week 2.')
   assert.equal(p.$('seasonChartAlt').textContent,'Wins behind the leader of your four after each week, from Week 1 to Week 13. JC: in front at the end, 1 behind at the most, after Week 1. DJS: 6 behind at the end, 12 behind at the most, after Week 7. Thaddeus: 6 behind at the end, 10 behind at the most, after Week 7. D.C.: 13 behind at the end, 15 behind at the most, after Week 12.')
   // Week by week: one table, thirteen weeks, the best of each week marked, the week being played marked.
@@ -450,7 +457,7 @@ test('Season in every state: before anything is known, weeks read one by one, a 
   assert.equal(gridOf(p)[0].rows[3],'DJS 9* · 8 7 8');assert.deepEqual(p.$('seasonChart').querySelector('.se-ends').children.map(n=>n.seen),['JC','D.C.','Thaddeus'],'no line for an entry without a total')
   // All level.
   tellSeason(p,summaryOf([[8,8,8,8],[9,9,9,9]]))
-  assert.deepEqual([p.seen('seasonHead'),p.seen('seasonSays'),seasonRows(p).map(r=>[r[0],r[2],r[5]]),p.$('seasonChart').querySelector('.se-ends').children.map(n=>n.seen)],['All four are level','All four have 17 wins.',[['sc-plate is-accent','tied 1st','all level'],['sc-plate is-accent','tied 1st','all level'],['sc-plate is-accent','tied 1st','all level'],['sc-plate is-accent','tied 1st','all level']],['D.C. · JC · DJS · Thaddeus']])
+  assert.deepEqual([p.seen('seasonHead'),p.seen('seasonSays'),seasonRows(p).map(r=>[r[0],r[2],r[5]]),p.$('seasonChart').querySelector('.se-ends').children.map(n=>n.seen)],['All four are level','All four have 17 wins.',[['fb is-accent','tied 1st','all level'],['fb is-accent','tied 1st','all level'],['fb is-accent','tied 1st','all level'],['fb is-accent','tied 1st','all level']],['D.C. · JC · DJS · Thaddeus']])
   // Another season chosen in the week menu: it says which.
   tellSeason(p,summaryOf(BY.slice(0,3),{season:2025,index:[...[1,2,3].map(w=>({season:2025,week:w,revision:1})),{season:2026,week:1,revision:1}]}));assert.deepEqual([p.seen('seasonFact'),p.seen('seasonHead')],['2025 · 3 weeks','JC leads your four'])
   // An earlier week on screen does not change the season; a week as last checked and a week without picks are said.
@@ -495,7 +502,7 @@ test('the pure plans of Season: week ranges in words, the picture’s scale, pla
   // Plates at the ends: close ends are moved apart by a plate and a gap, in order, and stay inside the picture.
   for(const by of [[[9,9,9,9],[9,8,7,6]],[[9,9,9,9],[9,9,9,8]],[[14,0,0,0],[14,1,0,2]],[[9,8,8,8],[9,8,9,7]],[[5,5,5,4],[0,1,2,14]]]){
     const g=gapPlan(seasonPlan(summaryOf(by)))
-    for(const [i,e] of g.ends.entries()){assert(e.top>=-CHART.plate/2&&e.top<=CHART.height-CHART.plate/2,`${JSON.stringify(by)}: ${e.text} at ${e.top}`);if(i)assert(e.top-g.ends[i-1].top>=CHART.plate+CHART.gap,`${e.text} touches ${g.ends[i-1].text}`);assert(e.width<=g.gutter-6)}
+    for(const [i,e] of g.ends.entries()){assert(e.top>=-CHART.row/2&&e.top<=CHART.height-CHART.row/2,`${JSON.stringify(by)}: ${e.text} at ${e.top}`);if(i)assert(e.top-g.ends[i-1].top>=CHART.row+CHART.gap,`${e.text} touches ${g.ends[i-1].text}`);assert(e.width<=g.gutter-6)}
     assert.deepEqual(g.ends.flatMap(e=>e.names).sort(),[...NAMES].sort())
   }
   // The widest plate there can be (three level behind a leader) still leaves a plot on a 320px phone.
@@ -509,11 +516,11 @@ test('the pure plans of Season: week ranges in words, the picture’s scale, pla
 test('What if: the words beside a plate never stand on the gold line of first place; they stand clear of it on their own side, and say the same place',async()=>{
   const {ordinal:ordinalOf}=await import('./field-track.js')
   // By hand, on a 320px phone (the picture is 288px, three columns of 96): JC is level on wins with first place and tied 12th
-  // on the tiebreak. Its plate (23px) is in the middle of the last column, from 228.5. The words (50px) stood 6px before it,
-  // from 172.5 to 222.5, and the gold line (192 to 194) ran through them. Now they end 4px before the line, at 188.
+  // on the tiebreak. Its ball (64px) is in the middle of the last column, from 208. The words (50px) would stand 6px before it,
+  // from 152 to 202, and the gold line (192 to 194) would run through them. They end 4px before the line, at 188.
   const scene={model:{started:false,rows:[]},ties:new Map()},after={rows:[{id:0,name:'JC',mine:true,rank:12,back:0,picks:[1]},{id:1,name:'field-0001',rank:12,back:0},{id:2,name:'Thaddeus',mine:true,rank:40,back:2,picks:[1]}]}
   const small=lanesPlan(scene,after,{width:288}),jc=small.lanes[0],lw=Math.ceil(sansWidth('tied 12th'))
-  assert.deepEqual([small.n,small.cw,jc.left,jc.width,lw,jc.label],[3,96,228.5,23,50,{text:'tied 12th',right:100}]);assert.equal(288-100,2*96-4);assert(228.5-6-lw<192&&228.5-6>194,'6px before the plate they were across the line')
+  assert.deepEqual([small.n,small.cw,jc.left,jc.width,lw,jc.label],[3,96,208,64,50,{text:'tied 12th',right:100}]);assert.equal(288-100,2*96-4);assert(208-6-lw<192&&208-6>194,'6px before the ball they would be across the line')
   // Thaddeus, two behind, has no line near: its words are 6px after its plate, as they were.
   assert.deepEqual(small.lanes[1].label,{text:'40th',left:small.lanes[1].left+small.lanes[1].width+6})
   // At every width of a phone, with the plate in any column and words of any length, on either side of a plate or of an

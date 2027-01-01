@@ -4,9 +4,9 @@
 // ranks; what could not be checked is said as such and never drawn as a result. Pure functions first; the page part writes
 // in place, only while its screen is on, and only what changed. Alerts and Share a picture are drawn by their own modules
 // (pool-alerts.mjs, push-client.mjs, share-ui.js) into the markup of index.html.
-import {el,set,show,attr,cls,keyed,plate,rowFact,screen,currentView,bootFailed} from './parts.js?v=1'
-import {listed,shortName,dayWords} from './scene.js?v=2'
-import {ordinal} from './field-track.js?v=2'
+import {el,set,show,attr,cls,keyed,mark,rowFact,screen,currentView,bootFailed} from './parts.js?v=2'
+import {listed,shortName,dayWords} from './scene.js?v=3'
+import {ordinal} from './field-track.js?v=3'
 import {insightsModel} from './insights.js?v=2'
 
 const NUMBERS=['no','one','two','three','four','five','six','seven','eight','nine']
@@ -192,7 +192,7 @@ function boot(){
     show($('saChartBox'),bars.length>0);attr($('saChart'),'aria-label',ready?m.chartAlt:null);set($('saSum'),ready?m.sum:'')
     keyed($('saChart'),bars,b=>b.key,()=>{const c=el('div','sa-col');c.append(el('span','sa-outs'),el('b','sa-n'),el('i','sa-bar'),el('small','sa-w'));return c},(c,b)=>{
       const [outs,n,bar,w]=c.children
-      keyed(outs,b.out,x=>x,x=>{const o=el('span','sa-out');o.append(plate(shortName(x)),el('em',null,'out'));return o},()=>{})
+      keyed(outs,b.out,x=>x,x=>{const o=el('span','sa-out');o.append(mark(shortName(x),'out'),el('em',null,'out'));return o},()=>{})
       set(n,b.quiet?'':b.value);set(w,b.quiet?'':b.label);cls(c,'is-now',b.now)
       const h=b.height+'px';if(bar.style.height!==h)bar.style.height=h
     })
@@ -200,7 +200,7 @@ function boot(){
     keyed($('saGridHead'),ready?['',...m.weeks]:[],x=>x,x=>{const th=cell(x===''?'td':'th',x===''?'':'W'+x);if(x!=='')th.scope='col';return th},()=>{})
     keyed($('saGridBody'),ready?m.rows:[],r=>r.name,()=>el('tr'),(tr,r)=>{
       keyed(tr,[{i:'name',name:r.name},...r.cells.map((c,i)=>({...c,i}))],c=>c.i,c=>{
-        if(c.i==='name'){const th=el('th');th.scope='row';th.append(plate(shortName(c.name)));return th}
+        if(c.i==='name'){const th=el('th');th.scope='row';th.append(mark(shortName(c.name)));return th}
         const td=el('td');td.append(el('span'),el('span','pc-sr'));td.children[0].setAttribute('aria-hidden','true');return td
       },(td,c)=>{
         if(c.i==='name')return
@@ -234,10 +234,10 @@ function boot(){
     keyed($('reportFacts'),p.facts,f=>f[0],f=>{const d=el('div');d.append(el('dt',null,f[0]),el('dd'));return d},(d,f)=>set(d.lastChild,f[1]))
     set($('reportBasis'),p.basis);show($('reportBasis'),!!p.basis)
     set($('reportThrough'),p.through)
-    keyed($('reportRungs'),p.rungs,r=>r.wins,()=>{const li=el('li','sc-rung');li.append(el('b'),el('span','sc-rung-bar'),el('span','sc-rung-n'),el('span','sc-plates'));li.children[1].append(el('i'));li.children[1].setAttribute('aria-hidden','true');return li},(li,r)=>{
+    keyed($('reportRungs'),p.rungs,r=>r.wins,()=>{const li=el('li','sc-rung');li.append(el('b'),el('span','sc-rung-bar'),el('span','sc-rung-n'),el('span','sc-marks'));li.children[1].append(el('i'));li.children[1].setAttribute('aria-hidden','true');return li},(li,r)=>{
       const [wins,bar,n,names]=li.children,w=r.bar+'%'
       set(wins,r.wins);set(n,r.count);cls(li,'is-mine',r.names.length>0);if(bar.firstChild.style.width!==w)bar.firstChild.style.width=w
-      keyed(names,r.names,x=>x,x=>plate(shortName(x)),()=>{});attr(li,'aria-label',many(r.wins,'win')+': '+many(r.count,'entry','entries')+(r.names.length?', with '+listed(r.names):''))
+      keyed(names,r.names,x=>x,x=>mark(shortName(x)),()=>{});attr(li,'aria-label',many(r.wins,'win')+': '+many(r.count,'entry','entries')+(r.names.length?', with '+listed(r.names):''))
     })
     set($('reportGrain'),p.grain)
     keyed($('reportEntries'),p.entries,e=>e.name,e=>{const tr=el('tr'),th=el('th');th.scope='row';th.append(el('b'),el('small'));tr.append(th,el('td'),el('td'),el('td'));return tr},(tr,e)=>{

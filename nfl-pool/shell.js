@@ -2,8 +2,8 @@
 // (scene.js); this file writes them, and keeps the line's age current between score checks. The LIVE mark is shown only
 // while the scene says a game is really being played and its scores are current. app-status.js keeps the page-level
 // messages (loading, could not load, offline) on the line below.
-import {statusText} from './scene.js?v=2'
-import {set,show,attr,askScene,bootFailed} from './parts.js?v=1'
+import {statusText} from './scene.js?v=3'
+import {set,show,attr,askScene,bootFailed} from './parts.js?v=2'
 
 // The line in its two parts: what it says (read out when it changes) and how old that is (not read out every minute).
 export function statusParts(scene,now=Date.now()){

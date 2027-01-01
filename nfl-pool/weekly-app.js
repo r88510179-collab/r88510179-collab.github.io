@@ -89,7 +89,7 @@ const score=x=>{let n;if(typeof x==='string'){const v=x.trim();if(!v||!/^\d+$/.t
 const VALID_VIEWS=new Set(['home','standings','games','picks','more','whatif','compare','season','report','rules','alerts','sheet','how','share','survivor']);
 const VIEW_PARENT={whatif:'standings',compare:'picks',season:'more',report:'more',rules:'more',alerts:'more',sheet:'more',how:'more',share:'more',survivor:'more'};
 const VIEW_TITLE={standings:'Standings',games:'Games',picks:'Picks',more:'More',whatif:'What if?',compare:'Compare',season:'Season',report:'Field Report',rules:'Rules and rulings',alerts:'Alerts',sheet:"This week's sheet",how:'How it works',share:'Share a picture',survivor:'Survivor'};
-function currentView(){const q=new URLSearchParams(location.search).get('view');return VALID_VIEWS.has(q)?q:'standings'}
+function currentView(){const q=new URLSearchParams(location.search).get('view');return VALID_VIEWS.has(q)?q:'home'}
 function setView(view,{push=false,scroll=true}={}){
   const next=VALID_VIEWS.has(view)?view:'home',previous=document.body.dataset.view;
   document.querySelectorAll('[data-view-panel]').forEach(panel=>{panel.hidden=panel.dataset.viewPanel!==next});

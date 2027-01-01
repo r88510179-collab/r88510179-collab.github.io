@@ -1,20 +1,20 @@
 // Customize Home: which sections Home shows, and in what order. Presentation only: it moves and hides the sections that
 // index.html holds in #dashSections and never reads, fetches or changes pool data. The choice is saved in this browser only,
-// under the key the earlier Home used. A layout saved by that earlier Home names sections that no longer exist: every name
-// this Home does not know is dropped when the choice is read, so an old layout becomes the default one and never breaks
-// the page. The race is always shown.
+// under the key the earlier Homes used. Those had other sections, or had them all on: a layout saved then carries an older
+// number, so it reads as the default one here and never breaks the page. The field is always shown. Your four as a list, who to root for in full and what's next are off until somebody
+// turns them on: the field says the same at a glance, and Standings and Games have the rest.
 export const STORAGE_KEY='poolcenter.home.dashboard.v2';
-export const PREFERENCES_VERSION=2;
+export const PREFERENCES_VERSION=3;
 export const SECTIONS=Object.freeze([
-  Object.freeze({id:'race',title:'The race',required:true}),
-  Object.freeze({id:'four',title:'Your four',required:false}),
-  Object.freeze({id:'root',title:'Who to root for',required:false}),
-  Object.freeze({id:'next',title:'What’s next',required:false}),
-  Object.freeze({id:'rows',title:'Season, Alerts and Survivor',required:false})
+  Object.freeze({id:'race',title:'The field',required:true,off:false}),
+  Object.freeze({id:'four',title:'Your four as a list',required:false,off:true}),
+  Object.freeze({id:'root',title:'Who to root for',required:false,off:true}),
+  Object.freeze({id:'next',title:'What’s next',required:false,off:true}),
+  Object.freeze({id:'rows',title:'Season, Alerts and Survivor',required:false,off:false})
 ]);
-const SECTION_IDS=SECTIONS.map(s=>s.id),REQUIRED=new Set(SECTIONS.filter(s=>s.required).map(s=>s.id));
+const SECTION_IDS=SECTIONS.map(s=>s.id),REQUIRED=new Set(SECTIONS.filter(s=>s.required).map(s=>s.id)),OFF=SECTIONS.filter(s=>s.off).map(s=>s.id);
 
-export function defaultPreferences(){return{version:PREFERENCES_VERSION,order:SECTION_IDS.slice(),hidden:[]}}
+export function defaultPreferences(){return{version:PREFERENCES_VERSION,order:SECTION_IDS.slice(),hidden:OFF.slice()}}
 // Anything stored is untrusted: only known sections, each once; a section the stored order lacks is added in its usual place
 // after the ones it has; a required section is never hidden.
 export function normalizePreferences(raw){
@@ -22,7 +22,7 @@ export function normalizePreferences(raw){
   if(!raw||typeof raw!=='object'||Array.isArray(raw)||raw.version!==PREFERENCES_VERSION)return d;
   const known=new Set(SECTION_IDS),list=v=>Array.isArray(v)?[...new Set(v.filter(x=>typeof x==='string'&&known.has(x)))]:[];
   const order=list(raw.order);
-  return{version:PREFERENCES_VERSION,order:[...order,...d.order.filter(id=>!order.includes(id))],hidden:list(raw.hidden).filter(id=>!REQUIRED.has(id))};
+  return{version:PREFERENCES_VERSION,order:[...order,...d.order.filter(id=>!order.includes(id))],hidden:(Array.isArray(raw.hidden)?list(raw.hidden):d.hidden).filter(id=>!REQUIRED.has(id))};
 }
 export function readPreferences(storage){
   try{const raw=(storage??globalThis.localStorage)?.getItem(STORAGE_KEY);return raw==null?defaultPreferences():normalizePreferences(JSON.parse(raw))}
@@ -31,7 +31,7 @@ export function readPreferences(storage){
 export function writePreferences(prefs,storage){
   try{const s=storage??globalThis.localStorage;if(!s)return false;s.setItem(STORAGE_KEY,JSON.stringify(prefs));return true}catch{return false}
 }
-export const isDefault=prefs=>prefs.order.join()===SECTION_IDS.join()&&!prefs.hidden.length;
+export const isDefault=prefs=>prefs.order.join()===SECTION_IDS.join()&&prefs.hidden.slice().sort().join()===OFF.slice().sort().join();
 
 function el(tag,props={},...children){
   const node=document.createElement(tag);

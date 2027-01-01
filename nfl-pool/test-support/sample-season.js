@@ -3,7 +3,7 @@
 // All names and picks are made up, except the four labels the app itself needs for the tracked group.
 (() => {
   'use strict';
-  const SEASON = 2026, WEEK = 13, FIELD = 260, STATES = ['pre', 'final', 'live', 'auto'];
+  const SEASON = 2026, WEEK = 13, FIELD = 260, STATES = ['pre', 'sunday', 'final', 'live', 'auto'];
   // The chosen moment and view outlast a reload: in the browser's storage, and in the frame's own name where storage is closed.
   const named = () => { try { const saved = JSON.parse(window.name); return saved && typeof saved === 'object' ? saved : {}; } catch { return {}; } };
   const keep = {
@@ -73,10 +73,14 @@
   function events(week) {
     return madeWeek(week).games.map((g, i) => {
       let type = FINAL, score = g.score;
-      const current = week === WEEK, playing = current && i > 11 && (state === 'live' || state === 'auto');
-      if (week > WEEK || current && state === 'pre') {
+      const current = week === WEEK, sunday = current && state === 'sunday', playing = current && i > 11 && (state === 'live' || state === 'auto');
+      if (week > WEEK || current && state === 'pre' || sunday && i > 7) {
         const when = new Date(g.kickoff).toLocaleString('en-US', {timeZone: 'America/New_York', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit'});
         type = {name: 'STATUS_SCHEDULED', state: 'pre', completed: false, shortDetail: when.replace(',', ' -') + ' ET', detail: when + ' ET'}; score = [0, 0];
+      } else if (sunday && i > 0) {
+        // Sunday afternoon: Thursday's game is over, seven games are being played and six are still to come.
+        const P = [['3rd', '4:10', 13, 17], ['2nd', '2:00', 10, 7], ['3rd', '9:30', 14, 21], ['3rd', '1:55', 20, 13], ['2nd', '0:38', 6, 10], ['3rd', '6:44', 17, 17], ['3rd', '11:20', 24, 10]][i - 1];
+        type = {name: 'STATUS_IN_PROGRESS', state: 'in', completed: false, shortDetail: `${P[0]} ${P[1]}`, detail: `${P[1]} - ${P[0]} Quarter`}; score = [P[2], P[3]];
       } else if (playing) {
         const [quarter, clock, ...score2] = STEPS[step].slice((i - 12) * 4, (i - 11) * 4); score = score2;
         type = {name: 'STATUS_IN_PROGRESS', state: 'in', completed: false, shortDetail: `${quarter} ${clock}`, detail: `${clock} - ${quarter} Quarter`};

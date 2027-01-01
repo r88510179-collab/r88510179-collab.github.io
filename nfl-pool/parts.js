@@ -1,8 +1,10 @@
-// The shared pieces of the screens: small DOM helpers that write only what changed, the plates, tags and rows every screen
+// The shared pieces of the screens: small DOM helpers that write only what changed, the footballs, tags and rows every screen
 // uses (screens.css, "Parts"), the list of the four, a game's block, and how a screen is told of the scene. Nothing here
 // grades, ranks or fetches: every word comes from the scene (scene.js) and is written as text, never as markup.
 import {hush,changed,takeoff,play,roll,welcome} from './motion.js?v=1'
-import {unbroken} from './field-track.js?v=2'
+import {unbroken} from './field-track.js?v=3'
+import {fieldView} from './answer.js?v=1'
+import * as football from './football.js?v=1'
 const doc=()=>document
 // Every word a screen puts on the page is written by el() or set(), so this is where a record or a score in a sentence is
 // kept on one line: "11–2" never ends a line at its dash with the 2 on the next (unbroken, field-track.js: a word joiner
@@ -43,8 +45,8 @@ export function keyed(box,items,keyOf,make,fill){
 }
 
 // How wide a word set in League Gothic is, in CSS pixels, without asking the page: the font's own advance widths in
-// thousandths of an em, capitals, digits and the marks a plate or a record uses (measured from assets/fonts with fontTools).
-// For laying out what is placed by number (the tiebreak line, a chart). letterSpacing in em. An unknown character counts as a wide capital.
+// thousandths of an em, capitals, digits and the marks a name or a record uses (measured from assets/fonts with fontTools).
+// For laying out what is placed by number (a lane, a chart). letterSpacing in em. An unknown character counts as a wide capital.
 const GOTHIC={A:389,B:364,C:358,D:372,E:327,F:301,G:363,H:380,I:188,J:212,K:375,L:295,M:484,N:395,O:358,P:352,Q:358,R:357,S:338,T:332,U:368,V:362,W:512,X:374,Y:358,Z:316,
   0:354,1:240,2:363,3:352,4:351,5:342,6:342,7:307,8:340,9:342,' ':154,'.':157,'·':105,',':151,'–':394,'-':217,"'":151,'&':423}
 export function gothicWidth(text,size=17,letterSpacing=0){
@@ -52,30 +54,47 @@ export function gothicWidth(text,size=17,letterSpacing=0){
   for(const c of chars)em+=(GOTHIC[c]??400)/1000+letterSpacing
   return em*size
 }
-// A plate's width: its word and the padding each side (6px, as .sc-plate; the small ones 5px).
-export const plateWidth=(text,size=17,pad=6)=>Math.ceil(gothicWidth(text,size)+2*pad)
 // A length the page was given in pixels, said in the size of the letters it was counted for, so that it grows with them
 // when somebody makes only the letters larger. Rounded up, so it is never less than was counted.
 export const inEm=(px,size)=>Math.ceil(px/size*1e4)/1e4+'em'
-// The room the names have in a list of the four (.sc-fours: Home, Standings, What if, Season): the widest plate of the
-// list at 18px with the plates' letter-spacing and 6px each side, and the 8px that part it from the place. It is said in the
-// row's own letters (15px), and the stylesheet gives every row of the list that much where it is more than the column as
-// drawn. So the four's own names stand as they were drawn, a long one (BARTHOLOMEW is 89px, in a column of 76px on a
-// small phone) is whole, and the places still stand under each other.
-export const FOUR_TEXT=15,FOUR_NAME=18
-export const nameNeeds=names=>Math.max(0,...names.map(name=>Math.ceil(gothicWidth(name,FOUR_NAME,.01))+12+8))
-export function nameRoom(box,names){
-  const needs=nameNeeds(names),value=needs?inEm(needs,FOUR_TEXT):''
-  if(box.style.getPropertyValue('--sc-name')!==value)box.style.setProperty('--sc-name',value)
+// ---- The footballs (football.js draws them; the sizes are the screens': screens.css gives each place its --fb).
+// A name on a ball is always whole: football.js makes its letters smaller until it fits. So that they never get smaller than
+// can be read (11px), a list of balls is told how long a ball has to be for its longest name, in the size of the row's own
+// letters (15px), and the stylesheet makes every ball of the list that long where it is more than the ball as drawn. The
+// four's own names fit the ball as drawn; BARTHOLOMEW needs 78px, a name of sixteen letters about 110.
+export const BALL_TEXT=15,LEAST=11
+const share=name=>football.letters?.(name)??.172
+export const ballNeeds=names=>Math.max(0,...names.map(name=>Math.ceil(LEAST/share(name))))
+export function ballRoom(box,names,prop='--sc-ball'){
+  const needs=ballNeeds(names),value=needs?inEm(needs,BALL_TEXT):''
+  if(box.style.getPropertyValue(prop)!==value)box.style.setProperty(prop,value)
+}
+const TONES=['gold','out']
+// A ball with the name on it. tone: '' (in it), 'gold' (first place in the pool), 'out' (it can no longer be first: pencil).
+export const ball=(name,tone='')=>football.ball(name,tone,doc())
+// A small ball beside the name, where a ball with the name on it has no room.
+export const mark=(name,tone='')=>football.mark(name,tone,doc())
+// How wide a mark is, where a place is counted from it (a chart's line ends): the small ball, the gap and the name. The
+// stylesheet says the same three measures for those places (screens.css, Parts), so the count holds whatever a mark is elsewhere.
+export const MARK={ball:1.45,gap:4,track:.02}
+export const markWidth=(text,size=14)=>Math.ceil(gothicWidth(text,size,MARK.track)+MARK.ball*size)+MARK.gap
+// The name and the tone of a ball or a mark that is already on the page, written only when they changed.
+export function retone(node,tone=''){for(const t of TONES)cls(node,'is-'+t,t===tone);return node}
+export function rename(node,name,tone){
+  const word=node.lastElementChild??node.children?.[1],text=String(name??'')
+  if(word&&word.textContent!==text){if(node.classList.contains('fb'))football.nameBall(node,text);else word.textContent=text}
+  if(tone!==undefined)retone(node,tone)
+  return node
+}
+// The name a ball or a mark carries.
+export const nameOn=node=>(node?.lastElementChild??node?.children?.[1])?.textContent??''
+// A row of marks kept in place: one for each name. out: the names that can no longer be first, where that is known.
+export function marks(box,names,tone=()=>''){
+  keyed(box,names,n=>n,n=>mark(n),(node,n)=>retone(node,tone(n)))
+  return box
 }
 
 // ---- Parts.
-// A name on a plate. tone: '' (ink), 'gold' (first place in the pool), 'accent' (the season's leader), 'hollow' (a place it left).
-export function plate(name,tone=''){return el('b','sc-plate'+(tone?' is-'+tone:''),name)}
-export function plates(box,names){
-  keyed(box,names,n=>n,n=>plate(n),()=>{})
-  return box
-}
 // A small filled word: LIVE, a clock, 1ST. tone: '' (accent: live), 'gold', 'quiet' (outlined).
 export function tag(text,tone=''){return el('span','sc-tag'+(tone?' is-'+tone:''),text)}
 // A row that opens another screen (view) or a page (href): a title, a line under it or a fact at its right, and a chevron.
@@ -95,37 +114,84 @@ export function rowFact(row,{sub,right}={}){
 }
 const upper=s=>s?s[0].toUpperCase()+s.slice(1):''
 
-// ---- Your four: first place in the pool on a gold line of its own (unless it is one of the four, whose row is then gold),
-// then each of the four with its place, record, what counts in final games alone, whether first is still possible and how
-// far first place is. box keeps its rows between scenes.
-export function fourList(box,scene){
+// ---- Your four. One row for each: its football, its place in the gothic, how far first place is and its record. The row
+// is made by fourRow and filled by fillFour, so the lists that are not fourList's (What if, Season) are the same rows.
+// sub: a line under the place, two parts, the second green where it says "can still".
+export function fourRow(name=''){
+  const row=el('div','sc-four'),sub=el('span','sc-four-sub')
+  sub.append(el('span'),el('span'))
+  row.append(ball(name),el('span','sc-four-place'),el('span','sc-four-gap'),el('span','sc-four-rec'),sub)
+  return row
+}
+export function fillFour(row,{name,tone='',place='',gap='',record='',sub=null}){
+  const [fb,where,back,rec,under]=row.children
+  rename(fb,name,tone);cls(row,'is-gold',tone==='gold');cls(row,'is-out',tone==='out')
+  set(where,place);set(back,gap);set(rec,record)
+  set(under.children[0],sub?.[0]||'');set(under.children[1],sub?.[1]||'');cls(under.children[1],'is-win',!!sub?.[2]);show(under,!!(sub?.[0]||sub?.[1]))
+  return row
+}
+// How far first place is, in the field's own words: each yard line there is "1 back", "2 back", so the scene's "2 behind" is
+// written so. Level on wins, in front and tied for first are the scene's words as they are; so is anything said where no wins
+// are counted (a week of the four alone).
+export const backWords=e=>String(e.behind??'').replace(/^(\d+) behind$/,'$1 back')
+// What is said once over the rows it is true of, while games are on: the scene's own word for what an entry can still do.
+// An entry that can no longer be first (answer.js says which: the same that lie on the field's bench) is under "Can't reach
+// first", and one without picks with them.
+const OUT='Can’t reach first'
+export function fourGroups(scene,view=fieldView(scene)){
+  const m=scene?.model
+  if(!m||m.state!=='live'||!m.started||!view)return null
+  const balls=new Map(view.balls.map(b=>[b.id,b])),groups=[]
+  for(const e of scene.four){
+    const out=e.none||!!balls.get(e.id)?.out,words=out?OUT:upper(e.outlook.text),tone=out?'out':e.outlook.tone==='win'?'win':'quiet'
+    let g=groups.find(x=>x.words===words);if(!g)groups.push(g={key:'~'+words,words,tone,ids:[]})
+    g.ids.push(e.id)
+  }
+  const order={win:0,quiet:1,out:2}
+  return groups.sort((a,b)=>order[a.tone]-order[b.tone])
+}
+// ---- The list itself (Home, Standings). First comes the end zone: first place in the pool on the field's own gold band,
+// with its record. One of the four alone in first lies in it as its football, and has no other row. Then the others, best
+// first. grouped (Standings): while games are on, what each can still do is said once over the rows it is true of, and no
+// line stands under a place; anywhere else that line is under each place as before. box keeps its rows between scenes.
+// While games are on the list never gets lower: the rows and the headings it has had are kept as room under it (the
+// stylesheet counts them), so nothing under it on the page jumps when one of the four takes first place or two groups
+// become one.
+export function fourList(box,scene,{grouped=false}={}){
+  const view=fieldView(scene),balls=new Map((view?.balls||[]).map(b=>[b.id,b])),groups=grouped?fourGroups(scene,view):null
+  const lead=scene.lead,alone=lead?.count===1&&lead.mine===1?scene.four.find(e=>e.first):null
   const rows=[]
-  const lead=scene.lead&&!(scene.lead.count===1&&scene.lead.mine===1)?scene.lead:null
-  if(lead)rows.push({key:'~lead',lead})
-  for(const e of scene.four)rows.push({key:'e'+e.id,e})
-  // When places change the rows travel to their new places, and when first place passes its gold mark is set down once
+  // The end zone says what answer.js says of first place: whose it is, or that it is nobody's yet.
+  if(alone)rows.push({key:'e'+alone.id,e:alone,zone:view?.first.small||'First place'})
+  else if(view)rows.push({key:'~zone',zone:view.first.small||view.first.name,name:view.first.small?view.first.name:'',record:view.first.record})
+  const rest=scene.four.filter(e=>e!==alone)
+  if(groups)for(const g of groups){const mine=rest.filter(e=>g.ids.includes(e.id));if(mine.length)rows.push({key:g.key,head:g},...mine.map(e=>({key:'e'+e.id,e})))}
+  else for(const e of rest)rows.push({key:'e'+e.id,e})
+  ballRoom(box,scene.four.map(e=>e.name))
+  // Room kept while games are on, for this week: the most rows and headings the list has had.
+  const playing=scene.model?.state==='live',kept=box.dataset.week===scene.key&&playing?[Number(box.dataset.rows)||0,Number(box.dataset.heads)||0]:[0,0]
+  const count=[rows.filter(r=>r.e&&!r.zone).length,rows.filter(r=>r.head).length],room=playing?count.map((n,i)=>Math.max(n,kept[i])):[0,0]
+  attr(box,'data-week',scene.key);attr(box,'data-rows',room[0]);attr(box,'data-heads',room[1])
+  for(const [i,name] of ['--sc-rows','--sc-heads'].entries()){const value=room[i]>count[i]?String(room[i]-count[i]):'';if(box.style.getPropertyValue(name)!==value)box.style.setProperty(name,value)}
+  // When places change the rows travel to their new places, and when first place passes the end zone is set down once
   // (motion.js: only where motion is welcome, and never when nothing changed).
-  nameRoom(box,scene.four.map(e=>e.name))
   const reordered=changed(box,'order',rows.map(r=>r.key).join('|'),scene.key),passed=changed(box,'first',(scene.lead?.names||[]).join('|'),scene.key)
   const land=reordered?takeoff(box.children):null
   keyed(box,rows,r=>r.key,r=>{
-    const row=el('div','sc-four'+(r.lead?' is-lead is-gold':''))
-    if(r.lead)row.append(tag('1st','gold'),el('span','sc-four-name'),el('span','sc-four-rec'))
-    else row.append(plate(r.e.name),el('span','sc-four-place'),el('span','sc-four-rec'),el('span','sc-four-sub'),el('span','sc-four-gap'))
-    if(!r.lead){row.children[3].append(el('span'),el('span'))}
-    return row
+    if(r.head)return el('h3','sc-four-head')
+    if(r.e)return fourRow(r.e.name)
+    const row=el('div','sc-four is-zone');row.append(el('span','sc-four-name'),el('span','sc-four-rec'));return row
   },(row,r)=>{
-    if(r.lead){set(row.children[1],r.lead.says);set(row.children[2],r.lead.record);return}
-    const e=r.e,[name,place,record,sub,gap]=row.children
-    cls(row,'is-gold',e.first);cls(name,'is-gold',e.first)
-    set(place,e.place||(e.none?'No picks':e.started?'Not placed':e.waiting?'No place yet':'Level'))
-    set(record,e.record);set(gap,e.behind)
-    const before=e.finals?'Finals '+e.finals+' · ':''
-    set(sub.children[0],before);set(sub.children[1],before?e.outlook.text:upper(e.outlook.text))
-    cls(sub.children[1],'is-win',e.outlook.tone==='win')
+    if(r.head){set(row,r.head.words);cls(row,'is-win',r.head.tone==='win');return}
+    attr(row,'data-zone',r.zone||null);cls(row,'is-zone',!!r.zone)
+    if(!r.e){set(row.children[0],r.name);set(row.children[1],r.record);return}
+    const e=r.e,b=balls.get(e.id),before=e.finals?'Finals '+e.finals+' · ':''
+    fillFour(row,{name:e.name,tone:e.first?'gold':e.none||b?.out?'out':'',place:e.place||(e.none?'No picks':e.started?'Not placed':e.waiting?'No place yet':'Level'),gap:backWords(e),record:e.record,
+      sub:grouped?null:[before,before?e.outlook.text:upper(e.outlook.text),e.outlook.tone==='win']})
   })
   land?.()
-  if(passed&&welcome(box))play([...box.children].flatMap(row=>[...row.children]).find(node=>node.classList.contains('is-gold')&&(node.classList.contains('sc-tag')||node.classList.contains('sc-plate'))),'settle')
+  // What is set down is the name or the ball in the end zone, not the band, which is as wide as the page.
+  if(passed&&welcome(box))play([...box.children].find(row=>row.classList.contains('is-zone'))?.children[0],'settle')
 }
 
 // ---- A game: the two teams and the score, what it is doing in a tag between them, and who of the four needs which side.
@@ -135,7 +201,7 @@ export function gameBlock(big=false){
   const node=el('article','sc-game'+(big?' is-big':'')),top=el('div','sc-game-top'),mid=el('span','sc-game-mid'),need=el('div','sc-need'),note=el('p','sc-game-note')
   mid.append(tag(''),el('small'))
   top.append(el('b','sc-team'),el('span','sc-score'),mid,el('span','sc-score'),el('b','sc-team'))
-  for(const side of ['away','home']){const p=el('p','sc-need-'+side);p.append(el('span'),el('span','sc-plates'));need.append(p)}
+  for(const side of ['away','home']){const p=el('p','sc-need-'+side);p.append(el('span'),el('span','sc-marks'));need.append(p)}
   node.append(top,need,note)
   return node
 }
@@ -159,7 +225,7 @@ export function fillGame(node,g,{old=false}={}){
   attr(node,'aria-label',g.away+' at '+g.home+(scored?', '+g.awayScore+' to '+g.homeScore:'')+', '+(live?'being played, ':'')+word)
   ;[[g.away,g.need.away],[g.home,g.need.home]].forEach(([team,names],i)=>{
     const p=need.children[i]
-    set(p.children[0],names.length?'Need '+team:'');plates(p.children[1],names)
+    set(p.children[0],names.length?'Need '+team:'');marks(p.children[1],names)
   })
   set(note,[g.none.length?'No pick: '+g.none.join(', ')+'.':'',g.state==='void'?'Called off: it counts for nobody.':g.state==='held'?'On hold: it counts for nobody yet.':g.state==='stopped'?'This game can’t be checked right now, so it is not counted as live.':g.state==='tie'?'A tied NFL game is a loss for both sides.':''].filter(Boolean).join(' '))
   show(note,!!note.textContent)

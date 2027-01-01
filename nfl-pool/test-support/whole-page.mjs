@@ -21,7 +21,7 @@ const APP=new URL('../',import.meta.url),BASE='https://pool.test/nfl-pool/'
 const file=name=>readFileSync(new URL(name.replace(/[?#].*$/,''),APP),'utf8')
 const RealDate=Date,real={setTimeout,clearTimeout,setInterval,clearInterval,setImmediate,now:performance.now.bind(performance)}
 // When each moment of the sample week is looked at: its games are Thursday Dec 3, Sunday Dec 6 and two on Monday Dec 7.
-export const MOMENTS={pre:'2026-12-03T17:00:00Z',live:'2026-12-08T02:40:00Z',auto:'2026-12-08T02:40:00Z',final:'2026-12-08T14:00:00Z'}
+export const MOMENTS={sunday:'2026-12-06T19:40:00Z',pre:'2026-12-03T17:00:00Z',live:'2026-12-08T02:40:00Z',auto:'2026-12-08T02:40:00Z',final:'2026-12-08T14:00:00Z'}
 export const VIEWS=['home','standings','games','picks','compare','whatif','season','report','rules','alerts','sheet','how','share','survivor','more']
 export const PARENT={whatif:'standings',compare:'picks',season:'more',report:'more',rules:'more',alerts:'more',sheet:'more',how:'more',share:'more',survivor:'more'}
 let pages=0,current=null,sheets=null
@@ -207,7 +207,12 @@ export async function open({moment='final',view=null,search='',now=MOMENTS[momen
     // To a screen as a person gets there: by the tab, or by a link to it that is on screen now.
     async go(to){const ways=doc.querySelectorAll(`[data-view-target="${to}"]`).filter(el=>reader().shown(el));if(!ways.length)throw new Error(`whole-page: no way to "${to}" is on screen from "${doc.body.dataset.view}"`);await page.press(ways[0]);if(doc.body.dataset.view!==to)throw new Error(`whole-page: pressed the way to "${to}", the page shows "${doc.body.dataset.view}"`)},
     // To any screen by the way a person takes: its tab, or the tab above it and then the link there.
-    async visit(to){for(const step of[...(PARENT[to]?[PARENT[to]]:[]),to])if(doc.body.dataset.view!==step)await page.go(step);await page.settle(600)},
+    // A screen under a tab is reached from that tab, and where the tab has no way to it on screen right now (Standings offers
+    // What if only while a game is open) from More, which always has one.
+    async visit(to){
+      const way=()=>doc.querySelectorAll(`[data-view-target="${to}"]`).some(el=>reader().shown(el))
+      if(doc.body.dataset.view!==to){if(PARENT[to]&&doc.body.dataset.view!==PARENT[to])await page.go(PARENT[to]);if(!way()&&PARENT[to]&&PARENT[to]!=='more')await page.go('more');await page.go(to)}
+      await page.settle(600)},
     async back(){history.back();await page.settle(400)},
     // The sample's own "Next score": one play, then the page's Refresh, as on the owner's test page.
     async play(){win.dispatchEvent(new PageEvent('message',{data:{sampleDo:'lead'},source:win.parent}));await page.settle(1500)},

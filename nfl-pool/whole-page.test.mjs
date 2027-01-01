@@ -9,7 +9,12 @@ import {test} from 'node:test'
 import {open,VIEWS,PARENT,CORRECTED} from './test-support/whole-page.mjs'
 import {FEEDS,answerTo,weekConfig} from './acceptance/synthetic-week.mjs'
 import {gothicWidth} from './parts.js'
+import {letters} from './football.js'
 import {face} from './test-support/font-width.mjs'
+
+// Home with everything on it turned on (Customize Home): the field and, under it, the three lists that are off until somebody
+// turns them on. Most tests open it so, and hold what the lists say to the other screens; Home as it opens has its own test.
+const ALL={'poolcenter.home.dashboard.v2':JSON.stringify({version:3,order:['race','four','root','next','rows'],hidden:[]})}
 
 // ---- what every screen is held to, whatever it shows ----
 const NEVER=[[/\bundefined\b|\bNaN\b|\bnull\b|\[object |Infinity|\bfunction\b/,'a value that is not a word'],[/\u2014/,'an em dash'],
@@ -36,12 +41,18 @@ const fresh=(page,defects,where)=>{
 }
 // Words as they are read: the word joiner that keeps a record on one line (U+2060) is not seen. It has a test of its own.
 const flat=s=>String(s??'').replaceAll('\u2060','').replace(/\s+/g,' ').trim(),low=s=>flat(s).toLowerCase()
-// Your four as a screen lists them: name, place, record, what is under it, distance.
-const fourOf=(page,id)=>Object.fromEntries(page.all(`#${id} .sc-four`).filter(r=>!r.classList.contains('is-lead')).map(r=>{const [name,place,record,sub,gap]=r.children.map(c=>flat(c.textContent));return[name,{place,record,sub,gap}]}))
-const leadOf=(page,id)=>{const r=page.find(`#${id} .sc-four.is-lead`);return r?flat(r.children[1].textContent)+' '+flat(r.children[2].textContent):''}
+// Your four as a screen lists them (parts.js, fourList): the name on its football, the place, the record, what is under the
+// place, the distance, and what is said once over the rows it stands with (Standings, while games are on).
+const fourOf=(page,id)=>{let over='';const out={};for(const r of page.$(id).children){if(r.localName==='h3'){over=flat(r.textContent);continue}if(!r.querySelector('.fb'))continue
+  const [name,place,gap,record,sub]=[...r.children].map(c=>c.hidden?'':flat(c.textContent));out[name]={place,record,sub,gap,over:r.classList.contains('is-zone')?'':over}}return out}
+// First place as the end zone says it, or '' where one of the four lies in it.
+const leadOf=(page,id)=>{const r=page.find(`#${id} .sc-four.is-zone`);return r&&!r.querySelector('.fb')?flat(r.children[0].textContent)+' '+flat(r.children[1].textContent):''}
+// The footballs on Home's field, by name: what each says to whoever cannot see it.
+const onField=page=>Object.fromEntries(page.visible('.fbf-ball').map(b=>{const says=low(b.getAttribute('aria-label')),name=low(b.textContent);return[name,says.slice(name.length+2)]}))
+const placed=four=>Object.fromEntries(Object.entries(four).map(([n,r])=>[n,{place:r.place,record:r.record,gap:r.gap}]))
 const sceneOf=page=>{const asked={};page.doc.dispatchEvent(new CustomEvent('poolcenter:scene-ask',{detail:asked}));return asked.scene}
 // Whoever says what they see can press it: a control with a name of its own has the words on it in that name, in their order.
-const plain=t=>t.replace(/\(sr: [^)]*\)|\(screen readers: [^)]*\)|\(picture: [^)]*\)/g,'').toLowerCase().replace(/[[\]*/]/g,' ').replace(/[^\p{L}\p{N} ]/gu,'').replace(/\s+/g,' ').trim()
+const plain=t=>t.replace(/\(sr: [^)]*\)|\(screen readers: [^)]*\)|\(picture: [^)]*\)/g,'').toLowerCase().replace(/[[\]*/\n]/g,' ').replace(/[^\p{L}\p{N} ]/gu,'').replace(/\s+/g,' ').trim()
 // And as a checker reads the control (axe, label-content-name-mismatch, which named the race's lanes on 30 December 2026): the
 // parts of one line of text run together unless the page itself puts a space between them, so "DEN" and "27" in two boxes
 // side by side were "DEN27", which no name holds. Only a part that is a block of its own is a word without one.
@@ -93,11 +104,12 @@ function once(page,defects,where){
 async function screensAgree(page,defects,moment){
   const say=(what,a,b)=>{if(JSON.stringify(a)!==JSON.stringify(b))defects.push(`${moment}: ${what}: ${JSON.stringify(a)} against ${JSON.stringify(b)}`)}
   await page.visit('home');const scene=sceneOf(page),home=fourOf(page,'homeFour'),names=Object.keys(home),homeLead=leadOf(page,'homeFour'),best=flat(page.$('homeBestText').textContent),bestOn=page.shown('#homeBest')
-  const progress=flat(page.$('homeNextCount').textContent),seasonRow=flat(page.find('[data-row="home-season"] .sc-row-fact').textContent),raceHome=page.all('#homeRace .rt-lane').map(l=>low(l.textContent))
+  const progress=flat(page.$('homeNextCount').textContent),seasonRow=flat(page.find('[data-row="home-season"] .sc-row-fact').textContent),field=onField(page)
   say('Home lists four',names.length,4)
-  await page.visit('standings');say('Your four on Home and on Standings',home,fourOf(page,'standFour'));say('first place on Home and on Standings',homeLead,leadOf(page,'standFour'))
-  const lanes=Object.fromEntries(page.visible('#standRace .rt-lane').map(l=>[flat(l.children[0]?.textContent),low(l.textContent)]))
-  for(const n of names)if(home[n].place&&!/level|no picks|not placed/i.test(home[n].place)&&!Object.values(lanes).some(t=>t.includes(low(n))&&t.includes(low(home[n].place))))defects.push(`${moment}: the race does not show ${n} ${home[n].place}: ${JSON.stringify(lanes)}`)
+  // The field: the same four, each with its place and its record, wherever it lies. Before kickoff nobody has either.
+  if(scene.model){say('the field holds the four',Object.keys(field).sort(),names.map(low).sort())
+    if(scene.model.started)for(const n of names){const f=field[low(n)];if(!f||!f.startsWith(low(home[n].place)+'. ')||!f.includes(home[n].record))defects.push(`${moment}: the ball of ${n} on the field says "${f}"; Your four say ${home[n].place}, ${home[n].record}`)}}
+  await page.visit('standings');say('Your four on Home and on Standings',placed(home),placed(fourOf(page,'standFour')));say('first place on Home and on Standings',homeLead,leadOf(page,'standFour'))
   if(page.shown('#everyEntry select')){
     await page.choose('#everyEntry select','Your four')
     const rows=Object.fromEntries(page.visible('#everyEntry .ff-row').map(r=>[flat(r.children[1].children[0].textContent),{place:low(r.children[0].textContent),record:flat(r.children[2].textContent)}]))
@@ -117,7 +129,7 @@ async function screensAgree(page,defects,moment){
   const g=scene.games.find(x=>x.tiebreak);if(g&&g.awayScore!=null&&(g.state==='live'||g.state==='final')){const total=String(g.awayScore+g.homeScore);for(const [where,text] of[['Standings',tb],['Home',flat(page.$('homeNextSays').textContent)]])if(text&&!new RegExp(`\\b${total}\\b`).test(text))defects.push(`${moment}: ${where} does not say the tiebreak total ${total}: "${text}"`)}
   await page.visit('sheet');const finals=page.visible('#sheetGames tr').filter(tr=>/Final$/.test(flat(tr.textContent))).length;if(done)say('finals on the sheet and on Games',String(finals),done.split(' ')[0])
   await page.visit('more');say('the season line on Home and on More',seasonRow,flat(page.find('[data-row="more-season"] small').textContent))
-  await page.visit('season');const first=page.find('#seasonFour .sc-four');if(first&&/leads/.test(seasonRow))say('the season leader on Home and on Season',seasonRow,`${flat(first.children[0].textContent)} leads your four, ${flat(first.children[2].textContent)}`)
+  await page.visit('season');const first=page.find('#seasonFour .sc-four');if(first&&/leads/.test(seasonRow))say('the season leader on Home and on Season',seasonRow,`${flat(first.children[0].textContent)} leads your four, ${flat(first.children[3].textContent)}`)
   await page.visit('report')
   if(page.shown('#reportEntries')){
     const live=scene.status.live&&scene.counts.live>0
@@ -132,7 +144,7 @@ async function screensAgree(page,defects,moment){
 }
 
 test('before kickoff: every screen, fourteen switches in What if, Compare by number, and an older week and back',async()=>{
-  const page=await open({moment:'pre'}),defects=[]
+  const page=await open({moment:'pre',storage:ALL}),defects=[]
   try{
     assert.deepEqual(page.told,['open','ready'],'the sample page hears that the app opened and is ready, and of no problem')
     await everyScreen(page,defects,'pre',{calm:true})
@@ -158,8 +170,45 @@ test('before kickoff: every screen, fourteen switches in What if, Compare by num
   assert.deepEqual(defects,[])
 })
 
+test('Home as it opens, in every moment of a week: the answer first, then the field with the four on it, what is on and what decides, the ways on, and nothing twice',async()=>{
+  const defects=[],WANT={
+    pre:{answer:'Everyone starts level.',ways:'',strip:/^Next\s+DEN at KC\s+Thu 8:15 PM$/,foot:[]},
+    sunday:{answer:'All four can still win it.',ways:'',strip:/^BUF 13\s+MIA 17\s+3rd 4:10/,foot:[]},
+    live:{answer:'D.C. and DJS can still win it.',ways:'4 ways it can end',strip:/^HOU 14\s+IND 10\s+3rd 9:12\s+JAX 20\s+TEN 24\s+3rd 9:12$/,foot:['If IND or JAX wins, they finish level for first.','The closest guess at the JAX–TEN total then decides.']},
+    final:{answer:'Not this week.',ways:'',strip:null,foot:[]}}
+  for(const [moment,want] of Object.entries(WANT)){
+    const page=await open({moment})
+    try{
+      assert.equal(page.view,'home',moment+': the app opens on Home')
+      const panel=page.panel(),text=page.text(panel),field=page.find('.fbf'),says=q=>flat(page.find(q).textContent)
+      reads(page,defects,moment+' home as it opens',{calm:moment==='pre'||moment==='final'});named(page,defects,moment+' home as it opens');whole(page,defects,moment+' home as it opens');once(page,defects,moment+' home as it opens');fresh(page,defects,moment+' home as it opens')
+      // The answer is the first thing on the screen after its hidden name, and it is the one large line.
+      assert.equal(says('.fbf-answer'),want.answer,moment);assert.equal(text.split('\n').filter(l=>!/^\(screen readers/.test(l))[0],want.answer,moment);assert.equal(panel.querySelectorAll('h2').filter(h=>page.shown(h)).length,1,moment+': one heading, the answer')
+      // The four are on the field, once each, whole; the pencil ones are the ones that can no longer be first.
+      const balls=page.visible('.fbf-ball');assert.deepEqual(balls.map(b=>low(b.textContent)).sort(),['d.c.','djs','jc','thaddeus'],moment)
+      assert.deepEqual(balls.filter(b=>b.querySelector('.fb').classList.contains('is-out')).map(b=>low(b.textContent)).sort(),moment==='live'?['jc','thaddeus']:[],moment)
+      // What is on now leads to Games; what the last games decide stands in words under it; What if is offered while that is few ways.
+      assert.equal(page.shown('.fbf-strip'),!!want.strip,moment);if(want.strip)assert.match(says('.fbf-strip'),want.strip,moment)
+      assert.deepEqual(field.querySelector('.fbf-foot').children.map(p=>flat(p.textContent)),want.foot,moment)
+      assert.equal(page.shown('[data-row="home-whatif"]')?says('[data-row="home-whatif"] .sc-row-fact'):'',want.ways,moment)
+      // The three lists are off, and the field's own box is not cut by anything hidden.
+      for(const id of['homeFour','homeRoot','homeNextSays'])assert.equal(page.shown('#'+id),false,`${moment}: ${id} is off`)
+      assert.ok(text.indexOf(want.answer)<text.indexOf('Season')&&text.indexOf('Season')<text.indexOf('Survivor'),moment)
+      // The same places as Standings, and first place is said by the same name.
+      const on=onField(page),lead=page.all('.fbf-word').filter(w=>page.shown(w)).map(w=>low(w.textContent)).join(' ');await page.visit('standings')
+      const four=fourOf(page,'standFour');for(const [n,row] of Object.entries(four))if(moment!=='pre'&&(!on[low(n)].startsWith(low(row.place)+'. ')||!on[low(n)].includes(row.record)))defects.push(`${moment}: the field says ${n} is "${on[low(n)]}", Standings ${row.place}, ${row.record}`)
+      const zone=low(leadOf(page,'standFour'));if(moment==='live'||moment==='final')assert.equal(lead,zone,moment+': who is first')
+      if(want.strip){await page.visit('home');await page.press('.fbf-strip');assert.equal(page.view,'games',moment+': the strip leads to Games')}
+      // A ball pressed says its own words on the card, and pressed again it puts them away.
+      await page.visit('home');const ball=page.visible('.fbf-ball')[0];await page.press(ball);assert.equal(ball.getAttribute('aria-pressed'),'true');assert.equal(low(page.find('.fbf-card').children[0].textContent),low(ball.textContent));assert.ok(flat(page.find('.fbf-card').textContent).length>8);await page.press(ball);assert.equal(ball.getAttribute('aria-pressed'),'false')
+      fresh(page,defects,moment+', used')
+    }finally{page.close()}
+  }
+  assert.deepEqual(defects,[])
+})
+
 test('two games being played: every screen, every control a person would press, and the screens against each other',async()=>{
-  const page=await open({moment:'live'}),defects=[]
+  const page=await open({moment:'live',storage:ALL}),defects=[]
   try{
     await everyScreen(page,defects,'live');const {scene,home}=await screensAgree(page,defects,'live')
     assert.equal(page.shown('#liveMark'),true);assert.match(page.text('.sc-line'),/^LIVE\s+2 games on · updated just now/)
@@ -176,8 +225,8 @@ test('two games being played: every screen, every control a person would press, 
     whole(page,defects,'live What if, an ending picked');assert.match(page.$('whatifSays').textContent,/ at \d+–\u2060\d+\./,'the sentence of an ending holds its record together')
     await page.press('#whatifReset');assert.equal(page.shown('#whatifResult'),false);reads(page,defects,'live What if');fresh(page,defects,'live What if')
     await page.press(page.panel().children[0]);assert.equal(page.view,'standings','the back link goes to Standings')
-    // Standings: a lane and a pile explain themselves, the list is searched, filtered, shown whole, and an entry is followed.
-    await page.press(page.visible('.rt-lane')[0]);assert.match(page.text('#standRace'),/D\.C\. is 15th of 264 at 11–3, 2 wins behind first/);await page.press(page.visible('.rt-col')[6]);assert.match(page.text('#standRace'),/13 entries are 2 wins behind first\. DJS and D\.C\. are among them\./)
+    // Standings: first place in the end zone and the four under what they can still do; the list is searched, filtered, shown whole, and an entry is followed.
+    assert.match(page.text('#standFour'),/^First place\s+FIELD-0147\s+13–1\nCan still finish first\nDJS\s+TIED 5TH\s+2 back\s+11–3\nD\.C\.\s+15TH\s+2 back\s+11–3\nCan’t reach first\nJC\s+TIED 34TH\s+3 back\s+10–4\nTHADDEUS\s+TIED 58TH\s+4 back\s+9–5$/)
     await page.type('#everyEntry input','14');assert.match(page.text('#everyEntry'),/13 of 264 entries/);await page.type('#everyEntry input','zzz');assert.match(page.text('#everyEntry'),/No entry matches\./);await page.type('#everyEntry input','')
     await page.choose('#everyEntry select','Following');assert.match(page.text('#everyEntry'),/You follow nobody yet/)
     await page.choose('#everyEntry select','In first place');assert.match(page.text('#everyEntry'),/1 of 264 entries/);await page.choose('#everyEntry select','All entries')
@@ -196,9 +245,9 @@ test('two games being played: every screen, every control a person would press, 
     // More: light or dark, Customize Home (hide, reorder, put back), Share a picture, Alerts, Survivor's weeks.
     await page.visit('more');await page.press('[data-theme-choice="dark"]');assert.equal(page.doc.documentElement.getAttribute('data-theme'),'dark');assert.equal(page.localStorage.getItem('poolcenter.theme'),'dark');await page.press('[data-theme-choice="system"]');assert.equal(page.doc.documentElement.hasAttribute('data-theme'),false)
     await page.press('[data-dash-customize]');assert.equal(page.$('dashPanel').open,true);await page.press(page.visible('#dashPanel input')[1]);await page.press(page.visible('#dashPanel [data-dash-move="root"][data-dash-dir="down"]')[0])
-    assert.deepEqual(JSON.parse(page.localStorage.getItem('poolcenter.home.dashboard.v2')),{version:2,order:['race','four','next','root','rows'],hidden:['four']});await page.key('Escape');assert.equal(page.$('dashPanel').open,false);assert.equal(page.doc.activeElement.hasAttribute('data-dash-customize'),true,'focus goes back to the row that opened it')
+    assert.deepEqual(JSON.parse(page.localStorage.getItem('poolcenter.home.dashboard.v2')),{version:3,order:['race','four','next','root','rows'],hidden:['four']});await page.key('Escape');assert.equal(page.$('dashPanel').open,false);assert.equal(page.doc.activeElement.hasAttribute('data-dash-customize'),true,'focus goes back to the row that opened it')
     await page.visit('home');assert.doesNotMatch(page.text(page.panel()),/YOUR FOUR/);assert.ok(page.text(page.panel()).indexOf('WHAT’S NEXT')<page.text(page.panel()).indexOf('WHO TO ROOT FOR'));reads(page,defects,'live home, customized')
-    await page.visit('more');await page.press('[data-dash-customize]');await page.press('[data-dash-reset]');await page.press(page.visible('#dashPanel [data-dash-close]').at(-1));await page.visit('home');assert.ok(page.text(page.panel()).indexOf('YOUR FOUR')<page.text(page.panel()).indexOf('WHO TO ROOT FOR'))
+    await page.visit('more');await page.press('[data-dash-customize]');await page.press('[data-dash-reset]');await page.press(page.visible('#dashPanel [data-dash-close]').at(-1));await page.visit('home');assert.doesNotMatch(page.text(page.panel()),/YOUR FOUR|WHO TO ROOT FOR|WHAT’S NEXT/,'put back as it was: the field and the links');assert.equal(page.shown('.fbf'),true)
     // The notice of the newest sheet is gone once Picks was looked at; until then its own button puts it away.
     if(page.shown('#releaseNotice'))await page.press('#releaseNoticeDismiss');assert.equal(page.shown('#releaseNotice'),false)
     await page.visit('share');for(const kind of['pickem','results','swings','survivor','dashboard']){await page.press(`[data-share-card="${kind}"]`,{wait:1200});const dialog=page.find('.share-dialog');assert.equal(dialog.open,true,`${kind}: the picture opens`);assert.match(page.text(dialog),kind==='results'?/can be shared once every game is final/:/\(picture: [^)]{40,}/,`${kind}: the picture is described, or why there is none yet`);await page.key('Escape');assert.equal(dialog.open,false)}
@@ -221,9 +270,11 @@ test('the names of the four are whole, in the display face, and fit their place 
   const len=(value,width,{em=15,of=0,vars={}}={})=>Function('max','min','clamp',`return ${value.replace(/var\((--[\w-]+),([^()]*)\)/g,(_,name,or)=>vars[name]||or).replaceAll('calc','').replace(/([\d.]+)em/g,(_,n)=>n*em).replace(/([\d.]+)%/g,(_,n)=>n*of/100).replace(/([\d.]+)vw/g,(_,n)=>n*width/100).replace(/([\d.]+)px/g,'$1')}`)(Math.max,Math.min,(a,b,c)=>Math.max(a,Math.min(b,c)))
   const sans=face('public-sans'),pools=new Map(),NAMES=['D.C.','JC','DJS','Thaddeus'],WIDTHS=[320,344,360,370,375,384,390,393,400,411,412,430],defects=new Set(),seen=new Map(),fours=new Map()
   for(const moment of ['live','final']){
-   const page=await open({moment})
+   const page=await open({moment,storage:ALL})
    try{
     const css=WIDTHS.map(w=>[w,page.at(w)])
+    // A name beside or under its small football (football.js, mark): el is the mark, whose letters the sheets give. box: the
+    // column it stands in where that is narrow (the ball is then over the name), with room px of it not the name's.
     const look=(view,el,box,room)=>{
       const word=flat(el.textContent)
       if(!NAMES.includes(word))return
@@ -231,10 +282,10 @@ test('the names of the four are whole, in the display face, and fit their place 
       for(const [w,at] of css){
         const say=t=>defects.add(`${view} at ${w}px: ${word}: ${t}`),family=at.own(el,'font-family'),size=px(at.own(el,'font-size'),w),spacing=parseFloat(at.own(el,'letter-spacing'))||0
         if(!family.includes('--pc-display'))say('written in '+(family||'the text face'))
-        if(el.classList.contains('sc-plate')&&!/^var\(--pc-(?:bg|on-accent|ink-3)\)$/.test(at.own(el,'color')))say('coloured '+at.own(el,'color'))
         if(!(size>=12))say(size+'px letters')
         if(!box)continue
-        const pad=el.classList.contains('sc-plate')?2*px(at.own(el,'padding').split(' ').at(-1),w):0,need=gothicWidth(word,size,spacing)+pad,has=px(at.own(box,'width'),w)-room
+        if(el.classList.contains('fb-mark')&&!/column/.test(at.own(el,'flex-direction')))say('in a narrow column the ball stands over the name, not beside it')
+        const need=gothicWidth(word,size,spacing),has=px(at.own(box,'width'),w)-room
         if(!(need<=has))say(`${need.toFixed(1)}px in ${has.toFixed(1)}px`)
       }
     }
@@ -247,15 +298,18 @@ test('the names of the four are whole, in the display face, and fit their place 
         for(const td of page.visible('.pk .pk-pool')){const need=sans.width(td.textContent.trim(),px(at.own(td,'font-size')||'12px',w),{weight:600});if(!(need<=has-1))defects.add(`${view} at ${w}px: "${td.textContent.trim()}" needs ${need.toFixed(1)}px of ${has-1}`)}
         pools.set(view+w,true)
       }
-      for(const el of page.visible('.sc-plate')){const cell=el.parentNode;look(view,el,cell.matches('.pk-col')||cell.localName==='th'&&cell.closest('.se-grid')?cell:null,cell.matches('.pk-col')?.5:0)}
-      // A plate in a list of the four: no wider than its column lets it be, and the column is the one drawn (92px, 76px under 400px).
-      for(const el of page.visible('.sc-fours>.sc-four>.sc-plate')){
-        const row=el.parentNode,word=flat(el.textContent),vars={'--sc-name':row.parentNode.style.getPropertyValue('--sc-name')};fours.set(view,(fours.get(view)||0)+1)
-        if(!vars['--sc-name'])defects.add(`${view}: the list of ${word} does not say what room its names need`)
+      for(const el of page.visible('.fb-mark')){const cell=el.parentNode;look(view,el,cell.matches('.pk-col')||cell.localName==='th'&&cell.closest('.se-grid')?cell:null,cell.matches('.pk-col')?.5:0)}
+      // A football with the name on it, in a list of the four: the ball is the one drawn (84px long, 78px under 400px), the list
+      // says what its names need, and the name is whole on the ball's belly in the display face, in letters of 12px or more.
+      for(const el of page.visible('.sc-fours>.sc-four>.fb')){
+        const row=el.parentNode,word=flat(el.textContent),said=row.parentNode.style.getPropertyValue('--sc-ball'),name=el.lastElementChild;fours.set(view,(fours.get(view)||0)+1);if(NAMES.includes(word))seen.set(view,(seen.get(view)||0)+1)
+        if(!said)defects.add(`${view}: the list of ${word} does not say how long a ball its names need`)
+        if(el.style.getPropertyValue('--fb-l')!==String(letters(word)))defects.add(`${view}: the ball of ${word} is not told its letters`)
         for(const [w,at] of css){
-          const column=len(at.own(row,'grid-template-columns').split(' minmax')[0],w,{em:px(at.own(row,'font-size'),w),vars}),most=len(at.own(el,'max-width'),w,{of:column}),need=gothicWidth(word,px(at.own(el,'font-size'),w),parseFloat(at.own(el,'letter-spacing'))||.01)+12
-          if(column!==(w<400?76:92))defects.add(`${view} at ${w}px: the column of ${word} is ${column}px`)
-          if(!(need<=most))defects.add(`${view} at ${w}px: ${word}: ${need.toFixed(1)}px in ${most.toFixed(1)}px`)
+          const ball=Math.max(w<400?78:w>=480?96:84,parseFloat(said||0)*15),size=ball*letters(word)
+          if(ball!==(w<400?78:84))defects.add(`${view} at ${w}px: the ball of ${word} is ${ball}px`)
+          if(!at.own(name,'font-family').includes('--pc-display'))defects.add(`${view} at ${w}px: ${word} is written in ${at.own(name,'font-family')||'the text face'}`)
+          if(!(size>=12&&gothicWidth(word,size,.02)<=ball*.6+.01))defects.add(`${view} at ${w}px: ${word}: ${size.toFixed(1)}px letters, ${gothicWidth(word,size,.02).toFixed(1)}px on a ball of ${ball}px`)
         }
       }
       for(const el of page.visible('.gm-band-names span'))look(view,el,el,0)
@@ -270,7 +324,7 @@ test('the names of the four are whole, in the display face, and fit their place 
 })
 
 test('all final: every screen, the screens against each other, and addresses that open a screen directly',async()=>{
-  let page=await open({moment:'final'});const defects=[]
+  let page=await open({moment:'final',storage:ALL});const defects=[]
   try{
     await everyScreen(page,defects,'final',{calm:true});const {home}=await screensAgree(page,defects,'final')
     assert.equal(page.shown('#liveMark'),false);assert.match(page.text('.sc-line'),/^All 14 games are over/)
@@ -279,8 +333,8 @@ test('all final: every screen, the screens against each other, and addresses tha
     await page.visit('whatif');assert.match(page.text(page.panel()),/Every game of Week 13 is over, so there is nothing left to pick/);assert.equal(page.visible('#whatifGames button').length,0)
     await page.visit('share');await page.press('[data-share-card="results"]',{wait:1200});assert.match(page.text('.share-dialog'),/\(picture: [^)]{40,}/);await page.key('Escape');fresh(page,defects,'final share')
   }finally{page.close()}
-  // A link to a screen under a tab opens it, with its tab marked; an unknown name opens Standings as before; Survivor still answers.
-  for(const [search,view,tab] of[['?view=whatif','whatif','standings'],['?view=survivor','survivor','more'],['?view=nonsense','standings','standings'],['?view=sheet&season=2026&week=12','sheet','more']]){
+  // A link to a screen under a tab opens it, with its tab marked; an unknown name opens Home; Survivor still answers.
+  for(const [search,view,tab] of[['?view=whatif','whatif','standings'],['?view=survivor','survivor','more'],['?view=nonsense','home','home'],['?view=sheet&season=2026&week=12','sheet','more']]){
     page=await open({moment:'final',search})
     try{assert.equal(page.view,view,search);assert.equal(page.visible('#tabs [aria-current="page"]')[0].dataset.viewTarget,tab);reads(page,defects,`final, opened at ${search}`,{calm:true});fresh(page,defects,`final, opened at ${search}`)
       if(/week=12/.test(search))assert.match(page.text(page.panel()),/2026, Week 12/)}finally{page.close()}
@@ -293,18 +347,20 @@ test('all final: every screen, the screens against each other, and addresses tha
 test('a week published with your four alone, as Week 1 was: their tiebreak guesses are on Standings and on Picks, and no guess is made up',async()=>{
   const full=weekConfig(20),config={schemaVersion:1,season:2026,week:13,label:'Week 13',tiebreakGameIndex:full.tiebreakGameIndex,games:full.games,participants:full.participants.map((p,i)=>i===3?{...p,pickNumbers:p.pickNumbers.map(()=>null),tiebreak:null}:p)},defects=[]
   for(const [feed,total] of[['pre',''],['final',' The total was 41.']]){
-    const page=await open({now:feed==='pre'?'2026-12-03T15:00:00Z':'2026-12-09T15:00:00Z',answers:url=>answerTo(url,{events:()=>FEEDS[feed](),config})})
+    const page=await open({view:'standings',now:feed==='pre'?'2026-12-03T15:00:00Z':'2026-12-09T15:00:00Z',answers:url=>answerTo(url,{events:()=>FEEDS[feed](),config})})
     try{
-      assert.match(page.text(page.panel()),/The whole pool’s picks are not published for this week/,feed);assert.equal(page.shown('#tbLine'),true,feed+': the line of guesses')
-      assert.equal(flat(page.$('tbAlt').textContent),'Tiebreak guesses: D.C. 38, JC 41, DJS 44.'+total,feed);assert.deepEqual(page.$('tbMarks').querySelectorAll('.sc-tb-plate').map(n=>flat(n.textContent)),['D.C. 38','JC 41','DJS 44'],feed)
-      await page.go('picks');assert.match(page.text('#picksGrid'),/\nTIEBREAK GUESS \| 38 \| 41 \| 44 \| –/,feed);fresh(page,defects,feed)
+      assert.match(page.text(page.panel()),/The whole pool’s picks are not published for this week/,feed);assert.equal(page.shown('#tbGuesses'),true,feed+': the guesses side by side')
+      assert.equal(flat(page.$('tbAlt').textContent),'Tiebreak guesses: D.C. 38, JC 41, DJS 44.'+total,feed);assert.deepEqual([...page.$('tbGuesses').children].map(c=>flat(c.children[0].textContent)+' '+flat(c.children[1].textContent)),['D.C. 38','JC 41','DJS 44'],feed)
+      await page.go('picks');assert.match(page.text('#picksGrid'),/\nTIEBREAK GUESS \| 38 \| 41 \| 44 \| –/,feed);
+      // Home has no field then: it says why, and the four stand there as a list although the list is off.
+      await page.visit('home');assert.equal(page.shown('.fbf'),false,feed);assert.match(page.text(page.panel()),/The whole pool’s picks are not published for this week[\s\S]*YOUR FOUR[\s\S]*D\.C\./);assert.equal(page.shown('#homeFour'),true);assert.equal(page.shown('#homeRoot'),false);reads(page,defects,'four alone, '+feed);fresh(page,defects,feed)
     }finally{page.close()}
   }
   assert.deepEqual(defects,[])
 })
 
 test('scores change play by play until both games are final, with every screen checked on the way',async()=>{
-  const page=await open({moment:'live',view:'home'}),defects=[]
+  const page=await open({moment:'live',view:'home',storage:ALL}),defects=[]
   try{
     let last=''
     for(let play=1;play<=11;play++){
@@ -320,13 +376,13 @@ test('scores change play by play until both games are final, with every screen c
     page.net.finish=true;await page.advance(10500)
     await everyScreen(page,defects,'just ended',{calm:true});const {home}=await screensAgree(page,defects,'just ended')
     assert.equal(page.shown('#liveMark'),false);assert.deepEqual([home['D.C.'].place,home['D.C.'].record,home['D.C.'].sub],['1st','13–1','Finished first']);assert.deepEqual([home.DJS.place,home.DJS.sub,home.DJS.gap],['2nd','Out of first','level on wins'])
-    await page.visit('home');assert.match(page.text(page.panel()),/D\.C\. FINISHED FIRST[\s\S]*total, which was 79\./);await page.visit('season');assert.match(page.text(page.panel()),/JC\s+1ST\s+127–55/)
+    await page.visit('home');assert.match(page.text(page.panel()),/D\.C\. FINISHED FIRST[\s\S]*total, which was 79\./);await page.visit('season');assert.match(page.text(page.panel()),/JC\s+1ST\s+leads your four\s+127–55/)
   }finally{page.close()}
   assert.deepEqual(defects,[])
 })
 
 test('scores stop arriving and come back; the sheet cannot be checked; a week cannot be opened: said in plain words, nothing live, no path to first',async()=>{
-  const page=await open({moment:'live',view:'home'}),defects=[]
+  const page=await open({moment:'live',view:'home',storage:ALL}),defects=[]
   try{
     // The scores fail. At once the page says so; half a minute on, what it shows is old and nothing is drawn as live.
     page.net.scores='fail';await page.advance(10500);assert.match(page.text('.sc-line'),/Scores are not arriving/);assert.match(page.text('#appStatus'),/Scores are not reaching this page[\s\S]*REFRESH SCORES/)
@@ -340,9 +396,9 @@ test('scores stop arriving and come back; the sheet cannot be checked; a week ca
     page.net.scores='error';await page.advance(10500);assert.match(page.text('.sc-line'),/Scores are not arriving/);page.net.scores='ok';await page.advance(10500);fresh(page,defects,'scores back')
     // The list of published weeks cannot be read: the scores are current and said so, the sheet is said not to be checked.
     page.net.index='fail';await page.advance(10500);assert.match(page.text('.sc-line'),/This week’s sheet could not be checked just now/)
-    await everyScreen(page,defects,'sheet not checked');await page.visit('standings');assert.match(page.text('#standRace'),/NOT CHECKED[\s\S]*could not be checked just now, so what can still happen is not said\. The scores are current\./);assert.doesNotMatch(page.text('#standRace'),/DELAYED|Scores are delayed/)
-    for(const row of Object.values(fourOf(page,'standFour')))assert.match(row.sub,/not said until the sheet is checked$/);await page.visit('whatif');assert.equal(page.visible('#whatifGames button').length,0)
-    page.net.index='ok';await page.advance(10500);await page.visit('standings');assert.match(page.text('#standRace'),/LIVE\s+264 entries/);assert.match(fourOf(page,'standFour').DJS.sub,/can still finish first/)
+    await everyScreen(page,defects,'sheet not checked');await page.visit('standings');assert.equal(flat(page.$('standNote').textContent),'This week’s sheet or its rulings could not be checked just now, so what can still happen is not said. The scores are current.');assert.doesNotMatch(page.text('.sc-stand'),/[Ll]ast known|Scores are delayed|scores are old/)
+    for(const row of Object.values(fourOf(page,'standFour')))assert.deepEqual([row.over,row.sub],['',''],'and nothing is said of what anybody can still do');assert.equal(page.all('#standFour .is-out').length,0);await page.visit('whatif');assert.equal(page.visible('#whatifGames button').length,0)
+    page.net.index='ok';await page.advance(10500);await page.visit('standings');assert.equal(flat(page.$('standNote').textContent),'As it stands now. Official when every game is final.');assert.match(flat(page.$('standEntriesFact').textContent),/^264 entries/);assert.equal(fourOf(page,'standFour').DJS.over,'Can still finish first')
     // A week that will not open: the week on screen stays, the menu goes back, and the line says which week it was.
     const answer=page.win.fetch;page.win.fetch=(input,init)=>/week=eq\.11\b/.test(String(input))?Promise.reject(new TypeError('Failed to fetch')):answer(input,init)
     await page.choose('#weekSelect','2026-11');assert.equal(page.$('weekSelect').value,'2026-13');assert.match(page.text('.sc-line'),/Week 11 could not be opened/);await everyScreen(page,defects,'a week would not open')
@@ -357,27 +413,27 @@ test('scores stop arriving and come back; the sheet cannot be checked; a week ca
 test('the pool’s rulings, or the scores, cannot be read when the page opens: every screen says that nothing counts yet, none calls it a week that has not started or makes a record of nothing, and all is there once they can',async()=>{
   const none=/No scores yet|Not started|No game has started|[Ee]veryone is level|\bLEVEL\b|LAST KNOWN|last known|\b0–0\b|has not started|still to come\./,defects=[]
   for(const [what,why,line] of [['rulings',/Nobody has a place until the pool’s rulings can be read\./,/On hold: the pool’s rulings can’t be read right now/],['scores',/Nobody has a place until the scores can be read\./,/Scores could not be loaded yet/]])for(const how of ['fail','error']){
-    const page=await open({moment:'live',view:'standings',network:{[what]:how}}),where=`${what}, ${how}`
+    const page=await open({moment:'live',view:'standings',storage:ALL,network:{[what]:how}}),where=`${what}, ${how}`
     try{
-      assert.match(page.text('.sc-line'),line,where);assert.match(page.text('#standRace'),why,where);assert.match(page.text('#standRace'),/WAITING\s+264 entries[\s\S]*First place: not known yet/,where)
+      assert.match(page.text('.sc-line'),line,where);assert.match(flat(page.$('standNote').textContent),why,where);assert.deepEqual([flat(page.find('#standFour .is-zone').getAttribute('data-zone')),leadOf(page,'standFour').trim(),page.all('#standFour h3').length],['First place','',0],where+': the end zone is nobody\'s, and nothing is said of what anybody can still do')
       for(const view of VIEWS){await page.visit(view);reads(page,defects,`${where}, ${view}`,{calm:true});if(!['season','how','share'].includes(view)&&none.test(page.text(page.panel())))defects.push(`${where}, ${view}: "${none.exec(page.text(page.panel()))[0]}" is said of a week nobody can count`)}
       for(const id of ['homeFour','standFour']){await page.visit(id==='homeFour'?'home':'standings');for(const [n,r] of Object.entries(fourOf(page,id)))assert.deepEqual([r.place,r.record,r.gap],['No place yet','',''],`${where}, ${id}, ${n}`)}
       for(const row of page.visible('#everyEntry .ff-row').slice(0,6))assert.equal(flat(row.children[0].textContent)+flat(row.children[2].textContent),'',where+': Every entry gives a place or a record')
       // With the rulings out of reach every game is on hold: Home says so in a sentence and does not list fourteen of them.
       await page.visit('home');if(what==='rulings'){assert.equal(page.visible('#homeRoot .sc-game').length,0);assert.match(page.text(page.panel()),/no game counts for anybody yet\. Games has the scores\./)}
-      page.net[what]='ok';await page.advance(10500);await page.visit('standings');assert.match(page.text('#standRace'),/^THE RACE\s+LIVE\s+264 entries/,where);assert.match(fourOf(page,'standFour').DJS.sub,/can still finish first/)
+      page.net[what]='ok';await page.advance(10500);await page.visit('standings');assert.equal(flat(page.$('standNote').textContent),'As it stands now. Official when every game is final.',where);assert.match(flat(page.$('standEntriesFact').textContent),/^264 entries/,where);assert.equal(fourOf(page,'standFour').DJS.over,'Can still finish first')
       page.problems.splice(0);page.said.error.splice(0)   // the answers that failed are this test's own doing
       await everyScreen(page,defects,where+', and back')
     }finally{page.close()}
   }
   // Before the first kickoff the feed says that nothing has begun, with the rulings read or not.
   const page=await open({moment:'pre',view:'standings',network:{rulings:'fail'}})
-  try{assert.match(page.text('#standRace'),/NOT STARTED[\s\S]*No game has started\. The pool’s rulings cannot be read right now\./);assert.equal(flat(page.$('standFourFact').textContent),'not started')}finally{page.close()}
+  try{assert.equal(sceneOf(page).model.state,'pre');assert.equal(flat(page.$('standNote').textContent),'');assert.deepEqual(Object.values(fourOf(page,'standFour')).map(r=>r.place),['Level','Level','Level','Level']);assert.match(page.text('.sc-line'),/rulings/)}finally{page.close()}
   assert.deepEqual(defects,[])
 })
 
 test('the organizer publishes revision 2 with corrections while the page is open',async()=>{
-  const page=await open({moment:'live',view:'standings'}),defects=[]
+  const page=await open({moment:'live',view:'standings',storage:ALL}),defects=[]
   try{
     const before=fourOf(page,'standFour');assert.deepEqual([before.DJS.record,before.DJS.place],['11–3','tied 5th'])
     await page.press(page.visible('.ff-row')[2]);page.net.second=true;await page.advance(10500)
@@ -400,7 +456,7 @@ test('a first visit gets the tour once, never over a screen opened by its addres
   try{
     const tour=page.$('tour');assert.equal(tour.open,true);assert.equal(page.localStorage.getItem('poolcenter.tour.v1')!==null,true,'seen is stored before it opens');const titles=[]
     for(let card=1;card<=4;card++){assert.match(page.text(tour),new RegExp(`^${card} OF 4`));titles.push(flat(tour.querySelector('h2').textContent));reads(page,defects,`tour card ${card}`);assert.equal(page.visible('#tour .sc-actions button').length,card<4?2:1);await page.press(page.visible('#tour .sc-actions button').at(-1))}
-    assert.deepEqual(titles,['The race','Your four','Who to root for, and What if','Picks, Compare and More']);assert.equal(tour.open,false)
+    assert.deepEqual(titles,['The field','Your four','What they need','Standings, Picks and More']);assert.equal(tour.open,false)
     await page.visit('how');await page.press('[data-tour-open]');assert.equal(tour.open,true);assert.match(page.text(tour),/^1 OF 4/);await page.press(page.visible('#tour .sc-actions button')[0]);assert.equal(tour.open,false,'Skip closes it');assert.equal(page.doc.activeElement.hasAttribute('data-tour-open'),true)
     await page.press('[data-tour-open]');await page.key('Escape');assert.equal(tour.open,false);fresh(page,defects,'tour')
   }finally{page.close()}
@@ -420,7 +476,7 @@ test('links already sent out for phone alerts open Home: they go on to Alerts, a
 })
 
 test('the sample week playing by itself, as on the owner’s test page: ten minutes of checks every 10 seconds',async()=>{
-  const page=await open({moment:'auto',view:'standings'}),defects=[]
+  const page=await open({moment:'auto',view:'standings',storage:ALL}),defects=[]
   try{
     const scores=new Set();let calls=page.net.scoreCalls
     for(let minute=0;minute<5;minute++){await page.advance(60000);const view=VIEWS[(minute*3+1)%VIEWS.length];await page.visit(view);reads(page,defects,`minute ${minute+1}, ${view}`);fresh(page,defects,`minute ${minute+1}, ${view}`);scores.add(sceneOf(page).games.slice(12).map(g=>g.awayScore+'-'+g.homeScore).join(' '))
@@ -443,13 +499,66 @@ test('nothing can be loaded: every screen says so or waits in whole sentences, a
 })
 
 test('a pool of 600 entries: the same screens, and a refresh with nothing new draws nothing',async()=>{
-  const page=await open({moment:'live',entries:600}),defects=[]
+  const page=await open({moment:'live',entries:600,storage:ALL}),defects=[]
   try{
-    await everyScreen(page,defects,'600 entries');await screensAgree(page,defects,'600 entries');await page.visit('standings');assert.match(page.text('#standRace'),/LIVE\s+600 entries/)
+    await everyScreen(page,defects,'600 entries');await screensAgree(page,defects,'600 entries');await page.visit('standings');assert.match(flat(page.$('standEntriesFact').textContent),/^600 entries/)
     // The same scores again: the screen on show is not written to at all, whichever it is (the clock's own line apart).
-    for(const view of['home','standings','picks','games']){await page.visit(view);await page.advance(10500);const check=page.$('standRace').querySelector('.rt-check'),was=page.doc.work;await page.advance(10000)
+    for(const view of['home','standings','picks','games']){await page.visit(view);await page.advance(10500);const was=page.doc.work;await page.advance(10000)
       const wrote=page.doc.work-was;assert.ok(wrote<=6,`${view}: ${wrote} writes for a refresh that changed nothing`)}
     fresh(page,defects,'600 entries, refreshed')
   }finally{page.close()}
   assert.deepEqual(defects,[])
+})
+
+// ---- The page's sheets against each other: a class that a screen of today shares with a rule of an old one lets that rule in
+// without a word (the field on Home stood in a box called home-field, which a row of the first pool page is also called: that
+// rule made the field as narrow as its own words, pushed it to the right and shrank the teams it names).
+const everyRule=async page=>{
+  const {readFileSync}=await import('node:fs'),{styles}=await import('./test-support/page-css.mjs'),file=n=>n.getAttribute('href').replace(/\?.*/,'')
+  return styles(page.doc.querySelectorAll('link[rel="stylesheet"]').map(n=>[file(n),readFileSync(new URL(file(n),import.meta.url),'utf8')]),{every:true})
+}
+const inside=(node,visit)=>{visit(node);for(const c of node.children)inside(c,visit)}
+test('no rule of another sheet reaches into the field on Home, in any moment, and no class rule of the oldest sheets reaches any screen',async()=>{
+  // What every element of the page is given on purpose: boxes, the letters of buttons, links in the colour round them, what is hidden, what is only read aloud.
+  const GIVEN=new Set(['* box-sizing','button font-size','button font-family','button color','a color','[hidden] display',...['position','width','height','margin','padding','overflow','clip','white-space','border'].map(p=>'.pc-sr '+p)])
+  const strange=new Set()
+  for(const moment of ['pre','sunday','auto','final']){
+    const page=await open({moment,view:'home',motion:true});await page.advance(11000)
+    const sheets=await everyRule(page)
+    for(const width of [320,412,900])for(const dark of [false,true]){
+      const css=sheets.reader({width,motion:true,dark})
+      let looked=0
+      inside(page.$('homeField'),n=>{looked++;for(const r of css.reach(n))if(!/^football(-field)?\.css$/.test(r.origin)&&!GIVEN.has(r.sel+' '+r.prop)&&!(n.id==='homeField'&&/#homeField|\.field-home/.test(r.sel)))strange.add(`${moment}, ${width}px: ${r.origin} says ${r.sel} {${r.prop}: ${r.value}} of ${n.localName}.${n.className}`)})
+      assert(looked>60,'the field is on the page: '+looked)
+    }
+    page.close()
+  }
+  assert.deepEqual([...strange],[],'a rule written for something else')
+  const page=await open({moment:'auto',view:'home',search:'',storage:ALL}),old=new Set(),sheets=await everyRule(page)
+  for(const view of VIEWS){await page.visit(view);const css=sheets.reader({width:412,motion:false,dark:false});inside(page.panel(view),n=>{for(const r of css.reach(n))if(/^(style|slate)\.css$/.test(r.origin)&&/\./.test(r.sel)&&!['.view-panel','.week-select'].includes(r.sel))old.add(`${view}: ${r.origin} says ${r.sel} {${r.prop}} of ${n.localName}.${n.className}`)})}
+  page.close();assert.deepEqual([...old],[],'only the panels and Survivor’s week menu are drawn by the oldest sheets')
+})
+test('the field is as wide as the screen on every phone, whatever stands in it',async()=>{
+  // The width each box on the way down to the picture has, by the rules that reach it: every box fills the one it stands in, and
+  // nothing on the way is as wide as its contents. The two forms of a width the page uses are read: a share of the box, and min().
+  for(const moment of ['pre','sunday','auto','final'])for(const width of [320,360,384,412,430]){
+    const page=await open({moment,view:'home',width,motion:true}),css=(await everyRule(page)).reader({width,motion:true,dark:false}),root=page.doc.documentElement
+    const lengths=v=>v.replace(/var\((--[\w-]+)(?:,([^)]*))?\)/g,(_,name,or)=>{for(let n=win;n&&n.nodeType===1;n=n.parentNode){const has=css.own(n,name);if(has)return lengths(has)}return css.own(root,name)||or||'0'})
+    const px=(v,box)=>{v=lengths(v).trim();const calc=/^calc\((-?[\d.]+)px\*(-?[\d.]+)\)$/.exec(v);if(calc)return calc[1]*calc[2];const least=/^min\((.*)\)$/.exec(v);if(least)return Math.min(...least[1].split(',').map(x=>px(x,box)));if(/%$/.test(v))return parseFloat(v)/100*box;if(/^-?[\d.]+(px)?$/.test(v))return parseFloat(v);throw new Error('a length this check cannot read: '+v)}
+    const sides=(v,box)=>{const p=lengths(v||'0').match(/calc\([^)]*\)|[^\s]+/g);const right=p[1]??p[0];return[p[3]??right,right].map(x=>x==='auto'?0:px(x,box))}
+    const win=page.find('#homeField .fbf-win'),way=[];for(let n=win;n!==page.doc.body;n=n.parentNode)way.unshift(n)
+    let box=width
+    for(const n of way){
+      const at=`${moment}, ${width}px, ${n.localName}.${n.className||n.id}`,own=p=>css.own(n,p),parent=n.parentNode
+      assert.match(own('display')||'block',/^(block|flex|grid)$/,at)
+      if(/flex/.test(css.own(parent,'display'))){assert.equal(css.own(parent,'flex-direction'),'column',at);assert.match(css.own(parent,'align-items')||'normal',/^(normal|stretch)$/,at+': its box is as wide as its contents')}
+      assert.equal(own('float')+own('justify-self')+own('align-self'),'',at)
+      const [l,r]=sides(own('margin'),box),wide=own('width')&&own('width')!=='auto'?px(own('width'),box):box-l-r
+      assert(!/auto/.test(own('margin'))||own('width'),at+': with free margins a box needs a width of its own')
+      const most=own('max-width')?px(own('max-width'),box):Infinity,[pl,pr]=sides(own('padding'),box)
+      box=Math.min(wide,most)-(n===win?0:pl+pr)
+    }
+    assert.equal(box,width,`${moment}: the picture's window on a screen of ${width}px`)
+    page.close()
+  }
 })
