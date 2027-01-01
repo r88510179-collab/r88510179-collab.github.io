@@ -66,7 +66,7 @@ function randomView(seed){
 function missed(plan,under,keep,low){
   const gone=new Set(under.map(p=>p.key)),places=plan.balls.filter(b=>b.where!=='bench'&&b.place&&(gone.has('place:'+b.id)||gone.has('ball:'+b.id))).length
   for(const c of plan.chalk)if(c.ids.some(id=>gone.has('ball:'+id)))gone.add(c.key)
-  return plan.balls.filter(b=>gone.has('ball:'+b.id)).reduce((sum,b)=>sum+(b.where==='bench'?.1:2.5)+(keep.includes(b.id)?.05:0),0)+Math.min(4.5,2*plan.chalk.filter(c=>gone.has(c.key)).length)+(gone.has('all:head')||gone.has('all:teams')?5:0)+.1*places+(low?0:.5)
+  return plan.balls.filter(b=>gone.has('ball:'+b.id)).reduce((sum,b)=>sum+(b.where==='bench'?.1:2.5)+(keep.includes(b.id)?.05:0),0)+Math.min(4.5,2*plan.chalk.filter(c=>gone.has(c.key)).length)+(gone.has('all:head')||gone.has('all:teams')?14:0)+.1*places+(plan.balls.some(b=>b.where!=='bench')&&plan.balls.every(b=>b.where==='bench'||gone.has('ball:'+b.id))?20:0)+(low?0:.5)
 }
 function over(plan,keep,line,why,out={}){
   const shot=fieldShot(plan,null,{...out,keep,high:ownCard(plan,line)}),H=plan.H,zone=plan.parts.filter(p=>p.key.startsWith('zone')||plan.zone.ids.some(id=>p.key==='ball:'+id)),{top=0,foot=0}=out
@@ -821,18 +821,27 @@ test('letters that are small on the page are measured too: a browser may make th
   p.field.draw(LIVE);page().field.draw(LIVE);assert.equal(drawnAt(),1)
 })
 
-test('a score’s card never leaves a field without a football that can still win, at any height a screen can have; where the last of them lie on one line it takes none of them, nor what they need',()=>{
-  const weeks=NAMED.filter(v=>v.started&&!v.over);for(let seed=1;weeks.length<24;seed++){const v=randomView(seed*31);if(v.started&&!v.over)weeks.push(v)}
-  let n=0,lines=0,alone=0
-  weeks.forEach((view,i)=>{for(const width of [320,360,375,390,412,430])for(const letters of [.8,1])for(let room=200;room<=640;room+=i<4?6:22){
+test('a score’s card never leaves a field without a football that can still win, at any height a screen can have; where the last of them lie on one line it takes none of them, nor what they need; and the teams all four need go only where there is no other place for it',()=>{
+  // The busy Sunday again a few scores later: nearer to first, and closer together.
+  const later=[[2,3,3,3],[1,2,2,2]].map(back=>({...SUNDAY,balls:SUNDAY.balls.map((b,i)=>({...b,back:back[i]}))})),busy=[SUNDAY,...later]
+  const weeks=[...later,...NAMED.filter(v=>v.started&&!v.over)];for(let seed=1;weeks.length<24;seed++){const v=randomView(seed*31);if(v.started&&!v.over)weeks.push(v)}
+  let n=0,lines=0,alone=0,shared=0,lost=0
+  weeks.forEach((view,i)=>{for(const width of [320,360,375,390,412,430])for(const letters of [.8,1])for(let room=200;room<=640;room+=i<6?6:22){
     const plan=fieldPlan(view,{width,letters,room}),shot=fieldShot(plan,null,{keep:plan.balls.map(b=>b.id),high:ownCard(plan,'HOU 14, IND 17')}),alive=plan.balls.filter(b=>b.where!=='bench'),turf=alive.filter(b=>b.where==='turf'),at=`week ${i}, ${width}px, letters ${letters}, room ${room}`
     assert(shot,at);if(!alive.length)continue;n++
     assert(alive.some(b=>!shot.cut.includes(b.id)),at+': no football is left')
     // Under a card at the foot a ball can stand without its place; a place never stands without its ball.
     for(const b of alive){const place=shot.fade.includes('place:'+b.id);if(shot.cut.includes(b.id))assert(!b.place||place,at);else alone+=place}
+    // Every place the card could have: none of them on first place, and at least one football left.
+    if(plan.all){
+      const tall=ownCard(plan,'HOU 14, IND 17'),on=(p,y)=>p.y+p.h>y+.5&&(y===plan.H-tall||p.y<y+tall-.5),of=keys=>plan.parts.filter(p=>keys.test(p.key)),first=[...of(/^zone/),...plan.zone.ids.map(id=>plan.parts.find(p=>p.key==='ball:'+id))],all=of(/^all/),gone=shot.fade.some(k=>/^all/.test(k));let free=false
+      for(let y=plan.H-tall;y>=0&&!free;y--)free=![...first,...all].some(p=>on(p,y))&&alive.some(b=>!on(plan.parts.find(p=>p.key==='ball:'+b.id),y))
+      shared++;lost+=gone;assert.equal(gone,!free,at+': the teams all four need')
+    }
+    if(busy.includes(view)&&room>=300)assert(!shot.fade.some(k=>/^all/.test(k)),at+': a phone of 560 px and more')
     if(plan.seats.length&&turf.length&&turf.every(b=>b.line===turf[0].line)){lines++;assert.deepEqual([turf.filter(b=>shot.cut.includes(b.id)).length,shot.fade.filter(k=>/^(chalk|all)/.test(k)).length],[0,0],at)}
   }})
-  assert(n>5000&&lines>500&&alone>500,[n,lines,alone].join())
+  assert(n>5000&&lines>500&&alone>500&&shared>1000&&lost>10,[n,lines,alone,shared,lost].join())
 })
 
 test('before kickoff on a busy Sunday the card about the kickoff has its own room: what every one of them needs stays over it, the words and the teams, and every ball under it',()=>{

@@ -433,12 +433,13 @@ function planAt(view,{width=HOME,room=0,height=0,letters:k=1,lines:kept=0,order=
 // move in a straight line between the two ends of a move, so what is whole at both ends is whole all the way. cut: the
 // balls among them. low: the card stands at the foot of what can be seen. null: what the stop is about cannot be shown
 // whole over its card in this window, so there is no stop.
-// MISS: what a reader misses while such a card is up, against each other: a football that can still win, far less the place
-// under it alone or a football that cannot, a little more for one that is about to move, the chalk that says what a football
-// needs (all of it together less than what every one of them needs), and what every one of them needs (its words and its
-// teams, half each). The card stands where the least is missed, and of those places at the lowest. The foot is where every
-// card stands, over the bench, so it is left only for something that counts (lifted).
-const SLACK=.5,MISS={ball:2.5,place:.1,out:.1,moves:.05,chalk:2,chalks:4.5,all:2.5,lifted:.5}
+// MISS: what a reader misses while such a card is up, against each other. Most of all a field without any football that can
+// still win (none); then what every one of them needs (its words and its teams, half each), which counts more than three of
+// the footballs with their chalk; a football; the chalk that says what one needs (all of it together no more than chalks).
+// Hardly: a place alone, a football that cannot win, a little more for one that is about to move. The card stands where the
+// least is missed, and of those places at the lowest. The foot is where every card stands, over the bench, so it is left
+// only for something that counts (lifted).
+const SLACK=.5,MISS={ball:2.5,place:.1,out:.1,moves:.05,chalk:2,chalks:4.5,all:7,none:20,lifted:.5}
 export function fieldShot(plan,target,{top=0,foot=0,still=false,keep=null,high=0}={}){
   const {W,H}=plan,tall=target==null&&high||plan.card.h,part=key=>plan.parts.find(p=>p.key===key),some=list=>list.filter(Boolean)
   const me=target==null||target==='first'?null:plan.balls.find(b=>b.id===target)
@@ -477,7 +478,12 @@ export function fieldShot(plan,target,{top=0,foot=0,still=false,keep=null,high=0
         if(kind==='ball')return(out?MISS.out:MISS.ball)+(keep?.includes(b.id)?MISS.moves:0)
         return kind==='chalk'||kind==='place'&&out?0:MISS[kind]||0
       }
-      const cost=up=>{const gone=tied(plan.parts.filter(p=>lies(p,up)),true);return gone.reduce((sum,key)=>sum+miss(key),up===foot?0:MISS.lifted)+Math.min(MISS.chalks,MISS.chalk*gone.filter(key=>key.startsWith('chalk')).length)};let best=1/0
+      const live=plan.balls.filter(b=>b.where!=='bench')
+      const cost=up=>{
+        const gone=tied(plan.parts.filter(p=>lies(p,up)),true),chalks=gone.filter(key=>key.startsWith('chalk')).length
+        return gone.reduce((sum,key)=>sum+miss(key),0)+Math.min(MISS.chalks,MISS.chalk*chalks)+(live.length&&live.every(b=>gone.includes('ball:'+b.id))?MISS.none:0)+(up===foot?0:MISS.lifted)
+      }
+      let best=1/0
       for(const up of few){const c=cost(up);if(c<best-.001){best=c;lift=up}}
     }
     // The card at the foot, or the lowest place over it where it lies on nothing the words are about. Where a low field

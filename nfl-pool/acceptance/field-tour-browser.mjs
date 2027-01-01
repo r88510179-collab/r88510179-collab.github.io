@@ -21,6 +21,8 @@ if(!['chromium','webkit'].includes(engine))throw new Error('--engine is chromium
 if(shots)mkdirSync(shots,{recursive:true})
 // The height is what a phone of that width leaves the page: at 412 px the owner's own screen, in the app they open it in.
 const PHONES=[[360,700],[412,747],[430,830]],LETTERS=[[1,'light'],[.8,'dark']]
+// And one low screen, 360 x 640 for the page itself under the test page's own bar: there a score's card has the least room.
+const LOW=[['live',360,696],['sunday',360,696]].map(([moment,width,height])=>({width,height,letters:1,scheme:'light',moment,low:true}))
 // Each moment: whether every stop of the tour must have been seen, and how long it is watched at most, in seconds.
 const MOMENTS={pre:[true,80],live:[true,80],final:[true,80],sunday:[false,95],auto:[false,95]}
 const NAMES={pre:'before kickoff',live:'two games left',final:'week over',sunday:'full Sunday, playing by itself',auto:'two games left, playing by itself'}
@@ -49,10 +51,11 @@ async function run(){
   const server=serve(root);await new Promise(done=>server.listen(0,'127.0.0.1',done));const origin='http://127.0.0.1:'+server.address().port
   const browser=await createRequire(import.meta.url)('playwright')[engine].launch(),faults=[],rows=[];console.log(`${engine} ${browser.version()}`)
   const looks=[];for(const [width,height] of PHONES)for(const [letters,scheme] of LETTERS)for(const moment of Object.keys(MOMENTS))looks.push({width,height,letters,scheme,moment})
+  looks.push(...LOW)
   // The owner's own phone first: 412 px, small letters, the moment the page opens with.
   looks.sort((a,b)=>(b.width===412)-(a.width===412)||a.letters-b.letters||(b.moment==='auto')-(a.moment==='auto'))
-  async function one({width,height,letters,scheme,moment}){
-    const words=`${NAMES[moment]}, ${width} px, letters ${letters*100}%, ${scheme}`,slug=`${width}-${letters===1?'k100':'k80'}-${moment}`,say=x=>faults.push(`${words}: ${x}`),errors=[]
+  async function one({width,height,letters,scheme,moment,low}){
+    const words=`${NAMES[moment]}, ${width} px${low?' and '+height+' px high':''}, letters ${letters*100}%, ${scheme}`,slug=`${width}-${letters===1?'k100':'k80'}-${low?'low-':''}${moment}`,say=x=>faults.push(`${words}: ${x}`),errors=[]
     const context=await browser.newContext({viewport:{width,height},colorScheme:scheme,reducedMotion:'no-preference',deviceScaleFactor:shots?2:1,serviceWorkers:'block',timezoneId:'America/New_York',locale:'en-US'})
     try{
       await context.addInitScript(moment=>{
