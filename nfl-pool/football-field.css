@@ -3,10 +3,11 @@
    kind of move, and the camera of the tour is one more transform on the picture itself. Only transform and opacity are
    ever animated, and nothing is where the phone asks for less motion.
    The field's own colours are set here once for each theme, as the race's two are in field-board.css: turf, chalk, the
-   painted end zone and the scoreboard. Paper and ink are the design system's. */
-.fbf{--fbf-turf:#2D6A3D;--fbf-chalk:#F6F3E8;--fbf-chalk2:#E9EFE3;--fbf-line:#AABFA7;--fbf-zone:#7A5406;--fbf-zone2:#6E4B04;--fbf-zone-ink:#FFF6DF;--fbf-board:#17140F;--fbf-board-ink:#F6F1E6;--fbf-board-dim:#A39A89;--fbf-edge:var(--fbf-chalk);--fbf-bleed:var(--pc-gutter,16px)}
-@media(prefers-color-scheme:dark){:root:not([data-theme="light"]) .fbf{--fbf-turf:#1F4E2D;--fbf-chalk:#F1EEE2;--fbf-chalk2:#C9D6C4;--fbf-line:#A1B19D;--fbf-zone:#6B4A06;--fbf-zone2:#5F4104;--fbf-zone-ink:#FFEFC8;--fbf-board:#28241E;--fbf-board-ink:#F4EFE5;--fbf-board-dim:#A69D8C;--fbf-edge:var(--pc-hair)}}
-:root[data-theme="dark"] .fbf{--fbf-turf:#1F4E2D;--fbf-chalk:#F1EEE2;--fbf-chalk2:#C9D6C4;--fbf-line:#A1B19D;--fbf-zone:#6B4A06;--fbf-zone2:#5F4104;--fbf-zone-ink:#FFEFC8;--fbf-board:#28241E;--fbf-board-ink:#F4EFE5;--fbf-board-dim:#A69D8C;--fbf-edge:var(--pc-hair)}
+   painted end zone and the scoreboard. Paper and ink are the design system's. The small fields on the cards of a first visit
+   (screens.css, .sc-tour-pic) are painted with the same. */
+.fbf,.sc-tour-pic{--fbf-turf:#2D6A3D;--fbf-chalk:#F6F3E8;--fbf-chalk2:#E9EFE3;--fbf-line:#AABFA7;--fbf-zone:#7A5406;--fbf-zone2:#6E4B04;--fbf-zone-ink:#FFF6DF;--fbf-board:#17140F;--fbf-board-ink:#F6F1E6;--fbf-board-dim:#A39A89;--fbf-edge:var(--fbf-chalk);--fbf-bleed:var(--pc-gutter,16px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]) :is(.fbf,.sc-tour-pic){--fbf-turf:#1F4E2D;--fbf-chalk:#F1EEE2;--fbf-chalk2:#C9D6C4;--fbf-line:#A1B19D;--fbf-zone:#6B4A06;--fbf-zone2:#5F4104;--fbf-zone-ink:#FFEFC8;--fbf-board:#28241E;--fbf-board-ink:#F4EFE5;--fbf-board-dim:#A69D8C;--fbf-edge:var(--pc-hair)}}
+:root[data-theme="dark"] :is(.fbf,.sc-tour-pic){--fbf-turf:#1F4E2D;--fbf-chalk:#F1EEE2;--fbf-chalk2:#C9D6C4;--fbf-line:#A1B19D;--fbf-zone:#6B4A06;--fbf-zone2:#5F4104;--fbf-zone-ink:#FFEFC8;--fbf-board:#28241E;--fbf-board-ink:#F4EFE5;--fbf-board-dim:#A69D8C;--fbf-edge:var(--pc-hair)}
 /* The field stands right in any box. It is exactly as wide as its box (640 at most), whatever is in it; it sets its own
    alignment and letters; and every piece that holds words has its size, weight, colour and style from this sheet alone,
    under two classes, so that no rule a page has for another screen (one for every b in a box, say) can reach in. */
@@ -71,7 +72,7 @@
 .fbf .fbf-stands{margin:0;color:var(--fbf-chalk2);font:400 12px/1 var(--pc-display);letter-spacing:calc(.1em*var(--fbf-ls,1));text-transform:uppercase;white-space:nowrap}
 /* The bench: paper under the turf, for whoever cannot be first this week. */
 .fbf-bench{width:var(--fbf-w,100%);height:640px;box-sizing:border-box;border-top:3px solid var(--fbf-edge);background:var(--pc-bg)}
-.fbf-bench.is-none{opacity:0}
+.fbf-bench:is(.is-none,.is-bare){opacity:0}
 .fbf .fbf-out{margin:0;color:var(--pc-ink-2);font:500 13px/18px var(--pc-text);text-align:left;white-space:pre}
 /* A ball: a button the size of the largest ball, made smaller by its transform where the field has less room. */
 .fbf-ball{width:var(--fbf-b,92px);height:calc(var(--fbf-b,92px)*.58);padding:0;border:0;border-radius:50%;background:none;transform-origin:0 0;cursor:pointer;-webkit-tap-highlight-color:transparent}
@@ -144,13 +145,16 @@
 .fbf[data-glide="on"] :is(.fbf-ball,.fbf-place,.fbf-band,.fbf-break,.fbf-zone,.fbf-bench,.fbf-small,.fbf-word,.fbf-stands,.fbf-out){transition:transform 1.3s cubic-bezier(.45,0,.2,1),opacity .25s ease}
 .fbf-chalks,.fbf-all{transition:opacity .25s ease}
 .fbf:is([data-step="move"],[data-step="mid"]) :is(.fbf-chalks,.fbf-all){opacity:0}
+/* A bench is taken out of a close-up as what lay on it is; one that nobody sits on any more is simply not there. */
+.fbf-bench{transition:opacity .25s ease}
+.fbf:not([data-glide="on"]) .fbf-bench.is-none{transition:none}
 .fbf[data-step="mid"] :is(.fbf-place,.fbf-word,.fbf-small,.fbf-yd){animation:fbf-in .3s ease both}
 .fbf[data-td="1"] .fbf-zone::after{animation:fbf-light-a .8s ease-out both}
 .fbf[data-td="0"] .fbf-zone::after{animation:fbf-light-b .8s ease-out both}
 .fbf-strip:is([data-crawl="on"],[data-crawl="held"]) .fbf-track{animation:fbf-crawl var(--fbf-crawl,24s) linear infinite}
 .fbf-strip[data-crawl="held"] .fbf-track{animation-play-state:paused}
 /* With nothing to tour and nobody to see it, the picture is simply whole: it does not travel there. */
-.fbf[data-tour="off"] :is(.fbf-pic,.fbf-card,.fbf-spot,.fbf-dash,.fbf-ball,.fbf-place,.fbf-yd,.fbf-break-text,.fbf-small,.fbf-word,.fbf-chalk,.fbf-bar,.fbf-tick,.fbf-need,.fbf-teams,.fbf-stands,.fbf-out){transition:none}
+.fbf[data-tour="off"] :is(.fbf-pic,.fbf-card,.fbf-spot,.fbf-dash,.fbf-bench,.fbf-ball,.fbf-place,.fbf-yd,.fbf-break-text,.fbf-small,.fbf-word,.fbf-chalk,.fbf-bar,.fbf-tick,.fbf-need,.fbf-teams,.fbf-stands,.fbf-out){transition:none}
 }
 @media(update:slow){.fbf-pic,.fbf-card{transition:none}.fbf-strip .fbf-track{animation:none}}
 @keyframes fbf-fill{from{transform:scaleX(0)}to{transform:scaleX(1)}}

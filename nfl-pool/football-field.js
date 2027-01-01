@@ -121,9 +121,12 @@ export const ownCard=(plan,line)=>Math.min(plan.card.h,cardTall(plan.card,Math.m
 // A score never makes the field taller than the window has room for, because the games under it would then go under the
 // tabs. So what is kept while games are on is given up where it has to be, before anything is drawn smaller: first the
 // yard lines nobody needs any more, then the bench's height, the card's, and at last who lies left of whom.
-const TIGHT=[1,.92,.84,.76],FREE=[{},{lines:0},{lines:0,floor:0},{lines:0,floor:0,card:0},{lines:0,floor:0,card:0,order:null,bench:null}]
+const TIGHT=[1,.92,.84,.76],AIR=[8,2],FREE=[{},{lines:0},{lines:0,floor:0},{lines:0,floor:0,card:0},{lines:0,floor:0,card:0,order:null,bench:null}]
 export function fieldPlan(view,options={}){
   const kept=options.lines>0||options.floor>0||options.card>0||options.order||options.bench,was=options.tight||1;let plan=null
+  // Before kickoff the card about the kickoff stands at the foot, under the balls, and hides nothing. Only where even the
+  // smallest picture has no room for that does it stand over the balls, on their chalk (planAt, clear).
+  if(!view.started)for(const z of TIGHT)for(const foot of AIR){const next=planAt(view,{...options,foot},z);if(!(options.room>0)||next.low<=options.room)return next}
   // The step it was drawn at and the smaller ones; and, should even the last not fit, the larger ones after all.
   for(const z of [...TIGHT.filter(z=>z<=was),...TIGHT.filter(z=>z>was).reverse()]){
     for(const free of kept?FREE:FREE.slice(0,1)){
@@ -133,7 +136,7 @@ export function fieldPlan(view,options={}){
   }
   return plan
 }
-function planAt(view,{width=HOME,room=0,height=0,letters:k=1,lines:kept=0,order=null,bench:sat=null,card:cardKept=0,floor=0}={},z=1){
+function planAt(view,{width=HOME,room=0,height=0,letters:k=1,lines:kept=0,order=null,bench:sat=null,card:cardKept=0,floor=0,foot=0}={},z=1){
   const W=Math.round(clamp(width,180,MOST)),u=clamp(W/HOME,.78,1.26),wideScreen=W>=460,started=!!view.started,needs=view.needs||{kind:'none',all:[],by:[]}
   k=clamp(k||1,.7,3)
   const first=view.first||{small:'',name:'First place',record:''}
@@ -236,10 +239,12 @@ function planAt(view,{width=HOME,room=0,height=0,letters:k=1,lines:kept=0,order=
   const level0=level.length?8+chalkAbove(0)+(subs(0)-1)*unit+bh+placeH(level)+5:0
   const least0=Math.max(44*z,lined.length?above+3:0,turf.length?below+3:0),told=shared?8+block.h+labelSize+10:0
   let spMin=Math.max(least0,told)
-  // Before the first kickoff a card is said over the whole field (the stop that is about nobody), and it stands between what
-  // every team needs and the balls: they are as far from each other as that card asks, so that it lies on neither.
-  const abouts=block&&!started&&turf.length?(view.stops||[]).filter(s=>s.id==null&&s.key!=='first').map(s=>cardTall(card,Math.max(1,wrapped(s.line||'',lineSize,W-2*M)))):[]
-  const clear=abouts.length?8+block.h+airOf(block.size,1.04)+2+most(abouts)+bh/2-A:0
+  // Before the first kickoff a card is said over the whole field (the stop that is about nobody). foot: the ground under the
+  // balls is as deep as that card, with the bench, so that it stands at the foot and lies on no ball that can still win and on
+  // no words but the bench's (say); foot itself is the air left over it. Otherwise the card stands between what every team
+  // needs and the balls, which are then as far from each other as it asks (clear).
+  const abouts=!started&&turf.length?(view.stops||[]).filter(s=>s.id==null&&s.key!=='first').map(s=>cardTall(card,Math.max(1,wrapped(s.line||'',lineSize,W-2*M)))):[]
+  const say=foot&&abouts.length?most(abouts)+foot+below+most(turf.map(b=>b.sub))*unit:0,clear=!foot&&block&&abouts.length?8+block.h+airOf(block.size,1.04)+2+most(abouts)+bh/2-A:0
   // Rows over each other: a line's second row hangs under its first, and the next line's chalk starts under that.
   const hang=stack?most(lined.map(b=>(subs(b.line)-1)*unit)):0
   if(stack)spMin=Math.max(spMin,hang+above+below+4)
@@ -314,7 +319,7 @@ function planAt(view,{width=HOME,room=0,height=0,letters:k=1,lines:kept=0,order=
     }
     return{at,cuts,end:y}
   }
-  const tall=sp=>walk(sp).end+Math.max(tailNeed,.5*sp)+bench.h
+  const tall=sp=>walk(sp).end+Math.max(tailNeed,.5*sp,say-sp-bench.h)+bench.h
   // What every team still needs is said in the first stretch. Where the window is low that stretch alone is as deep as those
   // words ask, before a line is left out or anything is drawn smaller.
   if(!stack&&told>least0&&room>0&&tall(spMin)>room){spMin=least0;reach=Math.max(reach,told)}
@@ -415,9 +420,9 @@ function planAt(view,{width=HOME,room=0,height=0,letters:k=1,lines:kept=0,order=
 // ---- Where the camera stands for a stop. target: 'first', or a ball's id, or null (a card over the whole field, as a
 // score has). top and foot: how much of the picture is out of sight at its top and its foot. still: the picture does not
 // move (less motion, or no room for a close-up), and the card stands where it lies on nothing the words are about. keep:
-// balls a card over the whole field stands clear of where it can (those a score is about to move). It never stands on first
-// place, which is what every line under it is measured from; where nothing is clear of every such ball it stands where it
-// lies on the fewest, and those come back before they move. high: how tall that card is (ownCard).
+// the balls a score is about to move; one that a card over the whole field lies on comes back before it goes. Such a card
+// never stands on first place, which is what every line under it is measured from; otherwise it stands where the least is
+// missed (MISS). high: how tall that card is (ownCard).
 // What comes back: one translate and one scale for the picture, from its top left corner; where the card stands (lift:
 // above the picture's foot; card: its box in the window); the pool of light and the dash; bright: the balls the words are
 // about, and every other ball is dimmed; fade: every part (plan.parts) that would not be whole in the window, above the
@@ -425,7 +430,12 @@ function planAt(view,{width=HOME,room=0,height=0,letters:k=1,lines:kept=0,order=
 // move in a straight line between the two ends of a move, so what is whole at both ends is whole all the way. cut: the
 // balls among them. low: the card stands at the foot of what can be seen. null: what the stop is about cannot be shown
 // whole over its card in this window, so there is no stop.
-const SLACK=.5
+// MISS: what a reader misses while such a card is up, against each other: a football that can still win, one that cannot, a
+// little more for one that is about to move, the chalk that says what a football needs (all of it together less than what
+// every one of them needs), and what every one of them needs (its words and its teams, half each). The card stands where the
+// least is missed, and of those places at the lowest. The foot is where every card stands, over the bench, so it is left
+// only for something that counts (lifted).
+const SLACK=.5,MISS={ball:2.5,out:.1,moves:.05,chalk:2,chalks:4.5,all:2.5,lifted:.5}
 export function fieldShot(plan,target,{top=0,foot=0,still=false,keep=null,high=0}={}){
   const {W,H}=plan,tall=target==null&&high||plan.card.h,part=key=>plan.parts.find(p=>p.key===key),some=list=>list.filter(Boolean)
   const me=target==null||target==='first'?null:plan.balls.find(b=>b.id===target)
@@ -441,13 +451,14 @@ export function fieldShot(plan,target,{top=0,foot=0,still=false,keep=null,high=0
   const dash=under&&{x:r1(under.x),y:r1(under.y+under.h+3),w:r1(under.w)}
   const bright=target==null?null:target==='first'?plan.zone.ids.slice():[target]
   const mine=[...about,...(dash?[{...dash,h:2.5}]:[])],balls=keys=>plan.balls.filter(b=>keys.includes('ball:'+b.id)).map(b=>b.id)
-  // What goes together fades together: a ball and its place, a chalk whose ball is gone, unless the words are about it, and
-  // the teams every one of them needs with the words over them.
+  // What goes together fades together: a ball and its place, a chalk whose ball is gone, unless the words are about it, the
+  // teams every one of them needs with the words over them, and the words of the bench with the last ball on it.
   const tied=list=>{
     const out=new Set(list.map(p=>p.key))
     for(const b of plan.balls)if(out.has('ball:'+b.id)||out.has('place:'+b.id)){out.add('ball:'+b.id);out.add('place:'+b.id)}
     for(const c of plan.chalk)if(c.ids.some(id=>out.has('ball:'+id))&&!about.some(a=>a.key===c.key))out.add(c.key)
     if(out.has('all:head')||out.has('all:teams')){out.add('all:head');out.add('all:teams')}
+    if(plan.seats.length&&plan.seats.every(id=>out.has('ball:'+id)))out.add('bench')
     return plan.parts.filter(p=>out.has(p.key)).map(p=>p.key)
   }
   if(still||target==null){
@@ -456,9 +467,13 @@ export function fieldShot(plan,target,{top=0,foot=0,still=false,keep=null,high=0
     for(let up=foot;H-up-tall>=top-SLACK;up++)ups.push(up)
     let lift=-1
     if(target==null){
-      const never=[...zone,...plan.balls.filter(b=>b.where==='ez').map(b=>part('ball:'+b.id))],few=ups.filter(up=>!on(never,up)),moving=(keep||[]).map(id=>some([part('ball:'+id),part('place:'+id)]))
-      const cost=up=>moving.filter(m=>on(m,up)).length;let best=99
-      for(const up of few){const c=cost(up);if(c<best){best=c;lift=up}}
+      const never=[...zone,...plan.balls.filter(b=>b.where==='ez').map(b=>part('ball:'+b.id))],few=ups.filter(up=>!on(never,up))
+      const miss=key=>{
+        const [kind,id]=key.split(':'),b=kind==='ball'&&plan.balls.find(b=>String(b.id)===id)
+        return b?(b.where==='bench'?MISS.out:MISS.ball)+(keep?.includes(b.id)?MISS.moves:0):kind==='chalk'?0:MISS[kind]||0
+      }
+      const cost=up=>{const gone=tied(plan.parts.filter(p=>lies(p,up)));return gone.reduce((sum,key)=>sum+miss(key),up===foot?0:MISS.lifted)+Math.min(MISS.chalks,MISS.chalk*gone.filter(key=>key.startsWith('chalk')).length)};let best=1/0
+      for(const up of few){const c=cost(up);if(c<best-.001){best=c;lift=up}}
     }
     // The card at the foot, or the lowest place over it where it lies on nothing the words are about. Where a low field
     // has no such place for a ball that was pressed, its chalk gives way, then its place, and at last the ball: its words
@@ -633,9 +648,10 @@ export function footballField(doc,{covers=()=>[]}={}){
     // While a score is told it is there before the first ball comes to it, and goes when the last has left (swap).
     at(zone,0,ez);at(benchBox,0,plan.bench?plan.bench.y:H);if(plan.bench)benchBox.classList.remove('is-none')
     // The lines: each is a band of turf from its line down to the next, so the mowing follows the lines.
-    // The ground goes on under the picture's foot, turf or bench, for as far as the camera can lift the picture: while it
-    // travels to a stop at the foot, the card that will stand there is not up yet.
-    const ys=[{n:0,y:ez,text:''},...plan.lines],here=new Set(),under=plan.bench?0:640
+    // The ground goes on under the picture's foot for as far as the camera can lift the picture: while it travels to a stop
+    // at the foot, the card that will stand there is not up yet. The turf goes on under the bench too, so that there is
+    // turf where the bench is taken out of a close-up (paint).
+    const ys=[{n:0,y:ez,text:''},...plan.lines],here=new Set(),under=640
     ys.forEach((l,i)=>{
       const tail=i===ys.length-1,deep=Math.max(0,r1((ys[i+1]?.y??H+under)-l.y))
       here.add(l.n)
@@ -732,6 +748,10 @@ export function footballField(doc,{covers=()=>[]}={}){
     for(const [key,node] of breakOf)flag(node.firstElementChild,'break:'+key)
     for(const n of [...chalks.children,...allBox.children])flag(n,n.getAttribute('data-part'))
     flag(small,'zone:small');for(const n of words)flag(n,'zone:words');flag(stands,'stands');flag(benchSays,'bench')
+    // Where everybody on the bench has faded, and its words, the bench goes with them and the turf goes on: a bench with
+    // nobody on it says nothing, and would be a dark patch under the turf.
+    const sit=[...balls].filter(([,k])=>k.box.classList?.contains('is-bench'))
+    benchBox.classList.toggle('is-bare',sit.length>0&&st.cut.has('bench')&&sit.every(([id])=>st.cut.has('ball:'+id)))
   }
   function stage(to){
     const t=ms()

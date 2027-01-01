@@ -186,13 +186,14 @@ try{
           same(fieldLie(landed),fresh,`${words}: where each ball lies, and where a page opened afresh puts it`)
         })
 
-        // Before the first game the first card is about the kickoff and stands over the whole field: what every one of them
-        // needs stays in sight, the words and the teams, and so does every football, and the card lies on none of them.
+        // Before the first game the first card is about the kickoff and stands over the whole field, at its foot: what they all
+        // need, what each needs and every football with picks stay in sight, and the card lies on none of them.
+        // The page is opened again for it: on one where a ball was pressed the tour goes on with the ball after that one.
         if(name==='before kickoff')await part('the card about the kickoff',moment.facts,async words=>{
-          await moving(page,words);await touring(page,'hold',words);await cardUp(page,words)
+          await again(moment.facts);await moving(page,words);await touring(page,'hold',words);await cardUp(page,words)
           const seen=await page.evaluate(([field,card])=>{
-            const c=document.querySelector(card).getBoundingClientRect(),all=[...document.querySelectorAll(field+' .fbf-need,'+field+' .fbf-teams,'+field+' .fbf-ball')].filter(n=>!n.hidden&&n.textContent.trim())
-            return{says:document.querySelector(card).firstElementChild.textContent,needs:all.filter(n=>!n.matches('.fbf-ball')).length,gone:all.filter(n=>{let o=1;for(let e=n;e&&e.matches(field+' *');e=e.parentElement)o*=parseFloat(getComputedStyle(e).opacity);return o<.9}).map(n=>n.textContent.trim()),
+            const c=document.querySelector(card).getBoundingClientRect(),all=[...document.querySelectorAll(['.fbf-need','.fbf-teams','.fbf-chalk','.fbf-ball:not(.is-bench)'].map(part=>field+' '+part).join())].filter(n=>!n.hidden&&n.textContent.trim())
+            return{says:document.querySelector(card).firstElementChild.textContent,needs:all.filter(n=>n.matches('.fbf-need,.fbf-teams')).length,gone:all.filter(n=>{let o=1;for(let e=n;e&&e.matches(field+' *');e=e.parentElement)o*=parseFloat(getComputedStyle(e).opacity);return o<.9}).map(n=>n.textContent.trim()),
               under:all.filter(n=>{const r=n.getBoundingClientRect();return Math.min(r.right,c.right)-Math.max(r.left,c.left)>1&&Math.min(r.bottom,c.bottom)-Math.max(r.top,c.top)>1}).map(n=>n.textContent.trim())}},[H.field,H.card])
           same(seen,{says:'8 games',needs:2,gone:[],under:[]},words)
         })

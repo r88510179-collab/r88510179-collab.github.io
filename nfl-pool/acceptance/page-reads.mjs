@@ -340,13 +340,22 @@ export const tourWatch=()=>{
     }
     // A card over the whole field (a score, the first kickoff) never takes first place out of sight.
     if(shown>.06&&(f.dataset.step==='game'||f.dataset.mark==='off')&&f.dataset.cam==='home')for(const n of pic.querySelectorAll('.fbf-small,.fbf-word'))if(!n.hidden&&text(n)&&seen(n)<.5)fault('first place',`"${text(n)}" in the end zone is gone while the card says "${text(card)}"`)
-    // A card that is about nobody (the first kickoff) leaves what every one of them needs in sight, the words and the teams.
-    if(shown>.06&&!f.dataset.step&&f.dataset.mark==='off'&&f.dataset.cam==='home')for(const n of pic.querySelectorAll('.fbf-need,.fbf-teams'))if(!n.hidden&&text(n)&&seen(n)<.5)fault('what all need',`"${text(n)}" is gone while the card says "${text(card)}"`)
-    // The ground: turf down to the foot of the window, or the bench where somebody sits on it. While balls travel it may be on its way.
+    // A card over the whole field leaves what every one of them needs in sight, the words and the teams, and so many of the
+    // footballs that can still win that it is not a field without any. The one that is about nobody (the first kickoff) leaves
+    // all of those there, and the chalk that says what each needs.
+    const calm=!f.dataset.step&&f.dataset.tour==='hold'&&f.dataset.mark==='off'
+    if(shown>.06&&(f.dataset.step==='game'||calm)&&f.dataset.cam==='home'){
+      const still=[...pic.querySelectorAll('.fbf-ball.is-turf')]
+      for(const n of [...pic.querySelectorAll('.fbf-need,.fbf-teams'),...(calm?[...pic.querySelectorAll('.fbf-chalk'),...still]:[])])if(!n.hidden&&text(n)&&seen(n)<.5)fault('needed '+n.getAttribute('data-part'),`"${text(n)}" is gone while the card says "${text(card)}"`)
+      if(still.length&&still.every(n=>seen(n)<.5))fault('no ball',`none of the footballs that can still win is seen while the card says "${text(card)}"`)
+    }
+    // The ground: turf down to the foot of the window, and over it the bench, but never an empty one: with nobody and no words to
+    // be seen on it, it is a patch under the turf, pale in the light and black in the dark. While balls travel it may be on its way.
     if(f.dataset.glide!=='on'){
       const bench=pic.querySelector('.fbf-bench'),b=bench?.getBoundingClientRect(),sat=!!pic.querySelector('.fbf-ball.is-bench'),turf=Math.max(...[...pic.querySelectorAll('.fbf-band')].map(n=>n.getBoundingClientRect().bottom))
-      if(!sat&&b&&b.top<w.bottom-1&&seen(bench)>.06)fault('ground',`an empty bench lies ${px(w.bottom-b.top)}px high under the turf`)
-      if((sat&&b?Math.max(b.bottom,turf):turf)<w.bottom-1)fault('foot',`the ground ends ${px(w.bottom-turf)}px over the foot of the window`)
+      const on=[...pic.querySelectorAll('.fbf-out,.fbf-ball.is-bench')].some(n=>!n.hidden&&seen(n)>=.06)
+      if(b&&b.top<w.bottom-1&&(sat?!on&&seen(bench)>.3:seen(bench)>.06))fault('ground',`an empty bench lies ${px(w.bottom-b.top)}px high under the turf`)
+      if(turf<w.bottom-1)fault('foot',`the ground ends ${px(w.bottom-turf)}px over the foot of the window`)
     }
     // The page as it opens, not scrolled: the games strip stands over the tabs, and so does a card.
     const nav=document.querySelector('.bottom-nav')?.getBoundingClientRect(),strip=f.querySelector('.fbf-strip'),edge=nav?.height>0?nav.top:innerHeight

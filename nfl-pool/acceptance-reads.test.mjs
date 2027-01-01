@@ -140,13 +140,13 @@ for(const now of [GAMEDAY,LATER])test(`the words of each state of a week, looked
 })
 
 // ---- The field on Home, as the browser scripts read it (READS.field) and measure it (fieldBoxes and the rest).
-test('before kickoff, in the week the browser looks at: the card about the kickoff lies on none of the balls and not on the teams all three need, at every width of that look',async()=>{
+test('before kickoff, in the week the browser looks at: the card about the kickoff stands on the bench alone, clear of every ball with picks, its chalk and the teams all three need, at every width of that look',async()=>{
   const config=week(264),page=await open({now:GAMEDAY,answers:url=>answerTo(url,{events:()=>feedOf(FACTS.early),config,rulings:()=>[]})})
   try{
     const asked={};document.dispatchEvent(new CustomEvent('poolcenter:scene-ask',{detail:asked}));const view=fieldView(asked.scene),start=view.stops[0]
     assert.deepEqual([start.key,start.name,view.needs.label,view.needs.all.length>0],['start','8 games','All three need',true])
     for(const [width,room] of [[320,281],[320,557],[360,380],[360,584],[412,431],[412,584],[768,584]])for(const letters of [.8,1]){
-      const plan=fieldPlan(view,{width,room,letters}),shot=fieldShot(plan,null,{keep:plan.balls.map(b=>b.id),high:ownCard(plan,start.line)});assert.deepEqual(shot.fade.filter(k=>!/^chalk/.test(k)),[],`${width}px, room ${room}, letters ${letters}`)
+      const plan=fieldPlan(view,{width,room,letters}),shot=fieldShot(plan,null,{keep:plan.balls.map(b=>b.id),high:ownCard(plan,start.line)});assert.deepEqual(shot.fade.filter(k=>k!=='bench'&&!plan.seats.some(id=>k==='ball:'+id||k==='place:'+id)),[],`${width}px, room ${room}, letters ${letters}`);assert.equal(plan.seats.length,1)
     }
   }finally{page.close()}
 })
@@ -256,10 +256,10 @@ test('the watch of the tour tells what a person would: a cut ball, a card over a
     const win=node('fbf-win','',box(0,100,412,350)),pic=node('fbf-pic','',box(0,100,412,350)),card=node('fbf-card','DJS tied 5th',box(0,350,412,100),0),who=node('fbf-who','DJS',box(16,360,30,13)),f=node('fbf','',box(0,0,412,500))
     win.clientWidth=412;pic.style.width='412px';pic.move='none';f.dataset={tour:'rest',step:''};card.children=[who,node('fbf-fact','tied 5th',box(16,375,80,40))]
     const djs=node('fbf-ball is-turf','DJS',box(120,250,83,48),1,'ball:djs'),dc=node('fbf-ball is-turf','D.C.',box(210,250,83,48),1,'ball:dc'),need=node('fbf-chalk','NEED IND',box(150,215,110,22),1,'chalk:djs'),stands=node('fbf-stands','AS IT STANDS NOW',box(6,365,70,12),1,'stands'),parts=[djs,dc,need,stands]
-    const first=node('fbf-word','FIELD-0147',box(130,110,120,29),1,'zone:words'),bench=node('fbf-bench','',box(0,350,412,640),1),band=node('fbf-band','',box(0,150,412,300)),strip=node('fbf-strip','HOU 14 IND 10',box(0,450,412,44)),nav=node('bottom-nav','',box(0,500,412,58)),jc=node('fbf-ball is-bench','JC',box(320,380,83,48),0,'ball:jc');parts.push(first,jc)
+    const first=node('fbf-word','FIELD-0147',box(130,110,120,29),1,'zone:words'),bench=node('fbf-bench','',box(0,350,412,640),0),band=node('fbf-band','',box(0,150,412,300)),strip=node('fbf-strip','HOU 14 IND 10',box(0,450,412,44)),nav=node('bottom-nav','',box(0,500,412,58)),jc=node('fbf-ball is-bench','JC',box(320,380,83,48),0,'ball:jc');parts.push(first,jc)
     const teams=node('fbf-teams','BUF SEA SF',box(100,160,200,24),1,'all:teams');parts.push(teams)
     for(const n of [card,bench,band,...parts])n.parentElement=n===card?win:pic;pic.parentElement=win
-    card.querySelector=()=>who;f.querySelector=q=>({'.fbf-win':win,'.fbf-pic':pic,'.fbf-card':card,'.fbf-strip':strip})[q];pic.querySelectorAll=q=>q==='[data-part]'?parts:q==='.fbf-ball'?[djs,dc]:q==='.fbf-small,.fbf-word'?[first]:q==='.fbf-need,.fbf-teams'?[teams]:q==='.fbf-band'?[band]:[]
+    card.querySelector=()=>who;f.querySelector=q=>({'.fbf-win':win,'.fbf-pic':pic,'.fbf-card':card,'.fbf-strip':strip})[q];pic.querySelectorAll=q=>q==='[data-part]'?parts:q==='.fbf-ball'?[djs,dc]:q==='.fbf-small,.fbf-word'?[first]:q==='.fbf-need,.fbf-teams'?[teams]:q==='.fbf-chalk'?[need]:q==='.fbf-ball.is-turf'?[djs,dc]:q==='.fbf-out,.fbf-ball.is-bench'?sits?[jc]:[]:q==='.fbf-band'?[band]:[]
     let sits=true;pic.querySelector=q=>q==='.fbf-bench'?bench:q==='.fbf-ball.is-bench'&&sits?jc:null;put('innerHeight',558);put('scrollY',0)
     let next=null
     put('document',{querySelector:q=>q==='.bottom-nav'?nav:f,createRange:()=>({selectNodeContents(n){this.n=n},getBoundingClientRect(){return this.n.rect}}),body:{dataset:{view:'home'}},documentElement:{clientWidth:412}});put('window',globalThis);put('getComputedStyle',n=>({opacity:String(n.seen),transform:n.move??'none'}));put('requestAnimationFrame',run=>{next=run})
@@ -279,6 +279,11 @@ test('the watch of the tour tells what a person would: a cut ball, a card over a
     // What the first run in real browsers saw and this watch did not tell: each of these is a picture somebody had to find.
     one(s=>{Object.assign(s.f.dataset,{step:'game',cam:'home'});s.first.seen=0},/"FIELD-0147" in the end zone is gone while the card says/)
     one(s=>{Object.assign(s.f.dataset,{mark:'off',cam:'home'});s.teams.seen=0},/"BUF SEA SF" is gone while the card says/)
+    one(s=>{Object.assign(s.f.dataset,{step:'game',cam:'home'});s.teams.seen=0},/"BUF SEA SF" is gone while the card says/)
+    one(s=>{Object.assign(s.f.dataset,{mark:'off',cam:'home'});s.need.seen=0},/"NEED IND" is gone while the card says/)
+    one(s=>{Object.assign(s.f.dataset,{step:'game',cam:'home'});s.djs.seen=s.dc.seen=0},/none of the footballs that can still win is seen while the card says/)
+    // The patch the owner's second look would have found: everybody on the bench has faded, and its paper is still there.
+    one(s=>{s.bench.seen=1},/an empty bench lies 100px high under the turf/)
     one(s=>{s.stand();s.bench.seen=1;s.bench.rect=box(0,364,412,640)},/an empty bench lies 86px high under the turf/)
     one(s=>{s.stand();s.band.rect=box(0,150,412,250)},/the ground ends 50px over the foot of the window/)
     one(s=>{s.strip.rect=box(0,486,412,44)},/the games strip is 30px under the tabs/)

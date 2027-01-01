@@ -60,17 +60,24 @@ function randomView(seed){
   return made({over,state:over?'final':'live',first,balls,needs:{...needs,by},stands:pick(['As it stands now','So far','Last known','Not official yet',''])})
 }
 
-// ---- What must hold of a card over the whole field, as a score has: it never lies on first place, and on a ball that is about
-// to move only where no place in the window is clear of them all. What it does lie on is faded out before it comes up.
+// ---- What must hold of a card over the whole field, as a score has: it never lies on first place, and it stands where a reader
+// misses least: a football that can still win, what it needs and what they all need count, the bench hardly does, and the foot
+// is left only for something that counts. What it does lie on is faded out before it comes up, with what belongs to it.
+function missed(plan,under,keep,low){
+  const gone=new Set(under.map(p=>p.key));for(const b of plan.balls)if(gone.has('place:'+b.id))gone.add('ball:'+b.id)
+  for(const c of plan.chalk)if(c.ids.some(id=>gone.has('ball:'+id)))gone.add(c.key)
+  return plan.balls.filter(b=>gone.has('ball:'+b.id)).reduce((sum,b)=>sum+(b.where==='bench'?.1:2.5)+(keep.includes(b.id)?.05:0),0)+Math.min(4.5,2*plan.chalk.filter(c=>gone.has(c.key)).length)+(gone.has('all:head')||gone.has('all:teams')?5:0)+(low?0:.5)
+}
 function over(plan,keep,line,why,out={}){
   const shot=fieldShot(plan,null,{...out,keep,high:ownCard(plan,line)}),H=plan.H,zone=plan.parts.filter(p=>p.key.startsWith('zone')||plan.zone.ids.some(id=>p.key==='ball:'+id)),{top=0,foot=0}=out
   const tall=ownCard(plan,line),lies=(p,y)=>p.y+p.h>y+.5&&(y===H-foot-tall||p.y<y+tall-.5),free=[]
   for(let y=H-foot-tall;y>=top-.5;y--)if(!zone.some(p=>lies(p,y)))free.push(y)
-  const on=y=>keep.filter(id=>plan.parts.some(p=>(p.key==='ball:'+id||p.key==='place:'+id)&&lies(p,y))).length,least=Math.min(...free.map(on))
+  const on=y=>missed(plan,plan.parts.filter(p=>lies(p,y)),keep,y===H-foot-tall),least=Math.min(...free.map(on))
   assert.equal(!shot,!free.length,why+': there is a card wherever there is room for one under first place');if(!shot)return null
   assert(shot.s===1&&!shot.x&&!shot.y&&shot.bright===null&&!shot.spot,why+' stands over the whole field')
   assert(!zone.some(p=>lies(p,shot.card.y)||shot.fade.includes(p.key)),`${why} leaves first place in sight`)
-  assert.equal(on(shot.card.y),least,why+' lies on as few of the balls it is about as can be')
+  assert(Math.abs(on(shot.card.y)-least)<.01,`${why} stands where the least is missed: ${on(shot.card.y)}, and ${least} is possible`)
+  if(plan.seats.length&&plan.seats.every(id=>shot.cut.includes(id)))assert(shot.fade.includes('bench'),why+': the words of the bench go with the last ball on it')
   assert(shot.card.y>=top-.5&&shot.card.y+shot.card.h<=H-foot+.5&&shot.lift===H-shot.card.h-shot.card.y,why+' is whole in what can be seen')
   for(const p of plan.parts)if(lies(p,shot.card.y))assert(shot.fade.includes(p.key),`${why}: ${p.key} is out of the picture under it`)
   return shot
@@ -341,11 +348,14 @@ function eye(p,view){
       assert(cardTop>=-.6&&cardTop+now.tall<=H-foot+.6&&now.tall>60,`${say}: the card is in the window`)
       for(const part of visible){const y0=part.y*now.at.s+now.at.y,y1=(part.y+part.h)*now.at.s+now.at.y;assert(y1<=cardTop+.6||y0>=cardTop+now.tall-.6,`${say}: the card lies over ${part.key}`)}
     }
-    // The ground under it all, wherever the camera is: turf, or the bench where somebody sits on it, down to the window's foot.
+    // The ground under it all, wherever the camera is: turf down to the window's foot, and over it the bench, for as long as
+    // anybody or anything is to be seen on it. An empty bench would be a dark patch under the turf.
     if(p.attr('data-glide')!=='on'){
       const box=p.one('.fbf-bench'),down=(H-now.at.y)/now.at.s,bands=p.all('.fbf-band').map(n=>parseFloat(/,(-?[\d.]+)px/.exec(n.style.transform)[1])+parseFloat(n.style.height)),sat=plan.balls.some(b=>b.where==='bench')
       assert.equal(/is-none/.test(box.className),!sat,`${say}: the bench is there for whoever sits on it, and only then`)
-      assert(sat?plan.bench.y+640>=down:Math.max(...bands)>=down-.6,`${say}: the ground ends over the foot of the window`)
+      assert(Math.max(...bands)>=down-.6,`${say}: the turf ends over the foot of the window`)
+      const seated=plan.parts.filter(q=>q.key==='bench'||plan.balls.some(b=>b.where==='bench'&&q.key==='ball:'+b.id))
+      assert.equal(/is-bare/.test(box.className),sat&&seated.every(q=>now.cut.has(q.key)),`${say}: the bench is seen with whoever is seen on it, and only then`);if(/is-bare/.test(box.className))log.seen.bare=(log.seen.bare||0)+1
     }
     // The words and the light. A card of a score names no ball, and dims none.
     const lit=[...now.dim].some(k=>k.startsWith('ball:')),bright=plan.balls.filter(b=>!now.dim.has('ball:'+b.id)).map(b=>b.id).sort()
@@ -445,7 +455,7 @@ test('the tour: the whole field first, then first place and the four, gently, wi
   // Scrolled out of sight, or on a page that is hidden, nothing runs.
   p.does('scrolled away',()=>p.world.seen([{isIntersecting:false}]));assert.equal(p.attr('data-tour'),'off');assert.equal(p.world.clocks.length,0);p.does('back in sight',()=>p.world.seen([{isIntersecting:true}]));assert.equal(p.attr('data-tour'),'rest')
   p.doc.hidden=true;p.doc.dispatchEvent({type:'visibilitychange'});assert.equal(p.attr('data-tour'),'off')
-  assert(p.log.seen.moves>10&&p.log.seen.cards>5&&p.log.seen.fades>20,JSON.stringify(p.log.seen))
+  assert(p.log.seen.moves>10&&p.log.seen.cards>5&&p.log.seen.fades>20&&p.log.seen.bare>5,JSON.stringify(p.log.seen))
 })
 test('a ball is pressed: light on it, the camera goes to it, and then its words come up and stay; pressed elsewhere, they go',()=>{
   const p=watched(LIVE)
@@ -504,9 +514,9 @@ test('a score: the score is said on a card over the whole field, the card goes, 
   const more=JSON.parse(JSON.stringify(FIRST));more.strip[0].as=more.games[0].as=21
   p.draw(more);assert.equal(p.attr('data-step'),'game');assert.equal(p.one('.fbf-card').seen,'3rd 5:20 HOU scores HOU 21, IND 17');p.tick();assert.equal(p.attr('data-card'),'up')
   p.does('a touch',()=>p.root.onpointerdown({target:p.one('.fbf-win')}));assert.deepEqual([p.attr('data-step'),p.attr('data-tour'),p.attr('data-card')],['','home','down']);p.until('rest');assert.equal(p.all('.is-cut').length,0)
-  // On a phone where the card at the foot would lie on the place of a ball that is about to move, it stands over them.
+  // On a phone where the card at the foot would lie on a ball that can still win, it stands over them.
   let lifted=0
-  for(const options of [{height:655,glyph:.8},{height:600},{width:320,height:560},{width:360,height:640,glyph:1.3}]){
+  for(const options of [{height:655,glyph:.8},{height:600},{width:320,height:640,glyph:.8},{width:360,height:640,glyph:1.3},{width:360,height:640}]){
     const q=watched(LIVE,options);q.until('hold');q.draw(LEVEL);q.until('wait',{card:'up'});const lift=parseFloat(q.root.style['--fbf-lift'])
     if(lift>0&&!/is-low/.test(q.one('.fbf-card').className))lifted++
     q.until('pick')
@@ -713,7 +723,7 @@ test('the answer stands on one line, whatever a score makes of it, so the field 
 })
 test('the telling of a score is over before the next scores are asked for, and the marks at the side never stand beside words',()=>{
   assert(PACE.lower+PACE.back+PACE.fade+PACE.news+2*PACE.lower+STEPS.move+400<=CHECK-2000,'and two seconds are left for the field')
-  assert.match(SHEET,/\.fbf-bench\.is-none\{opacity:0\}/);assert.match(SHEET,/\.fbf-band\.is-told::before\{display:none\}/);assert.match(SHEET,/\.fbf-band::before\{[^}]*bottom:22px/)
+  assert.match(SHEET,/\n\.fbf-bench:is\(\.is-none,\.is-bare\)\{opacity:0\}\n/);assert.match(SHEET,/\n\.fbf-bench\{transition:opacity \.25s ease\}\n/);assert.match(SHEET,/\.fbf-band\.is-told::before\{display:none\}/);assert.match(SHEET,/\.fbf-band::before\{[^}]*bottom:22px/)
   for(const view of [LIVE,SUNDAY,FINAL,PRE]){
     const p=page();p.field.draw(view);const bands=p.all('.fbf-band');assert.deepEqual(bands.map(b=>/is-told/.test(b.className)),bands.map((b,i)=>i===bands.length-1&&!!p.field.plan.stands))
     for(const l of p.field.plan.lines)assert(l.size+3<22,'a number is lower than the room it has beside it')
@@ -804,19 +814,31 @@ test('letters that are small on the page are measured too: a browser may make th
 
 test('before kickoff on a busy Sunday the card about the kickoff has its own room: what every one of them needs stays over it, the words and the teams, and every ball under it',()=>{
   const many=(n,letters)=>['BUF','MIA','SEA','LAR','PHI','MIN','ATL','NO'].slice(0,n),line='First kickoff. All 264 entries stand level.'
-  let tight=0
+  let tight=0,chalky=0
   for(const label of ['All three need','All four need'])for(const n of [1,2,4,8])for(const names of [['D.C.','JC','DJS','Thaddeus'],['Bartholomew','Wilhelmina','Al','Montgomery']])for(const own of [[],[{names:names.slice(0,2),teams:['KC']}],names.map((x,i)=>({names:[x],teams:['KC','GB','CHI','DET'].slice(i)}))]){
     const view={...made({started:false,state:'pre',first:{small:'',name:'First place',record:'',count:0,mine:0},balls:names.map((x,i)=>[x,0,label==='All three need'&&i===3?'n':'']),needs:{kind:'next',label,all:many(n),by:own.map(g=>({...g,names:g.names.filter((x,i)=>label!=='All three need'||x!==names[3])})).filter(g=>g.names.length)}})}
     view.stops=[{key:'start',id:null,name:'8 games',fact:'Sun 1:00 PM',line},...view.stops.filter(s=>s.id!=null)]
     for(const width of [320,360,375,412,430,768])for(const letters of [.8,1,1.3,2])for(const room of [0,281,380,431,584]){
       const plan=fieldPlan(view,{width,letters,room}),shot=fieldShot(plan,null,{keep:plan.balls.map(b=>b.id),high:ownCard(plan,line)}),at=`${label}, ${n} teams, ${names[0]}, ${own.length} of their own, ${width}px, letters ${letters}, room ${room}`
-      assert(shot,at);assert.deepEqual(shot.fade.filter(k=>/^(all|ball|place|zone)/.test(k)),[],at);assert(plan.all,at);tight+=plan.tight<1
-      const top=Math.max(...plan.parts.filter(p=>/^all/.test(p.key)).map(p=>p.y+p.h)),card=shot.card;assert(card.y>=top-.5,at+': the card starts under the teams')
+      assert(shot,at);assert(plan.all,at);tight+=plan.tight<1
+      const benched=plan.seats.flatMap(id=>['ball:'+id,'place:'+id]),gone=shot.fade.filter(k=>k!=='bench'&&!benched.includes(k))
+      // Larger letters ask for more than such a screen has: the field is then taller than the window, and scrolled.
+      if(letters<=1||!room||plan.H<=room)assert.deepEqual(gone.filter(k=>/^(ball|place)/.test(k)),[],at);chalky+=gone.length>0
+      if(!room||room>=380&&(letters<=1||plan.H<=room))assert.deepEqual(gone.filter(k=>!/^chalk/.test(k)),[],at)
+      // At the foot, as every card does. Where a low window or larger letters leave no room there, it may stand between the
+      // teams and the balls, on their chalk.
+      if(shot.low&&(!room||plan.H<=room))assert.deepEqual(gone,[],at)
+      if(!room||plan.H<=room&&letters<=1&&room>=380)assert(shot.low,at+': it stands at the foot')
       // On a phone of today it still fits the room the screen leaves it.
       if(room>=431&&width<=430&&letters<=1&&names[0]==='D.C.')assert(plan.H<=room,`${at}: ${plan.H}`)
     }
   }
-  assert(tight>100,'low screens are among them')
+  assert(tight>100&&chalky>0,'low screens are among them, and some so low that the card lies on the chalk')
+  // The same with nothing that they all need: the chalk over each ball is read while the card is up.
+  for(const width of [320,360,412,430,768])for(const letters of [.8,1])for(const room of [0,380,431,584]){
+    const view={...PRE,stops:[{key:'start',id:null,name:'DEN at KC',fact:'Thu 8:15 PM',line},...PRE.stops.filter(s=>s.id!=null)]},plan=fieldPlan(view,{width,letters,room}),shot=fieldShot(plan,null,{high:ownCard(plan,line)})
+    assert.deepEqual([shot.fade,shot.low,!room||plan.H<=room],[[],true,true],`${width}px, letters ${letters}, room ${room}`)
+  }
 })
 test('before kickoff the first words are about the kickoff, over the whole field: no camera, no light, every ball there',()=>{
   const view={...PRE,stops:[{key:'start',id:null,name:'DET at CHI',fact:'Mon 8:20 PM',line:'First kickoff. All 264 entries stand level.'},...PRE.stops.filter(s=>s.id!=null)]},p=watched(view)
