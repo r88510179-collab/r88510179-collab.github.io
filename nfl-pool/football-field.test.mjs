@@ -64,9 +64,9 @@ function randomView(seed){
 // misses least: a football that can still win, what it needs and what they all need count, the bench hardly does, and the foot
 // is left only for something that counts. What it does lie on is faded out before it comes up, with what belongs to it.
 function missed(plan,under,keep,low){
-  const gone=new Set(under.map(p=>p.key));for(const b of plan.balls)if(gone.has('place:'+b.id))gone.add('ball:'+b.id)
+  const gone=new Set(under.map(p=>p.key)),places=plan.balls.filter(b=>b.where!=='bench'&&b.place&&(gone.has('place:'+b.id)||gone.has('ball:'+b.id))).length
   for(const c of plan.chalk)if(c.ids.some(id=>gone.has('ball:'+id)))gone.add(c.key)
-  return plan.balls.filter(b=>gone.has('ball:'+b.id)).reduce((sum,b)=>sum+(b.where==='bench'?.1:2.5)+(keep.includes(b.id)?.05:0),0)+Math.min(4.5,2*plan.chalk.filter(c=>gone.has(c.key)).length)+(gone.has('all:head')||gone.has('all:teams')?5:0)+(low?0:.5)
+  return plan.balls.filter(b=>gone.has('ball:'+b.id)).reduce((sum,b)=>sum+(b.where==='bench'?.1:2.5)+(keep.includes(b.id)?.05:0),0)+Math.min(4.5,2*plan.chalk.filter(c=>gone.has(c.key)).length)+(gone.has('all:head')||gone.has('all:teams')?5:0)+.1*places+(low?0:.5)
 }
 function over(plan,keep,line,why,out={}){
   const shot=fieldShot(plan,null,{...out,keep,high:ownCard(plan,line)}),H=plan.H,zone=plan.parts.filter(p=>p.key.startsWith('zone')||plan.zone.ids.some(id=>p.key==='ball:'+id)),{top=0,foot=0}=out
@@ -516,8 +516,9 @@ test('a score: the score is said on a card over the whole field, the card goes, 
   p.does('a touch',()=>p.root.onpointerdown({target:p.one('.fbf-win')}));assert.deepEqual([p.attr('data-step'),p.attr('data-tour'),p.attr('data-card')],['','home','down']);p.until('rest');assert.equal(p.all('.is-cut').length,0)
   // On a phone where the card at the foot would lie on a ball that can still win, it stands over them.
   let lifted=0
-  for(const options of [{height:655,glyph:.8},{height:600},{width:320,height:640,glyph:.8},{width:360,height:640,glyph:1.3},{width:360,height:640}]){
-    const q=watched(LIVE,options);q.until('hold');q.draw(LEVEL);q.until('wait',{card:'up'});const lift=parseFloat(q.root.style['--fbf-lift'])
+  const SCORED=JSON.parse(JSON.stringify(SUNDAY));SCORED.strip[0].as=SCORED.games[0].as=20
+  for(const [from,to] of [[LIVE,LEVEL],[SUNDAY,SCORED]])for(const options of [{height:655,glyph:.8},{height:600},{width:320,height:640,glyph:.8},{width:360,height:640,glyph:1.3},{width:360,height:640}]){
+    const q=watched(from,options);q.until('hold');q.draw(to);q.until('wait',{card:'up'});const lift=parseFloat(q.root.style['--fbf-lift'])
     if(lift>0&&!/is-low/.test(q.one('.fbf-card').className))lifted++
     q.until('pick')
   }
@@ -773,6 +774,14 @@ test('the sheet: the field is as wide as its box, and every piece that holds wor
     assert(mine.some(r=>/(^|;)color:/.test(r.body))&&mine.some(r=>/(^|;)margin:/.test(r.body)),`.${cls} (${tag}) has its own colour and margins`)
   }
 })
+test('the name on a football in first place is cream on its leather on every screen: gold ink is for words on paper',()=>{
+  // The rules that reach such a ball by its own classes, in the order the page loads the sheets; the strongest and last one counts.
+  const sheets=[...read('index.html').matchAll(/<link rel="stylesheet" href="([\w-]+\.css)/g)].map(m=>read(m[1]));assert(sheets.length>5)
+  const own=sheets.flatMap(sheet=>[...sheet.replace(/\/\*[^]*?\*\//g,'').matchAll(/([^{}]+)\{([^{}]*)\}/g)]).flatMap(([,names,body])=>{const color=/(?:^|;)color:([^;]+)/.exec(body)?.[1];return color?names.split(',').map(name=>name.trim()).filter(name=>/^(\.fb|\.is-gold)+$/.test(name)).map(name=>({name,color,force:name.split('.').length})):[]})
+  assert(own.some(r=>r.name==='.is-gold'&&r.color==='var(--ff-gold)'),'gold ink is a rule of its own');assert.equal(own.reduce((a,b)=>b.force>=a.force?b:a).color,'var(--fb-cream)')
+  const light=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255).map(x=>x<=.03928?x/12.92:((x+.055)/1.055)**2.4).reduce((sum,x,i)=>sum+x*[.2126,.7152,.0722][i],0),cream=/--fb-cream:(#\w{6})/.exec(BALL_SHEET)[1]
+  for(const brown of ['#8a4a22','#6a3618']){assert(read('football.js').includes(brown));assert((light(cream)+.05)/(light(brown)+.05)>=4.5,brown)}
+})
 test('no long dash, and nothing animated but transform and opacity',()=>{
   for(const name of ['football-field.js','football-field.css','football.js','football.css','football-field.test.mjs'])assert.equal(read(name).includes(String.fromCharCode(8212)),false,name)
   const css=SHEET+BALL_SHEET
@@ -810,6 +819,20 @@ test('letters that are small on the page are measured too: a browser may make th
   const p=page();p.world.little=1.3;p.draw?.(LIVE)??p.field.draw(LIVE);assert.equal(p.field.plan.k,1.3)
   const q=page({glyph:.8});q.field.draw(LIVE);assert.equal(q.field.plan.k,.8);assert.equal(drawnAt(),.8,'and the first-visit cards write their names by it')
   p.field.draw(LIVE);page().field.draw(LIVE);assert.equal(drawnAt(),1)
+})
+
+test('a score’s card never leaves a field without a football that can still win, at any height a screen can have; where the last of them lie on one line it takes none of them, nor what they need',()=>{
+  const weeks=NAMED.filter(v=>v.started&&!v.over);for(let seed=1;weeks.length<24;seed++){const v=randomView(seed*31);if(v.started&&!v.over)weeks.push(v)}
+  let n=0,lines=0,alone=0
+  weeks.forEach((view,i)=>{for(const width of [320,360,375,390,412,430])for(const letters of [.8,1])for(let room=200;room<=640;room+=i<4?6:22){
+    const plan=fieldPlan(view,{width,letters,room}),shot=fieldShot(plan,null,{keep:plan.balls.map(b=>b.id),high:ownCard(plan,'HOU 14, IND 17')}),alive=plan.balls.filter(b=>b.where!=='bench'),turf=alive.filter(b=>b.where==='turf'),at=`week ${i}, ${width}px, letters ${letters}, room ${room}`
+    assert(shot,at);if(!alive.length)continue;n++
+    assert(alive.some(b=>!shot.cut.includes(b.id)),at+': no football is left')
+    // Under a card at the foot a ball can stand without its place; a place never stands without its ball.
+    for(const b of alive){const place=shot.fade.includes('place:'+b.id);if(shot.cut.includes(b.id))assert(!b.place||place,at);else alone+=place}
+    if(plan.seats.length&&turf.length&&turf.every(b=>b.line===turf[0].line)){lines++;assert.deepEqual([turf.filter(b=>shot.cut.includes(b.id)).length,shot.fade.filter(k=>/^(chalk|all)/.test(k)).length],[0,0],at)}
+  }})
+  assert(n>5000&&lines>500&&alone>500,[n,lines,alone].join())
 })
 
 test('before kickoff on a busy Sunday the card about the kickoff has its own room: what every one of them needs stays over it, the words and the teams, and every ball under it',()=>{

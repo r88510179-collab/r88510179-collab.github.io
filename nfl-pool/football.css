@@ -22,6 +22,9 @@
 .fb.is-out>svg>use+use,.fb-mark.is-out>svg>use+use{opacity:1}
 @media(prefers-reduced-motion:no-preference){.fb>svg>use{transition:opacity .3s ease}}
 .fb.is-gold,.fb-mark.is-gold{--fb-mark:#f4c85c}
+/* First place is told by the gold lace and stripes. The name on the leather stays cream: gold ink (.is-gold, screens.css) is
+   dark in the light look, for words on paper, and could not be read there. */
+.fb.is-gold{color:var(--fb-cream)}
 .fb.is-plain{--fb-stripes:0}
 .fb.is-out{color:var(--pc-ink-2)}
 .fb.is-out .fb-name{text-shadow:none}

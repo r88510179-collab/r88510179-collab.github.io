@@ -10,7 +10,7 @@ import {FEEDS,answerTo,weekConfig} from './acceptance/synthetic-week.mjs'
 import {deflateSync} from 'node:zlib'
 import {fieldView} from './answer.js'
 import {fieldPlan,fieldShot,ownCard} from './football-field.js'
-import {EDGES,FACTS,FILTERS,MOMENTS,PARTS,READS,SCREENS,SHARED,STATES,TABS,differences,edge,feedOf,fieldBoxes,fieldFaults,fieldFirst,fieldLetters,fieldLie,fieldMoving,fieldSeen,fieldWatch,headFaults,isLeather,leather,lettered,pixels,recount,rulingsOf,saysLive,underOf,week,tourWatch} from './acceptance/page-reads.mjs'
+import {EDGES,FACTS,FILTERS,MOMENTS,PARTS,READS,SCREENS,SHARED,STATES,TABS,differences,edge,feedOf,fieldBoxes,fieldFaults,fieldFirst,fieldLetters,fieldLie,fieldMoving,fieldSeen,fieldWatch,headFaults,isLeather,leather,lettered,measure,pixels,recount,rulingsOf,saysLive,underOf,week,tourWatch} from './acceptance/page-reads.mjs'
 const LATER='2027-01-02T15:00:00Z',GAMEDAY='2026-12-07T03:00:00Z'
 
 for(const size of [264,512])test(`${size} entries: every row the page lists is the row counted from the picks and the scores, through ties, a suspended game, a void, scores that stop and the finals`,async()=>{
@@ -247,6 +247,16 @@ test('a screenshot of a ball is read for its leather: the sheet\'s own browns co
   assert.throws(()=>pixels(Buffer.from('not a picture at all, only words of some length')),/not a PNG/)
 })
 
+test('what is measured on every screen: a name that cannot be read on its leather is told, a pencil one on paper is not',()=>{
+  const was=Object.fromEntries(['document','NodeFilter','getComputedStyle','innerWidth'].map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)])),put=(k,value)=>Object.defineProperty(globalThis,k,{configurable:true,writable:true,value})
+  const wide=w=>({getBoundingClientRect:()=>({width:w,left:0,right:w,height:20})}),name=(text,cls,color)=>({textContent:text,color,checkVisibility:()=>true,parentElement:{...wide(80),classList:{contains:c=>cls.split(' ').includes(c)},parentElement:{id:'',localName:'li',className:'sc-four'}}})
+  const of=names=>{put('document',{documentElement:{scrollWidth:412},body:{},createTreeWalker:()=>({nextNode:()=>null}),createRange:()=>({selectNodeContents(){},...wide(40)}),querySelector:()=>null,querySelectorAll:q=>q.startsWith('.fb>span')?names:[]});return measure().bad}
+  put('NodeFilter',{SHOW_TEXT:4});put('innerWidth',412);put('getComputedStyle',n=>({fontFamily:'League Gothic',fontSize:'14px',color:n.color}))
+  try{
+    assert.deepEqual(of([name('D.C.','fb is-gold','rgb(255, 246, 226)'),name('JC','fb','rgb(255, 246, 226)'),name('DJS','fb is-gold','rgb(255, 211, 113)'),name('Thaddeus','fb is-out','rgb(74, 67, 57)')]),[])
+    assert.deepEqual(of([name('D.C.','fb is-gold','rgb(119, 80, 0)')]),['D.C. on li.sc-four is rgb(119, 80, 0) on leather, 1.1 to 1'])
+  }finally{for(const [k,d] of Object.entries(was))if(d)Object.defineProperty(globalThis,k,d);else delete globalThis[k]}
+})
 test('the watch of the tour tells what a person would: a cut ball, a card over a word, a card while the camera moves, words about another ball, a window that is not the screen; and a tour that is right is quiet',()=>{
   const was=Object.fromEntries(['document','window','getComputedStyle','requestAnimationFrame','innerHeight','scrollY'].map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)])),put=(k,value)=>Object.defineProperty(globalThis,k,{configurable:true,writable:true,value})
   const box=(left,top,wide,tall)=>({left,top,width:wide,height:tall,right:left+wide,bottom:top+tall})
@@ -259,12 +269,12 @@ test('the watch of the tour tells what a person would: a cut ball, a card over a
     const first=node('fbf-word','FIELD-0147',box(130,110,120,29),1,'zone:words'),bench=node('fbf-bench','',box(0,350,412,640),0),band=node('fbf-band','',box(0,150,412,300)),strip=node('fbf-strip','HOU 14 IND 10',box(0,450,412,44)),nav=node('bottom-nav','',box(0,500,412,58)),jc=node('fbf-ball is-bench','JC',box(320,380,83,48),0,'ball:jc');parts.push(first,jc)
     const teams=node('fbf-teams','BUF SEA SF',box(100,160,200,24),1,'all:teams');parts.push(teams)
     for(const n of [card,bench,band,...parts])n.parentElement=n===card?win:pic;pic.parentElement=win
-    card.querySelector=()=>who;f.querySelector=q=>({'.fbf-win':win,'.fbf-pic':pic,'.fbf-card':card,'.fbf-strip':strip})[q];pic.querySelectorAll=q=>q==='[data-part]'?parts:q==='.fbf-ball'?[djs,dc]:q==='.fbf-small,.fbf-word'?[first]:q==='.fbf-need,.fbf-teams'?[teams]:q==='.fbf-chalk'?[need]:q==='.fbf-ball.is-turf'?[djs,dc]:q==='.fbf-out,.fbf-ball.is-bench'?sits?[jc]:[]:q==='.fbf-band'?[band]:[]
-    let sits=true;pic.querySelector=q=>q==='.fbf-bench'?bench:q==='.fbf-ball.is-bench'&&sits?jc:null;put('innerHeight',558);put('scrollY',0)
+    card.querySelector=()=>who;f.querySelector=q=>({'.fbf-win':win,'.fbf-pic':pic,'.fbf-card':card,'.fbf-strip':strip})[q];pic.querySelectorAll=q=>q==='[data-part]'?parts:q==='.fbf-ball'?[djs,dc]:q==='.fbf-small,.fbf-word'?[first]:q==='.fbf-need,.fbf-teams'?[teams]:q==='.fbf-chalk'?[need]:q==='.fbf-ball.is-turf'?[djs,dc]:q==='.fbf-ball.is-ez'?zone:q==='.fbf-out,.fbf-ball.is-bench'?sits?[jc]:[]:q==='.fbf-band'?[band]:[]
+    let sits=true,zone=[];pic.querySelector=q=>q==='.fbf-bench'?bench:q==='.fbf-ball.is-bench'&&sits?jc:null;put('innerHeight',558);put('scrollY',0)
     let next=null
     put('document',{querySelector:q=>q==='.bottom-nav'?nav:f,createRange:()=>({selectNodeContents(n){this.n=n},getBoundingClientRect(){return this.n.rect}}),body:{dataset:{view:'home'}},documentElement:{clientWidth:412}});put('window',globalThis);put('getComputedStyle',n=>({opacity:String(n.seen),transform:n.move??'none'}));put('requestAnimationFrame',run=>{next=run})
     tourWatch();const frame=()=>{const run=next;next=null;run()}
-    return{teams,first,bench,band,strip,stand(){sits=false;bench.seen=0},f,win,pic,card,who,djs,dc,need,stands,frame,faults:()=>globalThis.fieldTour.faults,stops:()=>globalThis.fieldTour.stops,stop(){globalThis.fieldTour.stop=true}}
+    return{teams,first,bench,band,strip,stand(){sits=false;bench.seen=0},lead(ball){zone=[ball]},f,win,pic,card,who,djs,dc,need,stands,frame,faults:()=>globalThis.fieldTour.faults,stops:()=>globalThis.fieldTour.stops,stop(){globalThis.fieldTour.stop=true}}
   }
   // One whole stop as it should be: light on DJS, what the card would cover goes, the camera moves, and then the card is up.
   const good=s=>{s.frame();s.f.dataset.tour='pick';s.dc.seen=.34;s.frame();s.stands.seen=0;s.frame();s.f.dataset.tour='go';for(const m of ['a','b','c']){s.pic.move=m;s.frame()}s.f.dataset.tour='hold';s.frame();s.card.seen=1;s.frame();s.frame()}
@@ -282,6 +292,7 @@ test('the watch of the tour tells what a person would: a cut ball, a card over a
     one(s=>{Object.assign(s.f.dataset,{step:'game',cam:'home'});s.teams.seen=0},/"BUF SEA SF" is gone while the card says/)
     one(s=>{Object.assign(s.f.dataset,{mark:'off',cam:'home'});s.need.seen=0},/"NEED IND" is gone while the card says/)
     one(s=>{Object.assign(s.f.dataset,{step:'game',cam:'home'});s.djs.seen=s.dc.seen=0},/none of the footballs that can still win is seen while the card says/)
+    s=stage();good(s);Object.assign(s.f.dataset,{step:'game',cam:'home'});s.djs.seen=s.dc.seen=0;s.lead({seen:1,hidden:false,parentElement:s.pic});s.frame();s.frame();assert.deepEqual(s.faults(),[],'a football in the end zone is one that is seen');s.stop()
     // The patch the owner's second look would have found: everybody on the bench has faded, and its paper is still there.
     one(s=>{s.bench.seen=1},/an empty bench lies 100px high under the turf/)
     one(s=>{s.stand();s.bench.seen=1;s.bench.rect=box(0,364,412,640)},/an empty bench lies 86px high under the turf/)

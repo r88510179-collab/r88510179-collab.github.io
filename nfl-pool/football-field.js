@@ -319,7 +319,10 @@ function planAt(view,{width=HOME,room=0,height=0,letters:k=1,lines:kept=0,order=
     }
     return{at,cuts,end:y}
   }
-  const tall=sp=>walk(sp).end+Math.max(tailNeed,.5*sp,say-sp-bench.h)+bench.h
+  // Where the last line holds every ball on the turf, a score's card over the bench leaves them there: the ground under those
+  // balls is as deep as that card (of one line, as a score's is).
+  const stay=out.length&&last.length===turf.length&&last.length?(subs(n)-1)*unit+bh/2+cardTall(card,1)+1-bench.h:0
+  const tall=sp=>walk(sp).end+Math.max(tailNeed,.5*sp,say-sp-bench.h,stay)+bench.h
   // What every team still needs is said in the first stretch. Where the window is low that stretch alone is as deep as those
   // words ask, before a line is left out or anything is drawn smaller.
   if(!stack&&told>least0&&room>0&&tall(spMin)>room){spMin=least0;reach=Math.max(reach,told)}
@@ -430,12 +433,12 @@ function planAt(view,{width=HOME,room=0,height=0,letters:k=1,lines:kept=0,order=
 // move in a straight line between the two ends of a move, so what is whole at both ends is whole all the way. cut: the
 // balls among them. low: the card stands at the foot of what can be seen. null: what the stop is about cannot be shown
 // whole over its card in this window, so there is no stop.
-// MISS: what a reader misses while such a card is up, against each other: a football that can still win, one that cannot, a
-// little more for one that is about to move, the chalk that says what a football needs (all of it together less than what
-// every one of them needs), and what every one of them needs (its words and its teams, half each). The card stands where the
-// least is missed, and of those places at the lowest. The foot is where every card stands, over the bench, so it is left
-// only for something that counts (lifted).
-const SLACK=.5,MISS={ball:2.5,out:.1,moves:.05,chalk:2,chalks:4.5,all:2.5,lifted:.5}
+// MISS: what a reader misses while such a card is up, against each other: a football that can still win, far less the place
+// under it alone or a football that cannot, a little more for one that is about to move, the chalk that says what a football
+// needs (all of it together less than what every one of them needs), and what every one of them needs (its words and its
+// teams, half each). The card stands where the least is missed, and of those places at the lowest. The foot is where every
+// card stands, over the bench, so it is left only for something that counts (lifted).
+const SLACK=.5,MISS={ball:2.5,place:.1,out:.1,moves:.05,chalk:2,chalks:4.5,all:2.5,lifted:.5}
 export function fieldShot(plan,target,{top=0,foot=0,still=false,keep=null,high=0}={}){
   const {W,H}=plan,tall=target==null&&high||plan.card.h,part=key=>plan.parts.find(p=>p.key===key),some=list=>list.filter(Boolean)
   const me=target==null||target==='first'?null:plan.balls.find(b=>b.id===target)
@@ -452,10 +455,11 @@ export function fieldShot(plan,target,{top=0,foot=0,still=false,keep=null,high=0
   const bright=target==null?null:target==='first'?plan.zone.ids.slice():[target]
   const mine=[...about,...(dash?[{...dash,h:2.5}]:[])],balls=keys=>plan.balls.filter(b=>keys.includes('ball:'+b.id)).map(b=>b.id)
   // What goes together fades together: a ball and its place, a chalk whose ball is gone, unless the words are about it, the
-  // teams every one of them needs with the words over them, and the words of the bench with the last ball on it.
-  const tied=list=>{
+  // teams every one of them needs with the words over them, and the words of the bench with the last ball on it. rests: a
+  // card lies on a picture that stays where it is, and then a ball stays when only its place is under the card.
+  const tied=(list,rests=false)=>{
     const out=new Set(list.map(p=>p.key))
-    for(const b of plan.balls)if(out.has('ball:'+b.id)||out.has('place:'+b.id)){out.add('ball:'+b.id);out.add('place:'+b.id)}
+    for(const b of plan.balls)if(out.has('ball:'+b.id)||!rests&&out.has('place:'+b.id)){out.add('ball:'+b.id);out.add('place:'+b.id)}
     for(const c of plan.chalk)if(c.ids.some(id=>out.has('ball:'+id))&&!about.some(a=>a.key===c.key))out.add(c.key)
     if(out.has('all:head')||out.has('all:teams')){out.add('all:head');out.add('all:teams')}
     if(plan.seats.length&&plan.seats.every(id=>out.has('ball:'+id)))out.add('bench')
@@ -469,10 +473,11 @@ export function fieldShot(plan,target,{top=0,foot=0,still=false,keep=null,high=0
     if(target==null){
       const never=[...zone,...plan.balls.filter(b=>b.where==='ez').map(b=>part('ball:'+b.id))],few=ups.filter(up=>!on(never,up))
       const miss=key=>{
-        const [kind,id]=key.split(':'),b=kind==='ball'&&plan.balls.find(b=>String(b.id)===id)
-        return b?(b.where==='bench'?MISS.out:MISS.ball)+(keep?.includes(b.id)?MISS.moves:0):kind==='chalk'?0:MISS[kind]||0
+        const [kind,id]=key.split(':'),b=plan.balls.find(b=>String(b.id)===id),out=b?.where==='bench'
+        if(kind==='ball')return(out?MISS.out:MISS.ball)+(keep?.includes(b.id)?MISS.moves:0)
+        return kind==='chalk'||kind==='place'&&out?0:MISS[kind]||0
       }
-      const cost=up=>{const gone=tied(plan.parts.filter(p=>lies(p,up)));return gone.reduce((sum,key)=>sum+miss(key),up===foot?0:MISS.lifted)+Math.min(MISS.chalks,MISS.chalk*gone.filter(key=>key.startsWith('chalk')).length)};let best=1/0
+      const cost=up=>{const gone=tied(plan.parts.filter(p=>lies(p,up)),true);return gone.reduce((sum,key)=>sum+miss(key),up===foot?0:MISS.lifted)+Math.min(MISS.chalks,MISS.chalk*gone.filter(key=>key.startsWith('chalk')).length)};let best=1/0
       for(const up of few){const c=cost(up);if(c<best-.001){best=c;lift=up}}
     }
     // The card at the foot, or the lowest place over it where it lies on nothing the words are about. Where a low field
@@ -480,7 +485,7 @@ export function fieldShot(plan,target,{top=0,foot=0,still=false,keep=null,high=0
     // always come.
     else for(const must of [mine,about.filter(a=>!a.key.startsWith('chalk')),about.slice(0,1),[]])if(lift<0)lift=ups.find(up=>!on(must,up))??-1
     if(lift<0)return null
-    const fade=tied(plan.parts.filter(p=>lies(p,lift)))
+    const fade=tied(plan.parts.filter(p=>lies(p,lift)),true)
     return{x:0,y:0,s:1,lift,low:lift===foot,card:{y:H-lift-tall,h:tall},box:mine.length?union(mine):null,spot,dash,bright,fade,cut:balls(fade)}
   }
   const cardTop=H-foot-tall,roomH=cardTop-top

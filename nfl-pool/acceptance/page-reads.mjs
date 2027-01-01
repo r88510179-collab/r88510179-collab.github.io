@@ -347,7 +347,7 @@ export const tourWatch=()=>{
     if(shown>.06&&(f.dataset.step==='game'||calm)&&f.dataset.cam==='home'){
       const still=[...pic.querySelectorAll('.fbf-ball.is-turf')]
       for(const n of [...pic.querySelectorAll('.fbf-need,.fbf-teams'),...(calm?[...pic.querySelectorAll('.fbf-chalk'),...still]:[])])if(!n.hidden&&text(n)&&seen(n)<.5)fault('needed '+n.getAttribute('data-part'),`"${text(n)}" is gone while the card says "${text(card)}"`)
-      if(still.length&&still.every(n=>seen(n)<.5))fault('no ball',`none of the footballs that can still win is seen while the card says "${text(card)}"`)
+      if(still.length&&![...still,...pic.querySelectorAll('.fbf-ball.is-ez')].some(n=>seen(n)>=.5))fault('no ball',`none of the footballs that can still win is seen while the card says "${text(card)}"`)
     }
     // The ground: turf down to the foot of the window, and over it the bench, but never an empty one: with nobody and no words to
     // be seen on it, it is a patch under the turf, pale in the light and black in the dark. While balls travel it may be on its way.
@@ -434,13 +434,15 @@ export const measure=()=>{
     }
     if(!moves&&!cut&&(r.right>innerWidth+1||r.left<-1))bad.add(`"${node.data.trim().slice(0,40)}" runs off the screen`)
   }
-  // A name on its football, or beside its small one, is in the display face, in letters that can be read (11px or more),
-  // and whole on the ball: no wider than the ball itself.
+  // A name on its football, or beside its small one, is in the display face, in letters that can be read (11px or more), and
+  // whole on the ball: no wider than the ball itself. On leather it stands out from the brown around it, whatever its colour.
+  const light=c=>{const v=c.map(x=>{x/=255;return x<=.03928?x/12.92:((x+.055)/1.055)**2.4});return.2126*v[0]+.7152*v[1]+.0722*v[2]},LEATHER=light([138,74,34])
   for(const n of (dialog||panel||document).querySelectorAll('.fb>span,.fb-mark>span')){
     if(!shown(n)||!n.textContent.trim())continue
     const style=getComputedStyle(n),on=n.parentElement,name=n.textContent.trim();if(!/League Gothic/.test(style.fontFamily))bad.add(`${name} on ${say(on.parentElement)} is written in ${style.fontFamily.split(',')[0]}`)
     if(parseFloat(style.fontSize)<10.9)bad.add(`${name} on ${say(on.parentElement)} is in letters of ${Math.round(parseFloat(style.fontSize)*10)/10}px`)
-    if(on.classList.contains('fb')){range.selectNodeContents(n);const r=range.getBoundingClientRect(),b=on.getBoundingClientRect();if(r.width>b.width*.72)bad.add(`${name} is ${Math.round(r.width)}px wide on a ball of ${Math.round(b.width)}px`)}
+    if(on.classList.contains('fb')){range.selectNodeContents(n);const r=range.getBoundingClientRect(),b=on.getBoundingClientRect();if(r.width>b.width*.72)bad.add(`${name} is ${Math.round(r.width)}px wide on a ball of ${Math.round(b.width)}px`)
+      const ink=light(style.color.match(/[\d.]+/g).slice(0,3).map(Number)),ratio=(Math.max(ink,LEATHER)+.05)/(Math.min(ink,LEATHER)+.05);if(!on.classList.contains('is-out')&&ratio<4.5)bad.add(`${name} on ${say(on.parentElement)} is ${style.color} on leather, ${ratio.toFixed(1)} to 1`)}
   }
   // What is pressed is 44px tall and on the screen. A link inside a sentence is as tall as its line.
   for(const n of document.querySelectorAll('button,a[href],input,select,summary,[role=button]')){
